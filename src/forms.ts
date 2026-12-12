@@ -33,8 +33,8 @@ const SEASON_RANK: Record<string, number> = {
 }
 
 export const SEASONAL_EDITION_RE = /^(WINTER|SPRING|SUMMER|FALL)\s+(\d{4})$/
-export const ULTIMATE_EDITION_RE = /^ULTIMATE\s+(\d{4})$/
-export const ANY_EDITION_RE = /^(WINTER|SPRING|SUMMER|FALL|ULTIMATE)\s+(\d{4})$/
+export const ULTIMATE_EDITION_RE = /^(?=.*\bULTIMATE\b).*?(\d{4}).*$/
+export const ANY_EDITION_RE = /^(?:(WINTER|SPRING|SUMMER|FALL)\s+(\d{4})|(?=.*\bULTIMATE\b).*?\d{4}.*)$/
 
 export function isUltimateEdition(edition: string): boolean {
     return ULTIMATE_EDITION_RE.test(edition.trim().toUpperCase())
