@@ -1173,6 +1173,8 @@ export async function getUltimateEditionData(
             }
         }
 
+        if (slot === 'F1' && (chart.playLevel ?? 0) < 32) return null
+
         if (constantColumn >= 0) {
             const constant = parseConstantValue(
                 normalizeId(ultimateRow[constantColumn]),
@@ -1186,12 +1188,22 @@ export async function getUltimateEditionData(
         return chart
     }
 
+    const contestWinner = getFixedChart('F1')
+    if (contestWinner) {
+        for (const season of ['winter', 'spring', 'summer', 'fall'] as const) {
+            seasons[season] = seasons[season].filter(chart =>
+                chart.address.replace(/\\/+$/, '').toLowerCase() !== contestWinner.address.replace(/\\/+$/, '').toLowerCase() ||
+                chart.name.trim().toLowerCase() !== contestWinner.name.trim().toLowerCase(),
+            )
+        }
+    }
+
     const uxColumn = findIndexColumn(normalized, compact, 'UX')
 
     return {
         edition,
         seasons,
-        contestWinner: getFixedChart('F1'),
+        contestWinner,
         ultimate: getFixedChart('F2'),
         participants: ultimateRow && uxColumn >= 0
             ? splitHandles(normalizeId(ultimateRow[uxColumn]))

@@ -1357,6 +1357,7 @@ export default {
                     jacketUrl: '',
                 }))
                 if (!isSpoilerAdmin) {
+                    if (!finalsEnded) publicEdition.ultimatePicks = {}
                     if (!qualificationStarted) {
                         publicEdition.qualification = {
                             ...edition.qualification,

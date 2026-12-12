@@ -37,6 +37,19 @@ export type ChampionshipResult = {
     updatedAt: string
 }
 
+export type ChampionshipUltimatePick = {
+    id: string
+    url: string
+    address: string
+    name: string
+    displayTitle?: string
+    playLevel?: number
+    constant?: number
+    coverUrl?: string | null
+}
+
+export type ChampionshipUltimatePicks = Partial<Record<'winter' | 'spring' | 'summer' | 'fall', ChampionshipUltimatePick>>
+
 export type ChampionshipParticipant = {
     handle: string
     displayName: string
@@ -63,6 +76,7 @@ export type ChampionshipEdition = {
     }
     qualification: ChampionshipChartSets
     groupStage: ChampionshipChartSets
+    ultimatePicks?: ChampionshipUltimatePicks
     finalsCharts: {
         separateBrackets: boolean
         standard: ChampionshipChart[]
@@ -197,6 +211,30 @@ const cleanGroup = (value: unknown, index: number): ChampionshipGroup | null => 
     }
 }
 
+const cleanUltimatePicks = (value: unknown): ChampionshipUltimatePicks => {
+    const raw = value && typeof value === 'object' ? value as Record<string, unknown> : {}
+    const output: ChampionshipUltimatePicks = {}
+    for (const season of ['winter', 'spring', 'summer', 'fall'] as const) {
+        const entry = raw[season]
+        if (!entry || typeof entry !== 'object') continue
+        const pick = entry as Record<string, unknown>
+        const address = cleanText(pick.address, 500)
+        const name = cleanText(pick.name, 500)
+        if (!address || !name) continue
+        output[season] = {
+            id: cleanText(pick.id, 80) || `${season.toUpperCase()}-SAVED`,
+            url: cleanText(pick.url, 1000),
+            address,
+            name,
+            displayTitle: cleanText(pick.displayTitle, 200) || undefined,
+            playLevel: Number.isFinite(Number(pick.playLevel)) ? Number(pick.playLevel) : undefined,
+            constant: Number.isFinite(Number(pick.constant)) ? Number(pick.constant) : undefined,
+            coverUrl: cleanText(pick.coverUrl, 1000) || null,
+        }
+    }
+    return output
+}
+
 export function normalizeChampionshipEdition(value: unknown): ChampionshipEdition | null {
     if (!value || typeof value !== 'object') return null
 
@@ -256,6 +294,7 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
         },
         qualification: cleanSets(raw.qualification, 6, 2),
         groupStage: cleanSets(raw.groupStage, 6, 0),
+        ultimatePicks: cleanUltimatePicks(raw.ultimatePicks),
         finalsCharts: {
             separateBrackets: finalsRaw.separateBrackets === true,
             standard: cleanCharts(finalsRaw.standard, 6),
