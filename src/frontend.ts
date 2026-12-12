@@ -610,7 +610,7 @@ throw err;
 }
 function currentSeasonTheme(){var m=new Date().getMonth();return m<2||m===11?'WINTER':m<5?'SPRING':m<8?'SUMMER':'FALL';}
 function previousSeasonTheme(theme){return ({WINTER:'FALL',SPRING:'WINTER',SUMMER:'SPRING',FALL:'SUMMER'})[theme]||'';}
-function applyTheme(theme){if(!['light','dark','system','SEASONAL','WINTER','SPRING','SUMMER','FALL','ULTIMATE'].includes(theme))theme='system';state.theme=theme;var actual=theme==='SEASONAL'?currentSeasonTheme():theme;if(theme==='system')actual=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',actual);document.documentElement.setAttribute('data-season',(['WINTER','SPRING','SUMMER','FALL','ULTIMATE'].includes(actual)?actual:currentSeasonTheme()));$('themeSelect').value=theme;try{localStorage.setItem('xx_theme',theme);}catch(e){}}
+function applyTheme(theme){if(!['light','dark','system','SEASONAL','WINTER','SPRING','SUMMER','FALL','ULTIMATE'].includes(theme))theme='system';state.theme=theme;var actual=theme==='SEASONAL'?currentSeasonTheme():theme;if(theme==='system')actual=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',actual);document.documentElement.setAttribute('data-season',(['SEASONAL','WINTER','SPRING','SUMMER','FALL','ULTIMATE'].includes(theme)?actual:''));$('themeSelect').value=theme;try{localStorage.setItem('xx_theme',theme);}catch(e){}}
 $('themeSelect').addEventListener('change',function(){applyTheme(this.value);});
 if(window.matchMedia)window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',function(){if(state.theme==='system')applyTheme('system');});
 
