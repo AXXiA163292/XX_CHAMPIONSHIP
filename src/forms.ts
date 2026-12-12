@@ -290,34 +290,27 @@ export const roomForms = (
                     tournamentScoringOption,
                     tournamentVisibilityOption,
                 ]
-                : type === 'casualRoom'
+                : type === 'ultimateRoom'
                     ? [
-                        titleOption,
-                        customScoringOption,
-                        customVisibilityOption,
-                        randomOption,
-                        autoStartOption,
+                        editionOption(ultimateEditions, defaultUltimateEdition),
+                        tournamentScoringOption,
+                        tournamentVisibilityOption,
                     ]
-                    : [
-                        tierOption,
-                        customSongsOption,
-                        vocalTypeOption,
-                        autoStartOption,
-                    ],
+                    : type === 'casualRoom'
+                        ? [
+                            titleOption,
+                            customScoringOption,
+                            customVisibilityOption,
+                            randomOption,
+                            autoStartOption,
+                        ]
+                        : [
+                            tierOption,
+                            customSongsOption,
+                            vocalTypeOption,
+                            autoStartOption,
+                        ],
         }))
-
-    if (isTournamentHost && ultimateEditions.length > 0) {
-        forms.push({
-            type: 'ultimateEdition' as RoomType,
-            title: 'ULTIMATE Championship',
-            requireConfirmation: false,
-            options: [
-                editionOption(ultimateEditions, defaultUltimateEdition),
-                tournamentScoringOption,
-                tournamentVisibilityOption,
-            ],
-        })
-    }
 
     return forms
 }
@@ -331,13 +324,13 @@ export const roomFormsForType = (
     availableEditions: string[] = [],
     currentEdition = '',
 ) => {
-    const ultimate = type === 'tournament' && isUltimateEdition(currentEdition)
+    const ultimate = type === 'ultimateRoom' || (type === 'tournament' && isUltimateEdition(currentEdition))
     return roomForms(isTournamentHost, availableEditions)
         .filter((form) => form.type === type)
         .map((form) => ({
             ...form,
-            ...(ultimate ? { title: 'ULTIMATE Championship' } : {}),
-            options: type === 'tournament'
+            ...(ultimate ? { title: 'Ultimate room' } : {}),
+            options: type === 'tournament' || type === 'ultimateRoom'
                 ? [tournamentVisibilityOption]
                 : type === 'casualRoom'
                     ? [
@@ -374,7 +367,7 @@ export type RoomSettings = {
 export const serializeSettings = (s: RoomSettings) => {
     const values = [`type=${s.type}`]
 
-    if (s.type === 'tournament') {
+    if (s.type === 'tournament' || s.type === 'ultimateRoom') {
         values.push(`visibility=${encodeURIComponent(s.visibility)}`)
     }
 
@@ -444,9 +437,11 @@ export function parseSettings(
 
     const rawType = p.get('type') || existing?.type || DEFAULT_TYPE
     const type =
-        rawType === 'groupStage' || rawType === 'final' || rawType === 'ultimateEdition'
+        rawType === 'groupStage' || rawType === 'final'
             ? 'tournament'
-            : rawType
+            : rawType === 'ultimateEdition'
+                ? 'ultimateRoom'
+                : rawType
 
     if (!Object.prototype.hasOwnProperty.call(ROOM_TYPES, type)) {
         return null
@@ -486,7 +481,7 @@ export function parseSettings(
         return null
     }
 
-    if (!open && isUltimateEdition(edition) && group.length > 0) {
+    if (!open && (roomType === 'ultimateRoom' || isUltimateEdition(edition)) && group.length > 0) {
         return null
     }
 
