@@ -101,9 +101,9 @@ ${favicon}
 <style>
 :root{
 color-scheme:light;
---bg:#f7f8fa;--surface:#fff;--surface2:#f0f2f5;--surface3:#e7eaf0;
---ink:#242832;--muted:#737b89;--line:#dfe3e9;
---accent:#a34e79;--accent-soft:#f5eaf0;--accent-light:#c878a1;
+--bg:#f7e8f0;--surface:#fff9fc;--surface2:#f0d9e6;--surface3:#e7c4d7;
+--ink:#55233f;--muted:#9a6f86;--line:#e3bfd2;
+--accent:#a34e79;--accent-soft:#f6dce9;--accent-light:#d69ab9;
 --pink:#a34e79;--discord:#5865f2;--sonolus:#343943;
 --success:#238b5b;--danger:#c94c58;
 --display:'Space Grotesk',sans-serif;--body:'DM Sans',sans-serif;
