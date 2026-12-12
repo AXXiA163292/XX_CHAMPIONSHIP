@@ -1071,7 +1071,7 @@ export class Room extends DurableObject<Env> {
                     } else if (available.length > 0) {
                         seasonalPicks[season] = randomChart(available)
                     } else {
-                        throw new Error(`Ultimate ${season} pool is empty. Check the ${season.toUpperCase()} ${settings.edition.match(/\\d{4}/)?.[0] ?? ''} sheet row and its G1-G6/F1-F4 links and play levels.`)
+                        throw new Error(`Ultimate ${season} pool is empty. Check the ${season.toUpperCase()} ${settings.edition.match(/\d{4}/)?.[0] ?? ''} sheet row and its G1-G6/F1-F4 links and play levels.`)
                     }
                 }
 
