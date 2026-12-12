@@ -1070,16 +1070,22 @@ export class Room extends DurableObject<Env> {
                         seasonalPicks[season] = saved
                     } else if (available.length > 0) {
                         seasonalPicks[season] = randomChart(available)
+                    } else {
+                        throw new Error(`Ultimate ${season} pool is empty. Check the ${season.toUpperCase()} ${settings.edition.match(/\\d{4}/)?.[0] ?? ''} sheet row and its G1-G6/F1-F4 links and play levels.`)
                     }
                 }
 
+                if (!ultimateData.contestWinner || !ultimateData.ultimate) {
+                    throw new Error('Ultimate fixed rounds are incomplete. Both Loved (F1) and ULTIMATE (F2) must be configured.')
+                }
+
                 poolCharts = [
-                    ...(['winter', 'spring', 'summer', 'fall'] as const)
-                        .flatMap((season) =>
-                            seasonalPicks[season] ? [seasonalPicks[season]!] : [],
-                        ),
-                    ...(ultimateData.contestWinner ? [ultimateData.contestWinner] : []),
-                    ...(ultimateData.ultimate ? [ultimateData.ultimate] : []),
+                    seasonalPicks.winter!,
+                    seasonalPicks.spring!,
+                    seasonalPicks.summer!,
+                    seasonalPicks.fall!,
+                    ultimateData.contestWinner,
+                    ultimateData.ultimate,
                 ]
             } else if (settings.type === 'tournament') {
                 const storedEdition = championshipEditions.find(edition => edition.name.toUpperCase() === settings.edition.toUpperCase() || edition.code.toUpperCase() === settings.edition.toUpperCase())
@@ -1175,15 +1181,7 @@ export class Room extends DurableObject<Env> {
         this.st.status = 'selecting'
         this.st.level = null
         this.st.levelInfo = null
-        if (isUltimateTournament(this.st.settings, this.st.edition) && this.st.poolCharts.length > 0) {
-            const firstUltimateChart = this.st.poolCharts[0]!
-            this.st.level = { address: firstUltimateChart.address, name: firstUltimateChart.name }
-            this.st.levelInfo = await fetchLevelInfo(
-                this.st.level,
-                firstUltimateChart.constant,
-                firstUltimateChart.displayTitle,
-            )
-        }
+
         this.st.levelOptions = []
         this.st.round = null
         this.st.results = {}
