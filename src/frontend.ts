@@ -110,7 +110,7 @@ color-scheme:light;
 font-family:var(--body);color:var(--ink);background:var(--bg);
 font-synthesis:none;text-rendering:optimizeLegibility
 }
-html[data-theme="dark"]{
+html[data-theme="WINTER"]{--bg:#edf5fc;--surface:#fff;--surface2:#e1edf7;--surface3:#d2e2f1;--ink:#203247;--muted:#6b8198;--line:#cbdbea;--accent:#477eae;--accent-soft:#dcebf8;--accent-light:#8ab9df;--pink:#477eae}html[data-theme="SPRING"]{--bg:#f7f3f8;--surface:#fff;--surface2:#f0e7f2;--surface3:#e5d8e9;--ink:#30283a;--muted:#82748a;--line:#e1d5e5;--accent:#9872ad;--accent-soft:#eee2f4;--accent-light:#c2a3d2;--pink:#9872ad}html[data-theme="SUMMER"]{--bg:#fff8ed;--surface:#fff;--surface2:#f9ecd5;--surface3:#f0dfbf;--ink:#3b3023;--muted:#88765d;--line:#e9d8bd;--accent:#c47b35;--accent-soft:#f8e6cc;--accent-light:#e4b16e;--pink:#c47b35}html[data-theme="FALL"]{--bg:#f8f0e9;--surface:#fff;--surface2:#efe0d2;--surface3:#e3cdb9;--ink:#3b2b24;--muted:#897267;--line:#e3d0c2;--accent:#a65b38;--accent-soft:#f4dfd1;--accent-light:#d18b65;--pink:#a65b38}html[data-theme="ULTIMATE"]{--bg:#a34e79;--surface:#b9678d;--surface2:#914168;--surface3:#7f3659;--ink:#fff;--muted:#f0cbdc;--line:#c985a7;--accent:#fff;--accent-soft:#f6dce9;--accent-light:#fff;--pink:#fff}html[data-theme="dark"]{
 color-scheme:dark;
 --bg:#111318;--surface:#191c23;--surface2:#20242d;--surface3:#292e39;
 --ink:#f1f2f5;--muted:#9299a8;--line:#303541;
@@ -441,14 +441,14 @@ border-top:1px solid #a34e79;background:#a34e79;box-shadow:0 -5px 20px #0000000a
 
 <div class="pp-input-judgments"><div class="field"><label for="ppPerfect">Perfect</label><input id="ppPerfect" type="number" min="0" step="1" value="1000" required></div><div class="field"><label for="ppGreat">Great</label><input id="ppGreat" type="number" min="0" step="1" value="0" required></div><div class="field"><label for="ppGood">Good</label><input id="ppGood" type="number" min="0" step="1" value="0" required></div><div class="field"><label for="ppBad">Bad</label><input id="ppBad" type="number" min="0" step="1" value="0" required></div><div class="field"><label for="ppMiss">Miss</label><input id="ppMiss" type="number" min="0" step="1" value="0" required></div><div class="field"><label for="ppCombo">Combo</label><input id="ppCombo" type="number" min="0" step="1" value="1000" required></div></div>
 
-</div><div class="form-actions"><button class="button primary" type="submit">Calculate PP</button><span class="status" id="ppStatus" role="status"></span></div></form>
+</div><div class="form-actions"><span class="status" id="ppStatus" role="status"></span></div></form>
 <div class="panel hidden" id="ppResultPanel" style="margin-top:14px"><div class="pp-result" id="ppResultValue">0.0 pp</div><div class="muted" id="ppResultDetails"></div></div></section>
 <section class="panel player-summary hidden" id="myPlayerPanel"><div id="myPlayerContent"></div></section>
 </section>
 <section class="page hidden" id="championshipPage"><div class="page-heading"><div><h1>Championship</h1></div><button class="button primary hidden" id="championshipEditOpen" type="button">Edit</button></div><div class="championship-tabs"><button class="rank-tab active" type="button" data-champ-tab="overview">Overview</button><button class="rank-tab" type="button" data-champ-tab="results">Results</button></div><div id="championshipOverviewTab"><div id="championshipContent"><div class="empty-state">Loading Championship...</div></div></div><div id="championshipResultsTab" class="hidden"><div id="championshipResultsContent"><div class="empty-state">Loading results...</div></div><section class="panel hidden" id="championshipResultsAdmin"><div class="panel-heading"><div><h2>Results Management</h2><p>Enter qualification results and SK!LL values.</p></div></div><div class="field"><label for="champResultsEdition">Edition</label><select id="champResultsEdition"></select></div><div id="champResultsList" class="admin-entry-list"></div><div class="form-actions"><span class="status" id="champResultsSaveStatus" role="status"></span></div></section></div><section class="panel hidden" id="championshipManagement"><div class="panel-heading"><div><h2>Championship Management</h2><p>Manage editions, set lists, song pools, groups and participants.</p></div></div><div id="championshipAdminMount"></div><div class="championship-management-save"><span class="status" id="championshipAdminSaveStatus" role="status"></span><button class="button primary" id="championshipSaveAll" type="button">Save</button></div></section></section>
 <section class="page hidden" id="settingsPage">
 <div class="page-heading"><div><h1>Settings</h1><p>Account and display preferences.</p></div></div>
-<section class="panel"><div class="panel-heading"><div><h2>Appearance</h2><p>Choose the website theme.</p></div></div><div class="field"><label for="themeSelect">Theme</label><select id="themeSelect" class="theme-select"><option value="light">Light</option><option value="dark">Dark</option><option value="system" selected>System</option></select></div></section>
+<section class="panel"><div class="panel-heading"><div><h2>Appearance</h2><p>Choose the website theme.</p></div></div><div class="field"><label for="themeSelect">Theme</label><select id="themeSelect" class="theme-select"><option value="light">Light</option><option value="dark">Dark</option><option value="system" selected>System</option><option value="WINTER">WINTER</option><option value="SPRING">SPRING</option><option value="SUMMER">SUMMER</option><option value="FALL">FALL</option><option value="ULTIMATE">ULTIMATE</option></select><div class="field hidden" id="seasonThemeSyncField" style="margin-top:12px"><label><input id="seasonThemeSync" type="checkbox"> Sync to current season</label></div></div></section>
 <section class="panel" id="playerLoginPanel">
 <div class="panel-heading"><div><h2>Player login</h2><p>Enter your handle to load your ranked profile.</p></div></div>
 <form id="playerLoginForm"><div class="settings-grid"><div class="field"><label for="playerHandle">Sonolus handle</label><input id="playerHandle" type="text" inputmode="numeric" autocomplete="username" maxlength="24" placeholder="Player handle" required></div><div class="field hidden" id="adminPasswordField"><label for="adminPassword">Administrator password</label><input id="adminPassword" type="password" autocomplete="current-password"></div></div>
@@ -603,16 +603,10 @@ if(err&&err.name==='AbortError')throw new Error('The request timed out. Please c
 throw err;
 }).finally(()=>{if(timer)clearTimeout(timer);});
 }
-function applyTheme(theme){
-if(!['light','dark','system'].includes(theme))theme='system';
-state.theme=theme;
-var actual=theme;
-if(theme==='system')actual=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
-document.documentElement.setAttribute('data-theme',actual);
-$('themeSelect').value=theme;
-try{localStorage.setItem('xx_theme',theme);}catch(e){}
-}
-$('themeSelect').addEventListener('change',function(){applyTheme(this.value);});
+function currentSeasonTheme(){var m=new Date().getMonth();return m<2||m===11?'WINTER':m<5?'SPRING':m<8?'SUMMER':'FALL';}
+function previousSeasonTheme(theme){return ({WINTER:'FALL',SPRING:'WINTER',SUMMER:'SPRING',FALL:'SUMMER'})[theme]||'';}
+function applyTheme(theme){if(!['light','dark','system','WINTER','SPRING','SUMMER','FALL','ULTIMATE'].includes(theme))theme='system';state.theme=theme;var actual=theme;if(theme==='system')actual=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',actual);$('themeSelect').value=theme;var seasonal=['WINTER','SPRING','SUMMER','FALL'].includes(theme);$('seasonThemeSyncField').classList.toggle('hidden',!seasonal);if(seasonal){var live=currentSeasonTheme();$('seasonThemeSync').checked=theme===live||theme===previousSeasonTheme(live);}try{localStorage.setItem('xx_theme',theme);localStorage.setItem('xx_theme_sync',String($('seasonThemeSync').checked));}catch(e){}}
+$('themeSelect').addEventListener('change',function(){applyTheme(this.value);});$('seasonThemeSync').addEventListener('change',function(){try{localStorage.setItem('xx_theme_sync',String(this.checked));}catch(e){}if(this.checked)applyTheme(currentSeasonTheme());});
 if(window.matchMedia)window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',function(){if(state.theme==='system')applyTheme('system');});
 
 var champAdminWindow=$('adminChampionshipWindow');if(champAdminWindow){champAdminWindow.classList.remove('admin-window','hidden');$('championshipAdminMount').appendChild(champAdminWindow);}function setPage(page){
@@ -1376,18 +1370,8 @@ if(b)setRankTab(b.getAttribute('data-rank-tab'));
 
 function updatePPPerfect(){var nc=Number($('ppNoteCount').value),other=Number($('ppGreat').value)+Number($('ppGood').value)+Number($('ppBad').value)+Number($('ppMiss').value);if(document.activeElement!==$('ppPerfect'))$('ppPerfect').value=Math.max(0,nc-other);}
 ['ppNoteCount','ppGreat','ppGood','ppBad','ppMiss'].forEach(id=>$(id).addEventListener('input',updatePPPerfect));
-$('ppCalculatorForm').addEventListener('submit',function(e){
-e.preventDefault();
-var payload={rating:Number($('ppRating').value),noteCount:Number($('ppNoteCount').value),perfect:Number($('ppPerfect').value),great:Number($('ppGreat').value),good:Number($('ppGood').value),bad:0,miss:Number($('ppBad').value)+Number($('ppMiss').value),combo:Number($('ppCombo').value),difficulty:$('ppDifficulty').value};
-setStatus($('ppStatus'),'Calculating...',null,0);
-api('/api/pp/calculate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}).then(result=>{
-$('ppResultPanel').classList.remove('hidden');
-$('ppResultValue').textContent=numberText(result.pp,1)+' pp';
-var totalPerfect=Number($('ppPerfect').value),totalGreat=Number($('ppGreat').value),totalGood=Number($('ppGood').value),missed=Number($('ppBad').value)+Number($('ppMiss').value),rawScore=totalPerfect*3+totalGreat*2+totalGood;
-$('ppResultDetails').innerHTML='<div class="pp-result-card"><div class="pp-result-grade">'+(totalPerfect===Number($('ppNoteCount').value)&&missed===0?'ALL PERFECT':missed===0?'FULL COMBO':'CLEAR')+'</div><div class="pp-result-metrics"><div><strong>Constant Value • '+numberText(result.chartRating,2)+'</strong><strong>Chart Weight • '+numberText(result.chartWeight,1)+'pp</strong></div><strong>'+numberText(result.chartWeight,2)+'</strong></div><div class="pp-result-rates"><span>AIM • '+numberText(result.aim*100,1)+'%</span><span>ARC • '+numberText(result.arc*100,1)+'%</span><span>SKILL • '+numberText(result.skill*100,1)+'%</span></div><div class="pp-result-score">Ranked Match • '+intText(rawScore)+'</div></div>';
-setStatus($('ppStatus'),'Calculated.','success');
-}).catch(err=>setStatus($('ppStatus'),err.message||'Could not calculate PP.','error'));
-});
+function calculatePPFromInputs(){var nc=Number($('ppNoteCount').value),combo=Number($('ppCombo').value);if(Number.isFinite(nc)&&Number.isFinite(combo)&&combo>nc){$('ppNoteCount').value=String(combo);nc=combo;}var payload={rating:Number($('ppRating').value),noteCount:nc,perfect:Number($('ppPerfect').value),great:Number($('ppGreat').value),good:Number($('ppGood').value),bad:0,miss:Number($('ppBad').value)+Number($('ppMiss').value),combo:combo,difficulty:$('ppDifficulty').value};if(!Number.isFinite(nc)||nc<1||!Number.isFinite(combo)||combo<0)return;api('/api/pp/calculate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}).then(result=>{$('ppResultPanel').classList.remove('hidden');$('ppResultValue').textContent=numberText(result.pp,1)+' pp';var totalPerfect=Number($('ppPerfect').value),totalGreat=Number($('ppGreat').value),totalGood=Number($('ppGood').value),missed=Number($('ppBad').value)+Number($('ppMiss').value),rawScore=totalPerfect*3+totalGreat*2+totalGood;$('ppResultDetails').innerHTML='<div class="pp-result-card"><div class="pp-result-grade">'+(totalPerfect===nc&&missed===0?'ALL PERFECT':missed===0?'FULL COMBO':'CLEAR')+'</div><div class="pp-result-metrics"><div><strong>Constant Value • '+numberText(result.chartRating,2)+'</strong><strong>Chart Weight • '+numberText(result.chartWeight,1)+'pp</strong></div><strong>'+numberText(result.chartWeight,2)+'</strong></div><div class="pp-result-rates"><span>AIM • '+numberText(result.aim*100,1)+'%</span><span>ARC • '+numberText(result.arc*100,1)+'%</span><span>SKILL • '+numberText(result.skill*100,1)+'%</span></div><div class="pp-result-score">Ranked Match • '+intText(rawScore)+'</div></div>';setStatus($('ppStatus'),'Live calculation.','success');}).catch(err=>setStatus($('ppStatus'),err.message||'Could not calculate PP.','error'));}
+$('ppCalculatorForm').addEventListener('submit',function(e){e.preventDefault();calculatePPFromInputs();});['ppRating','ppNoteCount','ppDifficulty','ppPerfect','ppGreat','ppGood','ppBad','ppMiss','ppCombo'].forEach(function(id){$(id).addEventListener('input',calculatePPFromInputs);$(id).addEventListener('change',calculatePPFromInputs);});
 var championshipPreviewAudios=[];
 function fadeChampionshipPreviews(){
 championshipPreviewAudios=championshipPreviewAudios.filter(function(audio){
