@@ -1060,7 +1060,7 @@ export class Room extends DurableObject<Env> {
                 )
                 ultimateParticipants = storedUltimateEdition?.participants.map(participant => participant.handle) ?? []
 
-                const year = settings.edition.match(/\\d{4}/)?.[0]
+                const year = settings.edition.match(/\d{4}/)?.[0]
                 const seasons = ['winter', 'spring', 'summer', 'fall'] as const
                 const seasonCounts: Record<string, number> = {}
 
@@ -1096,7 +1096,7 @@ export class Room extends DurableObject<Env> {
 
                             try {
                                 const parsed = new URL(rawUrl.replace(/^sonolus:\/\//i, 'https://'))
-                                const match = parsed.pathname.match(/\\/levels\\/([^/]+)\\/?$/i)
+                                const match = parsed.pathname.match(/\/levels\/([^/]+)\/?$/i)
                                 const name = match ? decodeURIComponent(match[1]!) : ''
                                 if (!name) continue
 
