@@ -1157,7 +1157,7 @@ export class Room extends DurableObject<Env> {
         this.st.ultimateRoundIndex = 0
         this.st.ultimatePicksSaved = hadSavedUltimatePicks
         this.st.poolCharts = poolCharts
-        this.st.suggestions = suggestionsFromCharts(poolCharts, host.id)
+        this.st.suggestions = isUltimateTournament(settings, settings.edition) ? [] : suggestionsFromCharts(poolCharts, host.id)
 
         this.st.createdAt = Date.now()
         this.st.configured = true
@@ -1174,6 +1174,15 @@ export class Room extends DurableObject<Env> {
         this.st.status = 'selecting'
         this.st.level = null
         this.st.levelInfo = null
+        if (isUltimateTournament(this.st.settings, this.st.edition) && this.st.poolCharts.length > 0) {
+            const firstUltimateChart = this.st.poolCharts[0]!
+            this.st.level = { address: firstUltimateChart.address, name: firstUltimateChart.name }
+            this.st.levelInfo = await fetchLevelInfo(
+                this.st.level,
+                firstUltimateChart.constant,
+                firstUltimateChart.displayTitle,
+            )
+        }
         this.st.levelOptions = []
         this.st.round = null
         this.st.results = {}
@@ -1181,6 +1190,7 @@ export class Room extends DurableObject<Env> {
         this.st.history = []
 
         await this.save()
+        if (isUltimateTournament(this.st.settings, this.st.edition) && this.st.level) this.sendLevel()
         await this.syncLobby()
         await this.scheduleNextAlarm()
         this.diag('configured', { poolCount: poolCharts.length })
