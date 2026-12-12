@@ -1014,7 +1014,7 @@ export async function getEditionData(
 }
 
 function parseEditionPlayLevel(value: unknown): number | null {
-    const raw = normalizeId(value).replace(',', '.').replace(/\+$/, '')
+    const raw = normalizeId(value).replace(',', '.')
 
     if (!raw) return null
 
