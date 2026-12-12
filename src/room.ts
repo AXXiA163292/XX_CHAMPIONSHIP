@@ -2638,6 +2638,7 @@ export class Room extends DurableObject<Env> {
                     state.settings.type,
                     this.hostIsTournament(),
                     state.editionOptions,
+                    state.edition,
                 ),
                 ...(isOwner ? [closeRoomForm] : []),
             ],
