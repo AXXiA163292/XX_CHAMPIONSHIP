@@ -2447,7 +2447,7 @@ export class Room extends DurableObject<Env> {
             if (!edition) return
             edition.ultimatePicks = edition.ultimatePicks ?? {}
             if (edition.ultimatePicks[season]) return
-            edition.ultimatePicks[season] = chart
+            edition.ultimatePicks[season] = { ...chart, displayTitle: this.st.levelInfo?.title || chart.displayTitle, coverUrl: this.st.levelInfo?.coverUrl ?? chart.coverUrl ?? null }
             await writeChampionshipStore(this.env, store)
             this.st.ultimatePicksSaved = ['winter', 'spring', 'summer', 'fall'].every(key => Boolean(edition.ultimatePicks?.[key as 'winter' | 'spring' | 'summer' | 'fall']))
             await this.save()
