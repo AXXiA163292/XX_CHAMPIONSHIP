@@ -258,7 +258,7 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
         groupStage: cleanSets(raw.groupStage, 6, 0),
         finalsCharts: {
             separateBrackets: finalsRaw.separateBrackets === true,
-            standard: cleanCharts(finalsRaw.standard, 4),
+            standard: cleanCharts(finalsRaw.standard, 6),
             upper: cleanCharts(finalsRaw.upper, 4),
             lower: cleanCharts(finalsRaw.lower, 4),
         },
