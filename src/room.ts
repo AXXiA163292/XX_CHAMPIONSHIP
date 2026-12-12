@@ -1127,10 +1127,30 @@ export class Room extends DurableObject<Env> {
                     }
                 }
 
+                const ratedPool = await Promise.all(poolCharts.map(async chart => ({
+                    chart,
+                    info: await fetchLevelInfo(
+                        { address: chart.address, name: chart.name },
+                        undefined,
+                        chart.displayTitle,
+                    ),
+                })))
+                const excludedCharts = ratedPool
+                    .filter(({ info }) => !info || info.rating === null || info.rating < 32)
+                    .map(({ chart, info }) => ({ id: chart.id, rating: info?.rating ?? null }))
+                poolCharts = ratedPool
+                    .filter(({ info }) => info?.rating !== null && info?.rating !== undefined && info.rating >= 32)
+                    .map(({ chart }) => chart)
+                for (const season of seasons) {
+                    seasonCounts[season] = poolCharts.filter(chart => chart.id.startsWith(`${season.toUpperCase()}-`)).length
+                }
+
                 console.log('[ULTIMATE SEASON POOL]', {
                     edition: settings.edition,
                     source: 'seasonal Championship editions',
+                    minimumRating: 32,
                     seasons: seasonCounts,
+                    excluded: excludedCharts,
                     selected: poolCharts.map(chart => chart.id),
                 })
             } else if (settings.type === 'tournament') {
