@@ -326,7 +326,23 @@ export async function readChampionshipStore(env: Env): Promise<ChampionshipStore
     if (!object) return normalizeChampionshipStore(null)
 
     try {
-        return normalizeChampionshipStore(await object.json<unknown>())
+        const raw = await object.json<unknown>()
+        const store = normalizeChampionshipStore(raw)
+        const hasLegacyPicks = raw && typeof raw === 'object'
+            && Array.isArray((raw as { editions?: unknown }).editions)
+            && (raw as { editions: unknown[] }).editions.some(
+                edition => !!edition && typeof edition === 'object'
+                    && Object.prototype.hasOwnProperty.call(edition, 'ultimatePicks'),
+            )
+
+        if (hasLegacyPicks) {
+            await bucket.put(CHAMPIONSHIP_STORE_KEY, JSON.stringify(store), {
+                httpMetadata: { contentType: 'application/json' },
+            })
+            console.log('[Championship] Removed legacy persistent Ultimate picks.')
+        }
+
+        return store
     } catch (error) {
         console.error('[Championship] Could not read edition store:', error)
         return normalizeChampionshipStore(null)
