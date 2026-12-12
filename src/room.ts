@@ -1154,6 +1154,11 @@ export class Room extends DurableObject<Env> {
             ultimateData = null
             hadSavedUltimatePicks = false
             poolCharts = []
+
+            if (isUltimateTournament(settings, settings.edition)) {
+                console.error('[ROOM CONFIG] ULTIMATE room was not started because its six round picks could not be loaded.')
+                return false
+            }
         }
 
         this.st.edition = isOpenType(settings.type) ? '' : settings.edition
