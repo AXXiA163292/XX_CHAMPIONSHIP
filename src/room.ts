@@ -33,7 +33,7 @@ import {
     type RoundKind,
     type RoundRecord,
 } from './scoring.ts'
-import { readChampionshipEditions, readChampionshipStore, writeChampionshipStore } from './championship.ts'
+import { readChampionshipStore, writeChampionshipStore } from './championship.ts'
 import {
     getLiveEdition,
     pickRankedLevel,
@@ -609,7 +609,7 @@ export class Room extends DurableObject<Env> {
                     ? saved.ultimateParticipants.filter((x): x is string => typeof x === 'string')
                     : [],
                 ultimateRoundIndex: Number.isInteger(saved?.ultimateRoundIndex)
-                    ? Math.max(0, Math.min(6, saved!.ultimateRoundIndex as number))
+                    ? Math.max(0, Math.min(cleanPoolCharts(saved?.poolCharts).length, saved!.ultimateRoundIndex as number))
                     : 0,
                 ultimatePicksSaved: saved?.ultimatePicksSaved === true,
                 reserved: saved?.reserved ?? null,
@@ -1009,10 +1009,12 @@ export class Room extends DurableObject<Env> {
             settings.title = defaultCustomRoomTitle(host.name)
         }
 
-        const championshipEditions = (await readChampionshipEditions(this.env).catch((error) => {
+        const championshipStore = await readChampionshipStore(this.env).catch((error) => {
             console.error('[ROOM CONFIG] Could not load Championship editions:', error)
-            return []
-        })).filter(edition => edition.active)
+            return null
+        })
+        const allChampionshipEditions = championshipStore?.editions ?? []
+        const championshipEditions = allChampionshipEditions.filter(edition => edition.active)
         const requestedName = (settings.edition || getLiveEdition()).trim().toUpperCase()
         const requestedStoredEdition = championshipEditions.find(edition => edition.name.toUpperCase() === requestedName || edition.code.toUpperCase() === requestedName)
         const editionOptions = championshipEditions.map(edition => edition.name)
@@ -1052,39 +1054,79 @@ export class Room extends DurableObject<Env> {
 
         try {
             if (isUltimateTournament(settings, settings.edition)) {
-                const storedUltimateEdition = championshipEditions.find(
+                const storedUltimateEdition = allChampionshipEditions.find(
                     edition => edition.name.toUpperCase() === settings.edition.toUpperCase()
                         || edition.code.toUpperCase() === settings.edition.toUpperCase(),
                 )
-                const savedPicks = storedUltimateEdition?.ultimatePicks ?? {}
-
-                hadSavedUltimatePicks = ['winter', 'spring', 'summer', 'fall'].every(
-                    season => Boolean(savedPicks[season as keyof typeof savedPicks]),
-                )
                 ultimateParticipants = storedUltimateEdition?.participants.map(participant => participant.handle) ?? []
 
-                poolCharts = (['winter', 'spring', 'summer', 'fall'] as const).flatMap(season => {
-                    const saved = savedPicks[season]
-                    if (!saved?.address || !saved?.name) return []
+                const year = settings.edition.match(/\\d{4}/)?.[0]
+                const seasons = ['winter', 'spring', 'summer', 'fall'] as const
+                const seasonCounts: Record<string, number> = {}
 
-                    return [{
-                        id: saved.id || season.toUpperCase(),
-                        url: saved.url || `sonolus://${saved.address}/levels/${saved.name}`,
-                        address: saved.address,
-                        name: saved.name,
-                        displayTitle: saved.displayTitle || saved.name,
-                        playLevel: saved.playLevel,
-                        constant: saved.constant,
-                        coverUrl: saved.coverUrl || null,
-                    }]
-                })
+                if (year) {
+                    for (const season of seasons) {
+                        const seasonName = `${season.toUpperCase()} ${year}`
+                        const seasonCode = `${({ winter: 'W', spring: 'S', summer: 'U', fall: 'F' } as const)[season]}${year.slice(-2)}`
+                        const seasonEdition = allChampionshipEditions.find(
+                            edition => edition.name.trim().toUpperCase() === seasonName
+                                || edition.code.trim().toUpperCase() === seasonCode,
+                        )
+
+                        if (!seasonEdition) {
+                            seasonCounts[season] = 0
+                            continue
+                        }
+
+                        const groupCharts = seasonEdition.groupStage.enabled
+                            ? [...seasonEdition.groupStage.A, ...seasonEdition.groupStage.B]
+                            : [...seasonEdition.groupStage.A]
+                        const finals = seasonEdition.finalsCharts
+                        const finalCharts = finals.separateBrackets
+                            ? [...finals.upper, ...finals.lower]
+                            : finals.standard.length
+                                ? [...finals.standard]
+                                : [...finals.lower, ...finals.upper]
+                        const sourceCharts = [...groupCharts, ...finalCharts]
+                        const seen = new Set<string>()
+
+                        for (const [index, chart] of sourceCharts.entries()) {
+                            const rawUrl = String(chart.url ?? '').trim()
+                            if (!rawUrl) continue
+
+                            try {
+                                const parsed = new URL(rawUrl.replace(/^sonolus:\/\//i, 'https://'))
+                                const match = parsed.pathname.match(/\\/levels\\/([^/]+)\\/?$/i)
+                                const name = match ? decodeURIComponent(match[1]!) : ''
+                                if (!name) continue
+
+                                const key = `${parsed.origin.toLowerCase()}|${name.toLowerCase()}`
+                                if (seen.has(key)) continue
+                                seen.add(key)
+
+                                poolCharts.push({
+                                    id: `${season.toUpperCase()}-${chart.id || index + 1}`,
+                                    url: rawUrl,
+                                    address: parsed.origin,
+                                    name,
+                                    displayTitle: chart.title || name,
+                                    coverUrl: chart.jacketUrl || null,
+                                })
+                            } catch (error) {
+                                console.warn('[ULTIMATE SEASON POOL] Skipping invalid chart URL:', seasonName, chart.id, rawUrl, error)
+                            }
+                        }
+
+                        seasonCounts[season] = poolCharts.filter(chart => chart.id.startsWith(`${season.toUpperCase()}-`)).length
+                    }
+                }
+
+                hadSavedUltimatePicks = seasons.every(season => (seasonCounts[season] ?? 0) > 0)
 
                 console.log('[ULTIMATE SEASON POOL]', {
                     edition: settings.edition,
-                    source: 'frontend Championship store',
-                    seasons: Object.fromEntries(
-                        (['winter', 'spring', 'summer', 'fall'] as const).map(season => [season, savedPicks[season] ? 1 : 0]),
-                    ),
+                    source: 'seasonal Championship editions',
+                    seasons: seasonCounts,
                     selected: poolCharts.map(chart => chart.id),
                 })
             } else if (settings.type === 'tournament') {
