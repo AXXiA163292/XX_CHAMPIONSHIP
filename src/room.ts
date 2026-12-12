@@ -36,7 +36,6 @@ import {
 import { readChampionshipEditions, readChampionshipStore, writeChampionshipStore } from './championship.ts'
 import {
     getLiveEdition,
-    getUltimateEditionData,
     pickRankedLevel,
     type EditionData,
     type RankedTier,
@@ -1047,48 +1046,44 @@ export class Room extends DurableObject<Env> {
         }
 
         let editionData: EditionData | null = null
-        let ultimateData: Awaited<ReturnType<typeof getUltimateEditionData>> | null = null
+        let ultimateParticipants: string[] = []
         let hadSavedUltimatePicks = false
         let poolCharts: SheetChart[] = []
 
         try {
             if (isUltimateTournament(settings, settings.edition)) {
-                const year = settings.edition.match(/\d{4}/)?.[0] ?? String(new Date().getFullYear())
-                ultimateData = await getUltimateEditionData(`ULTIMATE ${year}`)
-
                 const storedUltimateEdition = championshipEditions.find(
-                    edition => edition.name.toUpperCase() === ultimateData!.edition.toUpperCase(),
+                    edition => edition.name.toUpperCase() === settings.edition.toUpperCase()
+                        || edition.code.toUpperCase() === settings.edition.toUpperCase(),
                 )
                 const savedPicks = storedUltimateEdition?.ultimatePicks ?? {}
 
                 hadSavedUltimatePicks = ['winter', 'spring', 'summer', 'fall'].every(
                     season => Boolean(savedPicks[season as keyof typeof savedPicks]),
                 )
+                ultimateParticipants = storedUltimateEdition?.participants.map(participant => participant.handle) ?? []
 
-                const seasonalPicks: SheetChart[] = []
+                poolCharts = (['winter', 'spring', 'summer', 'fall'] as const).flatMap(season => {
+                    const saved = savedPicks[season]
+                    if (!saved?.address || !saved?.name) return []
 
-                for (const season of ['winter', 'spring', 'summer', 'fall'] as const) {
-                    const saved = savedPicks?.[season]
-                    const available = ultimateData.seasons[season]
-
-                    if (saved && saved.address && saved.name) {
-                        seasonalPicks.push(saved)
-                    } else if (available.length > 0) {
-                        seasonalPicks.push(randomChart(available))
-                    }
-                }
-
-                poolCharts = [
-                    ...seasonalPicks,
-                    ...(ultimateData.contestWinner ? [ultimateData.contestWinner] : []),
-                    ...(ultimateData.ultimate ? [ultimateData.ultimate] : []),
-                ]
+                    return [{
+                        id: saved.id || season.toUpperCase(),
+                        url: saved.url || `sonolus://${saved.address}/levels/${saved.name}`,
+                        address: saved.address,
+                        name: saved.name,
+                        displayTitle: saved.displayTitle || saved.name,
+                        playLevel: saved.playLevel,
+                        constant: saved.constant,
+                        coverUrl: saved.coverUrl || null,
+                    }]
+                })
 
                 console.log('[ULTIMATE SEASON POOL]', {
                     edition: settings.edition,
-                    sourceEdition: ultimateData.edition,
+                    source: 'frontend Championship store',
                     seasons: Object.fromEntries(
-                        Object.entries(ultimateData.seasons).map(([season, charts]) => [season, charts.length]),
+                        (['winter', 'spring', 'summer', 'fall'] as const).map(season => [season, savedPicks[season] ? 1 : 0]),
                     ),
                     selected: poolCharts.map(chart => chart.id),
                 })
@@ -1156,7 +1151,7 @@ export class Room extends DurableObject<Env> {
             )
 
             editionData = null
-            ultimateData = null
+            ultimateParticipants = []
             hadSavedUltimatePicks = false
             poolCharts = []
 
@@ -1169,7 +1164,7 @@ export class Room extends DurableObject<Env> {
         this.st.divisions = editionData
             ? cleanDivisions(editionData.divisions)
             : {}
-        this.st.ultimateParticipants = ultimateData?.participants ?? []
+        this.st.ultimateParticipants = ultimateParticipants
         this.st.ultimateRoundIndex = 0
         this.st.ultimatePicksSaved = hadSavedUltimatePicks
         this.st.poolCharts = poolCharts
