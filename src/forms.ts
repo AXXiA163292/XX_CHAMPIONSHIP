@@ -272,9 +272,12 @@ export const roomForms = (
     currentEdition?: string,
 ) => {
     const editions = normalizeEditionsList(availableEditions)
-    const defaultEdition = resolvePreselectedEdition(editions, currentEdition)
+    const seasonalEditions = editions.filter((edition) => !isUltimateEdition(edition))
+    const ultimateEditions = editions.filter(isUltimateEdition)
+    const defaultSeasonalEdition = resolvePreselectedEdition(seasonalEditions, currentEdition)
+    const defaultUltimateEdition = resolvePreselectedEdition(ultimateEditions, currentEdition)
 
-    return (Object.keys(ROOM_TYPES) as RoomType[])
+    const forms = (Object.keys(ROOM_TYPES) as RoomType[])
         .filter((type) => isTournamentHost || isOpenType(type))
         .map((type) => ({
             type,
@@ -282,7 +285,7 @@ export const roomForms = (
             requireConfirmation: false,
             options: type === 'tournament'
                 ? [
-                    editionOption(editions, defaultEdition),
+                    editionOption(seasonalEditions, defaultSeasonalEdition),
                     groupOption,
                     tournamentScoringOption,
                     tournamentVisibilityOption,
@@ -302,6 +305,21 @@ export const roomForms = (
                         autoStartOption,
                     ],
         }))
+
+    if (isTournamentHost && ultimateEditions.length > 0) {
+        forms.push({
+            type: 'ultimateEdition' as RoomType,
+            title: 'ULTIMATE Championship',
+            requireConfirmation: false,
+            options: [
+                editionOption(ultimateEditions, defaultUltimateEdition),
+                tournamentScoringOption,
+                tournamentVisibilityOption,
+            ],
+        })
+    }
+
+    return forms
 }
 
 /**
