@@ -165,8 +165,8 @@ const fresh = (): RoomState => ({
 const ROUND_SLOT_ID_RE = /^(?:G[1-6]|F[1-4])$/i
 
 const isUltimateTournament = (settings: RoomSettings, edition = ''): boolean =>
-    (settings.type === 'ultimateRoom' || settings.type === 'tournament') &&
-    isUltimateEdition(edition || settings.edition)
+    settings.type === 'ultimateRoom' ||
+    (settings.type === 'tournament' && isUltimateEdition(edition || settings.edition))
 
 const isGroupTournament = (settings: RoomSettings, edition = ''): boolean =>
     settings.type === 'tournament' &&
@@ -1053,7 +1053,8 @@ export class Room extends DurableObject<Env> {
 
         try {
             if (isUltimateTournament(settings, settings.edition)) {
-                ultimateData = await getUltimateEditionData(settings.edition)
+                const year = settings.edition.match(/\d{4}/)?.[0] ?? String(new Date().getFullYear())
+                ultimateData = await getUltimateEditionData(`ULTIMATE ${year}`)
 
                 const storedUltimateEdition = championshipEditions.find(
                     edition => edition.name.toUpperCase() === ultimateData!.edition.toUpperCase(),
@@ -1064,33 +1065,33 @@ export class Room extends DurableObject<Env> {
                     season => Boolean(savedPicks[season as keyof typeof savedPicks]),
                 )
 
-                const seasonalPicks: Partial<Record<'winter' | 'spring' | 'summer' | 'fall', SheetChart>> = {}
+                const seasonalPicks: SheetChart[] = []
 
                 for (const season of ['winter', 'spring', 'summer', 'fall'] as const) {
                     const saved = savedPicks?.[season]
                     const available = ultimateData.seasons[season]
 
                     if (saved && saved.address && saved.name) {
-                        seasonalPicks[season] = saved
+                        seasonalPicks.push(saved)
                     } else if (available.length > 0) {
-                        seasonalPicks[season] = randomChart(available)
-                    } else {
-                        throw new Error(`Ultimate ${season} pool is empty. Check the ${season.toUpperCase()} ${settings.edition.match(/\d{4}/)?.[0] ?? ''} sheet row and its G1-G6/F1-F4 links and play levels.`)
+                        seasonalPicks.push(randomChart(available))
                     }
                 }
 
-                if (!ultimateData.contestWinner || !ultimateData.ultimate) {
-                    throw new Error('Ultimate fixed rounds are incomplete. Both Loved (F1) and ULTIMATE (F2) must be configured.')
-                }
-
                 poolCharts = [
-                    seasonalPicks.winter!,
-                    seasonalPicks.spring!,
-                    seasonalPicks.summer!,
-                    seasonalPicks.fall!,
-                    ultimateData.contestWinner,
-                    ultimateData.ultimate,
+                    ...seasonalPicks,
+                    ...(ultimateData.contestWinner ? [ultimateData.contestWinner] : []),
+                    ...(ultimateData.ultimate ? [ultimateData.ultimate] : []),
                 ]
+
+                console.log('[ULTIMATE SEASON POOL]', {
+                    edition: settings.edition,
+                    sourceEdition: ultimateData.edition,
+                    seasons: Object.fromEntries(
+                        Object.entries(ultimateData.seasons).map(([season, charts]) => [season, charts.length]),
+                    ),
+                    selected: poolCharts.map(chart => chart.id),
+                })
             } else if (settings.type === 'tournament') {
                 const storedEdition = championshipEditions.find(edition => edition.name.toUpperCase() === settings.edition.toUpperCase() || edition.code.toUpperCase() === settings.edition.toUpperCase())
                 if (storedEdition) {
@@ -1160,8 +1161,7 @@ export class Room extends DurableObject<Env> {
             poolCharts = []
 
             if (isUltimateTournament(settings, settings.edition)) {
-                console.error('[ROOM CONFIG] ULTIMATE room was not started because its six round picks could not be loaded.')
-                return false
+                console.error('[ROOM CONFIG] ULTIMATE room will open with an empty song pool because its edition data could not be loaded.')
             }
         }
 
