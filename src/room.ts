@@ -181,7 +181,11 @@ const getRoomTitle = (settings: RoomSettings, edition = '', hostName = '') => {
         return 'Ranked Match'
     }
 
-    if (settings.type === 'tournament' || settings.type === 'ultimateRoom') {
+    if (settings.type === 'ultimateRoom') {
+        return `XX! ULTIMATE Championship ${year}`
+    }
+
+    if (settings.type === 'tournament') {
         if (isUltimateEdition(selectedEdition)) {
             return `XX! ULTIMATE Championship ${year}`
         }
