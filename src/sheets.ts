@@ -1040,8 +1040,10 @@ export async function getUltimateEditionData(
     } = parseIndexSheet(rows)
 
     const edition = normalizeEditionLabel(requestedEdition)
+    const ultimateMatch = edition.match(/^(?=.*\bULTIMATE\b).*?(\d{4}).*$/)
+    const sheetEdition = ultimateMatch ? `ULTIMATE ${ultimateMatch[1]}` : ''
 
-    if (!/^ULTIMATE\s+\d{4}$/.test(edition)) {
+    if (!ultimateMatch) {
         return {
             edition,
             seasons: {
@@ -1057,10 +1059,10 @@ export async function getUltimateEditionData(
     }
 
     const ultimateRow = dataRows.find(
-        row => normalizeEditionLabel(row[editionCol]) === edition,
+        row => normalizeEditionLabel(row[editionCol]) === sheetEdition,
     )
 
-    const year = edition.match(/\d{4}$/)![0]
+    const year = ultimateMatch[1]!
 
     const getRow = (name: string) =>
         dataRows.find(
