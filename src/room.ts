@@ -2353,7 +2353,7 @@ export class Room extends DurableObject<Env> {
                     await this.savePlayedUltimatePick(state.poolCharts[completedIndex]!)
                     state.ultimateRoundIndex++
 
-                    if (state.ultimateRoundIndex < state.poolCharts.length - 1) {
+                    if (state.ultimateRoundIndex < state.poolCharts.length) {
                         state.level = null
                         state.levelInfo = null
                         state.levelOptions = []
