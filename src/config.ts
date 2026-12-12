@@ -42,6 +42,7 @@ export const RANKED_POINTS = {
 
 export const ROOM_TYPES = {
     tournament: 'Tournament Room',
+    ultimateRoom: 'Ultimate room',
     casualRoom: 'Custom Room',
     rankedRoom: 'Ranked Match',
 } as const
