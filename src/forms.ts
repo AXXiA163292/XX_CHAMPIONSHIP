@@ -329,11 +329,14 @@ export const roomFormsForType = (
     type: RoomType,
     isTournamentHost = false,
     availableEditions: string[] = [],
+    currentEdition = '',
 ) => {
+    const ultimate = type === 'tournament' && isUltimateEdition(currentEdition)
     return roomForms(isTournamentHost, availableEditions)
         .filter((form) => form.type === type)
         .map((form) => ({
             ...form,
+            ...(ultimate ? { title: 'ULTIMATE Championship' } : {}),
             options: type === 'tournament'
                 ? [tournamentVisibilityOption]
                 : type === 'casualRoom'
