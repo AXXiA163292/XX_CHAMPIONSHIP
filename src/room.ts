@@ -165,7 +165,7 @@ const fresh = (): RoomState => ({
 const ROUND_SLOT_ID_RE = /^(?:G[1-6]|F[1-4])$/i
 
 const isUltimateTournament = (settings: RoomSettings, edition = ''): boolean =>
-    settings.type === 'tournament' &&
+    (settings.type === 'ultimateRoom' || settings.type === 'tournament') &&
     isUltimateEdition(edition || settings.edition)
 
 const isGroupTournament = (settings: RoomSettings, edition = ''): boolean =>
@@ -181,9 +181,9 @@ const getRoomTitle = (settings: RoomSettings, edition = '', hostName = '') => {
         return 'Ranked Match'
     }
 
-    if (settings.type === 'tournament') {
+    if (settings.type === 'tournament' || settings.type === 'ultimateRoom') {
         if (isUltimateEdition(selectedEdition)) {
-            return `XX! Ultimate Championship ${year}`
+            return `XX! ULTIMATE Championship ${year}`
         }
 
         const cleanGroup = (settings.group ?? '').trim()
@@ -690,13 +690,14 @@ export class Room extends DurableObject<Env> {
             const storedRoomType = String(this.st.settings.type)
             if (
                 storedRoomType === 'groupStage' ||
-                storedRoomType === 'final' ||
-                storedRoomType === 'ultimateEdition'
+                storedRoomType === 'final'
             ) {
                 this.st.settings.type = 'tournament'
+            } else if (storedRoomType === 'ultimateEdition') {
+                this.st.settings.type = 'ultimateRoom'
             }
 
-            if (!['tournament', 'casualRoom', 'rankedRoom'].includes(this.st.settings.type)) {
+            if (!['tournament', 'ultimateRoom', 'casualRoom', 'rankedRoom'].includes(this.st.settings.type)) {
                 this.st.settings.type = 'casualRoom'
             }
 
@@ -829,7 +830,7 @@ export class Room extends DurableObject<Env> {
     }
 
     private roomLifespanMs(): number {
-        return this.st.settings.type === 'tournament'
+        return this.st.settings.type === 'tournament' || this.st.settings.type === 'ultimateRoom'
             ? TOURNAMENT_EMPTY_ROOM_TTL_MS
             : MAX_ROOM_LIFESPAN_MS
     }
@@ -877,7 +878,7 @@ export class Room extends DurableObject<Env> {
 
         const connected = this.activeSocketCount()
         const defaultIdleDelay = connected === 0
-            ? this.st.settings.type === 'tournament'
+            ? this.st.settings.type === 'tournament' || this.st.settings.type === 'ultimateRoom'
                 ? maxRemaining
                 : EMPTY_ROOM_TTL_MS
             : maxRemaining
@@ -1548,7 +1549,7 @@ export class Room extends DurableObject<Env> {
                     roundMode: 'tournament',
                 }
 
-                if (state.settings.type === 'tournament') {
+                if (state.settings.type === 'tournament' || state.settings.type === 'ultimateRoom') {
                     nextSettings.visibility =
                         parsed.visibility === 'public' ? 'public' : 'locked'
                 }
