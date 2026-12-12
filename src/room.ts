@@ -2148,6 +2148,27 @@ export class Room extends DurableObject<Env> {
 
                 this.sendAll({ type: 'updateLevel', level: state.level })
                 this.sendAll({ type: 'updateLevelOptions', levelOptions: [] })
+            } else if (isUltimateTournament(state.settings, state.edition)) {
+                const pick = state.poolCharts[state.ultimateRoundIndex]
+                if (!pick) return this.resync(uid)
+
+                state.level = { address: pick.address, name: pick.name }
+                const info = await fetchLevelInfo(state.level, pick.constant, pick.displayTitle)
+                state.levelInfo = {
+                    title: pick.displayTitle ?? info?.title ?? pick.name,
+                    firstTag: pick.difficulty ?? info?.firstTag ?? '',
+                    rating: pick.playLevel ?? info?.rating ?? null,
+                    constant: pick.constant ?? info?.constant ?? null,
+                    constantSource: pick.constantSource ?? info?.constantSource,
+                    noteCount: pick.noteCount ?? info?.noteCount ?? null,
+                    judgment: pick.judgment ?? info?.judgment ?? null,
+                    difficulty: pick.difficulty ?? info?.difficulty ?? '',
+                    coverUrl: pick.coverUrl ?? info?.coverUrl ?? null,
+                }
+                state.levelOptions = []
+                this.sendAll({ type: 'updateLevel', level: state.level })
+                this.sendAll({ type: 'updateLevelOptions', levelOptions: [] })
+                await this.save()
             } else if (
                 state.settings.type === 'casualRoom' &&
                 state.settings.random
@@ -2329,16 +2350,12 @@ export class Room extends DurableObject<Env> {
                     await this.savePlayedUltimatePick(state.poolCharts[completedIndex]!)
                     state.ultimateRoundIndex++
 
-                    if (state.ultimateRoundIndex < state.poolCharts.length) {
-                        const nextChart = state.poolCharts[state.ultimateRoundIndex]!
-                        state.level = { address: nextChart.address, name: nextChart.name }
-                        state.levelInfo = await fetchLevelInfo(
-    state.level,
-    nextChart.constant,
-    nextChart.displayTitle,
-)
+                    if (state.ultimateRoundIndex < state.poolCharts.length - 1) {
+                        state.level = null
+                        state.levelInfo = null
                         state.levelOptions = []
-                        this.sendLevel()
+                        this.sendAll({ type: 'updateLevel', level: null })
+                        this.sendAll({ type: 'updateLevelOptions', levelOptions: [] })
                     }
                 }
             }
