@@ -1192,7 +1192,7 @@ export async function getUltimateEditionData(
     if (contestWinner) {
         for (const season of ['winter', 'spring', 'summer', 'fall'] as const) {
             seasons[season] = seasons[season].filter(chart =>
-                chart.address.replace(/\\/+$/, '').toLowerCase() !== contestWinner.address.replace(/\\/+$/, '').toLowerCase() ||
+                chart.address.replace(/\/+$/, '').toLowerCase() !== contestWinner.address.replace(/\/+$/, '').toLowerCase() ||
                 chart.name.trim().toLowerCase() !== contestWinner.name.trim().toLowerCase(),
             )
         }
