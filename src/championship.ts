@@ -105,15 +105,20 @@ const cleanPeriod = (value: unknown): PhasePeriod => {
 const cleanChart = (value: unknown, index: number, maxAlternateUrls = 0): ChampionshipChart | null => {
     if (!value || typeof value !== 'object') return null
     const raw = value as Record<string, unknown>
-    const url = cleanText(raw.url, 1000)
+    const input = cleanText(raw.url, 1000)
+    let url = input
+    let title = cleanText(raw.title, 120)
     if (url) {
         try {
             const parsed = new URL(url.replace(/^sonolus:\/\//i, 'https://'))
-            if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null
-        } catch { return null }
+            if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('Invalid chart URL')
+        } catch {
+            title = input.slice(0, 120)
+            url = ''
+        }
     }
     const alternateUrls = Array.isArray(raw.alternateUrls) ? raw.alternateUrls.slice(0, maxAlternateUrls).map(value => cleanText(value, 1000)) : []
-    return { id: cleanText(raw.id, 48) || `chart-${index + 1}`, url, title: cleanText(raw.title, 120), jacketUrl: cleanText(raw.jacketUrl, 1000), ...(alternateUrls.some(Boolean) ? { alternateUrls } : {}) }
+    return { id: cleanText(raw.id, 48) || `chart-${index + 1}`, url, title, jacketUrl: cleanText(raw.jacketUrl, 1000), ...(alternateUrls.some(Boolean) ? { alternateUrls } : {}) }
 }
 const cleanCharts = (value: unknown, max = 12, maxAlternateUrls = 0): ChampionshipChart[] =>
     Array.isArray(value)
