@@ -208,6 +208,7 @@ function buildRoundLabel(
     priorHistory: RoundRecord[],
     isOpen: boolean,
     ultimateRounds: SheetChart[] = [],
+    levelInfo?: LevelInfo | null,
 ): string {
     if (isOpen) {
         return `Round ${priorHistory.length + 1}`
@@ -226,23 +227,15 @@ function buildRoundLabel(
     const ultimateIndex = ultimateRounds.findIndex((chart) => sameLevel(level, chart))
 
     if (ultimateIndex >= 0) {
-        const chartId = ultimateRounds[ultimateIndex]!.id.toUpperCase()
-
-        const name = chartId.startsWith('WINTER-')
-            ? 'WINTER'
-            : chartId.startsWith('SPRING-')
-                ? 'SPRING'
-                : chartId.startsWith('SUMMER-')
-                    ? 'SUMMER'
-                    : chartId.startsWith('FALL-')
-                        ? 'FALL'
-                        : chartId === 'F1'
-                            ? 'LOVED'
-                            : chartId === 'F2'
-                                ? 'Custom Song'
-                                : 'XX! Ultimate'
-
-        const base = `Round ${ultimateIndex + 1} · ${name}`
+        const chart = ultimateRounds[ultimateIndex]!
+        const chartId = chart.id.toUpperCase()
+        const slot = Number(chartId.match(/^F([1-6])$/i)?.[1] ?? ultimateIndex + 1)
+        const name = ['WINTER', 'SPRING', 'SUMMER', 'FALL', 'LOVED', 'ULTIMATE'][slot - 1] ?? 'ULTIMATE'
+        const title = String(levelInfo?.title || chart.displayTitle || chart.name || 'Unknown Song').trim()
+        const difficulty = String(levelInfo?.difficulty || chart.difficulty || 'MASTER').trim().toUpperCase()
+        const rating = levelInfo?.rating ?? chart.playLevel ?? null
+        const detail = `${title} ${difficulty}${rating !== null ? ` Lvl.${rating}` : ''}`
+        const base = `Round ${slot} · ${name} · ${detail}`
 
         if (kind === 'tournament') return base
 
@@ -2364,6 +2357,7 @@ export class Room extends DurableObject<Env> {
                 editionHistory,
                 isOpenType(state.settings.type),
                 ultimate ? state.poolCharts : [],
+                state.levelInfo,
             )
 
             state.settings.roundMode = kind
