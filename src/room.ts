@@ -2279,7 +2279,7 @@ export class Room extends DurableObject<Env> {
                 if (!pick) return this.resync(uid)
 
                 state.level = { address: pick.address, name: pick.name }
-                const info = await fetchLevelInfo(state.level, pick.constant, pick.displayTitle)
+                const info = await fetchLevelInfo(state.level, pick.constant)
                 state.levelInfo = {
                     title: info?.title ?? pick.displayTitle ?? pick.name,
                     firstTag: pick.difficulty ?? info?.firstTag ?? '',
