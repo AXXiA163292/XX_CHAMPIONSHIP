@@ -1205,7 +1205,7 @@ export class Room extends DurableObject<Env> {
                     savedSlots: savedSlots.map((chart, index) => chart?.url ? `F${index + 1}` : null).filter(Boolean),
                     selected: poolCharts.map(chart => chart.id),
                 })
-            } } else if (settings.type === 'tournament') {
+            } else if (settings.type === 'tournament') {
                 const storedEdition = championshipEditions.find(edition => edition.name.toUpperCase() === settings.edition.toUpperCase() || edition.code.toUpperCase() === settings.edition.toUpperCase())
                 if (storedEdition) {
                     const toSheetCharts = (items: typeof storedEdition.groupStage.A): SheetChart[] => items.flatMap(chart => {
