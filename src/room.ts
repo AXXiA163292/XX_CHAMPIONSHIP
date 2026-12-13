@@ -1052,6 +1052,7 @@ export class Room extends DurableObject<Env> {
         let editionData: EditionData | null = null
         let ultimateParticipants: string[] = []
         let poolCharts: SheetChart[] = []
+        let suggestionCharts: SheetChart[] = []
 
         try {
             if (isUltimateTournament(settings, settings.edition)) {
@@ -1254,7 +1255,16 @@ export class Room extends DurableObject<Env> {
                         : standardWithLegacyFallback
                     const groupPool = toSheetCharts(groupCharts)
                     const finalPool = toSheetCharts(finalCharts)
+                    const allGroupSuggestions = toSheetCharts(storedEdition.groupStage.enabled
+                        ? [...storedEdition.groupStage.A, ...storedEdition.groupStage.B]
+                        : [...storedEdition.groupStage.A])
+                    const allFinalSuggestions = toSheetCharts(storedEdition.finalsCharts.separateBrackets
+                        ? [...standardWithLegacyFallback, ...storedEdition.finalsCharts.upper]
+                        : [...standardWithLegacyFallback])
                     poolCharts = bracket === 'upper' || bracket === 'lower' ? finalPool : settings.group ? groupPool : finalPool
+                    suggestionCharts = bracket === 'upper' || bracket === 'lower'
+                        ? allFinalSuggestions
+                        : settings.group ? allGroupSuggestions : allFinalSuggestions
                     editionData = {
                         edition: storedEdition.name,
                         groupStage: groupPool,
@@ -1291,7 +1301,7 @@ export class Room extends DurableObject<Env> {
         this.st.ultimateParticipants = ultimateParticipants
         this.st.ultimateRoundIndex = 0
         this.st.poolCharts = poolCharts
-        this.st.suggestions = isUltimateTournament(settings, settings.edition) ? [] : suggestionsFromCharts(poolCharts, host.id)
+        this.st.suggestions = isUltimateTournament(settings, settings.edition) ? [] : suggestionsFromCharts(suggestionCharts.length ? suggestionCharts : poolCharts, host.id)
 
         this.st.createdAt = Date.now()
         this.st.configured = true
