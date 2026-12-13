@@ -1053,10 +1053,13 @@ export class Room extends DurableObject<Env> {
 
         try {
             if (isUltimateTournament(settings, settings.edition)) {
-                const storedUltimateEdition = allChampionshipEditions.find(
-                    edition => edition.name.toUpperCase() === settings.edition.toUpperCase()
-                        || edition.code.toUpperCase() === settings.edition.toUpperCase(),
-                )
+                const ultimateYear = settings.edition.match(/\d{4}/)?.[0]
+                const storedUltimateEdition = allChampionshipEditions.find(edition => {
+                    const editionYear = edition.name.match(/\d{4}/)?.[0]
+                    const isUltimate = isUltimateEdition(edition.name)
+                        || String(edition.theme ?? '').trim().toUpperCase() === 'ULTIMATE'
+                    return isUltimate && (!ultimateYear || editionYear === ultimateYear)
+                })
                 ultimateParticipants = storedUltimateEdition?.participants.map(participant => participant.handle) ?? []
 
                 const year = settings.edition.match(/\d{4}/)?.[0]
@@ -2478,10 +2481,13 @@ export class Room extends DurableObject<Env> {
                     if (completedChart && slotMatch) {
                         try {
                             const store = await readChampionshipStore(this.env)
-                            const ultimateEdition = store.editions.find(edition =>
-                                edition.name.toUpperCase() === state.edition.toUpperCase()
-                                || edition.code.toUpperCase() === state.edition.toUpperCase(),
-                            )
+                            const ultimateYear = state.edition.match(/\d{4}/)?.[0]
+                            const ultimateEdition = store.editions.find(edition => {
+                                const editionYear = edition.name.match(/\d{4}/)?.[0]
+                                const isUltimate = isUltimateEdition(edition.name)
+                                    || String(edition.theme ?? '').trim().toUpperCase() === 'ULTIMATE'
+                                return isUltimate && (!ultimateYear || editionYear === ultimateYear)
+                            })
                             if (ultimateEdition) {
                                 const slot = Number(slotMatch[1]) - 1
                                 ultimateEdition.finalsCharts.standard = ultimateEdition.finalsCharts.standard ?? []
@@ -2967,10 +2973,13 @@ if (!hasRegisteredRankedPlayer) {
                     round.roundLabel ||
                     buildRoundLabel(round.level, kind, priorHistory, open, ultimate ? state.poolCharts : [])
                 const label = isLive ? `${baseLabel} (live)` : baseLabel
+                const isUltimateSlot = ultimate && state.poolCharts.some(chart => sameLevel(round.level, chart))
                 const song = round.levelTitle || round.level?.name
-                const title = song
-                    ? `${label} · ${song}${round.levelTag ? ` ${round.levelTag}` : ''}${round.levelRating != null ? ` Lvl.${round.levelRating}` : ''}`
-                    : label
+                const title = isUltimateSlot
+                    ? label
+                    : song
+                        ? `${label} · ${song}${round.levelTag ? ` ${round.levelTag}` : ''}${round.levelRating != null ? ` Lvl.${round.levelRating}` : ''}`
+                        : label
 
                 const scores = Object.entries(round.results)
                     .filter(([userId]) => present.has(userId))
