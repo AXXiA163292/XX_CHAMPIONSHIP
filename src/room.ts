@@ -72,6 +72,7 @@ type LevelInfo = {
     title: string
     firstTag: string
     rating: number | null
+    rawRating?: number | null
     constant: number | null
     constantSource?: ConstantSource
     noteCount: number | null
@@ -477,9 +478,8 @@ async function fetchLevelInfo(
                         ? Number(rawRating)
                         : NaN
 
-                const rating = Number.isFinite(parsedRating) && parsedRating > 0
-                    ? Math.round(parsedRating * 10) / 10
-                    : null
+                const rawRating = Number.isFinite(parsedRating) && parsedRating > 0 ? parsedRating : null
+                const rating = rawRating !== null ? Math.round(rawRating * 10) / 10 : null
 
                 const descriptionConstant = extractDescriptionNumber(description, 'Constant')
                 const constant = sheetConstant ?? descriptionConstant ?? rating
@@ -494,6 +494,7 @@ async function fetchLevelInfo(
                     title: displayTitle?.trim() || localize(item.title) || level.name,
                     firstTag: difficulty || firstTag,
                     rating,
+                    rawRating,
                     constant,
                     noteCount,
                     difficulty,
@@ -1082,7 +1083,7 @@ export class Room extends DurableObject<Env> {
                             url: rawUrl,
                             address: parsed.origin,
                             name,
-                            displayTitle: chart?.title || name,
+                            displayTitle: chart?.title && !/^(?:https?:|sonolus:)/i.test(chart.title.trim()) ? chart.title : undefined,
                             coverUrl: chart?.jacketUrl || null,
                         }
                     } catch {
@@ -1138,7 +1139,7 @@ export class Room extends DurableObject<Env> {
                                     url: rawUrl,
                                     address: parsed.origin,
                                     name,
-                                    displayTitle: chart.title || name,
+                                    displayTitle: chart.title && !/^(?:https?:|sonolus:)/i.test(chart.title.trim()) ? chart.title : undefined,
                                     coverUrl: chart.jacketUrl || null,
                                 })
                             } catch (error) {
@@ -1155,7 +1156,7 @@ export class Room extends DurableObject<Env> {
                             ),
                         })))
                         seasonPools[season] = ratedPool
-                            .filter(({ info }) => info?.rating !== null && info?.rating !== undefined && info.rating >= 32)
+                            .filter(({ info }) => info?.rawRating !== null && info?.rawRating !== undefined && info.rawRating >= 32)
                             .map(({ chart, info }) => ({
                                 ...chart,
                                 playLevel: info!.rating!,
@@ -1188,7 +1189,7 @@ export class Room extends DurableObject<Env> {
                         undefined,
                         lovedPick.displayTitle,
                     )
-                    if (lovedInfo && lovedInfo.rating !== null && lovedInfo.rating >= 32) {
+                    if (lovedInfo && lovedInfo.rawRating !== null && lovedInfo.rawRating !== undefined && lovedInfo.rawRating >= 32) {
                         poolCharts.push({
                             ...lovedPick,
                             playLevel: lovedInfo.rating,
@@ -2138,6 +2139,7 @@ export class Room extends DurableObject<Env> {
                     (Number(cmd.result.miss) || 0)
 
                 const incomplete =
+                    !isUltimateTournament(state.settings, state.edition) &&
                     expectedCount !== null && (judgedCount < expectedCount || (this.rankingEnabled() && judgedCount !== expectedCount))
 
                 const result: GameplayResult = {
@@ -2610,6 +2612,12 @@ export class Room extends DurableObject<Env> {
             kind === 'rewind'
                 ? [...unresolvedXUsersForSong(this.st.level, editionHistory)]
                 : []
+        const actualNoteCount = ultimate
+            ? Object.values(this.st.results).find(result => {
+                const judged = result.perfect + result.great + result.good + result.miss
+                return !result.disqualified && Number.isSafeInteger(result.totalCount) && result.totalCount > 0 && judged === result.totalCount
+            })?.totalCount
+            : undefined
 
         return {
             level: this.st.level,
@@ -2619,7 +2627,7 @@ export class Room extends DurableObject<Env> {
             levelRating: info?.rating ?? undefined,
             levelConstant: info?.constant ?? undefined,
             constantSource: info?.constantSource,
-            noteCount: info?.noteCount ?? undefined,
+            noteCount: actualNoteCount ?? info?.noteCount ?? undefined,
             difficulty: info?.difficulty || info?.firstTag || undefined,
             roundKind: kind,
             roundLabel: label,

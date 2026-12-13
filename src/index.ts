@@ -1046,7 +1046,15 @@ async function resolveChampionshipChartMetadata(chart: any): Promise<any> {
         if (!response.ok) return chart
         const data: any = await response.json()
         const item = data?.item ?? data
-        if (!item || typeof item.title !== 'string') return chart
+        if (!item || !item.title) return chart
+        const itemTitle = typeof item.title === 'string'
+            ? item.title.trim()
+            : item.title && typeof item.title === 'object'
+                ? String(item.title.en || Object.values(item.title).find((value: any) => typeof value === 'string') || '').trim()
+                : ''
+        const savedTitle = String(chart.title ?? '').trim()
+        const chartTitle = /^(?:https?:|sonolus:)/i.test(savedTitle) ? '' : savedTitle
+        if (!itemTitle && !chartTitle) return chart
         const cover = item.cover?.url || item.thumbnail?.url || item.engine?.thumbnail?.url || ''
         const jacketUrl = typeof cover === 'string'
             ? (cover.startsWith('/') ? parsed.origin + cover : cover)
@@ -1058,7 +1066,7 @@ async function resolveChampionshipChartMetadata(chart: any): Promise<any> {
             : tags.find((tag: any) => /^#(easy|normal|hard|expert|master|append)$/i.test(String(tag?.title ?? '')))?.title
         const resolvedChart = {
             ...chart,
-            title: item.title || chart.title,
+            title: itemTitle || chartTitle,
             artists: String(item.artists ?? ''),
             author: isOfficial ? '' : String(item.author ?? ''),
             difficulty: String(difficultyTag ?? '').replace(/^#/, ''),
