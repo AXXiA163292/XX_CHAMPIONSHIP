@@ -1330,6 +1330,7 @@ export default {
                 const qualificationEnded = Number.isFinite(qualificationEnd) && now >= qualificationEnd
                 const finalsMoment = Date.parse(periods.finals?.endsAt || '')
                 const finalsEnded = Number.isFinite(finalsMoment) && now >= finalsMoment
+                const ultimateEdition = (/\bULTIMATE\b/i.test(String(edition.name || '')) && /20\d{2}/.test(String(edition.name || ''))) || String(edition.theme || '').trim().toUpperCase() === 'ULTIMATE'
                 const publicEdition: any = {
                     ...edition,
                     chartVisibility: {
@@ -1371,7 +1372,7 @@ export default {
                             B: hideSet(edition.groupStage?.B),
                         }
                     }
-                    if (!finalsEnded) {
+                    if (!finalsEnded && !ultimateEdition) {
                         publicEdition.finalsCharts = {
                             ...edition.finalsCharts,
                             standard: hideSet(edition.finalsCharts?.standard),
