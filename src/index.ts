@@ -1046,12 +1046,29 @@ async function resolveChampionshipChartMetadata(chart: any): Promise<any> {
         if (!response.ok) return chart
         const data: any = await response.json()
         const item = data?.item ?? data
-        if (!item || !item.title) return chart
-        const itemTitle = typeof item.title === 'string'
-            ? item.title.trim()
-            : item.title && typeof item.title === 'object'
-                ? String(item.title.en || Object.values(item.title).find((value: any) => typeof value === 'string') || '').trim()
-                : ''
+        if (!item) return chart
+        const localizedText = (value: any): string => {
+            if (typeof value === 'string') return value.trim()
+            if (Array.isArray(value)) {
+                for (const entry of value) {
+                    const text = localizedText(entry)
+                    if (text) return text
+                }
+                return ''
+            }
+            if (value && typeof value === 'object') {
+                for (const key of ['en', 'en-US', 'default']) {
+                    const text = localizedText(value[key])
+                    if (text) return text
+                }
+                for (const entry of Object.values(value)) {
+                    const text = localizedText(entry)
+                    if (text) return text
+                }
+            }
+            return ''
+        }
+        const itemTitle = localizedText(item.title)
         const savedTitle = String(chart.title ?? '').trim()
         const chartTitle = /^(?:https?:|sonolus:)/i.test(savedTitle) ? '' : savedTitle
         if (!itemTitle && !chartTitle) return chart
