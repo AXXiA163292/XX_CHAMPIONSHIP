@@ -1119,7 +1119,7 @@ export class Room extends DurableObject<Env> {
                             const chartIdentity = [chart.id, chart.title, chart.url]
                                 .map(value => String(value ?? '').trim().toUpperCase())
                                 .join(' ')
-                            if (/(^|[^A-Z])LOVED([^A-Z]|$)/.test(chartIdentity)) continue
+                            if (chartIdentity.includes('LOVED')) continue
                             const rawUrl = String(chart.url ?? '').trim()
                             if (!rawUrl) continue
                             try {
