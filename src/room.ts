@@ -471,11 +471,11 @@ async function fetchLevelInfo(
                 const firstTag = difficulty || taggedDifficulty
                 const noteCount = extractComboCount(description)
 
-                const rawRating = item.rating
-                const parsedRating = typeof rawRating === 'number'
-                    ? rawRating
-                    : typeof rawRating === 'string'
-                        ? Number(rawRating)
+                const itemRating = item.rating
+                const parsedRating = typeof itemRating === 'number'
+                    ? itemRating
+                    : typeof itemRating === 'string'
+                        ? Number(itemRating)
                         : NaN
 
                 const rawRating = Number.isFinite(parsedRating) && parsedRating > 0 ? parsedRating : null
@@ -1192,7 +1192,7 @@ export class Room extends DurableObject<Env> {
                     if (lovedInfo && lovedInfo.rawRating !== null && lovedInfo.rawRating !== undefined && lovedInfo.rawRating >= 32) {
                         poolCharts.push({
                             ...lovedPick,
-                            playLevel: lovedInfo.rating,
+                            playLevel: lovedInfo.rating ?? undefined,
                             difficulty: lovedInfo.difficulty || undefined,
                         })
                     } else {
@@ -2138,16 +2138,17 @@ export class Room extends DurableObject<Env> {
                     (Number(cmd.result.good) || 0) +
                     (Number(cmd.result.miss) || 0)
 
+                const ultimateRound = isUltimateTournament(state.settings, state.edition)
                 const incomplete =
-                    !isUltimateTournament(state.settings, state.edition) &&
-                    expectedCount !== null && (judgedCount < expectedCount || (this.rankingEnabled() && judgedCount !== expectedCount))
+                    !ultimateRound && expectedCount !== null &&
+                    (judgedCount < expectedCount || (this.rankingEnabled() && judgedCount !== expectedCount))
 
                 const result: GameplayResult = {
                     ...cmd.result,
                     grade: cmd.result.grade === 'X' ? 'fail' : cmd.result.grade,
                     disqualified:
                         incomplete ||
-                        cmd.result.disqualified === true ||
+                        (!ultimateRound && cmd.result.disqualified === true) ||
                         cmd.result.grade === 'X',
                 }
 
@@ -2280,7 +2281,7 @@ export class Room extends DurableObject<Env> {
                 state.level = { address: pick.address, name: pick.name }
                 const info = await fetchLevelInfo(state.level, pick.constant, pick.displayTitle)
                 state.levelInfo = {
-                    title: pick.displayTitle ?? info?.title ?? pick.name,
+                    title: info?.title ?? pick.displayTitle ?? pick.name,
                     firstTag: pick.difficulty ?? info?.firstTag ?? '',
                     rating: pick.playLevel ?? info?.rating ?? null,
                     constant: pick.constant ?? info?.constant ?? null,
