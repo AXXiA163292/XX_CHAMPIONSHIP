@@ -1087,7 +1087,8 @@ export class Room extends DurableObject<Env> {
                     }
                 }
 
-                if (year) {
+                const needsSeasonRandomization = [1, 2, 3, 4].some(slot => !chartFromSavedSlot(slot))
+                if (year && needsSeasonRandomization) {
                     for (const season of seasons) {
                         const seasonName = `${season.toUpperCase()} ${year}`
                         const seasonCode = `${({ winter: 'W', spring: 'S', summer: 'U', fall: 'F' } as const)[season]}${year.slice(-2)}`
