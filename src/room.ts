@@ -229,15 +229,15 @@ function buildRoundLabel(
         const chartId = ultimateRounds[ultimateIndex]!.id.toUpperCase()
 
         const name = chartId.startsWith('WINTER-')
-            ? 'Winter'
+            ? 'WINTER'
             : chartId.startsWith('SPRING-')
-                ? 'Spring'
+                ? 'SPRING'
                 : chartId.startsWith('SUMMER-')
-                    ? 'Summer'
+                    ? 'SUMMER'
                     : chartId.startsWith('FALL-')
-                        ? 'Fall'
+                        ? 'FALL'
                         : chartId === 'F1'
-                            ? 'Loved'
+                            ? 'LOVED'
                             : chartId === 'F2'
                                 ? 'Custom Song'
                                 : 'XX! Ultimate'
@@ -1097,6 +1097,11 @@ export class Room extends DurableObject<Env> {
                         const seen = new Set<string>()
 
                         for (const [index, chart] of sourceCharts.entries()) {
+                            const chartIdentity = [chart.id, chart.title, chart.url]
+                                .map(value => String(value ?? '').trim().toUpperCase())
+                                .join(' ')
+                            if (/(^|[^A-Z])LOVED([^A-Z]|$)/.test(chartIdentity)) continue
+
                             const rawUrl = String(chart.url ?? '').trim()
                             if (!rawUrl) continue
 
