@@ -1059,16 +1059,25 @@ async function resolveChampionshipChartMetadata(chart: any): Promise<any> {
         const jacketUrl = typeof cover === 'string'
             ? (cover.startsWith('/') ? parsed.origin + cover : cover)
             : ''
-        const isOfficial = host === 'sonolus.sbuga.com'
         const tags = Array.isArray(item.tags) ? item.tags : []
-        const difficultyTag = isOfficial
-            ? tags[0]?.title
-            : tags.find((tag: any) => /^#(easy|normal|hard|expert|master|append)$/i.test(String(tag?.title ?? '')))?.title
+        const difficultyTag = tags.find((tag: any) => /^#?(easy|normal|hard|expert|master|append)$/i.test(String(tag?.title ?? tag?.name ?? '').trim()))?.title ?? tags.find((tag: any) => /^#?(easy|normal|hard|expert|master|append)$/i.test(String(tag?.name ?? tag?.title ?? '').trim()))?.name
+        const authorValue = item.author ?? item.creator ?? item.uploader ?? ''
+        const author = typeof authorValue === 'string'
+            ? authorValue.trim()
+            : authorValue && typeof authorValue === 'object'
+                ? String(authorValue.name ?? authorValue.title ?? authorValue.handle ?? '').trim()
+                : ''
+        const artistsValue = item.artists ?? item.artist ?? ''
+        const artists = typeof artistsValue === 'string'
+            ? artistsValue.trim()
+            : artistsValue && typeof artistsValue === 'object'
+                ? String(artistsValue.name ?? artistsValue.title ?? '').trim()
+                : ''
         const resolvedChart = {
             ...chart,
             title: itemTitle || chartTitle,
-            artists: String(item.artists ?? ''),
-            author: isOfficial ? '' : String(item.author ?? ''),
+            artists,
+            author,
             difficulty: String(difficultyTag ?? '').replace(/^#/, ''),
             rating: Number.isFinite(Number(item.rating)) ? Number(item.rating) : null,
             description: (() => { const raw = data?.description ?? item.description ?? ''; return typeof raw === 'string' ? raw : Array.isArray(raw) ? raw.join('\n') : raw && typeof raw === 'object' ? Object.values(raw).filter((v: any) => typeof v === 'string').join('\n') : ''; })(),

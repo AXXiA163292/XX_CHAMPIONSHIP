@@ -13,6 +13,13 @@ export type ChampionshipChart = {
     title: string
     jacketUrl: string
     alternateUrls?: string[]
+    artists?: string
+    author?: string
+    difficulty?: string
+    rating?: number | null
+    description?: string
+    noteCount?: number | null
+    previewUrl?: string
 }
 
 export type ChampionshipChartSets = {
@@ -118,7 +125,24 @@ const cleanChart = (value: unknown, index: number, maxAlternateUrls = 0): Champi
         }
     }
     const alternateUrls = Array.isArray(raw.alternateUrls) ? raw.alternateUrls.slice(0, maxAlternateUrls).map(value => cleanText(value, 1000)) : []
-    return { id: cleanText(raw.id, 48) || `chart-${index + 1}`, url, title, jacketUrl: cleanText(raw.jacketUrl, 1000), ...(alternateUrls.some(Boolean) ? { alternateUrls } : {}) }
+    const ratingValue = raw.rating
+    const rating = ratingValue !== null && ratingValue !== undefined && ratingValue !== '' && Number.isFinite(Number(ratingValue)) ? Number(ratingValue) : null
+    const noteCountValue = raw.noteCount
+    const noteCount = noteCountValue !== null && noteCountValue !== undefined && Number.isSafeInteger(Number(noteCountValue)) && Number(noteCountValue) > 0 ? Number(noteCountValue) : null
+    return {
+        id: cleanText(raw.id, 48) || `chart-${index + 1}`,
+        url,
+        title,
+        jacketUrl: cleanText(raw.jacketUrl, 1000),
+        artists: cleanText(raw.artists, 200),
+        author: cleanText(raw.author, 120),
+        difficulty: cleanText(raw.difficulty, 24),
+        rating,
+        description: cleanText(raw.description, 4000),
+        noteCount,
+        previewUrl: cleanText(raw.previewUrl, 1000),
+        ...(alternateUrls.some(Boolean) ? { alternateUrls } : {}),
+    }
 }
 const cleanCharts = (value: unknown, max = 12, maxAlternateUrls = 0): ChampionshipChart[] =>
     Array.isArray(value)
