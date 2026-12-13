@@ -1154,8 +1154,8 @@ export class Room extends DurableObject<Env> {
                             .filter(({ info }) => info?.rating !== null && info?.rating !== undefined && info.rating >= 32)
                             .map(({ chart, info }) => ({
                                 ...chart,
-                                playLevel: info.rating,
-                                difficulty: info.difficulty || undefined,
+                                playLevel: info!.rating,
+                                difficulty: info!.difficulty || undefined,
                             }))
                         seasonCounts[season] = seasonPools[season]!.length
                     }
