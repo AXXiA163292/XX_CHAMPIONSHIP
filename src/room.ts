@@ -1068,7 +1068,31 @@ export class Room extends DurableObject<Env> {
 
                 const year = settings.edition.match(/\d{4}/)?.[0]
                 const seasons = ['winter', 'spring', 'summer', 'fall'] as const
+                const seasonPools: Record<string, SheetChart[]> = {}
                 const seasonCounts: Record<string, number> = {}
+                const savedSlots = storedUltimateEdition?.finalsCharts.standard ?? []
+
+                const chartFromSavedSlot = (slot: number): SheetChart | null => {
+                    const chart = savedSlots[slot - 1]
+                    const rawUrl = String(chart?.url ?? '').trim()
+                    if (!rawUrl) return null
+                    try {
+                        const parsed = new URL(rawUrl.replace(/^sonolus:\/\//i, 'https://'))
+                        const match = parsed.pathname.match(/\/levels\/([^/]+)\/?$/i)
+                        const name = match ? decodeURIComponent(match[1]!) : ''
+                        if (!name) return null
+                        return {
+                            id: `F${slot}`,
+                            url: rawUrl,
+                            address: parsed.origin,
+                            name,
+                            displayTitle: chart?.title || name,
+                            coverUrl: chart?.jacketUrl || null,
+                        }
+                    } catch {
+                        return null
+                    }
+                }
 
                 if (year) {
                     for (const season of seasons) {
@@ -1078,8 +1102,8 @@ export class Room extends DurableObject<Env> {
                             edition => edition.name.trim().toUpperCase() === seasonName
                                 || edition.code.trim().toUpperCase() === seasonCode,
                         )
-
                         if (!seasonEdition) {
+                            seasonPools[season] = []
                             seasonCounts[season] = 0
                             continue
                         }
@@ -1095,27 +1119,24 @@ export class Room extends DurableObject<Env> {
                                 : [...finals.lower, ...finals.upper]
                         const sourceCharts = [...groupCharts, ...finalCharts]
                         const seen = new Set<string>()
+                        const seasonCandidates: SheetChart[] = []
 
                         for (const [index, chart] of sourceCharts.entries()) {
                             const chartIdentity = [chart.id, chart.title, chart.url]
                                 .map(value => String(value ?? '').trim().toUpperCase())
                                 .join(' ')
                             if (/(^|[^A-Z])LOVED([^A-Z]|$)/.test(chartIdentity)) continue
-
                             const rawUrl = String(chart.url ?? '').trim()
                             if (!rawUrl) continue
-
                             try {
                                 const parsed = new URL(rawUrl.replace(/^sonolus:\/\//i, 'https://'))
                                 const match = parsed.pathname.match(/\/levels\/([^/]+)\/?$/i)
                                 const name = match ? decodeURIComponent(match[1]!) : ''
                                 if (!name) continue
-
                                 const key = `${parsed.origin.toLowerCase()}|${name.toLowerCase()}`
                                 if (seen.has(key)) continue
                                 seen.add(key)
-
-                                poolCharts.push({
+                                seasonCandidates.push({
                                     id: `${season.toUpperCase()}-${chart.id || index + 1}`,
                                     url: rawUrl,
                                     address: parsed.origin,
@@ -1128,26 +1149,44 @@ export class Room extends DurableObject<Env> {
                             }
                         }
 
-                        seasonCounts[season] = poolCharts.filter(chart => chart.id.startsWith(`${season.toUpperCase()}-`)).length
+                        const ratedPool = await Promise.all(seasonCandidates.map(async chart => ({
+                            chart,
+                            info: await fetchLevelInfo(
+                                { address: chart.address, name: chart.name },
+                                undefined,
+                                chart.displayTitle,
+                            ),
+                        })))
+                        seasonPools[season] = ratedPool
+                            .filter(({ info }) => info?.rating !== null && info?.rating !== undefined && info.rating >= 32)
+                            .map(({ chart, info }) => ({
+                                ...chart,
+                                playLevel: info.rating,
+                                difficulty: info.difficulty || undefined,
+                            }))
+                        seasonCounts[season] = seasonPools[season]!.length
                     }
                 }
 
-                const ratedPool = await Promise.all(poolCharts.map(async chart => ({
-                    chart,
-                    info: await fetchLevelInfo(
-                        { address: chart.address, name: chart.name },
-                        undefined,
-                        chart.displayTitle,
-                    ),
-                })))
-                const excludedCharts = ratedPool
-                    .filter(({ info }) => !info || info.rating === null || info.rating < 32)
-                    .map(({ chart, info }) => ({ id: chart.id, rating: info?.rating ?? null }))
-                poolCharts = ratedPool
-                    .filter(({ info }) => info?.rating !== null && info?.rating !== undefined && info.rating >= 32)
-                    .map(({ chart }) => chart)
-                for (const season of seasons) {
-                    seasonCounts[season] = poolCharts.filter(chart => chart.id.startsWith(`${season.toUpperCase()}-`)).length
+                const usedLevels = new Set<string>()
+                poolCharts = seasons.flatMap((season, index) => {
+                    const slot = index + 1
+                    const saved = chartFromSavedSlot(slot)
+                    let pick = saved
+                    if (!pick) {
+                        const candidates = (seasonPools[season] ?? []).filter(chart =>
+                            !usedLevels.has(`${chart.address.toLowerCase()}|${chart.name.toLowerCase()}`),
+                        )
+                        if (candidates.length) pick = randomChart(candidates)
+                    }
+                    if (!pick) return []
+                    usedLevels.add(`${pick.address.toLowerCase()}|${pick.name.toLowerCase()}`)
+                    return [{ ...pick, id: `F${slot}` }]
+                })
+
+                for (const slot of [5, 6]) {
+                    const saved = chartFromSavedSlot(slot)
+                    if (saved) poolCharts.push(saved)
                 }
 
                 console.log('[ULTIMATE SEASON POOL]', {
@@ -1155,10 +1194,10 @@ export class Room extends DurableObject<Env> {
                     source: 'seasonal Championship editions',
                     minimumRating: 32,
                     seasons: seasonCounts,
-                    excluded: excludedCharts,
+                    savedSlots: savedSlots.map((chart, index) => chart?.url ? `F${index + 1}` : null).filter(Boolean),
                     selected: poolCharts.map(chart => chart.id),
                 })
-            } else if (settings.type === 'tournament') {
+            } } else if (settings.type === 'tournament') {
                 const storedEdition = championshipEditions.find(edition => edition.name.toUpperCase() === settings.edition.toUpperCase() || edition.code.toUpperCase() === settings.edition.toUpperCase())
                 if (storedEdition) {
                     const toSheetCharts = (items: typeof storedEdition.groupStage.A): SheetChart[] => items.flatMap(chart => {
@@ -1223,7 +1262,6 @@ export class Room extends DurableObject<Env> {
 
             editionData = null
             ultimateParticipants = []
-            hadSavedUltimatePicks = false
             poolCharts = []
 
             if (isUltimateTournament(settings, settings.edition)) {
@@ -1231,7 +1269,6 @@ export class Room extends DurableObject<Env> {
             }
         }
 
-        if (isUltimateTournament(settings, settings.edition)) shuffleCharts(poolCharts)
 
         this.st.edition = isOpenType(settings.type) ? '' : settings.edition
         this.st.divisions = editionData
@@ -2421,6 +2458,43 @@ export class Room extends DurableObject<Env> {
                 )
 
                 if (completedIndex === state.ultimateRoundIndex) {
+                    const completedChart = state.poolCharts[completedIndex]
+                    const slotMatch = completedChart?.id.match(/^F([1-6])$/i)
+                    if (completedChart && slotMatch) {
+                        try {
+                            const store = await readChampionshipStore(this.env)
+                            const ultimateEdition = store.editions.find(edition =>
+                                edition.name.toUpperCase() === state.edition.toUpperCase()
+                                || edition.code.toUpperCase() === state.edition.toUpperCase(),
+                            )
+                            if (ultimateEdition) {
+                                const slot = Number(slotMatch[1]) - 1
+                                ultimateEdition.finalsCharts.standard = ultimateEdition.finalsCharts.standard ?? []
+                                while (ultimateEdition.finalsCharts.standard.length <= slot) {
+                                    ultimateEdition.finalsCharts.standard.push({
+                                        id: `F${ultimateEdition.finalsCharts.standard.length + 1}`,
+                                        url: '',
+                                        title: '',
+                                        jacketUrl: '',
+                                    })
+                                }
+                                ultimateEdition.finalsCharts.standard[slot] = {
+                                    id: `F${slot + 1}`,
+                                    url: completedChart.url,
+                                    title: completedRound.levelTitle || completedChart.displayTitle || completedChart.name,
+                                    jacketUrl: completedChart.coverUrl || '',
+                                }
+                                await writeChampionshipStore(this.env, store)
+                                console.log('[ULTIMATE PICK SAVED]', {
+                                    edition: ultimateEdition.name,
+                                    slot: `F${slot + 1}`,
+                                    chart: completedChart.name,
+                                })
+                            }
+                        } catch (error) {
+                            console.error('[ULTIMATE PICK SAVE] Could not persist completed song:', error)
+                        }
+                    }
                     state.ultimateRoundIndex++
 
                     if (state.ultimateRoundIndex < state.poolCharts.length) {
