@@ -1184,7 +1184,7 @@ export class Room extends DurableObject<Env> {
                         undefined,
                         lovedPick.displayTitle,
                     )
-                    if (lovedInfo?.rating !== null && lovedInfo?.rating !== undefined && lovedInfo.rating >= 32) {
+                    if (lovedInfo && lovedInfo.rating !== null && lovedInfo.rating >= 32) {
                         poolCharts.push({
                             ...lovedPick,
                             playLevel: lovedInfo.rating,
