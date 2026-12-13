@@ -1388,7 +1388,7 @@ var name=String(difficulty||'').replace(/^#/,'').trim().toUpperCase();
 if(name)return name;
 var desc=String((chart&&chart.description)||'');
 var match=desc.match(/\\b(EASY|NORMAL|HARD|EXPERT|MASTER|APPEND)\\b/i);
-return match?match[1].toUpperCase():'MASTER';
+return match?match[1].toUpperCase():'';
 }
 function formatChampionshipDifficultyLabel(difficulty,rating,chart){
 var name=resolveChampionshipDifficulty(difficulty,chart);
@@ -1402,7 +1402,7 @@ var dialog=$('champSongDialog'),jacket=$('champSongDialogJacket'),title=$('champ
 var choices=[chart].concat(chart.alternateCharts||[]).filter(x=>x&&x.url);
 fadeChampionshipPreviews();
 dialog.className='dialog championship-song-dialog championship-type-'+(type||'custom');buttons.textContent='';jacket.src=chart.jacketUrl||'https://static.wikia.nocookie.net/projectsekai/images/d/d5/Unknownalbumart.png/revision/latest?cb=20260205100138';title.textContent=chart.title||'';artist.textContent=chart.artists||'';author.textContent=chart.author||'';
-choices.forEach(function(item){var label=formatChampionshipDifficultyLabel(item.difficulty||'MASTER',item.rating,item),button=make('a','champ-song-difficulty-button',label);button.href=item.url;button.target='_blank';button.rel='noopener';buttons.appendChild(button);});
+choices.forEach(function(item){var label=formatChampionshipDifficultyLabel(item.difficulty,item.rating,item),button=make('a','champ-song-difficulty-button',label);button.href=item.url;button.target='_blank';button.rel='noopener';buttons.appendChild(button);});
 var preview=chart.previewUrl||'';if(preview){var audio=new Audio(preview);audio.preload='auto';audio.volume=1;championshipPreviewAudios.push(audio);audio.play().catch(function(){championshipPreviewAudios=championshipPreviewAudios.filter(function(item){return item!==audio;});});}
 dialog.showModal();
 }
