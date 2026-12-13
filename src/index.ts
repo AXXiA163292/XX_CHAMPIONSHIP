@@ -1047,11 +1047,18 @@ async function resolveChampionshipChartMetadata(chart: any): Promise<any> {
         const data: any = await response.json()
         const item = data?.item ?? data
         if (!item || !item.title) return chart
-        const itemTitle = typeof item.title === 'string'
-            ? item.title.trim()
-            : item.title && typeof item.title === 'object'
-                ? String(item.title.en || Object.values(item.title).find((value: any) => typeof value === 'string') || '').trim()
-                : ''
+        const readText = (value: any): string => {
+            if (typeof value === 'string' || typeof value === 'number') return String(value).trim()
+            if (Array.isArray(value)) return value.map(readText).filter(Boolean).join(', ')
+            if (value && typeof value === 'object') {
+                for (const key of ['en', 'name', 'title', 'handle', 'username', 'value']) {
+                    const text = readText(value[key])
+                    if (text) return text
+                }
+            }
+            return ''
+        }
+        const itemTitle = readText(item.title)
         const savedTitle = String(chart.title ?? '').trim()
         const chartTitle = /^(?:https?:|sonolus:)/i.test(savedTitle) ? '' : savedTitle
         if (!itemTitle && !chartTitle) return chart
@@ -1060,28 +1067,23 @@ async function resolveChampionshipChartMetadata(chart: any): Promise<any> {
             ? (cover.startsWith('/') ? parsed.origin + cover : cover)
             : ''
         const tags = Array.isArray(item.tags) ? item.tags : []
-        const difficultyTag = tags.find((tag: any) => /^#?(easy|normal|hard|expert|master|append)$/i.test(String(tag?.title ?? tag?.name ?? '').trim()))?.title ?? tags.find((tag: any) => /^#?(easy|normal|hard|expert|master|append)$/i.test(String(tag?.name ?? tag?.title ?? '').trim()))?.name
-        const authorValue = item.author ?? item.creator ?? item.uploader ?? ''
-        const author = typeof authorValue === 'string'
-            ? authorValue.trim()
-            : authorValue && typeof authorValue === 'object'
-                ? String(authorValue.name ?? authorValue.title ?? authorValue.handle ?? '').trim()
-                : ''
-        const artistsValue = item.artists ?? item.artist ?? ''
-        const artists = typeof artistsValue === 'string'
-            ? artistsValue.trim()
-            : artistsValue && typeof artistsValue === 'object'
-                ? String(artistsValue.name ?? artistsValue.title ?? '').trim()
-                : ''
+        const difficultyTag = tags.map((tag: any) => readText(typeof tag === 'string' ? tag : tag?.title ?? tag?.name ?? tag?.value))
+            .find((tag: string) => /^#?(easy|normal|hard|expert|master|append)$/i.test(tag.trim()))
+        const difficulty = readText(item.difficulty) || String(difficultyTag ?? '').replace(/^#/, '')
+        const author = readText(item.author ?? item.creator ?? item.uploader ?? item.user)
+        const artists = readText(item.artists ?? item.artist)
+        const ratingCandidates = [item.rating, item.level?.rating, item.difficulty?.rating, item.level]
+        const ratingValue = ratingCandidates.find((value: any) => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)))
+        const rating = ratingValue === undefined ? null : Number(ratingValue)
         const resolvedChart = {
             ...chart,
             title: itemTitle || chartTitle,
-            artists,
-            author,
-            difficulty: String(difficultyTag ?? '').replace(/^#/, ''),
-            rating: Number.isFinite(Number(item.rating)) ? Number(item.rating) : null,
-            description: (() => { const raw = data?.description ?? item.description ?? ''; return typeof raw === 'string' ? raw : Array.isArray(raw) ? raw.join('\n') : raw && typeof raw === 'object' ? Object.values(raw).filter((v: any) => typeof v === 'string').join('\n') : ''; })(),
-            noteCount: (() => { const raw = data?.description ?? item.description ?? ''; const description = typeof raw === 'string' ? raw : Array.isArray(raw) ? raw.join('\n') : raw && typeof raw === 'object' ? Object.values(raw).filter((v: any) => typeof v === 'string').join('\n') : ''; const match = description.match(/(?:^|\n)\s*(?:#COMBO\s*:\s*#SEPARATOR_COLON\s*:\s*|#COMBO\s*:\s*|Combo\s*(?:•|:|：|=)\s*)([\d,]+)/i); const n = match ? Number(match[1].replace(/,/g,'')) : null; return n !== null && Number.isSafeInteger(n) && n > 0 ? n : Number.isSafeInteger(Number(chart.noteCount)) && Number(chart.noteCount) > 0 ? Number(chart.noteCount) : null; })(),
+            artists: artists || chart.artists || '',
+            author: author || chart.author || '',
+            difficulty: difficulty || chart.difficulty || '',
+            rating: rating ?? chart.rating ?? null,
+            description: (() => { const raw = data?.description ?? item.description ?? ''; return readText(raw); })(),
+            noteCount: (() => { const raw = data?.description ?? item.description ?? ''; const description = readText(raw); const match = description.match(/(?:^|\n)\s*(?:#COMBO\s*:\s*#SEPARATOR_COLON\s*:\s*|#COMBO\s*:\s*|Combo\s*(?:•|:|：|=)\s*)([\d,]+)/i); const n = match ? Number(match[1].replace(/,/g,'')) : null; return n !== null && Number.isSafeInteger(n) && n > 0 ? n : Number.isSafeInteger(Number(chart.noteCount)) && Number(chart.noteCount) > 0 ? Number(chart.noteCount) : null; })(),
             jacketUrl: jacketUrl || chart.jacketUrl || '',
             previewUrl: (() => { const preview = item.preview?.url || item.track_pre?.url || item.trackPre?.url || ''; return typeof preview === 'string' ? (preview.startsWith('/') ? parsed.origin + preview : preview) : ''; })(),
         }
