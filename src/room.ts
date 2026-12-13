@@ -2421,7 +2421,10 @@ export class Room extends DurableObject<Env> {
             let completedRound: RoundRecord | null = null
             const rankMatch = this.roundBusy() ? null : this.makeRankMatch()
 
-            if (Object.keys(state.results).length > 0) {
+            const ultimateAllSkipped = isUltimateTournament(state.settings, state.edition)
+                && Object.keys(state.results).length > 0
+                && !Object.values(state.results).some(result => !result.disqualified)
+            if (Object.keys(state.results).length > 0 && !ultimateAllSkipped) {
                 const roundIdx = state.history.length
                 state.resultsByRound[roundIdx] = Object.fromEntries(
                     Object.entries(state.results).map(([k, v]) => [k, sanitizeWireResult(v)]),
