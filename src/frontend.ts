@@ -1441,7 +1441,6 @@ function loadChampionship(){
 if(!state.championships.length)$('championshipContent').textContent='Loading Championship...';
 return api('/api/championship').then(data=>{state.championships=Array.isArray(data.editions)?data.editions.filter(function(e){if(String(state.handle||'')==='163292')return true;var periods=e.periods||{},starts=[periods.spotlight&&periods.spotlight.startsAt,periods.qualification&&periods.qualification.startsAt,periods.groupPhase&&periods.groupPhase.startsAt,periods.finals&&periods.finals.startsAt].filter(Boolean).map(Date.parse).filter(Number.isFinite),first=starts.length?Math.min.apply(null,starts):NaN;return Number.isFinite(first)&&first<=Date.now();}):[];renderChampionship();renderPublicChampResults();if(state.admin)renderChampResults();}).catch(err=>{$('championshipContent').textContent=err.message||'Could not load Championship.';});
 }
-if(!window.championshipRefreshTimer)window.championshipRefreshTimer=setInterval(function(){if(state.page==='championship'&&document.visibilityState==='visible')loadChampionship();},10000);
 var adminUsers=[],champStore={editions:[]},editingUserHandle='';state.champUrlEditMode=false;
 function selectedEdition(){return (champStore.editions||[]).find(e=>e.code===$('champEditionSelect').value)||null;}function isUltimateChampionship(ed){return !!ed&&(/\\bULTIMATE\\b/i.test(String(ed.name||''))&&/20\\d{2}/.test(String(ed.name||''))||String(ed.theme||'').trim().toUpperCase()==='ULTIMATE');}
 function blankPeriod(){return {startsAt:'',endsAt:''};}
