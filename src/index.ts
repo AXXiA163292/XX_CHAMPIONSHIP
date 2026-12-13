@@ -1419,6 +1419,17 @@ export default {
             return json({ updatedAt: store.updatedAt, editions })
         }
 
+        if (path === '/api/admin/championship/chart-preview' && req.method === 'POST') {
+            if (!(await isWebsiteAdmin(req, env))) return message(403, 'Administrator only.')
+            let body: any
+            try { body = await req.json() } catch { return message(400, 'Invalid chart URL.') }
+            const url = String(body?.url ?? '').trim()
+            if (!url || url.length > 1000) return message(400, 'A valid chart URL is required.')
+            const chart = await resolveChampionshipChartMetadata({ id: 'chart-preview', url })
+            const resolved = Boolean(chart?.title && chart?.jacketUrl)
+            return json({ chart, resolved })
+        }
+
         if (path === '/api/admin/championship' && req.method === 'GET') {
             if (!(await isWebsiteAdmin(req, env))) return message(403, 'Administrator only.')
             return json(await readChampionshipStore(env))
