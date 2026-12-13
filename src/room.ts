@@ -2443,9 +2443,11 @@ export class Room extends DurableObject<Env> {
                 this.sendAll({ type: 'updateLevel', level: null })
             }
 
+            const ultimateRoundWasPlayed = Boolean(completedRound && Object.values(completedRound.results).some(result => !result.disqualified))
             if (
                 isUltimateTournament(state.settings, state.edition) &&
-                completedRound?.roundKind === 'tournament'
+                completedRound?.roundKind === 'tournament' &&
+                ultimateRoundWasPlayed
             ) {
                 const completedIndex = state.poolCharts.findIndex(
                     (chart) => sameLevel(completedRound!.level, chart),
