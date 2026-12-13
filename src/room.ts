@@ -281,7 +281,8 @@ function sanitizeWireResult(result: GameplayResult): GameplayResult {
         result.grade === 'allPerfect' ||
         result.grade === 'fullCombo' ||
         result.grade === 'pass' ||
-        result.grade === 'fail'
+        result.grade === 'fail' ||
+        result.grade === 'X'
             ? result.grade
             : 'fail'
 
@@ -2138,18 +2139,10 @@ export class Room extends DurableObject<Env> {
                     (Number(cmd.result.good) || 0) +
                     (Number(cmd.result.miss) || 0)
 
-                const ultimateRound = isUltimateTournament(state.settings, state.edition)
-                const incomplete =
-                    !ultimateRound && expectedCount !== null &&
-                    (judgedCount < expectedCount || (this.rankingEnabled() && judgedCount !== expectedCount))
-
                 const result: GameplayResult = {
                     ...cmd.result,
-                    grade: cmd.result.grade === 'X' ? 'fail' : cmd.result.grade,
-                    disqualified:
-                        incomplete ||
-                        (!ultimateRound && cmd.result.disqualified === true) ||
-                        cmd.result.grade === 'X',
+                    grade: cmd.result.grade,
+                    disqualified: cmd.result.disqualified === true,
                 }
 
                 state.results[uid] = result
@@ -2616,7 +2609,7 @@ export class Room extends DurableObject<Env> {
         const actualNoteCount = ultimate
             ? Object.values(this.st.results).find(result => {
                 const judged = result.perfect + result.great + result.good + result.miss
-                return !result.disqualified && Number.isSafeInteger(result.totalCount) && result.totalCount > 0 && judged === result.totalCount
+                return Number.isSafeInteger(result.totalCount) && result.totalCount > 0 && judged === result.totalCount
             })?.totalCount
             : undefined
 

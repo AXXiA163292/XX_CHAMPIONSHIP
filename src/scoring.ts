@@ -30,13 +30,13 @@ type RoundScoringContext = Pick<
 export const PP_CONFIGURED = true
 
 export function isPlayerX(result: GameplayResult | undefined): boolean {
-    if (!result) return false
-    return result.disqualified === true || (result.grade as string) === 'X'
+    return !!result && (result.grade as string) === 'X'
 }
 
 export function formatGradeShortcut(result: GameplayResult | undefined): string {
     if (!result) return 'F'
     if (isPlayerX(result)) return 'X'
+    if (result.disqualified === true) return 'DQ'
     switch (result.grade) {
         case 'allPerfect':
             return 'AP'
@@ -59,7 +59,7 @@ export function roundPoints(
     mode: ScoringMode,
     round?: RoundScoringContext,
 ): number {
-    if (!result || isPlayerX(result)) return 0
+    if (!result || isPlayerX(result) || result.disqualified === true) return 0
 
     if (mode === 'rankedMatch') {
         const p = Number(result.perfect) || 0
@@ -159,7 +159,7 @@ export function fmtDetail(
     const gd = Number(result.good) || 0
     const m = Number(result.miss) || 0
 
-    if (isPlayerX(result)) {
+    if (isPlayerX(result) || result.disqualified === true) {
         const notesHit = p + g + gd
         return `${gradeTag} · ${scoreText} · x${notesHit}`
     }
