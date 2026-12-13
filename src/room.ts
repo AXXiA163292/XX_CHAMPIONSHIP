@@ -1177,10 +1177,25 @@ export class Room extends DurableObject<Env> {
                     return [{ ...pick, id: `F${slot}` }]
                 })
 
-                for (const slot of [5, 6]) {
-                    const saved = chartFromSavedSlot(slot)
-                    if (saved) poolCharts.push(saved)
+                const lovedPick = chartFromSavedSlot(5)
+                if (lovedPick) {
+                    const lovedInfo = await fetchLevelInfo(
+                        { address: lovedPick.address, name: lovedPick.name },
+                        undefined,
+                        lovedPick.displayTitle,
+                    )
+                    if (lovedInfo?.rating !== null && lovedInfo?.rating !== undefined && lovedInfo.rating >= 32) {
+                        poolCharts.push({
+                            ...lovedPick,
+                            playLevel: lovedInfo.rating,
+                            difficulty: lovedInfo.difficulty || undefined,
+                        })
+                    } else {
+                        console.warn('[ULTIMATE SEASON POOL] F5 Loved pick is missing or below level 32:', lovedPick.name, lovedInfo?.rating ?? null)
+                    }
                 }
+                const customPick = chartFromSavedSlot(6)
+                if (customPick) poolCharts.push(customPick)
 
                 console.log('[ULTIMATE SEASON POOL]', {
                     edition: settings.edition,
