@@ -187,7 +187,7 @@ export default {
     return json({
       service: "XX Cloudflare Monitor",
       endpoints: ["/health", "/api/keys", "/api/events", "/api/traces", "/api/invocations"],
-      authentication: "Bearer token required",
+      authentication: "Bearer token or key query parameter required",
     }, 404);
   },
 };
