@@ -877,7 +877,7 @@ export class Room extends DurableObject<Env> {
         const maxRemaining = this.remainingLifespanMs(now)
 
         if (maxRemaining <= 0) {
-            await this.expireAndDestroy('room max lifespan reached')
+            await this.expireAndDestroy('room max lifespan reached', false)
             return
         }
 
@@ -895,11 +895,11 @@ export class Room extends DurableObject<Env> {
         await this.ctx.storage.setAlarm(now + targetDelay)
     }
 
-    private async expireAndDestroy(reason = 'room closed'): Promise<void> {
+    private async expireAndDestroy(reason = 'room closed', flushRanking = true): Promise<void> {
         const roomName = this.st.name
         const sockets = this.ctx.getWebSockets()
 
-        await this.flushRanking()
+        if (flushRanking) await this.flushRanking()
         if (this.st.rankingPending.length) {
             this.st.rankingClosing = true
             await this.save()
@@ -1570,7 +1570,7 @@ export class Room extends DurableObject<Env> {
         this.diag('alarm-fired')
         await this.flushRanking()
         if (this.st.rankingClosing) {
-            await this.expireAndDestroy('room closed')
+            await this.expireAndDestroy('room closed', false)
             return
         }
 
@@ -1586,7 +1586,7 @@ export class Room extends DurableObject<Env> {
             this.activeSocketCount() === 0 &&
             !this.hasInfiniteLifespan()
         ) {
-            await this.expireAndDestroy('empty room expired')
+            await this.expireAndDestroy('empty room expired', false)
             return
         }
 
@@ -2590,7 +2590,21 @@ export class Room extends DurableObject<Env> {
                 await this.save()
             }
         }
-        this.rankingFlush = run().catch(error => console.error('[Ranking] Pending match will retry:', error)).finally(() => { this.rankingFlush = undefined })
+        this.rankingFlush = run().catch(error => {
+            const match = this.st.rankingPending[0]
+            const detail = error instanceof Error
+                ? { name: error.name, message: error.message, stack: error.stack }
+                : { name: typeof error, message: String(error), stack: null }
+            console.error('[Ranking] Pending match will retry:', {
+                ...detail,
+                matchId: match?.id ?? null,
+                tier: match?.tier ?? null,
+                chartKey: match?.chart?.key ?? null,
+                participantCount: match?.participants?.length ?? 0,
+                pendingCount: this.st.rankingPending.length,
+                room: this.st.name || null,
+            })
+        }).finally(() => { this.rankingFlush = undefined })
         await this.rankingFlush
         this.pushScoreboard()
     }
