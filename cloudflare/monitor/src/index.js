@@ -29,7 +29,7 @@ function authorized(request, env) {
   const expected = String(env.MONITOR_ACCESS_KEY || "");
   const header = request.headers.get("Authorization") || "";
   const supplied = header.startsWith("Bearer ") ? header.slice(7) : "";
-  return expected.length >= 32 && constantTimeEqual(supplied, expected);
+  return expected.length >= 12 && constantTimeEqual(supplied, expected);
 }
 
 function serviceFilter(workerName) {

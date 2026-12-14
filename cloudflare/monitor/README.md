@@ -47,7 +47,7 @@ You need these three Worker secrets:
 
 - `CF_ACCOUNT_ID`: your Cloudflare account ID.
 - `CF_API_TOKEN`: the scoped read-only API token.
-- `MONITOR_ACCESS_KEY`: a separate random secret of at least 32 characters. This protects the monitor endpoint.
+- `MONITOR_ACCESS_KEY`: a separate random secret of at least 12 characters. This protects the monitor endpoint.
 
 Optional setting:
 
