@@ -1092,7 +1092,7 @@ async function resolveChampionshipChartMetadata(chart: any): Promise<any> {
         const parsedRating = ratingValue === undefined
             ? NaN
             : Number(typeof ratingValue === 'object' ? ratingValue.value ?? ratingValue.level ?? ratingValue.rating : ratingValue)
-        const descriptionRating = description.match(/(?:^|\\n)\\s*(?:#LEVEL\\s*:\\s*|Level\\s*(?:•|:|：|=)\\s*|Lvl\\.?\\s*)(\\d+(?:\\.\\d+)?)/i)
+        const descriptionRating = description.match(/(?:^|\n)\s*(?:#LEVEL\s*:\s*|Level\s*(?:•|:|：|=)\s*|Lvl\.?\s*)(\d+(?:\.\d+)?)/i)
         const rating = Number.isFinite(parsedRating) ? parsedRating : descriptionRating ? Number(descriptionRating[1]) : null
         const resolvedChart = {
             ...chart,
