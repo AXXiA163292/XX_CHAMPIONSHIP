@@ -7,12 +7,31 @@ export type PhasePeriod = {
     endsAt: string
 }
 
+export type FinalsPeriod = PhasePeriod & {
+    lowerBracket?: PhasePeriod
+}
+
+export type ChampionshipChartAlternate = {
+    id: string
+    url: string
+    title: string
+    jacketUrl: string
+    artists?: string
+    author?: string
+    difficulty?: string
+    rating?: number | null
+    description?: string
+    noteCount?: number | null
+    previewUrl?: string
+}
+
 export type ChampionshipChart = {
     id: string
     url: string
     title: string
     jacketUrl: string
     alternateUrls?: string[]
+    alternateCharts?: ChampionshipChartAlternate[]
     artists?: string
     author?: string
     difficulty?: string
@@ -66,7 +85,7 @@ export type ChampionshipEdition = {
         qualification: PhasePeriod
         groupPhase: PhasePeriod
         groups: Record<string, PhasePeriod>
-        finals: PhasePeriod
+        finals: FinalsPeriod
     }
     qualification: ChampionshipChartSets
     groupStage: ChampionshipChartSets
@@ -78,6 +97,11 @@ export type ChampionshipEdition = {
     }
     groups: ChampionshipGroup[]
     participants: ChampionshipParticipant[]
+    chartVisibility?: {
+        qualification: boolean
+        groupStage: boolean
+        finals: boolean
+    }
 }
 
 export type ChampionshipStore = {
@@ -109,7 +133,7 @@ const cleanPeriod = (value: unknown): PhasePeriod => {
     }
 }
 
-const cleanChart = (value: unknown, index: number, maxAlternateUrls = 0): ChampionshipChart | null => {
+const cleanChart = (value: unknown, index: number, maxAlternateUrls = 0, includeAlternateCharts = true): ChampionshipChart | null => {
     if (!value || typeof value !== 'object') return null
     const raw = value as Record<string, unknown>
     const input = cleanText(raw.url, 1000)
@@ -125,6 +149,24 @@ const cleanChart = (value: unknown, index: number, maxAlternateUrls = 0): Champi
         }
     }
     const alternateUrls = Array.isArray(raw.alternateUrls) ? raw.alternateUrls.slice(0, maxAlternateUrls).map(value => cleanText(value, 1000)) : []
+    const alternateCharts = includeAlternateCharts && Array.isArray(raw.alternateCharts)
+        ? raw.alternateCharts.slice(0, 2).flatMap((entry, alternateIndex) => {
+            const alternate = cleanChart(entry, alternateIndex, 0, false)
+            return alternate ? [{
+                id: alternate.id,
+                url: alternate.url,
+                title: alternate.title,
+                jacketUrl: alternate.jacketUrl,
+                artists: alternate.artists,
+                author: alternate.author,
+                difficulty: alternate.difficulty,
+                rating: alternate.rating,
+                description: alternate.description,
+                noteCount: alternate.noteCount,
+                previewUrl: alternate.previewUrl,
+            }] : []
+        })
+        : []
     const ratingValue = raw.rating
     const rating = ratingValue !== null && ratingValue !== undefined && ratingValue !== '' && Number.isFinite(Number(ratingValue)) ? Number(ratingValue) : null
     const noteCountValue = raw.noteCount
@@ -142,6 +184,7 @@ const cleanChart = (value: unknown, index: number, maxAlternateUrls = 0): Champi
         noteCount,
         previewUrl: cleanText(raw.previewUrl, 1000),
         ...(alternateUrls.some(Boolean) ? { alternateUrls } : {}),
+        ...(alternateCharts.length ? { alternateCharts } : {}),
     }
 }
 const cleanCharts = (value: unknown, max = 12, maxAlternateUrls = 0): ChampionshipChart[] =>
@@ -265,6 +308,20 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
         .map(cleanParticipant)
         .filter((participant): participant is ChampionshipParticipant => participant !== null)
         .slice(0, 1000)
+    const finalsPeriod = cleanPeriod(periodsRaw.finals) as FinalsPeriod
+    const finalsRawPeriod = periodsRaw.finals && typeof periodsRaw.finals === 'object'
+        ? periodsRaw.finals as Record<string, unknown>
+        : {}
+    if (finalsRawPeriod.lowerBracket && typeof finalsRawPeriod.lowerBracket === 'object') {
+        finalsPeriod.lowerBracket = cleanPeriod(finalsRawPeriod.lowerBracket)
+    }
+    if (!finalsPeriod.endsAt && finalsPeriod.startsAt) {
+        const start = Date.parse(finalsPeriod.startsAt)
+        if (Number.isFinite(start)) finalsPeriod.endsAt = new Date(start + 30 * 60_000).toISOString()
+    }
+    const chartVisibilityRaw = raw.chartVisibility && typeof raw.chartVisibility === 'object'
+        ? raw.chartVisibility as Record<string, unknown>
+        : null
 
     const createdAt = cleanText(raw.createdAt, 40) || new Date().toISOString()
     const updatedAt = cleanText(raw.updatedAt, 40) || createdAt
@@ -281,7 +338,7 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
             qualification: cleanPeriod(periodsRaw.qualification),
             groupPhase: cleanPeriod(periodsRaw.groupPhase),
             groups: groupPeriods,
-            finals: (() => { const period = cleanPeriod(periodsRaw.finals); if (!period.endsAt && period.startsAt) { const start = Date.parse(period.startsAt); if (Number.isFinite(start)) period.endsAt = new Date(start + 30 * 60_000).toISOString() } return period })(),
+            finals: finalsPeriod,
         },
         qualification: cleanSets(raw.qualification, 6, 2),
         groupStage: cleanSets(raw.groupStage, 6, 0),
@@ -293,6 +350,11 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
         },
         groups,
         participants,
+        ...(chartVisibilityRaw ? { chartVisibility: {
+            qualification: chartVisibilityRaw.qualification === true,
+            groupStage: chartVisibilityRaw.groupStage === true,
+            finals: chartVisibilityRaw.finals === true,
+        } } : {}),
     }
 }
 
