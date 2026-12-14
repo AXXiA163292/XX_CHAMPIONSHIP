@@ -25,10 +25,11 @@ function constantTimeEqual(a, b) {
   return diff === 0;
 }
 
-function authorized(request, env) {
+function authorized(request, env, url) {
   const expected = String(env.MONITOR_ACCESS_KEY || "");
   const header = request.headers.get("Authorization") || "";
-  const supplied = header.startsWith("Bearer ") ? header.slice(7) : "";
+  const bearer = header.startsWith("Bearer ") ? header.slice(7) : "";
+  const supplied = bearer || url.searchParams.get("key") || "";
   return expected.length >= 12 && constantTimeEqual(supplied, expected);
 }
 
@@ -159,11 +160,11 @@ export default {
     if (!env.CF_ACCOUNT_ID || !env.CF_API_TOKEN || !env.MONITOR_ACCESS_KEY) {
       return json({ error: "Monitor secrets are not configured." }, 503);
     }
-    if (!authorized(request, env)) {
+    const url = new URL(request.url);
+    if (!authorized(request, env, url)) {
       return json({ error: "Unauthorized." }, 401);
     }
 
-    const url = new URL(request.url);
     const workerName = String(env.CF_WORKER_NAME || DEFAULT_WORKER).trim();
     if (!workerName) return json({ error: "CF_WORKER_NAME is empty." }, 500);
 

@@ -72,12 +72,20 @@ The deployed URL will use the `xx-cloudflare-monitor` Worker subdomain shown by 
 
 ## Call it
 
-Send the monitor access key as a Bearer token:
+Send the monitor access key as a Bearer token, or use the `key` query parameter to open an endpoint directly in a browser:
 
 ```sh
 curl -H "Authorization: Bearer YOUR_MONITOR_ACCESS_KEY" \
   "https://YOUR-MONITOR-URL/api/events?kind=r2&minutes=120"
 ```
+
+Browser URL example:
+
+```
+https://YOUR-MONITOR-URL/api/events?kind=r2&minutes=120&key=YOUR_MONITOR_ACCESS_KEY
+```
+
+URL authentication is less private because the key can appear in browser history and request logs. Prefer the Bearer header when possible. If the key contains characters such as `+`, URL-encode it as `%2B`.
 
 For ChatGPT-assisted investigation, retrieve the JSON from the relevant endpoint and share its response. Do not share either secret.
 
