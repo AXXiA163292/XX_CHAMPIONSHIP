@@ -359,7 +359,7 @@ border-top:1px solid var(--accent);background:var(--accent);box-shadow:0 -5px 20
 }
 @media(max-width:540px){
 .shell{width:calc(100% - 22px)}.topbar{height:61px;padding:0 11px}
-.brand{gap:7px;font-size:17px}.brand-icon{width:32px;height:32px;flex-basis:32px}
+.brand{gap:8px;font-size:21px}.brand-icon{width:42px;height:42px;flex-basis:42px}
 .header-actions{gap:5px}.header-link,.header-login{min-height:32px;padding:0 8px;font-size:10px}
 .topbar:after{font-size:59px}
 .hero-banner{aspect-ratio:16/7}
