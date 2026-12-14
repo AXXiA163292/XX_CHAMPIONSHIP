@@ -1,3 +1,4 @@
+import { DurableObject } from 'cloudflare:workers'
 import type { Env } from './types.ts'
 
 export type ChampionshipPhase = 'spotlight' | 'qualification' | 'group' | 'finals'
@@ -415,52 +416,77 @@ export function editionNameFromCode(code: string): string {
     return `${name[match[1]!.toUpperCase()]} 20${match[2]}`
 }
 
-export async function readChampionshipStore(env: Env): Promise<ChampionshipStore> {
-    const bucket = env.COMMUNITY_BUCKET
-    if (!bucket) return normalizeChampionshipStore(null)
+export class Championship extends DurableObject<Env> {
+    private readonly state: DurableObjectState
+    private initialization: Promise<ChampionshipStore> | null = null
+    private writeQueue: Promise<void> = Promise.resolve()
 
-    const object = await bucket.get(CHAMPIONSHIP_STORE_KEY)
-    if (!object) return normalizeChampionshipStore(null)
-
-    try {
-        const raw = await object.json<unknown>()
-        const store = normalizeChampionshipStore(raw)
-        const hasLegacyPicks = raw && typeof raw === 'object'
-            && Array.isArray((raw as { editions?: unknown }).editions)
-            && (raw as { editions: unknown[] }).editions.some(
-                edition => !!edition && typeof edition === 'object'
-                    && Object.prototype.hasOwnProperty.call(edition, 'ultimatePicks'),
-            )
-
-        if (hasLegacyPicks) {
-            await bucket.put(CHAMPIONSHIP_STORE_KEY, JSON.stringify(store), {
-                httpMetadata: { contentType: 'application/json' },
-            })
-            console.log('[Championship] Removed legacy persistent Ultimate picks.')
-        }
-
-        return store
-    } catch (error) {
-        console.error('[Championship] Could not read edition store:', error)
-        return normalizeChampionshipStore(null)
+    constructor(ctx: DurableObjectState, env: Env) {
+        super(ctx, env)
+        this.state = ctx
     }
+
+    private async loadStore(): Promise<ChampionshipStore> {
+        if (this.initialization) return this.initialization
+
+        this.initialization = (async () => {
+            const stored = await this.state.storage.get<ChampionshipStore>('store')
+            if (stored) return normalizeChampionshipStore(stored)
+
+            let store = normalizeChampionshipStore(null)
+            const bucket = this.env.COMMUNITY_BUCKET
+
+            if (bucket) {
+                const object = await bucket.get(CHAMPIONSHIP_STORE_KEY)
+                if (object) {
+                    const raw = await object.json<unknown>()
+                    store = normalizeChampionshipStore(raw)
+                    console.log('[Championship] Migrated the legacy R2 edition store into Durable Object storage.')
+                }
+            }
+
+            await this.state.storage.put('store', store)
+            return store
+        })()
+
+        try {
+            return await this.initialization
+        } catch (error) {
+            this.initialization = null
+            throw error
+        }
+    }
+
+    async getStore(): Promise<ChampionshipStore> {
+        return this.loadStore()
+    }
+
+    async putStore(value: unknown): Promise<ChampionshipStore> {
+        const store = normalizeChampionshipStore(value)
+        store.updatedAt = new Date().toISOString()
+
+        const operation = this.writeQueue.then(async () => {
+            await this.loadStore()
+            await this.state.storage.put('store', store)
+        })
+        this.writeQueue = operation.catch(() => {})
+        await operation
+        return store
+    }
+}
+
+const championshipObject = (env: Env) =>
+    env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('main'))
+
+export async function readChampionshipStore(env: Env): Promise<ChampionshipStore> {
+    return championshipObject(env).getStore()
 }
 
 export async function writeChampionshipStore(
     env: Env,
     value: unknown,
 ): Promise<ChampionshipStore> {
-    const bucket = env.COMMUNITY_BUCKET
-    if (!bucket) throw new Error('COMMUNITY_BUCKET is not configured.')
-
-    const store = normalizeChampionshipStore(value)
-    store.updatedAt = new Date().toISOString()
-
-    await bucket.put(CHAMPIONSHIP_STORE_KEY, JSON.stringify(store), {
-        httpMetadata: { contentType: 'application/json' },
-    })
-
-    return store
+    return championshipObject(env).putStore(value)
 }
 
 export async function readChampionshipEditions(env: Env): Promise<ChampionshipEdition[]> {

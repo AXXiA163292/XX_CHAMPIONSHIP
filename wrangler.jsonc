@@ -1,10 +1,11 @@
-
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "xx",
   "main": "src/index.ts",
   "compatibility_date": "2026-01-01",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,
@@ -38,24 +39,41 @@
       {
         "name": "RANKING",
         "class_name": "Ranking"
+      },
+      {
+        "name": "CHAMPIONSHIP",
+        "class_name": "Championship"
       }
     ]
   },
   "migrations": [
     {
       "tag": "v1",
-      "new_sqlite_classes": ["Room", "Lobby"]
+      "new_sqlite_classes": [
+        "Room",
+        "Lobby"
+      ]
     },
     {
       "tag": "v2",
-      "new_sqlite_classes": ["Chat"]
+      "new_sqlite_classes": [
+        "Chat"
+      ]
     },
     {
       "tag": "v4"
     },
     {
       "tag": "v5",
-      "new_sqlite_classes": ["Ranking"]
+      "new_sqlite_classes": [
+        "Ranking"
+      ]
+    },
+    {
+      "tag": "v6",
+      "new_sqlite_classes": [
+        "Championship"
+      ]
     }
   ],
   "r2_buckets": [

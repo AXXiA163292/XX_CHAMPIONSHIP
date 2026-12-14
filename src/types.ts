@@ -148,6 +148,10 @@ export type Env = {
         import('./rankma-index.ts').Ranking
     >
 
+    CHAMPIONSHIP: DurableObjectNamespace<
+        import('./championship.ts').Championship
+    >
+
     SONOLUS_ASSETS_BUCKET: R2Bucket
     COMMUNITY_BUCKET?: R2Bucket
 
