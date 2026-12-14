@@ -418,14 +418,14 @@ export function editionNameFromCode(code: string): string {
 
 export class Championship extends DurableObject<Env> {
     private readonly state: DurableObjectState
-    private readonly env: Env
+    private readonly communityBucket?: R2Bucket
     private initialization: Promise<ChampionshipStore> | null = null
     private writeQueue: Promise<void> = Promise.resolve()
 
     constructor(ctx: DurableObjectState, env: Env) {
         super(ctx, env)
         this.state = ctx
-        this.env = env
+        this.communityBucket = env.COMMUNITY_BUCKET
     }
 
     private async loadStore(): Promise<ChampionshipStore> {
@@ -453,7 +453,7 @@ export class Championship extends DurableObject<Env> {
     }
 
     async putCommunityStore(value: unknown): Promise<ChampionshipStore> {
-        const bucket = this.env.COMMUNITY_BUCKET
+        const bucket = this.communityBucket
         if (!bucket) throw new Error('COMMUNITY_BUCKET is not configured.')
 
         const store = normalizeChampionshipStore(value)
