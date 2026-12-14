@@ -1073,9 +1073,27 @@ async function resolveChampionshipChartMetadata(chart: any): Promise<any> {
         const difficulty = readText(item.difficulty) || String(difficultyTag ?? '').replace(/^#/, '')
         const author = readText(item.author ?? item.creator ?? item.uploader ?? item.user)
         const artists = readText(item.artists ?? item.artist)
-        const ratingCandidates = [item.rating, item.level?.rating, item.difficulty?.rating, item.level]
-        const ratingValue = ratingCandidates.find((value: any) => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)))
-        const rating = ratingValue === undefined ? null : Number(ratingValue)
+        const description = readText(data?.description ?? item.description ?? '')
+        const ratingCandidates = [
+            item.rating,
+            item.level?.rating,
+            item.level?.value,
+            item.level?.level,
+            item.difficulty?.rating,
+            item.difficulty?.value,
+            item.difficulty?.level,
+            item.level,
+        ]
+        const ratingValue = ratingCandidates.find((value: any) => {
+            if (value === null || value === undefined || value === '') return false
+            const numeric = typeof value === 'object' ? Number(value.value ?? value.level ?? value.rating) : Number(value)
+            return Number.isFinite(numeric) && numeric > 0
+        })
+        const parsedRating = ratingValue === undefined
+            ? NaN
+            : Number(typeof ratingValue === 'object' ? ratingValue.value ?? ratingValue.level ?? ratingValue.rating : ratingValue)
+        const descriptionRating = description.match(/(?:^|\\n)\\s*(?:#LEVEL\\s*:\\s*|Level\\s*(?:•|:|：|=)\\s*|Lvl\\.?\\s*)(\\d+(?:\\.\\d+)?)/i)
+        const rating = Number.isFinite(parsedRating) ? parsedRating : descriptionRating ? Number(descriptionRating[1]) : null
         const resolvedChart = {
             ...chart,
             title: itemTitle || chartTitle,
@@ -1083,7 +1101,7 @@ async function resolveChampionshipChartMetadata(chart: any): Promise<any> {
             author: author || chart.author || '',
             difficulty: difficulty || chart.difficulty || '',
             rating: rating ?? chart.rating ?? null,
-            description: (() => { const raw = data?.description ?? item.description ?? ''; return readText(raw); })(),
+            description,
             noteCount: (() => { const raw = data?.description ?? item.description ?? ''; const description = readText(raw); const match = description.match(/(?:^|\n)\s*(?:#COMBO\s*:\s*#SEPARATOR_COLON\s*:\s*|#COMBO\s*:\s*|Combo\s*(?:•|:|：|=)\s*)([\d,]+)/i); const n = match ? Number(match[1].replace(/,/g,'')) : null; return n !== null && Number.isSafeInteger(n) && n > 0 ? n : Number.isSafeInteger(Number(chart.noteCount)) && Number(chart.noteCount) > 0 ? Number(chart.noteCount) : null; })(),
             jacketUrl: jacketUrl || chart.jacketUrl || '',
             previewUrl: (() => { const preview = item.preview?.url || item.track_pre?.url || item.trackPre?.url || ''; return typeof preview === 'string' ? (preview.startsWith('/') ? parsed.origin + preview : preview) : ''; })(),
