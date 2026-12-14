@@ -433,18 +433,7 @@ export class Championship extends DurableObject<Env> {
             const stored = await this.state.storage.get<ChampionshipStore>('store')
             if (stored) return normalizeChampionshipStore(stored)
 
-            let store = normalizeChampionshipStore(null)
-            const bucket = this.env.COMMUNITY_BUCKET
-
-            if (bucket) {
-                const object = await bucket.get(CHAMPIONSHIP_STORE_KEY)
-                if (object) {
-                    const raw = await object.json<unknown>()
-                    store = normalizeChampionshipStore(raw)
-                    console.log('[Championship] Migrated the legacy R2 edition store into Durable Object storage.')
-                }
-            }
-
+            const store = normalizeChampionshipStore(null)
             await this.state.storage.put('store', store)
             return store
         })()
