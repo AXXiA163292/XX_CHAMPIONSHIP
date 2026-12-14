@@ -121,97 +121,128 @@ export class Ranking extends DurableObject<Env> {
     }
 
     async recordMatch(match: RankMatch): Promise<RankReceipt> {
-        if (
-            !match.id ||
-            !Number.isFinite(match.endedAt) ||
-            !Number.isFinite(match.startedAt) ||
-            match.endedAt < match.startedAt ||
-            !isRankedTier(match.tier)
-        ) throw new Error('Invalid ranked match')
+        let stage = 'validate'
+        try {
+            if (
+                !match.id ||
+                !Number.isFinite(match.endedAt) ||
+                !Number.isFinite(match.startedAt) ||
+                match.endedAt < match.startedAt ||
+                !isRankedTier(match.tier)
+            ) throw new Error('Invalid ranked match')
 
-        const season = seasonAt(match.endedAt)
+            stage = 'resolve_season'
+            const season = seasonAt(match.endedAt)
 
-        return this.ctx.storage.transactionSync(() => {
-            const sql = this.ctx.storage.sql
-            const previous = sql.exec(
-                'SELECT receipt FROM receipts WHERE id=?',
-                match.id,
-            ).toArray()[0]
+            stage = 'sqlite_transaction'
+            return this.ctx.storage.transactionSync(() => {
+                const sql = this.ctx.storage.sql
+                stage = 'read_existing_receipt'
+                const previous = sql.exec(
+                    'SELECT receipt FROM receipts WHERE id=?',
+                    match.id,
+                ).toArray()[0]
 
-            if (previous) return JSON.parse(String(previous.receipt)) as RankReceipt
+                if (previous) {
+                    stage = 'parse_existing_receipt'
+                    return JSON.parse(String(previous.receipt)) as RankReceipt
+                }
 
-            const {generation,resetAt} = this.generation(season.id)
-            const receipt: RankReceipt = {
-                id:match.id,
-                season,
-                playedAt:match.endedAt,
-                generation,
-                players:{},
-            }
+                stage = 'read_generation'
+                const {generation,resetAt} = this.generation(season.id)
+                const receipt: RankReceipt = {
+                    id:match.id,
+                    season,
+                    playedAt:match.endedAt,
+                    generation,
+                    players:{},
+                }
 
-            if (match.startedAt >= resetAt) {
-                for (const {player,perf,outcome,copies} of matchAwards(match)) {
-                    const old = sql.exec(
-                        'SELECT * FROM players WHERE season=? AND generation=? AND handle=?',
-                        season.id,generation,player.handle,
-                    ).toArray()[0]
+                if (match.startedAt >= resetAt) {
+                    stage = 'calculate_awards'
+                    const awards = matchAwards(match)
+                    for (const {player,perf,outcome,copies} of awards) {
+                        stage = 'read_player'
+                        const old = sql.exec(
+                            'SELECT * FROM players WHERE season=? AND generation=? AND handle=?',
+                            season.id,generation,player.handle,
+                        ).toArray()[0]
 
-                    const oldScores = old ? JSON.parse(String(old.scores)) as number[] : []
-                    const scores = perf ? topScores(oldScores,perf.pp,copies) : oldScores
-                    const weighted = weightedPP(scores)
-                    const index = Math.trunc(weighted)
-                    const plays = Number(old?.plays ?? 0)+1
-                    const wins = Number(old?.wins ?? 0)+(outcome==='win'?1:0)
-                    const losses = Number(old?.losses ?? 0)+(outcome==='loss'?1:0)
+                        stage = 'parse_player_scores'
+                        const oldScores = old ? JSON.parse(String(old.scores)) as number[] : []
+                        const scores = perf ? topScores(oldScores,perf.pp,copies) : oldScores
+                        const weighted = weightedPP(scores)
+                        const index = Math.trunc(weighted)
+                        const plays = Number(old?.plays ?? 0)+1
+                        const wins = Number(old?.wins ?? 0)+(outcome==='win'?1:0)
+                        const losses = Number(old?.losses ?? 0)+(outcome==='loss'?1:0)
 
-                    sql.exec(
-                        `INSERT OR REPLACE INTO players
-                        (season,generation,handle,name,plays,wins,losses,scores,weighted,idx)
-                        VALUES (?,?,?,?,?,?,?,?,?,?)`,
-                        season.id,generation,player.handle,player.name,
-                        plays,wins,losses,JSON.stringify(scores),weighted,index,
-                    )
-
-                    if (perf) {
+                        stage = 'write_player'
                         sql.exec(
-                            `INSERT INTO performances (
-                                id,season,generation,handle,name,title,chart_key,difficulty,
-                                rating,base_constant,source,pp,grade,tier,played_at,won,
-                                perfect,great,good,miss,combo,total_count,ranked_points,
-                                chart_weight,arc,aim,skill,jacket_url,play_level,note_count,judgment
-                            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-                            match.id+':'+player.handle,
+                            `INSERT OR REPLACE INTO players
+                            (season,generation,handle,name,plays,wins,losses,scores,weighted,idx)
+                            VALUES (?,?,?,?,?,?,?,?,?,?)`,
                             season.id,generation,player.handle,player.name,
-                            match.chart.title,match.chart.key,match.chart.difficulty,
-                            perf.rating,perf.baseConstant,
-                            match.chart.constantSource??'rating',perf.pp,perf.grade,
-                            match.tier,match.endedAt,outcome==='win'?1:0,
-                            perf.perfect,perf.great,perf.good,perf.miss,perf.combo,
-                            perf.totalCount,perf.points,perf.chartWeight,perf.arc,
-                            perf.aim,perf.skill,match.chart.coverUrl??null,
-                            match.chart.rating,match.chart.noteCount,
-                            match.chart.judgment??null,
+                            plays,wins,losses,JSON.stringify(scores),weighted,index,
                         )
-                    }
 
-                    receipt.players[player.id] = {
-                        handle:player.handle,
-                        index,
-                        delta:index-Number(old?.idx??0),
-                        pp:perf?.pp??0,
-                        plays,wins,losses,outcome,
-                        completed:Boolean(perf),
-                        copies,
+                        if (perf) {
+                            stage = 'write_performance'
+                            sql.exec(
+                                `INSERT INTO performances (
+                                    id,season,generation,handle,name,title,chart_key,difficulty,
+                                    rating,base_constant,source,pp,grade,tier,played_at,won,
+                                    perfect,great,good,miss,combo,total_count,ranked_points,
+                                    chart_weight,arc,aim,skill,jacket_url,play_level,note_count,judgment
+                                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+                                match.id+':'+player.handle,
+                                season.id,generation,player.handle,player.name,
+                                match.chart.title,match.chart.key,match.chart.difficulty,
+                                perf.rating,perf.baseConstant,
+                                match.chart.constantSource??'rating',perf.pp,perf.grade,
+                                match.tier,match.endedAt,outcome==='win'?1:0,
+                                perf.perfect,perf.great,perf.good,perf.miss,perf.combo,
+                                perf.totalCount,perf.points,perf.chartWeight,perf.arc,
+                                perf.aim,perf.skill,match.chart.coverUrl??null,
+                                match.chart.rating,match.chart.noteCount,
+                                match.chart.judgment??null,
+                            )
+                        }
+
+                        stage = 'build_receipt'
+                        receipt.players[player.id] = {
+                            handle:player.handle,
+                            index,
+                            delta:index-Number(old?.idx??0),
+                            pp:perf?.pp??0,
+                            plays,wins,losses,outcome,
+                            completed:Boolean(perf),
+                            copies,
+                        }
                     }
                 }
-            }
 
-            sql.exec(
-                'INSERT INTO receipts (id,receipt) VALUES (?,?)',
-                match.id,JSON.stringify(receipt),
-            )
-            return receipt
-        })
+                stage = 'write_receipt'
+                sql.exec(
+                    'INSERT INTO receipts (id,receipt) VALUES (?,?)',
+                    match.id,JSON.stringify(receipt),
+                )
+                return receipt
+            })
+        } catch (error) {
+            const detail = error instanceof Error
+                ? { name: error.name, message: error.message, stack: error.stack }
+                : { name: typeof error, message: String(error), stack: null }
+            console.error('[Ranking] recordMatch failed:', {
+                ...detail,
+                stage,
+                matchId: match?.id ?? null,
+                tier: match?.tier ?? null,
+                chartKey: match?.chart?.key ?? null,
+                participantCount: Array.isArray(match?.participants) ? match.participants.length : 0,
+            })
+            throw error
+        }
     }
 
     async availableSeasons() {
