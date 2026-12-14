@@ -1575,7 +1575,7 @@ export class Room extends DurableObject<Env> {
         }
 
         if (this.isExpired()) {
-            await this.expireAndDestroy('room max lifespan reached')
+            await this.expireAndDestroy('room max lifespan reached', false)
             return
         }
 
