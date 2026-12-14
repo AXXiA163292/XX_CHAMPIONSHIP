@@ -1106,7 +1106,22 @@ async function resolveChampionshipChartMetadata(chart: any): Promise<any> {
             jacketUrl: jacketUrl || chart.jacketUrl || '',
             previewUrl: (() => { const preview = item.preview?.url || item.track_pre?.url || item.trackPre?.url || ''; return typeof preview === 'string' ? (preview.startsWith('/') ? parsed.origin + preview : preview) : ''; })(),
         }
-        if (Array.isArray(chart.alternateUrls) && chart.alternateUrls.length) {
+        if (Array.isArray(chart.alternateCharts) && chart.alternateCharts.length) {
+            resolvedChart.alternateCharts = await Promise.all(chart.alternateCharts.map(async (alternate: any, index: number) => {
+                if (!alternate?.url) return alternate
+                const resolvedAlternate = await resolveChampionshipChartMetadata({
+                    id: alternate.id || chart.id + '-alternate-' + index,
+                    url: alternate.url,
+                })
+                return {
+                    ...alternate,
+                    ...resolvedAlternate,
+                    difficulty: resolvedAlternate.difficulty || alternate.difficulty || '',
+                    rating: resolvedAlternate.rating ?? alternate.rating ?? null,
+                    url: alternate.url,
+                }
+            }))
+        } else if (Array.isArray(chart.alternateUrls) && chart.alternateUrls.length) {
             resolvedChart.alternateCharts = await Promise.all(chart.alternateUrls.filter((url: string) => Boolean(String(url).trim())).slice(0, 2).map((url: string, index: number) => resolveChampionshipChartMetadata({ id: chart.id + '-alternate-' + index, url })))
         }
         return resolvedChart
