@@ -301,7 +301,13 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
         if (cleanKey) groupPeriods[cleanKey] = cleanPeriod(period)
     }
     for (const group of groups) {
-        if (!groupPeriods[group.id]) groupPeriods[group.id] = group.period
+        const storedPeriod = groupPeriods[group.id] ?? EMPTY_PERIOD()
+        const mergedPeriod: PhasePeriod = {
+            startsAt: group.period.startsAt || storedPeriod.startsAt,
+            endsAt: group.period.endsAt || storedPeriod.endsAt,
+        }
+        group.period = mergedPeriod
+        groupPeriods[group.id] = mergedPeriod
     }
 
     const participants = participantsRaw
