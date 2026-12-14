@@ -418,12 +418,14 @@ export function editionNameFromCode(code: string): string {
 
 export class Championship extends DurableObject<Env> {
     private readonly state: DurableObjectState
+    private readonly env: Env
     private initialization: Promise<ChampionshipStore> | null = null
     private writeQueue: Promise<void> = Promise.resolve()
 
     constructor(ctx: DurableObjectState, env: Env) {
         super(ctx, env)
         this.state = ctx
+        this.env = env
     }
 
     private async loadStore(): Promise<ChampionshipStore> {
@@ -448,6 +450,28 @@ export class Championship extends DurableObject<Env> {
 
     async getStore(): Promise<ChampionshipStore> {
         return this.loadStore()
+    }
+
+    async putCommunityStore(value: unknown): Promise<ChampionshipStore> {
+        const bucket = this.env.COMMUNITY_BUCKET
+        if (!bucket) throw new Error('COMMUNITY_BUCKET is not configured.')
+
+        const store = normalizeChampionshipStore(value)
+        store.updatedAt = new Date().toISOString()
+        const operation = this.writeQueue.then(async () => {
+            await bucket.put(CHAMPIONSHIP_STORE_KEY, JSON.stringify(store), {
+                httpMetadata: { contentType: 'application/json' },
+            })
+            const object = await bucket.get(CHAMPIONSHIP_STORE_KEY)
+            if (!object) throw new Error('Championship save could not be verified in community storage.')
+            const verified = normalizeChampionshipStore(await object.json<unknown>())
+            if (verified.updatedAt !== store.updatedAt || JSON.stringify(verified.editions) !== JSON.stringify(store.editions)) {
+                throw new Error('Championship save verification did not match the submitted data.')
+            }
+            return verified
+        })
+        this.writeQueue = operation.then(() => undefined, () => undefined)
+        return operation
     }
 
     async putStore(value: unknown): Promise<ChampionshipStore> {
@@ -545,14 +569,7 @@ export async function writeChampionshipStore(
     if (!bucket) throw new Error('COMMUNITY_BUCKET is not configured.')
 
     await migrateChampionshipToCommunityBucket(env)
-    const store = normalizeChampionshipStore(value)
-    store.updatedAt = new Date().toISOString()
-
-    await bucket.put(CHAMPIONSHIP_STORE_KEY, JSON.stringify(store), {
-        httpMetadata: { contentType: 'application/json' },
-    })
-
-    return store
+    return championshipObject(env).putCommunityStore(value)
 }
 
 export async function readChampionshipEditions(env: Env): Promise<ChampionshipEdition[]> {
