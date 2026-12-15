@@ -601,7 +601,7 @@ export class Championship extends DurableObject<Env> {
         this.initialization = null
     }
 
-    async putCommunityStore(value: unknown, baseUpdatedAt = ''): Promise<ChampionshipStore> {
+    async putCommunityStore(value: unknown, _baseUpdatedAt = ''): Promise<ChampionshipStore> {
         const bucket = this.communityBucket
         if (!bucket) throw new Error('COMMUNITY_BUCKET is not configured.')
 
@@ -612,12 +612,6 @@ export class Championship extends DurableObject<Env> {
             if (currentObject) {
                 try { current = normalizeChampionshipStore(await currentObject.json<unknown>()) } catch { /* unreadable: treat as empty */ }
             }
-            const base = Date.parse(baseUpdatedAt)
-            const currentTime = Date.parse(current.updatedAt)
-            if (baseUpdatedAt && (!Number.isFinite(base) || !Number.isFinite(currentTime) || current.updatedAt !== baseUpdatedAt)) {
-                throw new Error('CONFLICT: Championship data was changed elsewhere after you loaded it. Reload the page and re-apply your edit.')
-            }
-
             const now = new Date().toISOString()
             const before = new Map(current.editions.map(edition => [edition.code, JSON.stringify({ ...edition, updatedAt: '' })]))
             for (const edition of store.editions) {
