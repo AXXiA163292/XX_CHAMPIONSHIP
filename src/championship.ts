@@ -597,6 +597,7 @@ export class Championship extends DurableObject<Env> {
 
     async clearStore(): Promise<void> {
         await this.state.storage.delete('store')
+        if (await this.state.storage.get('store') !== undefined) throw new Error('Legacy Durable Object Championship data could not be deleted.')
         this.initialization = null
     }
 
