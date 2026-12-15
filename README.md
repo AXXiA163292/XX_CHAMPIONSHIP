@@ -40,7 +40,9 @@ XX! Championship
 The server supports organized championship formats.
 
 - Group Stage rooms.
-- Final rooms with Upper and Lower Brackets.
+- Final rooms with Upper, Middle, and Lower Brackets.
+- Manually assigned finals divisions based on qualification performance.
+- Six-song Lower Bracket Finals held after the Upper Bracket Final.
 - Tournament rounds and warmups.
 - Rewinds and freeplay rounds.
 - Preconfigured championship chart pools.
