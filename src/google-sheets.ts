@@ -180,3 +180,13 @@ export async function replaceChampionshipSheetTabs(
         body: JSON.stringify({ valueInputOption: 'USER_ENTERED', data }),
     })
 }
+
+export async function setChampionshipSystemValue(env: Env, key: string, value: string): Promise<void> {
+    const rows = await readChampionshipSheetTab(env, 'System')
+    const values = new Map<string, string>()
+    for (const row of rows.slice(1)) if (row[0]) values.set(row[0], row[1] || '')
+    values.set(key, value)
+    await replaceChampionshipSheetTabs(env, {
+        System: [['Key', 'Value'], ...Array.from(values, ([name, entry]) => [name, entry])],
+    })
+}
