@@ -931,6 +931,14 @@ function readEditionSheet(code:string,rows:string[][]):ChampionshipEdition|null{
     return readNewEditionSheet(code,rows)||readLegacyEditionSheet(code,rows)
 }
 
+function sectionRows(rows:string[][],name:string):string[][]{
+    const marker=rows.findIndex(row=>row[0]===name)
+    if(marker<0)return []
+    let end=rows.findIndex((row,index)=>index>marker&&['CHARTS','GROUPS','PARTICIPANTS','RESULTS','QUALIFICATION SCORES'].includes(row[0]||''))
+    if(end<0)end=rows.length
+    return rows.slice(marker+2,end)
+}
+
 function readLegacyEditionSheet(code:string,rows:string[][]):ChampionshipEdition|null{
     const meta=rows.find(row=>row[0]==='EDITION'&&row[1]===code)
     if(!meta)return null
@@ -1034,18 +1042,13 @@ export async function readChampionshipStore(env: Env): Promise<ChampionshipStore
     }
 }
 
-export async function writeChampionshipStore(env: Env,value: unknown,baseUpdatedAt = ''): Promise<ChampionshipStore> {
-    if (sheetsEnabled(env)) {
-        await readChampionshipStore(env)
-        const saved = await writeChampionshipSheetStore(env,value)
-        championshipStoreCache = { value: saved, expiresAt: Date.now() + 60_000 }
-        activeEditionNamesCache = null
-        return saved
-    }
-    const bucket = env.COMMUNITY_BUCKET
-    if (!bucket) throw new Error('COMMUNITY_BUCKET is not configured.')
-    await migrateChampionshipToCommunityBucket(env)
-    return championshipObject(env).putCommunityStore(value,baseUpdatedAt)
+export async function writeChampionshipStore(env:Env,value:unknown,_baseUpdatedAt=''):Promise<ChampionshipStore>{
+    sheetsEnabled(env)
+    await readChampionshipStore(env)
+    const saved=await writeChampionshipSheetStore(env,value)
+    championshipStoreCache={value:saved,expiresAt:Date.now()+60_000}
+    activeEditionNamesCache=null
+    return saved
 }
 
 export async function removeChampionshipQualificationChart(env: Env,editionCode: string,set: 'A'|'B',index: number): Promise<ChampionshipStore> {
@@ -1063,8 +1066,6 @@ export async function removeChampionshipQualificationChart(env: Env,editionCode:
         activeEditionNamesCache = null
         return saved
     }
-    await migrateChampionshipToCommunityBucket(env)
-    return championshipObject(env).removeCommunityQualificationChart(editionCode,set,index)
 }
 
 let activeEditionNamesCache: { value: string[]; expiresAt: number } | null = null
