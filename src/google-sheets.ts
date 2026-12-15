@@ -8,7 +8,7 @@ export const CHAMPIONSHIP_SHEETS = {
     Groups: ['Edition', 'Group ID', 'Name', 'Set', 'Starts At', 'Ends At'],
     Participants: ['Edition', 'Handle', 'Display Name', 'Group ID', 'Skill', 'Finals Bracket'],
     Results: ['Edition', 'Handle', 'Result ID', 'Phase', 'Label', 'Value', 'Note', 'Updated At'],
-    'Qualification Scores': ['Edition', 'Handle', 'Chart ID', 'PP', 'Great', 'Good', 'Miss', 'Combo'],
+    'Qualification Scores': ['Edition', 'Handle', 'Chart ID', 'Difficulty', 'Note Count', 'PP', 'Great', 'Good', 'Miss', 'Combo'],
     Users: ['Handle', 'Display Name', 'Discord ID', 'Ranked Match', 'Created At', 'Updated At'],
     System: ['Key', 'Value'],
 } as const
@@ -127,7 +127,7 @@ export async function ensureChampionshipSheets(env: Env): Promise<void> {
             Groups: [100,110,180,70,180,180],
             Participants: [100,100,180,120,90,120],
             Results: [100,100,130,120,180,220,260,180],
-            'Qualification Scores': [100,100,220,100,100,100,100,100],
+            'Qualification Scores': [100,100,220,110,110,100,100,100,100,100],
             Users: [100,180,180,120,180,180],
             System: [240,180],
         }
