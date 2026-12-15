@@ -172,8 +172,10 @@ const FINAL_BRACKET_LABELS: Record<string, string> = {
     lower: 'Lower Bracket',
 }
 
-const normalizeFinalBracket = (value: string): string =>
-    value.trim().toLowerCase().replace(/\s+bracket$/i, '')
+const normalizeFinalBracket = (value: string): string => {
+    const normalized = value.trim().toLowerCase().replace(/\s+bracket$/i, '')
+    return normalized === 'l' ? 'lower' : normalized
+}
 
 const isFinalBracketSelector = (value: string): boolean =>
     Object.prototype.hasOwnProperty.call(FINAL_BRACKET_LABELS, normalizeFinalBracket(value))
@@ -1274,7 +1276,9 @@ export class Room extends DurableObject<Env> {
                         : [...storedEdition.groupStage.A])
                     const allFinalSuggestions = toSheetCharts(ultimateFinalRoom
                         ? storedEdition.finalsCharts.standard
-                        : [...storedEdition.finalsCharts.upper, ...storedEdition.finalsCharts.middle, ...storedEdition.finalsCharts.lower])
+                        : bracket === 'lower'
+                            ? storedEdition.finalsCharts.lower
+                            : [...storedEdition.finalsCharts.upper, ...storedEdition.finalsCharts.middle])
                     poolCharts = ultimateFinalRoom ? finalPool : finalBracketRoom ? finalPool : cleanGroup ? groupPool : toSheetCharts([...storedEdition.finalsCharts.upper, ...storedEdition.finalsCharts.middle])
                     suggestionCharts = ultimateFinalRoom || finalBracketRoom
                         ? allFinalSuggestions
