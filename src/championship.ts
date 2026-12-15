@@ -387,9 +387,9 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
         }
     }
     if (!hasDistinctMiddleBracket) delete finalsPeriod.middleBracket
-    const previousEnds = hasDistinctMiddleBracket
+    const previousEnds = (hasDistinctMiddleBracket
         ? [finalsPeriod.endsAt, finalsPeriod.middleBracket?.endsAt]
-        : [finalsPeriod.endsAt]
+        : [finalsPeriod.endsAt])
         .map(value => Date.parse(value || ''))
         .filter(Number.isFinite)
     if (previousEnds.length) {
