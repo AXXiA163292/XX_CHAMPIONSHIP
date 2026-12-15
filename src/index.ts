@@ -29,7 +29,7 @@ export { Chat } from './chat.ts'
 export { Ranking } from './rankma-index.ts'
 export { Championship } from './championship.ts'
 import { handleForDiscordId, isRegistered, seasonById } from './ranking.ts'
-import { readChampionshipStore, writeChampionshipStore, normalizeChampionshipStore, readChampionshipEditions, removeChampionshipQualificationChart } from './championship.ts'
+import { readChampionshipStore, writeChampionshipStore, normalizeChampionshipStore, readActiveChampionshipEditionNames, removeChampionshipQualificationChart } from './championship.ts'
 import { readUserDirectory, writeUserDirectory, normalizeUserDirectory } from './users.ts'
 import { CHAMPIONSHIP_SPREADSHEET_ID, googleSheetsRequest } from './google-sheets.ts'
 import { calculatePP } from './pp.ts'
@@ -3171,9 +3171,9 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const session = await sessionOf(req, env, url)
             const isHost = session?.user.handle === TOURNAMENT_HOST_HANDLE
 
-            const availableEditions = (await readChampionshipEditions(env))
-                .filter(edition => edition.active)
-                .map(edition => edition.name)
+            const availableEditions = isHost
+                ? await readActiveChampionshipEditionNames(env)
+                : []
 
             let title: string | undefined
 
