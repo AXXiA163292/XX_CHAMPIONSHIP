@@ -1517,7 +1517,7 @@ export default {
         if (path === '/api/admin/users' && req.method === 'GET') {
             if (!(await isWebsiteAdmin(req, env))) return message(403, 'Administrator only.')
             const stored = await readUserDirectory(env)
-            const users = stored.users.length ? stored.users : DEFAULT_REGISTERED_USERS.map(user => ({ handle: user.handle, displayName: '', discordId: user.discordId, active: true, createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString() }))
+            const users = stored.users.length ? stored.users : DEFAULT_REGISTERED_USERS.map(user => ({ handle: user.handle, displayName: '', discordId: user.discordId, rankedMatch: true, createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString() }))
             return json({ users })
         }
 
