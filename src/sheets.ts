@@ -7,7 +7,7 @@ const METADATA_TAB = 'METADATA_RAW'
 const R2_LEVEL_LIST_KEY = 'server/level-list/index.json'
 const R2_PLAYLISTS_KEY = 'server/playlists/index.json'
 const R2_CONSTANTS_KEY = 'server/constants/index.json'
-const R2_METADATA_ROWS_KEY = 'ranked-match/metadata-raw-v5.json'
+const R2_METADATA_ROWS_KEY = 'ranked-match/metadata-raw-v6.json'
 const REFRESH_CACHE_MS = 2 * 60 * 60 * 1000
 const rankedTierKey = (tier: RankedTier) =>
     `ranked-match/${tier.toUpperCase()}/pool.json`
@@ -62,7 +62,7 @@ export type SheetChart = {
     musicVocalIds?: number[]
     sekaiVocalVersion?: number
     isPlus?: boolean
-    metadataVersion?: 5
+    metadataVersion?: 6
 }
 
 export type EditionData = {
@@ -430,7 +430,6 @@ function projectMetadataRows(rows: string[][]): string[][] {
         `${diff}totalnotecount`,
         `${diff}judgment`,
         `${diff}judgmenten`,
-        `${diff}constant`,
     ]),
 ])
 
@@ -842,22 +841,17 @@ const canonicalMusicId = (value: string) => {
         : id.toLowerCase()
 }
 
-function judgmentConstant(level: number, judgment: string): number | null {
-    const key = normalizeId(judgment).toLowerCase()
-    const offsets: Record<string, number> = {
-        'top+': 1.6,
-        top: 0.9,
-        high: 0.6,
-        unclear: 0.5,
-        appropriate: 0.3,
-        lower: 0,
-        'last place': -0.3,
-        'lowest-': -1,
-    }
+function judgmentConstant(level: number, judgment: string, diff: OfficialDiff, isPlus: boolean): number | null {
+    const aliases: Record<string, string> = {appro: 'appropriate', low: 'lower', lp: 'last place'}
+    const raw = normalizeId(judgment).toLowerCase()
+    const key = aliases[raw] ?? raw
+    const offsets: Record<string, number> = diff === 'ms' || diff === 'ap'
+        ? isPlus
+            ? {'top+': 1.9, top: 1.2, high: 0.9, unclear: 0.7, appropriate: 0.5, lower: 0.1, 'last place': -0.3}
+            : {'top+': 1.3, top: 0.8, high: 0.4, unclear: 0.2, appropriate: 0, lower: -0.4, 'last place': -0.8}
+        : {'top+': 1.5, top: 0.8, high: 0.5, unclear: 0.4, appropriate: 0.2, lower: -0.1, 'last place': -0.4, 'lowest-': -1}
     const offset = offsets[key]
-    return offset === undefined
-        ? null
-        : Math.round((level + offset) * 10) / 10
+    return offset === undefined ? null : Math.round((level + offset) * 10) / 10
 }
 
 function inRange(
@@ -1009,13 +1003,6 @@ function officialRankedPoolFromSheet(
         english: number
     }>
 
-    const constantCols = Object.fromEntries(
-        OFFICIAL_DIFFS.map(diff => [
-            diff,
-            compactHeaders.indexOf(`${diff}constant`),
-        ]),
-    ) as Record<OfficialDiff, number>
-
     const plusCols = {ms: compactHeaders.indexOf('msisplus'), ap: compactHeaders.indexOf('apisplus')}
     const rules = RANKED_TIERS[tier]
     const pool: SheetChart[] = []
@@ -1090,28 +1077,11 @@ function officialRankedPoolFromSheet(
                 ? englishJudgment
                 : nativeJudgment
 
-            const judgmentValue = judgmentConstant(level, judgment)
-
-            const constantCol = constantCols[diff]
-
-            const rawConstant = constantCol >= 0
-                ? normalizeId(cells[constantCol]).replace(',', '.')
-                : ''
-
-            const sheetConstant = rawConstant && rawConstant !== '-'
-                ? Number(rawConstant)
-                : NaN
-
-            const hasSheetConstant =
-                Number.isFinite(sheetConstant) &&
-                sheetConstant > 0 &&
-                sheetConstant <= 50
-
-            const constant = judgmentValue ?? (
-                hasSheetConstant
-                    ? sheetConstant
-                    : level
-            )
+            const plusRaw = diff === 'ms' || diff === 'ap'
+                ? normalizeId(cells[plusCols[diff]]) : ''
+            const isPlus = /^(true|1)$/i.test(plusRaw)
+            const judgmentValue = judgmentConstant(level, judgment, diff, isPlus)
+            const constant = judgmentValue ?? (level + (isPlus ? 0.5 : 0))
 
             const noteCol = noteCols[diff]
 
@@ -1128,13 +1098,9 @@ function officialRankedPoolFromSheet(
     ...chart,
     ...(displayTitle ? {displayTitle} : {}),
     playLevel: level,
-    ...((diff === 'ms' || diff === 'ap') && plusCols[diff] >= 0 && /^(true|false|1|0)$/i.test(normalizeId(cells[plusCols[diff]])) ? {isPlus: /^(true|1)$/i.test(normalizeId(cells[plusCols[diff]]))} : {}),
+    ...(/^(true|false|1|0)$/i.test(plusRaw) ? {isPlus} : {}),
     constant,
-    constantSource: judgmentValue !== null
-        ? 'judgment'
-        : hasSheetConstant
-            ? '39s'
-            : 'rating',
+    constantSource: judgmentValue !== null ? 'judgment' : 'rating',
     judgment: judgment || null,
     difficulty: OFFICIAL_DIFF_NAMES[diff],
     noteCount,
@@ -1142,7 +1108,7 @@ function officialRankedPoolFromSheet(
         ? normalizeId(cells[jacketUrlCol]) || null
         : null,
     musicVocalIds: vocalMetadata.musicVocalIds,
-    metadataVersion: 5,
+    metadataVersion: 6,
     ...(vocalMetadata.sekaiVocalVersion
         ? {sekaiVocalVersion: vocalMetadata.sekaiVocalVersion}
         : {}),
@@ -1312,12 +1278,11 @@ async function getRankedTierOfficialPool(
     if (
                 cached &&
         cached.every(c =>
-            c.metadataVersion === 5 &&
+            c.metadataVersion === 6 &&
             Object.prototype.hasOwnProperty.call(c, 'judgment') &&
             Object.prototype.hasOwnProperty.call(c, 'coverUrl') &&
             (
                 c.constantSource === 'judgment' ||
-                c.constantSource === '39s' ||
                 c.constantSource === 'rating'
             ),
         )
