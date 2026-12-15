@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'
 import type { Env } from './types.ts'
-import { ensureChampionshipSheets, readChampionshipSheetTab, replaceChampionshipSheetTabs, setChampionshipSystemValue } from './google-sheets.ts'
+import { ensureChampionshipSheets, readChampionshipSheetTab, readChampionshipSheetTabs, replaceChampionshipSheetTabs, setChampionshipSystemValue } from './google-sheets.ts'
 
 export type ChampionshipPhase = 'spotlight' | 'qualification' | 'group' | 'finals'
 
@@ -833,10 +833,15 @@ async function sheetStoreFingerprint(store: ChampionshipStore): Promise<string> 
 
 async function readChampionshipSheetStore(env: Env): Promise<ChampionshipStore> {
     await ensureChampionshipSheets(env)
-    const [er,cr,gr,pr,rr,sr] = await Promise.all([
-        readChampionshipSheetTab(env,'Editions'),readChampionshipSheetTab(env,'Charts'),readChampionshipSheetTab(env,'Groups'),
-        readChampionshipSheetTab(env,'Participants'),readChampionshipSheetTab(env,'Results'),readChampionshipSheetTab(env,'Qualification Scores'),
+    const tabs = await readChampionshipSheetTabs(env, [
+        'Editions', 'Charts', 'Groups', 'Participants', 'Results', 'Qualification Scores',
     ])
+    const er = tabs.Editions ?? []
+    const cr = tabs.Charts ?? []
+    const gr = tabs.Groups ?? []
+    const pr = tabs.Participants ?? []
+    const rr = tabs.Results ?? []
+    const sr = tabs['Qualification Scores'] ?? []
     const editions = new Map<string,any>()
     for (const row of er.slice(1)) {
         const code = (row[0] || '').trim()
