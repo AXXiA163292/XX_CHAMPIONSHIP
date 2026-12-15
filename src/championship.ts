@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'
 import type { Env } from './types.ts'
-import { ensureChampionshipSheets, ensureEditionSheets, readChampionshipSheetTab, readChampionshipSheetTabs, readChampionshipSheetRanges, replaceChampionshipSheetTabs, setChampionshipSystemValue, listChampionshipSheetNames, deleteChampionshipSheetTabs } from './google-sheets.ts'
+import { ensureChampionshipSheets, ensureEditionSheets, readChampionshipSheetTabs, readChampionshipSheetRanges, replaceChampionshipSheetTabs, listChampionshipSheetNames, deleteChampionshipSheetTabs } from './google-sheets.ts'
 
 export type ChampionshipPhase = 'spotlight' | 'qualification' | 'group' | 'finals'
 
@@ -879,96 +879,6 @@ async function sheetStoreFingerprint(store:ChampionshipStore):Promise<string>{
     return 'sheets:'+Array.from(digest,byte=>byte.toString(16).padStart(2,'0')).join('')
 }
 
-async function readLegacyChampionshipSheetStore(env: Env): Promise<ChampionshipStore> {
-    await ensureChampionshipSheets(env)
-    const tabs = await readChampionshipSheetTabs(env, [
-        'Editions', 'Charts', 'Groups', 'Participants', 'Results', 'Qualification Scores',
-    ])
-    const er = tabs.Editions ?? []
-    const cr = tabs.Charts ?? []
-    const gr = tabs.Groups ?? []
-    const pr = tabs.Participants ?? []
-    const rr = tabs.Results ?? []
-    const sr = tabs['Qualification Scores'] ?? []
-    const editions = new Map<string,any>()
-    for (const row of er.slice(1)) {
-        const code = (row[0] || '').trim()
-        if (!code) continue
-        editions.set(code,{
-            code,name:row[1] || '',theme:row[2] || '',active:!['false','0','no'].includes((row[3] || 'true').toLowerCase()),
-            createdAt:row[4] || '',updatedAt:row[5] || '',periods:cellJson(row[6],{}),
-            qualification:{enabled:cellJson<{enabled?:boolean}>(row[7],{}).enabled === true,A:[],B:[]},
-            groupStage:{enabled:cellJson<{enabled?:boolean}>(row[8],{}).enabled === true,A:[],B:[]},
-            finalsCharts:{...cellJson(row[9],{separateBrackets:false,middleEnabled:false}),standard:[],upper:[],middle:[],lower:[]},
-            groups:[],participants:[],chartVisibility:cellJson(row[10],null),
-        })
-    }
-    for (const row of cr.slice(1)) {
-        const edition = editions.get(row[0] || '')
-        if (!edition) continue
-        const chart: ChampionshipChart = {id:row[5] || '',title:row[6] || '',url:row[7] || '',jacketUrl:row[8] || '',artists:row[10] || '',author:row[11] || '',difficulty:row[12] || '',rating:cellNumber(row[13]),description:row[14] || '',noteCount:cellNumber(row[15]),previewUrl:row[16] || '',alternateUrls:cellJson(row[17],[]),alternateCharts:cellJson(row[18],[])}
-        const phase = row[1]
-        if (phase === 'qualification' || phase === 'group') (phase === 'qualification' ? edition.qualification : edition.groupStage)[row[2] === 'B' ? 'B' : 'A'].push({ ...chart, __slot: Number(row[4]) || 0 } as ChampionshipChart & { __slot: number })
-        else if (phase === 'finals') {
-            const bracket = row[3] as 'standard'|'upper'|'middle'|'lower'
-            if (['standard','upper','middle','lower'].includes(bracket)) edition.finalsCharts[bracket].push({ ...chart, __slot: Number(row[4]) || 0 } as ChampionshipChart & { __slot: number })
-        }
-    }
-    for (const edition of editions.values()) {
-        for (const list of [edition.qualification.A,edition.qualification.B,edition.groupStage.A,edition.groupStage.B,edition.finalsCharts.standard,edition.finalsCharts.upper,edition.finalsCharts.middle,edition.finalsCharts.lower]) {
-            list.sort((a: any,b: any) => (a.__slot || 0) - (b.__slot || 0))
-            for (const chart of list) delete (chart as any).__slot
-        }
-    }
-    for (const row of gr.slice(1)) {
-        const edition = editions.get(row[0] || '')
-        if (edition && row[1]) edition.groups.push({id:row[1],name:row[2] || row[1],set:row[3] === 'B' ? 'B' : 'A',period:{startsAt:row[4] || '',endsAt:row[5] || ''}})
-    }
-    const participantMap = new Map<string,any>()
-    for (const row of pr.slice(1)) {
-        const edition = editions.get(row[0] || '')
-        if (!edition || !row[1]) continue
-        const participant = {handle:row[1],displayName:row[2] || '',groupId:row[3] || '',skill:cellNumber(row[4]),finalsBracket:row[5] || '',results:[],qualificationScores:[]}
-        edition.participants.push(participant)
-        participantMap.set(row[0]+':'+row[1],participant)
-    }
-    for (const row of rr.slice(1)) {
-        const p = participantMap.get((row[0] || '')+':'+(row[1] || ''))
-        if (p) p.results.push({id:row[2] || '',phase:row[3] || '',label:row[4] || '',value:row[5] || '',note:row[6] || '',updatedAt:row[7] || ''})
-    }
-    for (const row of sr.slice(1)) {
-        const p = participantMap.get((row[0] || '')+':'+(row[1] || ''))
-        if (p) p.qualificationScores.push({chartId:row[2] || '',difficulty:row[3] || '',noteCount:cellNumber(row[4]),pp:Number(row[5] || 0),great:Number(row[6] || 0),good:Number(row[7] || 0),miss:Number(row[8] || 0),combo:Number(row[9] || 0)})
-    }
-    const store = normalizeChampionshipStore({updatedAt:'',editions:[...editions.values()]})
-    store.updatedAt = await sheetStoreFingerprint(store)
-    return store
-}
-
-
-
-async function readChampionshipSheetStore(env:Env):Promise<ChampionshipStore>{
-    await ensureChampionshipSheets(env)
-    const names=await listChampionshipSheetNames(env)
-    const legacyNames=['Editions','Charts','Groups','Participants','Results','Qualification Scores']
-    if(names.includes('Editions')){
-        const legacyRows=await readChampionshipSheetTab(env,'Editions')
-        if(legacyRows.length>1){
-            const legacy=await readLegacyChampionshipSheetStore(env)
-            const saved=await writeChampionshipSheetStore(env,legacy)
-            await removeLegacyChampionshipCopies(env)
-            await deleteChampionshipSheetTabs(env,legacyNames)
-            return saved
-        }
-    }
-    const codes=names.filter(name=>/^[WPSFU]\d{2}$/.test(name))
-    const tabs=await readChampionshipSheetTabs(env,codes)
-    const editions=codes.flatMap(code=>{const edition=readEditionSheet(code,tabs[code]||[]);return edition?[edition]:[]})
-    const store=normalizeChampionshipStore({editions})
-    store.updatedAt=await sheetStoreFingerprint(store)
-    return store
-}
-
 async function writeChampionshipSheetStore(env:Env,value:unknown):Promise<ChampionshipStore>{
     const store=normalizeChampionshipStore(value)
     const now=new Date().toISOString()
@@ -997,45 +907,10 @@ async function readChampionshipSheetStoreNoLegacy(env:Env):Promise<ChampionshipS
     return store
 }
 
-async function removeLegacyChampionshipCopies(env:Env):Promise<void>{
-    await championshipObject(env).clearStore()
-    const bucket=env.COMMUNITY_BUCKET
-    if(bucket){
-        await Promise.all([bucket.delete(CHAMPIONSHIP_STORE_KEY),bucket.delete(CHAMPIONSHIP_MIGRATION_KEY),bucket.delete(CHAMPIONSHIP_BACKUP_KEY)])
-        const remaining=await Promise.all([bucket.get(CHAMPIONSHIP_STORE_KEY),bucket.get(CHAMPIONSHIP_MIGRATION_KEY),bucket.get(CHAMPIONSHIP_BACKUP_KEY)])
-        if(remaining.some(Boolean))throw new Error('Legacy Championship copies could not be fully removed from R2.')
-    }
-    await setChampionshipSystemValue(env,'Championship Migrated','TRUE')
-}
-
-async function migrateChampionshipToSheets(env:Env):Promise<ChampionshipStore>{
-    const bucket=env.COMMUNITY_BUCKET
-    if(!bucket)throw new Error('COMMUNITY_BUCKET is required for the initial Championship migration.')
-    await migrateChampionshipToCommunityBucket(env)
-    const object=await bucket.get(CHAMPIONSHIP_STORE_KEY)
-    const source=object?normalizeChampionshipStore(await object.json<unknown>()):normalizeChampionshipStore(null)
-    const saved=await writeChampionshipSheetStore(env,source)
-    await removeLegacyChampionshipCopies(env)
-    return saved
-}
-
 async function loadChampionshipStore(env:Env):Promise<ChampionshipStore>{
     sheetsEnabled(env)
     await ensureChampionshipSheets(env)
-    const names=await listChampionshipSheetNames(env)
-    const legacyExists=names.includes('Editions')&&(await readChampionshipSheetTab(env,'Editions')).length>1
-    const editionExists=names.some(name=>/^[WPSFU]\d{2}$/.test(name))
-    const userRows=await readChampionshipSheetTab(env,'User')
-    const systemStart=userRows.findIndex(row=>row[0]==='SYSTEM')
-    const usersStart=userRows.findIndex(row=>row[0]==='USERS')
-    const migrated=userRows.slice(systemStart+2,usersStart>systemStart?usersStart:undefined).some(row=>row[0]==='Championship Migrated'&&String(row[1]).toLowerCase()==='true')
-    if(legacyExists)return readChampionshipSheetStore(env)
-    if(editionExists){
-        const store=await readChampionshipSheetStore(env)
-        if(!migrated)await removeLegacyChampionshipCopies(env)
-        return store
-    }
-    return migrated?readChampionshipSheetStore(env):migrateChampionshipToSheets(env)
+    return readChampionshipSheetStoreNoLegacy(env)
 }
 
 let championshipStoreCache: { value: ChampionshipStore; expiresAt: number } | null = null
