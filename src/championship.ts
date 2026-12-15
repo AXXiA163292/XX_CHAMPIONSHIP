@@ -302,7 +302,8 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
     const hasMiddleBracketSchema = Object.prototype.hasOwnProperty.call(finalsRaw, 'middle')
     const standardFinalCharts = cleanFinalCharts(finalsRaw.standard, 6)
     const legacyMiddleCharts = cleanFinalCharts(finalsRaw.lower, 4)
-    const middleFinalCharts = hasMiddleBracketSchema
+    const rawUpperFinalCharts = cleanFinalCharts(finalsRaw.upper, 4)
+    const rawMiddleFinalCharts = hasMiddleBracketSchema
         ? cleanFinalCharts(finalsRaw.middle, 4)
         : Array.from({ length: Math.max(standardFinalCharts.length, legacyMiddleCharts.length) }, (_, index) => {
             const standard = standardFinalCharts[index]
@@ -314,6 +315,20 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
                 jacketUrl: '',
             }
         })
+    const upperUrls = rawUpperFinalCharts.map(chart => String(chart.url || '').trim())
+    const middleUrls = rawMiddleFinalCharts.map(chart => String(chart.url || '').trim())
+    const hasDistinctMiddleBracket = !ultimateEdition &&
+        finalsRaw.separateBrackets === true &&
+        upperUrls.some(Boolean) &&
+        middleUrls.some(Boolean) &&
+        upperUrls.some((url, index) => url !== middleUrls[index])
+    const upperFinalCharts = !upperUrls.some(Boolean) && middleUrls.some(Boolean)
+        ? rawMiddleFinalCharts
+        : rawUpperFinalCharts
+    const middleFinalCharts = hasDistinctMiddleBracket ? rawMiddleFinalCharts : upperFinalCharts
+    const lowerFinalCharts = !ultimateEdition && hasMiddleBracketSchema
+        ? cleanFinalCharts(finalsRaw.lower, 6)
+        : []
 
     const groups = groupsRaw
         .map(cleanGroup)
@@ -368,7 +383,9 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
             if (Number.isFinite(start)) period.endsAt = new Date(start + 30 * 60_000).toISOString()
         }
     }
-    const previousEnds = [finalsPeriod.endsAt, finalsPeriod.middleBracket?.endsAt]
+    const previousEnds = finalsRaw.separateBrackets === true
+        ? [finalsPeriod.endsAt, finalsPeriod.middleBracket?.endsAt]
+        : [finalsPeriod.endsAt]
         .map(value => Date.parse(value || ''))
         .filter(Number.isFinite)
     if (previousEnds.length) {
@@ -411,11 +428,11 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
         qualification: cleanSets(raw.qualification, 6, 2),
         groupStage: cleanSets(raw.groupStage, 6, 0),
         finalsCharts: {
-            separateBrackets: !ultimateEdition && finalsRaw.separateBrackets === true,
+            separateBrackets: hasDistinctMiddleBracket,
             standard: ultimateEdition ? standardFinalCharts : [],
-            upper: ultimateEdition ? [] : cleanFinalCharts(finalsRaw.upper, 4),
+            upper: ultimateEdition ? [] : upperFinalCharts,
             middle: ultimateEdition ? [] : middleFinalCharts,
-            lower: ultimateEdition || !hasMiddleBracketSchema ? [] : cleanFinalCharts(finalsRaw.lower, 6),
+            lower: lowerFinalCharts,
         },
         groups,
         participants,
