@@ -795,9 +795,6 @@ const sheetsEnabled = (env: Env): boolean => {
 const cellJson = <T>(value: string | undefined, fallback: T): T => { try { return value ? JSON.parse(value) as T : fallback } catch { return fallback } }
 const cellNumber = (value: string | undefined): number | null => { if (!value?.trim()) return null; const n = Number(value); return Number.isFinite(n) ? n : null }
 
-const cellJson = <T>(value:string|undefined,fallback:T):T=>{try{return value?JSON.parse(value) as T:fallback}catch{return fallback}}
-const cellNumber = (value:string|undefined):number|null=>{if(!value?.trim())return null;const n=Number(value);return Number.isFinite(n)?n:null}
-
 const SECTION_HEADERS = {
     charts:['Phase','Set','Bracket','Slot','ID','Title','URL','Jacket URL','Jacket Preview','Artists','Author','Difficulty','Rating','Description','Note Count','Preview URL','Alternate URLs JSON','Alternate Charts JSON'],
     groups:['Group ID','Name','Set','Starts At','Ends At'],
