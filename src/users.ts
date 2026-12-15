@@ -4,7 +4,6 @@ export type DirectoryUser = {
     handle: string
     displayName: string
     discordId: string
-    active: boolean
     rankedMatch: boolean
     createdAt: string
     updatedAt: string
@@ -37,7 +36,6 @@ export function normalizeDirectoryUser(value: unknown): DirectoryUser | null {
         handle,
         displayName: cleanText(raw.displayName, 48),
         discordId,
-        active: raw.active !== false,
         rankedMatch: raw.rankedMatch !== false,
         createdAt,
         updatedAt: cleanText(raw.updatedAt, 40) || createdAt,
