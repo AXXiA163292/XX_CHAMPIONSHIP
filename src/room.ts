@@ -207,7 +207,7 @@ const getRoomTitle = (settings: RoomSettings, edition = '', hostName = '') => {
         if (cleanGroup) {
             const bracket = normalizeFinalBracket(cleanGroup)
             const bracketLabel = bracket === 'lower' ? 'Lower Bracket Final' : isFinalBracketSelector(cleanGroup) ? 'Final' : `Group ${cleanGroup}`
-            return `XX! Championship ${selectedEdition} • ${bracketLabel}``
+            return `XX! Championship ${selectedEdition} • ${bracketLabel}`
         }
 
         return `XX! Championship ${selectedEdition} • Final`
