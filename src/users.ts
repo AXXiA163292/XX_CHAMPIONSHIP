@@ -1,5 +1,5 @@
 import type { Env } from './types.ts'
-import { CHAMPIONSHIP_SHEETS, readChampionshipSheetTab, replaceChampionshipSheetTabs } from './google-sheets.ts'
+import { CHAMPIONSHIP_SHEETS, ensureChampionshipSheets, readChampionshipSheetTab, replaceChampionshipSheetTabs } from './google-sheets.ts'
 
 export type DirectoryUser = {
     handle: string
@@ -86,6 +86,7 @@ const userSheetRows = (store: UserDirectoryStore): (string | number | boolean)[]
 
 export async function readUserDirectory(env: Env): Promise<UserDirectoryStore> {
     if (hasGoogleSheets(env)) {
+        await ensureChampionshipSheets(env)
         const rows = await readChampionshipSheetTab(env, 'Users')
         if (rows.length > 1) {
             const headers = rows[0]!.map(value => value.trim().toLowerCase())
