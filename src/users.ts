@@ -133,9 +133,12 @@ export async function writeUserDirectory(
     const store = normalizeUserDirectory(value)
     store.updatedAt = new Date().toISOString()
     if (hasGoogleSheets(env)) {
+        await readUserDirectory(env)
         await replaceChampionshipSheetTabs(env, { Users: userSheetRows(store) })
         const verified = await readChampionshipSheetTab(env, 'Users')
         if (verified.length - 1 !== store.users.length) throw new Error('User directory save verification failed.')
+        const check = await readUserDirectory(env)
+        if (JSON.stringify(check.users) !== JSON.stringify(store.users)) throw new Error('User directory content verification failed.')
         return store
     }
 
