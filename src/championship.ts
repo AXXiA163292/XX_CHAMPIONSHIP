@@ -605,7 +605,7 @@ export class Championship extends DurableObject<Env> {
             }
             const base = Date.parse(baseUpdatedAt)
             const currentTime = Date.parse(current.updatedAt)
-            if (Number.isFinite(base) && Number.isFinite(currentTime) && currentTime > base) {
+            if (baseUpdatedAt && (!Number.isFinite(base) || !Number.isFinite(currentTime) || current.updatedAt !== baseUpdatedAt)) {
                 throw new Error('CONFLICT: Championship data was changed elsewhere after you loaded it. Reload the page and re-apply your edit.')
             }
 
@@ -683,9 +683,20 @@ export class Championship extends DurableObject<Env> {
             await bucket.put(CHAMPIONSHIP_STORE_KEY, JSON.stringify(store), {
                 httpMetadata: { contentType: 'application/json' },
             })
-            await this.state.storage.put('store', store).catch(() => {})
 
-            return store
+            const verifiedObject = await bucket.get(CHAMPIONSHIP_STORE_KEY)
+            if (!verifiedObject) throw new Error('Qualification chart removal could not be verified in community storage.')
+            const verified = normalizeChampionshipStore(await verifiedObject.json<unknown>())
+            const verifiedEdition = verified.editions.find((entry) => entry.code === editionCode)
+            const verifiedChart = verifiedEdition?.qualification[set][index]
+            const hasAlternate = Boolean(
+                verifiedChart?.alternateUrls?.some(Boolean) ||
+                verifiedChart?.alternateCharts?.some((chart) => Boolean(chart.url || chart.title)),
+            )
+            if (verified.updatedAt !== store.updatedAt || !verifiedChart || verifiedChart.url || verifiedChart.title || hasAlternate) {
+                throw new Error('Qualification chart removal did not match the stored data.')
+            }
+            return verified
         })
 
         this.writeQueue = operation.then(() => undefined, () => undefined)
