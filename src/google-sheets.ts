@@ -156,15 +156,42 @@ export async function readChampionshipSheetTabs(env: Env, tabs: string[]): Promi
     return output
 }
 
-export async function replaceChampionshipSheetTabs(env: Env,tabs: Record<string,(string|number|boolean)[][]>): Promise<void> {
+export async function replaceChampionshipSheetTabs(env:Env,tabs:Record<string,(string|number|boolean)[][]>):Promise<void>{
     const names=Object.keys(tabs)
-    if (!names.length) return
+    if(!names.length)return
     const definitions:Record<string,string[]>={}
-    for (const [name,rows] of Object.entries(tabs)) definitions[name]=(rows[0] || []).map(String)
+    for(const [name,rows] of Object.entries(tabs))definitions[name]=(rows[0]||[]).map(String)
     await ensureNamedSheets(env,definitions)
     const data=Object.entries(tabs).map(([tab,values])=>({range:"'"+tab.replace(/'/g,"''")+"'!A1",majorDimension:'ROWS',values}))
     await googleSheetsRequest(env,'/values:batchClear',{method:'POST',body:JSON.stringify({ranges:data.map(item=>item.range.replace('!A1','!A:Z'))})})
     await googleSheetsRequest(env,'/values:batchUpdate?valueInputOption=USER_ENTERED',{method:'POST',body:JSON.stringify({valueInputOption:'USER_ENTERED',data})})
+    const properties=await listSheetProperties(env)
+    const ids=new Map(properties.map(sheet=>[sheet.title,sheet.sheetId]))
+    const requests:unknown[]=[]
+    for(const [name,rows] of Object.entries(tabs)){
+        const sheetId=ids.get(name)
+        if(sheetId===undefined)continue
+        const titleRows=new Set<number>([0])
+        const sectionRows=new Set<number>()
+        const headerRows=new Set<number>()
+        rows.forEach((row,index)=>{
+            if(['CHARTS','GROUPS','PARTICIPANTS','RESULTS','QUALIFICATION SCORES','SYSTEM','USERS'].includes(String(row[0]||'')))sectionRows.add(index)
+            if(row.some(cell=>['Handle','Phase','Group ID','Result ID','Chart ID','Key'].includes(String(cell))))headerRows.add(index)
+        })
+        requests.push(
+            {repeatCell:{range:{sheetId,startRowIndex:0,endRowIndex:1},cell:{userEnteredFormat:{backgroundColor:{red:0.12,green:0.18,blue:0.28},textFormat:{foregroundColor:{red:1,green:1,blue:1},bold:true,fontFamily:'Arial',fontSize:12},verticalAlignment:'MIDDLE'}},fields:'userEnteredFormat'}},
+            {updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:0,endIndex:1},properties:{pixelSize:34},fields:'pixelSize'}},
+            {updateSheetProperties:{properties:{sheetId,gridProperties:{frozenRowCount:1}},fields:'gridProperties.frozenRowCount'}},
+        )
+        for(const index of sectionRows)requests.push({repeatCell:{range:{sheetId,startRowIndex:index,endRowIndex:index+1},cell:{userEnteredFormat:{backgroundColor:{red:0.89,green:0.91,blue:0.94},textFormat:{foregroundColor:{red:0.12,green:0.18,blue:0.28},bold:true,fontFamily:'Arial',fontSize:10},verticalAlignment:'MIDDLE'}},fields:'userEnteredFormat'}})
+        for(const index of headerRows)requests.push({repeatCell:{range:{sheetId,startRowIndex:index,endRowIndex:index+1},cell:{userEnteredFormat:{backgroundColor:{red:0.12,green:0.18,blue:0.28},textFormat:{foregroundColor:{red:1,green:1,blue:1},bold:true,fontFamily:'Arial',fontSize:10},verticalAlignment:'MIDDLE',wrapStrategy:'WRAP'}},fields:'userEnteredFormat'}})
+        requests.push({repeatCell:{range:{sheetId,startRowIndex:1,startColumnIndex:0},cell:{userEnteredFormat:{textFormat:{fontFamily:'Arial',fontSize:10},verticalAlignment:'MIDDLE',wrapStrategy:'WRAP'}},fields:'userEnteredFormat.textFormat,userEnteredFormat.verticalAlignment,userEnteredFormat.wrapStrategy'}})
+        requests.push({updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:1,endIndex:Math.max(rows.length,2)},properties:{pixelSize:28},fields:'pixelSize'}})
+        const maxColumns=Math.max(1,...rows.map(row=>row.length))
+        for(let index=0;index<maxColumns;index++)requests.push({updateDimensionProperties:{range:{sheetId,dimension:'COLUMNS',startIndex:index,endIndex:index+1},properties:{pixelSize:index===0?150:index===1?180:140},fields:'pixelSize'}})
+        if(rows.some(row=>row[0]==='Handle'))requests.push({setBasicFilter:{filter:{range:{sheetId,startRowIndex:0,startColumnIndex:0,endColumnIndex:maxColumns}}}})
+    }
+    if(requests.length)await googleSheetsRequest(env,':batchUpdate',{method:'POST',body:JSON.stringify({requests})})
 }
 
 export async function setChampionshipSystemValue(env: Env,key: string,value: string): Promise<void> {
