@@ -2,7 +2,7 @@ import type { Env } from './types.ts'
 
 export const CHAMPIONSHIP_SPREADSHEET_ID = '1mBDbWoTsZlg-tgdnX7DBCSX1bx6EdEFIaKW6Gb4SkC8'
 
-export const CHAMPIONSHIP_SHEETS = {
+export const LEGACY_CHAMPIONSHIP_SHEETS = {
     Editions: ['Code', 'Name', 'Theme', 'Active', 'Created At', 'Updated At', 'Periods JSON', 'Qualification Settings JSON', 'Group Stage Settings JSON', 'Finals Settings JSON', 'Chart Visibility JSON'],
     Charts: ['Edition', 'Phase', 'Set', 'Bracket', 'Slot', 'ID', 'Title', 'URL', 'Jacket URL', 'Jacket Preview', 'Artists', 'Author', 'Difficulty', 'Rating', 'Description', 'Note Count', 'Preview URL', 'Alternate URLs JSON', 'Alternate Charts JSON'],
     Groups: ['Edition', 'Group ID', 'Name', 'Set', 'Starts At', 'Ends At'],
@@ -12,6 +12,9 @@ export const CHAMPIONSHIP_SHEETS = {
     Users: ['Handle', 'Display Name', 'Discord ID', 'Ranked Match', 'Created At', 'Updated At'],
     System: ['Key', 'Value'],
 } as const
+
+export const USER_SHEET_HEADERS = ['Handle', 'Display Name', 'Discord ID', 'Ranked Match', 'Created At', 'Updated At'] as const
+
 
 let cachedToken = ''
 let cachedTokenExpiresAt = 0
@@ -89,67 +92,34 @@ export async function googleSheetsRequest<T>(
     return await response.json() as T
 }
 
-async function ensureChampionshipSheetsUncached(env: Env): Promise<void> {
-    const spreadsheetId = CHAMPIONSHIP_SPREADSHEET_ID
-    if (!spreadsheetId) throw new Error('GOOGLE_SHEETS_SPREADSHEET_ID is missing.')
-    const current = await googleSheetsRequest<{ sheets?: { properties: { title: string; sheetId: number } }[] }>(env, '?fields=sheets.properties')
-    const existing = new Set((current.sheets || []).map(sheet => sheet.properties.title))
-    const names = Object.keys(CHAMPIONSHIP_SHEETS)
-    const missing = names.filter(name => !existing.has(name))
-    const requests: unknown[] = missing.map(title => ({
-        addSheet: { properties: { title, gridProperties: { frozenRowCount: 1 } } },
-    }))
-    if (requests.length) {
-        await googleSheetsRequest(env, ':batchUpdate', {
-            method: 'POST',
-            body: JSON.stringify({ requests }),
-        })
-    }
+async function listSheetProperties(env: Env): Promise<{title:string;sheetId:number}[]> {
+    const result = await googleSheetsRequest<{sheets?:{properties:{title:string;sheetId:number}}[]}>(env,'?fields=sheets.properties')
+    return (result.sheets || []).map(sheet => sheet.properties)
+}
 
-    const refreshed = await googleSheetsRequest<{ sheets?: { properties: { title: string; sheetId: number } }[] }>(env, '?fields=sheets.properties')
-    const ids = new Map((refreshed.sheets || []).map(sheet => [sheet.properties.title, sheet.properties.sheetId]))
-    const formatRequests: unknown[] = []
-    for (const [title, headers] of Object.entries(CHAMPIONSHIP_SHEETS)) {
-        if (!missing.includes(title as keyof typeof CHAMPIONSHIP_SHEETS)) continue
+async function ensureNamedSheets(env: Env, definitions: Record<string,string[]>): Promise<void> {
+    const existing = await listSheetProperties(env)
+    const existingNames = new Set(existing.map(sheet => sheet.title))
+    const missing = Object.entries(definitions).filter(([title]) => !existingNames.has(title))
+    if (missing.length) {
+        await googleSheetsRequest(env,':batchUpdate',{method:'POST',body:JSON.stringify({requests:missing.map(([title])=>({addSheet:{properties:{title,gridProperties:{frozenRowCount:1}}}}))})})
+    }
+    const refreshed = await listSheetProperties(env)
+    const ids = new Map(refreshed.map(sheet=>[sheet.title,sheet.sheetId]))
+    const requests: unknown[] = []
+    for (const [title,headers] of missing) {
         const sheetId = ids.get(title)
         if (sheetId === undefined) continue
-        formatRequests.push(
-            { updateCells: { range: { sheetId, startRowIndex: 0, startColumnIndex: 0 }, rows: [{ values: headers.map(value => ({ userEnteredValue: { stringValue: value } })) }], fields: 'userEnteredValue' } },
-            { repeatCell: { range: { sheetId, startRowIndex: 0, endRowIndex: 1 }, cell: { userEnteredFormat: { backgroundColor: { red: 0.12, green: 0.18, blue: 0.28 }, textFormat: { foregroundColor: { red: 1, green: 1, blue: 1 }, bold: true, fontFamily: 'Arial', fontSize: 10 }, verticalAlignment: 'MIDDLE', wrapStrategy: 'WRAP' } }, fields: 'userEnteredFormat' } },
-            { updateSheetProperties: { properties: { sheetId, gridProperties: { frozenRowCount: 1 } }, fields: 'gridProperties.frozenRowCount' } },
-            { setBasicFilter: { filter: { range: { sheetId, startRowIndex: 0, startColumnIndex: 0, endColumnIndex: headers.length } } } },
-            { repeatCell: { range: { sheetId, startRowIndex: 1, startColumnIndex: 0 }, cell: { userEnteredFormat: { textFormat: { fontFamily: 'Arial', fontSize: 10 }, verticalAlignment: 'MIDDLE', wrapStrategy: 'WRAP' } }, fields: 'userEnteredFormat.textFormat,userEnteredFormat.verticalAlignment,userEnteredFormat.wrapStrategy' } },
+        requests.push(
+            {updateCells:{range:{sheetId,startRowIndex:0,startColumnIndex:0},rows:[{values:headers.map(value=>({userEnteredValue:{stringValue:value}}))}],fields:'userEnteredValue'}},
+            {repeatCell:{range:{sheetId,startRowIndex:0,endRowIndex:1},cell:{userEnteredFormat:{backgroundColor:{red:0.12,green:0.18,blue:0.28},textFormat:{foregroundColor:{red:1,green:1,blue:1},bold:true,fontFamily:'Arial',fontSize:10},verticalAlignment:'MIDDLE',wrapStrategy:'WRAP'}},fields:'userEnteredFormat'}},
+            {updateSheetProperties:{properties:{sheetId,gridProperties:{frozenRowCount:1}},fields:'gridProperties.frozenRowCount'}},
+            {setBasicFilter:{filter:{range:{sheetId,startRowIndex:0,startColumnIndex:0,endColumnIndex:headers.length}}}},
+            {repeatCell:{range:{sheetId,startRowIndex:1,startColumnIndex:0},cell:{userEnteredFormat:{textFormat:{fontFamily:'Arial',fontSize:10},verticalAlignment:'MIDDLE',wrapStrategy:'WRAP'}},fields:'userEnteredFormat.textFormat,userEnteredFormat.verticalAlignment,userEnteredFormat.wrapStrategy'}},
         )
+        headers.forEach((header,index)=>requests.push({updateDimensionProperties:{range:{sheetId,dimension:'COLUMNS',startIndex:index,endIndex:index+1},properties:{pixelSize:/JSON|Description|URL|Note/i.test(header)?260:/Title|Name|Handle/i.test(header)?180:125},fields:'pixelSize'}}))
     }
-        const widths: Record<string, number[]> = {
-            Editions: [100,180,120,80,170,170,320,220,220,220,220],
-            Charts: [100,110,70,100,60,130,220,260,260,130,160,140,110,90,300,100,220,220,260],
-            Groups: [100,110,180,70,180,180],
-            Participants: [100,100,180,120,90,120],
-            Results: [100,100,130,120,180,220,260,180],
-            'Qualification Scores': [100,100,220,110,110,100,100,100,100,100],
-            Users: [100,180,180,120,180,180],
-            System: [240,180],
-        }
-        for (const [title, sizes] of Object.entries(widths)) {
-            if (!missing.includes(title as keyof typeof CHAMPIONSHIP_SHEETS)) continue
-            const sheetId = ids.get(title)
-            if (sheetId === undefined) continue
-            sizes.forEach((pixelSize, index) => formatRequests.push({
-                updateDimensionProperties: {
-                    range: { sheetId, dimension: 'COLUMNS', startIndex: index, endIndex: index + 1 },
-                    properties: { pixelSize },
-                    fields: 'pixelSize',
-                },
-            }))
-            if (title === 'Charts') formatRequests.push({ updateDimensionProperties: { range: { sheetId, dimension: 'ROWS', startIndex: 1, endIndex: 1000 }, properties: { pixelSize: 96 }, fields: 'pixelSize' } })
-        }
-    if (formatRequests.length) {
-        await googleSheetsRequest(env, ':batchUpdate', {
-            method: 'POST',
-            body: JSON.stringify({ requests: formatRequests }),
-        })
-    }
+    if (requests.length) await googleSheetsRequest(env,':batchUpdate',{method:'POST',body:JSON.stringify({requests})})
 }
 
 let sheetsReadyAt = 0
@@ -158,61 +128,57 @@ let sheetsReadyPending: Promise<void> | null = null
 export async function ensureChampionshipSheets(env: Env): Promise<void> {
     if (Date.now() - sheetsReadyAt < 10 * 60 * 1000) return
     if (!sheetsReadyPending) {
-        sheetsReadyPending = ensureChampionshipSheetsUncached(env)
-            .then(() => { sheetsReadyAt = Date.now() })
-            .catch(error => {
-                sheetsReadyAt = 0
-                throw error
-            })
-            .finally(() => { sheetsReadyPending = null })
+        sheetsReadyPending = ensureNamedSheets(env,{User:['XX! USER DIRECTORY','SYSTEM','Key','Value','','USERS',...USER_SHEET_HEADERS]})
+            .then(()=>{sheetsReadyAt=Date.now()})
+            .catch(error=>{sheetsReadyAt=0;throw error})
+            .finally(()=>{sheetsReadyPending=null})
     }
     await sheetsReadyPending
 }
 
-export async function readChampionshipSheetTab(env: Env, tab: keyof typeof CHAMPIONSHIP_SHEETS): Promise<string[][]> {
-    const result = await googleSheetsRequest<{ values?: (string | number | boolean)[][] }>(
-        env,
-        '/values/' + encodeURIComponent("'" + tab.replace(/'/g, "''") + "'!A:Z") + '?valueRenderOption=UNFORMATTED_VALUE',
-    )
-    return (result.values || []).map(row => row.map(value => String(value ?? '')))
+export async function ensureEditionSheets(env: Env, editions: {code:string;name:string}[]): Promise<void> {
+    const definitions: Record<string,string[]> = {}
+    for (const edition of editions) definitions[edition.code] = ['XX! CHAMPIONSHIP',edition.name,edition.code]
+    if (Object.keys(definitions).length) await ensureNamedSheets(env,definitions)
 }
 
-export async function readChampionshipSheetTabs(
-    env: Env,
-    tabs: (keyof typeof CHAMPIONSHIP_SHEETS)[],
-): Promise<Partial<Record<keyof typeof CHAMPIONSHIP_SHEETS, string[][]>>> {
+export async function readChampionshipSheetTab(env: Env, tab: string): Promise<string[][]> {
+    const result = await googleSheetsRequest<{values?:(string|number|boolean)[][]}>(env,'/values/'+encodeURIComponent("'"+tab.replace(/'/g,"''")+"'!A:Z")+'?valueRenderOption=UNFORMATTED_VALUE')
+    return (result.values || []).map(row=>row.map(value=>String(value ?? '')))
+}
+
+export async function readChampionshipSheetTabs(env: Env, tabs: string[]): Promise<Record<string,string[][]>> {
     if (!tabs.length) return {}
-    const ranges = tabs.map(tab => 'ranges=' + encodeURIComponent("'" + tab.replace(/'/g, "''") + "'!A:Z")).join('&')
-    const result = await googleSheetsRequest<{ valueRanges?: { values?: (string | number | boolean)[][] }[] }>(
-        env,
-        '/values:batchGet?' + ranges + '&valueRenderOption=UNFORMATTED_VALUE',
-    )
-    const output: Partial<Record<keyof typeof CHAMPIONSHIP_SHEETS, string[][]>> = {}
-    tabs.forEach((tab, index) => {
-        output[tab] = (result.valueRanges?.[index]?.values || []).map(row => row.map(value => String(value ?? '')))
-    })
+    const ranges=tabs.map(tab=>'ranges='+encodeURIComponent("'"+tab.replace(/'/g,"''")+"'!A:Z")).join('&')
+    const result=await googleSheetsRequest<{valueRanges?:{values?:(string|number|boolean)[][]}[]}>(env,'/values:batchGet?'+ranges+'&valueRenderOption=UNFORMATTED_VALUE')
+    const output:Record<string,string[][]>={}
+    tabs.forEach((tab,index)=>{output[tab]=(result.valueRanges?.[index]?.values || []).map(row=>row.map(value=>String(value ?? '')))})
     return output
 }
 
-export async function replaceChampionshipSheetTabs(
-    env: Env,
-    tabs: Partial<Record<keyof typeof CHAMPIONSHIP_SHEETS, (string | number | boolean)[][]>>,
-): Promise<void> {
-    await ensureChampionshipSheets(env)
-    const data = Object.entries(tabs).map(([tab, values]) => ({
-        range: "'" + tab.replace(/'/g, "''") + "'!A1",
-        majorDimension: 'ROWS',
-        values: values || [],
-    }))
-    if (!data.length) return
-    await googleSheetsRequest(env, '/values:batchClear', {
-        method: 'POST',
-        body: JSON.stringify({ ranges: data.map(item => item.range.replace('!A1', '!A:Z')) }),
-    })
-    await googleSheetsRequest(env, '/values:batchUpdate?valueInputOption=USER_ENTERED', {
-        method: 'POST',
-        body: JSON.stringify({ valueInputOption: 'USER_ENTERED', data }),
-    })
+export async function replaceChampionshipSheetTabs(env: Env,tabs: Record<string,(string|number|boolean)[][]>): Promise<void> {
+    const names=Object.keys(tabs)
+    if (!names.length) return
+    const definitions:Record<string,string[]>={}
+    for (const [name,rows] of Object.entries(tabs)) definitions[name]=(rows[0] || []).map(String)
+    await ensureNamedSheets(env,definitions)
+    const data=Object.entries(tabs).map(([tab,values])=>({range:"'"+tab.replace(/'/g,"''")+"'!A1",majorDimension:'ROWS',values}))
+    await googleSheetsRequest(env,'/values:batchClear',{method:'POST',body:JSON.stringify({ranges:data.map(item=>item.range.replace('!A1','!A:Z'))})})
+    await googleSheetsRequest(env,'/values:batchUpdate?valueInputOption=USER_ENTERED',{method:'POST',body:JSON.stringify({valueInputOption:'USER_ENTERED',data})})
+}
+
+export async function setChampionshipSystemValue(env: Env,key: string,value: string): Promise<void> {
+    const rows=await readChampionshipSheetTab(env,'User')
+    const marker=rows.findIndex(row=>row[0]==='SYSTEM')
+    const end=rows.findIndex((row,index)=>index>marker && row[0]==='USERS')
+    const systemRows=marker>=0?rows.slice(marker+2,end>marker?end:undefined):[]
+    const values=new Map<string,string>()
+    for(const row of systemRows) if(row[0]) values.set(row[0],row[1] || '')
+    values.set(key,value)
+    const userStart=end>=0?end:5
+    const userRows=rows.slice(userStart)
+    const output=[['XX! USER DIRECTORY'],['SYSTEM'],['Key','Value'],...Array.from(values,([k,v])=>[k,v]),[],['USERS'],...userRows.slice(userRows[0]?.[0]==='Handle'?0:1)]
+    await replaceChampionshipSheetTabs(env,{User:output})
 }
 
 export async function setChampionshipSystemValue(env: Env, key: string, value: string): Promise<void> {
