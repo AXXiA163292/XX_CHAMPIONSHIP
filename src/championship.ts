@@ -970,6 +970,32 @@ export async function removeChampionshipQualificationChart(env: Env,editionCode:
     return championshipObject(env).removeCommunityQualificationChart(editionCode,set,index)
 }
 
+let activeEditionNamesCache: { value: string[]; expiresAt: number } | null = null
+let activeEditionNamesPending: Promise<string[]> | null = null
+
+export async function readActiveChampionshipEditionNames(env: Env): Promise<string[]> {
+    if (activeEditionNamesCache && Date.now() < activeEditionNamesCache.expiresAt) {
+        return [...activeEditionNamesCache.value]
+    }
+    if (activeEditionNamesPending) return [...await activeEditionNamesPending]
+    activeEditionNamesPending = (async () => {
+        sheetsEnabled(env)
+        await ensureChampionshipSheets(env)
+        const rows = await readChampionshipSheetTab(env, 'Editions')
+        const names = rows.slice(1)
+            .filter(row => row[0]?.trim() && !['false', '0', 'no'].includes(String(row[3] ?? 'true').trim().toLowerCase()))
+            .map(row => String(row[1] ?? '').trim())
+            .filter(Boolean)
+        activeEditionNamesCache = { value: names, expiresAt: Date.now() + 60_000 }
+        return names
+    })()
+    try {
+        return [...await activeEditionNamesPending]
+    } finally {
+        activeEditionNamesPending = null
+    }
+}
+
 export async function readChampionshipEditions(env: Env): Promise<ChampionshipEdition[]> {
     return (await readChampionshipStore(env)).editions
 }
