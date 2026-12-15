@@ -113,8 +113,29 @@ export async function ensureChampionshipSheets(env: Env): Promise<void> {
             { repeatCell: { range: { sheetId, startRowIndex: 0, endRowIndex: 1 }, cell: { userEnteredFormat: { backgroundColor: { red: 0.12, green: 0.18, blue: 0.28 }, textFormat: { foregroundColor: { red: 1, green: 1, blue: 1 }, bold: true, fontFamily: 'Arial', fontSize: 10 }, verticalAlignment: 'MIDDLE', wrapStrategy: 'WRAP' } }, fields: 'userEnteredFormat' } },
             { updateSheetProperties: { properties: { sheetId, gridProperties: { frozenRowCount: 1 } }, fields: 'gridProperties.frozenRowCount' } },
             { setBasicFilter: { filter: { range: { sheetId, startRowIndex: 0, startColumnIndex: 0, endColumnIndex: headers.length } } } },
+            { repeatCell: { range: { sheetId, startRowIndex: 1, startColumnIndex: 0 }, cell: { userEnteredFormat: { textFormat: { fontFamily: 'Arial', fontSize: 10 }, verticalAlignment: 'MIDDLE', wrapStrategy: 'WRAP' } }, fields: 'userEnteredFormat.textFormat,userEnteredFormat.verticalAlignment,userEnteredFormat.wrapStrategy' } },
         )
     }
+        const widths: Record<string, number[]> = {
+            Editions: [100,180,120,80,170,170,320,220,220,220,220],
+            Charts: [100,110,70,100,60,130,220,260,260,130,160,140,110,90,300,100,220,220,260],
+            Groups: [100,110,180,70,180,180],
+            Participants: [100,100,180,120,90,120],
+            Results: [100,100,130,120,180,220,260,180],
+            'Qualification Scores': [100,100,220,100,100,100,100,100],
+            Users: [100,180,180,120,180,180],
+        }
+        for (const [title, sizes] of Object.entries(widths)) {
+            const sheetId = ids.get(title)
+            if (sheetId === undefined) continue
+            sizes.forEach((pixelSize, index) => formatRequests.push({
+                updateDimensionProperties: {
+                    range: { sheetId, dimension: 'COLUMNS', startIndex: index, endIndex: index + 1 },
+                    properties: { pixelSize },
+                    fields: 'pixelSize',
+                },
+            }))
+        }
     if (formatRequests.length) {
         await googleSheetsRequest(env, ':batchUpdate', {
             method: 'POST',
@@ -126,7 +147,7 @@ export async function ensureChampionshipSheets(env: Env): Promise<void> {
 export async function readChampionshipSheetTab(env: Env, tab: keyof typeof CHAMPIONSHIP_SHEETS): Promise<string[][]> {
     const result = await googleSheetsRequest<{ values?: (string | number | boolean)[][] }>(
         env,
-        '/values/' + encodeURIComponent(tab) + '!A:Z',
+        '/values/' + encodeURIComponent("'" + tab.replace(/'/g, "''") + "'!A:Z"),
     )
     return (result.values || []).map(row => row.map(value => String(value ?? '')))
 }
