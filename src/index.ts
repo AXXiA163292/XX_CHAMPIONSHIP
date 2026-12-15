@@ -1514,8 +1514,12 @@ export default {
             if (!Array.isArray(body?.editions)) return message(400, 'An editions array is required.')
             const store = normalizeChampionshipStore(body)
             if (store.editions.length !== body.editions.length) return message(400, 'Some editions have invalid or duplicate codes.')
-            try { return json({ ok: true, ...(await writeChampionshipStore(env, store)) }) }
-            catch (error) { return message(503, error instanceof Error ? error.message : 'Could not save Championship data.') }
+            const baseUpdatedAt = typeof body.updatedAt === 'string' ? body.updatedAt : ''
+            try { return json({ ok: true, ...(await writeChampionshipStore(env, store, baseUpdatedAt)) }) }
+            catch (error) {
+                const text = error instanceof Error ? error.message : 'Could not save Championship data.'
+                return message(text.includes('CONFLICT') ? 409 : 503, text)
+            }
         }
 
         if (path === '/api/admin/users' && req.method === 'GET') {
