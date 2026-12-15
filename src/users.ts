@@ -69,21 +69,21 @@ function parseUsers(rows:string[][]):UserDirectoryStore|null{
 }
 
 function userSheetRows(store:UserDirectoryStore):(string|number|boolean)[][]{
-    return [['XX! USER DIRECTORY'],[],[...USER_SHEET_HEADERS],...store.users.map(user=>[user.handle,user.displayName,user.discordId,user.rankedMatch,user.createdAt,user.updatedAt])]
+    return [['XX! INDEX'],[],[...USER_SHEET_HEADERS],...store.users.map(user=>[user.handle,user.displayName,user.discordId,user.rankedMatch,user.createdAt,user.updatedAt])]
 }
 
 async function loadUserDirectory(env:Env):Promise<UserDirectoryStore>{
     hasGoogleSheets(env)
     await ensureChampionshipSheets(env)
-    const rows=await readChampionshipSheetTab(env,'User')
+    const rows=await readChampionshipSheetTab(env,'Index')
     const existing=parseUsers(rows)
     if(existing){
-        if(rows.some(row=>row[0]==='SYSTEM'||row[0]==='USERS'))await replaceChampionshipSheetTabs(env,{User:userSheetRows(existing)})
+        if(rows.some(row=>row[0]==='SYSTEM'||row[0]==='USERS'))await replaceChampionshipSheetTabs(env,{Index:userSheetRows(existing)})
         return existing
     }
     const initial=normalizeUserDirectory({users:DEFAULT_REGISTERED_USERS.map(user=>({...user,displayName:'',rankedMatch:true,createdAt:new Date(0).toISOString(),updatedAt:new Date(0).toISOString()}))})
-    await replaceChampionshipSheetTabs(env,{User:userSheetRows(initial)})
-    const verified=parseUsers(await readChampionshipSheetTab(env,'User'))
+    await replaceChampionshipSheetTabs(env,{Index:userSheetRows(initial)})
+    const verified=parseUsers(await readChampionshipSheetTab(env,'Index'))
     if(!verified||verified.users.length!==initial.users.length) throw new Error('User directory initialization verification failed.')
     return verified
 }
@@ -106,8 +106,8 @@ export async function writeUserDirectory(env:Env,value:unknown):Promise<UserDire
     hasGoogleSheets(env)
     const store=normalizeUserDirectory(value)
     store.updatedAt=new Date().toISOString()
-    await replaceChampionshipSheetTabs(env,{User:userSheetRows(store)})
-    const verified=parseUsers(await readChampionshipSheetTab(env,'User'))
+    await replaceChampionshipSheetTabs(env,{Index:userSheetRows(store)})
+    const verified=parseUsers(await readChampionshipSheetTab(env,'Index'))
     if(!verified||JSON.stringify(verified.users)!==JSON.stringify(store.users)) throw new Error('User directory save verification failed.')
     directoryCache={value:verified,expiresAt:Date.now()+60_000}
     return verified
