@@ -1096,7 +1096,7 @@ export async function readActiveChampionshipEditionNames(env:Env):Promise<string
     activeEditionNamesPending=(async()=>{
         sheetsEnabled(env)
         await ensureChampionshipSheets(env)
-        const codes=(await listChampionshipSheetNames(env)).filter(name=>/^[WPSFU]\\d{2}$/.test(name))
+        const codes=(await listChampionshipSheetNames(env)).filter(name=>/^[WPSFU]\d{2}$/.test(name))
         const data=await readChampionshipSheetRanges(env,codes.map(tab=>({tab,range:'A4:E4'})))
         const names=data.flatMap(rows=>{
             const row=rows[0]||[]
