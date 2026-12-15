@@ -150,7 +150,7 @@ export async function ensureChampionshipSheets(env: Env): Promise<void> {
 export async function readChampionshipSheetTab(env: Env, tab: keyof typeof CHAMPIONSHIP_SHEETS): Promise<string[][]> {
     const result = await googleSheetsRequest<{ values?: (string | number | boolean)[][] }>(
         env,
-        '/values/' + encodeURIComponent("'" + tab.replace(/'/g, "''") + "'!A:Z"),
+        '/values/' + encodeURIComponent("'" + tab.replace(/'/g, "''") + "'!A:Z") + '?valueRenderOption=UNFORMATTED_VALUE',
     )
     return (result.values || []).map(row => row.map(value => String(value ?? '')))
 }
