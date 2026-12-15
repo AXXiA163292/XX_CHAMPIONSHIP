@@ -946,7 +946,7 @@ async function readChampionshipSheetStoreNoLegacy(env:Env):Promise<ChampionshipS
     const names=await listChampionshipSheetNames(env)
     const codes=names.filter(name=>/^[WPSFU]\d{2}$/.test(name))
     const tabs=await readChampionshipSheetTabs(env,codes)
-    const editions=codes.flatMap(code=>{const edition=readEditionSheet(code,tabs[code]||[]);return edition?[edition]:[]})
+    const editions=codes.flatMap(code=>{const edition=readEditionSheet(code,tabs[code]||[]);if(!edition)throw new Error('Unrecognized championship sheet layout: '+code);return [edition]})
     const store=normalizeChampionshipStore({editions})
     store.updatedAt=await sheetStoreFingerprint(store)
     return store
@@ -955,19 +955,7 @@ async function readChampionshipSheetStoreNoLegacy(env:Env):Promise<ChampionshipS
 async function loadChampionshipStore(env:Env):Promise<ChampionshipStore>{
     sheetsEnabled(env)
     await ensureChampionshipSheets(env)
-    const store=await readChampionshipSheetStoreNoLegacy(env)
-    const names=await listChampionshipSheetNames(env)
-    const oldLayout=names.some(name=>/^[WPSFU]\d{2}$/.test(name))
-    if(oldLayout){
-        const codes=names.filter(name=>/^[WPSFU]\d{2}$/.test(name))
-        const tabs=await readChampionshipSheetTabs(env,codes)
-        if(codes.some(code=>tabs[code]?.[0]?.[0]==='XX! CHAMPIONSHIP')){
-            const output:Record<string,(string|number|boolean)[][]>={}
-            for(const edition of store.editions)output[edition.code]=editionSheetRows(edition)
-            if(Object.keys(output).length)await replaceChampionshipSheetTabs(env,output)
-        }
-    }
-    return store
+    return await readChampionshipSheetStoreNoLegacy(env)
 }
 
 let championshipStoreCache: { value: ChampionshipStore; expiresAt: number } | null = null
