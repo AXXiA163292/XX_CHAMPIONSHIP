@@ -960,7 +960,7 @@ async function readChampionshipSheetStore(env:Env):Promise<ChampionshipStore>{
             return legacy
         }
     }
-    const codes=names.filter(name=>/^[WSUF]\\d{2}$/.test(name))
+    const codes=names.filter(name=>/^[WSUF]\d{2}$/.test(name))
     const tabs=await readChampionshipSheetTabs(env,codes)
     const editions=codes.flatMap(code=>{const edition=readEditionSheet(code,tabs[code]||[]);return edition?[edition]:[]})
     const store=normalizeChampionshipStore({editions})
@@ -980,7 +980,7 @@ async function writeChampionshipSheetStore(env:Env,value:unknown):Promise<Champi
     if(Object.keys(output).length)await replaceChampionshipSheetTabs(env,output)
     const names=await listChampionshipSheetNames(env)
     const activeCodes=new Set(store.editions.map(edition=>edition.code))
-    await deleteChampionshipSheetTabs(env,names.filter(name=>/^[WSUF]\\d{2}$/.test(name)&&!activeCodes.has(name)))
+    await deleteChampionshipSheetTabs(env,names.filter(name=>/^[WSUF]\d{2}$/.test(name)&&!activeCodes.has(name)))
     const verified=await readChampionshipSheetStoreNoLegacy(env)
     if(JSON.stringify({...verified,updatedAt:''})!==JSON.stringify({...store,updatedAt:''}))throw new Error('Google Sheets save verification failed: stored data differs.')
     return verified
@@ -988,7 +988,7 @@ async function writeChampionshipSheetStore(env:Env,value:unknown):Promise<Champi
 
 async function readChampionshipSheetStoreNoLegacy(env:Env):Promise<ChampionshipStore>{
     const names=await listChampionshipSheetNames(env)
-    const codes=names.filter(name=>/^[WSUF]\\d{2}$/.test(name))
+    const codes=names.filter(name=>/^[WSUF]\d{2}$/.test(name))
     const tabs=await readChampionshipSheetTabs(env,codes)
     const editions=codes.flatMap(code=>{const edition=readEditionSheet(code,tabs[code]||[]);return edition?[edition]:[]})
     const store=normalizeChampionshipStore({editions})
@@ -1021,7 +1021,7 @@ async function loadChampionshipStore(env:Env):Promise<ChampionshipStore>{
     await ensureChampionshipSheets(env)
     const names=await listChampionshipSheetNames(env)
     const legacyExists=names.includes('Editions')&&(await readChampionshipSheetTab(env,'Editions')).length>1
-    const editionExists=names.some(name=>/^[WSUF]\\d{2}$/.test(name))
+    const editionExists=names.some(name=>/^[WSUF]\d{2}$/.test(name))
     if(legacyExists||editionExists)return readChampionshipSheetStore(env)
     const userRows=await readChampionshipSheetTab(env,'User')
     const systemStart=userRows.findIndex(row=>row[0]==='SYSTEM')
