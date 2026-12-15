@@ -1465,9 +1465,9 @@ fs.standard=finalA;fs.upper=[];fs.middle=[];fs.lower=[];fs.separateBrackets=fals
 finalSets.push({title:'Final',charts:finalA,period:upperPeriod});
 }else{
 middlePeriod=upperPeriod.middleBracket||(upperPeriod.middleBracket={startsAt:'',endsAt:''});lowerPeriod=upperPeriod.lowerBracket||(upperPeriod.lowerBracket={startsAt:'',endsAt:''});
-while(upperCharts.length<4)upperCharts.push({id:'F-U'+(upperCharts.length+1),url:'',title:'',jacketUrl:''});
-while(middleCharts.length<4)middleCharts.push({id:'F-M'+(middleCharts.length+1),url:'',title:'',jacketUrl:''});
-while(lowerCharts.length<6)lowerCharts.push({id:'F-L'+(lowerCharts.length+1),url:'',title:'',jacketUrl:''});
+while(upperCharts.length<4)upperCharts.push({id:'F'+(upperCharts.length+1),url:'',title:'',jacketUrl:''});
+while(middleCharts.length<4)middleCharts.push({id:'F'+(middleCharts.length+1),url:'',title:'',jacketUrl:''});
+while(lowerCharts.length<6)lowerCharts.push({id:'F'+(lowerCharts.length+1),url:'',title:'',jacketUrl:''});
 if(editing){
 periods.finals=upperPeriod;upperPeriod.middleBracket=middlePeriod;upperPeriod.lowerBracket=lowerPeriod;
 var latestFinalEnd=Math.max(Date.parse(upperPeriod.endsAt||''),Date.parse(middlePeriod.endsAt||'')),lowerStarts=Date.parse(lowerPeriod.startsAt||'');
