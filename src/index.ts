@@ -28,9 +28,9 @@ export { Lobby } from './lobby.ts'
 export { Chat } from './chat.ts'
 export { Ranking } from './rankma-index.ts'
 export { Championship } from './championship.ts'
-import { DEFAULT_REGISTERED_USERS, handleForDiscordId, isRegistered, normalizeRegisteredUsers, seasonById } from './ranking.ts'
+import { DEFAULT_REGISTERED_USERS, handleForDiscordId, isRegistered, seasonById } from './ranking.ts'
 import { readChampionshipStore, writeChampionshipStore, normalizeChampionshipStore, readChampionshipEditions, removeChampionshipQualificationChart } from './championship.ts'
-import { readUserDirectory, writeUserDirectory, normalizeUserDirectory, isDirectoryRankedUser } from './users.ts'
+import { readUserDirectory, writeUserDirectory, normalizeUserDirectory } from './users.ts'
 import { calculatePP } from './pp.ts'
 type WorkerEnv = Env & {
     COMMUNITY_BUCKET?: R2Bucket
@@ -73,20 +73,9 @@ function communityBucket(env: WorkerEnv): R2Bucket | null {
     return env.COMMUNITY_BUCKET ?? null
 }
 
-const REGISTERED_USERS_KEY = 'ranking/registered-users.json'
-
 async function readRegisteredUsers(env: WorkerEnv) {
-    const bucket = communityBucket(env)
-    if (!bucket) return DEFAULT_REGISTERED_USERS.map(user => ({ ...user }))
-
-    const object = await bucket.get(REGISTERED_USERS_KEY)
-    if (!object) return DEFAULT_REGISTERED_USERS.filter(user => user.discordId).map(user => ({ ...user }))
-
-    try {
-        return normalizeRegisteredUsers(await object.json())
-    } catch {
-        return DEFAULT_REGISTERED_USERS.filter(user => user.discordId).map(user => ({ ...user }))
-    }
+    const directory = await readUserDirectory(env)
+    return directory.users.filter(function(user) { return user.rankedMatch && user.discordId }).map(function(user) { return { handle: user.handle, discordId: user.discordId } })
 }
 
 function assetsBucket(env: WorkerEnv): R2Bucket | null {
@@ -1538,9 +1527,7 @@ export default {
             if (directory.users.length !== body.users.length) return message(400, 'Some users have invalid or duplicate handles or Discord IDs.')
             try {
                 const saved = await writeUserDirectory(env, directory)
-                const registered = saved.users.filter(isDirectoryRankedUser).map(user => ({ handle: user.handle, discordId: user.discordId }))
-                const bucket = communityBucket(env)
-                if (bucket) await bucket.put(REGISTERED_USERS_KEY, JSON.stringify(registered), { httpMetadata: { contentType: 'application/json' } })
+                const registered = saved.users.filter(user => user.rankedMatch && user.discordId).map(user => ({ handle: user.handle, discordId: user.discordId }))
                 return json({ ok: true, users: saved.users, registeredUsers: registered })
             } catch (error) { return message(503, error instanceof Error ? error.message : 'Could not save user directory.') }
         }
