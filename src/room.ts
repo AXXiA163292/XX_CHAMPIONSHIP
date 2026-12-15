@@ -2596,6 +2596,7 @@ export class Room extends DurableObject<Env> {
         const registeredHandles = new Set(directory.users.filter(user => user.rankedMatch && user.discordId).map(user => user.handle))
         if (!round.rankingParticipants.some(p => registeredHandles.has(p.handle) && p.started)) return null
         return {
+            registeredHandles: [...registeredHandles],
             id: round.state, startedAt: round.rankingStartedAt, endedAt: Date.now(), tier: s.settings.tier,
                                                 chart: {
                 key: songKeyOf(s.level),
@@ -2991,7 +2992,7 @@ export class Room extends DurableObject<Env> {
             const divisions = this.getDivisions(presentMembers)
 const hasRegisteredRankedPlayer =
     this.rankingEnabled() &&
-    state.members.some(member => isRegistered(member.handle))
+    Boolean(state.rankingLast && Object.keys(state.rankingLast.players).length)
 
 if (!hasRegisteredRankedPlayer) {
     for (const division of divisions) {
@@ -3066,7 +3067,7 @@ if (!hasRegisteredRankedPlayer) {
             const receipt = state.rankingLast
 if (this.rankingEnabled() && receipt?.season.id === seasonAt().id) {
     const scores = Object.entries(receipt.players)
-                .filter(([userId, rank]) => present.has(userId) && isRegistered(rank.handle))
+                .filter(([userId]) => present.has(userId))
         .map(([userId, rank]) => {
             const delta = rank.delta > 0 ? '+' + rank.delta : String(rank.delta)
             const battle = rank.outcome === 'win' ? ' · WIN' : rank.outcome === 'loss' ? ' · LOSS' : rank.outcome === 'draw' ? ' · DRAW' : ''
