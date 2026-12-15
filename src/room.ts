@@ -1130,10 +1130,10 @@ export class Room extends DurableObject<Env> {
                             : [...seasonEdition.groupStage.A]
                         const finals = seasonEdition.finalsCharts
                         const finalCharts = finals.separateBrackets
-                            ? [...finals.upper, ...finals.lower]
+                            ? [...finals.upper, ...finals.middle, ...finals.lower]
                             : finals.standard.length
                                 ? [...finals.standard]
-                                : [...finals.lower, ...finals.upper]
+                                : [...finals.upper, ...finals.lower]
                         const sourceCharts = [...groupCharts, ...finalCharts]
                         const seen = new Set<string>()
                         const seasonCandidates: SheetChart[] = []
