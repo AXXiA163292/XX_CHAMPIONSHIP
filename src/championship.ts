@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'
 import type { Env } from './types.ts'
-import { ensureChampionshipSheets, readChampionshipSheetTab, replaceChampionshipSheetTabs } from './google-sheets.ts'
+import { ensureChampionshipSheets, readChampionshipSheetTab, replaceChampionshipSheetTabs, setChampionshipSystemValue } from './google-sheets.ts'
 
 export type ChampionshipPhase = 'spotlight' | 'qualification' | 'group' | 'finals'
 
@@ -911,8 +911,13 @@ async function migrateChampionshipToSheets(env: Env): Promise<ChampionshipStore>
     const object = await bucket.get(CHAMPIONSHIP_STORE_KEY)
     const source = object ? normalizeChampionshipStore(await object.json<unknown>()) : normalizeChampionshipStore(null)
     const saved = await writeChampionshipSheetStore(env,source)
+    await setChampionshipSystemValue(env, 'Championship Migrated', 'TRUE')
+    const systemRows = await readChampionshipSheetTab(env, 'System')
+    if (!systemRows.slice(1).some(row => row[0] === 'Championship Migrated' && String(row[1]).toLowerCase() === 'true')) throw new Error('Championship migration marker could not be verified. Legacy data was retained.')
     await championshipObject(env).clearStore()
     await Promise.all([bucket.delete(CHAMPIONSHIP_STORE_KEY),bucket.delete(CHAMPIONSHIP_MIGRATION_KEY),bucket.delete(CHAMPIONSHIP_BACKUP_KEY)])
+    const remaining = await Promise.all([bucket.get(CHAMPIONSHIP_STORE_KEY),bucket.get(CHAMPIONSHIP_MIGRATION_KEY),bucket.get(CHAMPIONSHIP_BACKUP_KEY)])
+    if (remaining.some(Boolean)) throw new Error('Championship migration completed in Sheets, but legacy R2 data could not be fully deleted.')
     return saved
 }
 
@@ -920,7 +925,10 @@ export async function readChampionshipStore(env: Env): Promise<ChampionshipStore
     if (sheetsEnabled(env)) {
         await ensureChampionshipSheets(env)
         const rows = await readChampionshipSheetTab(env,'Editions')
-        return rows.length > 1 ? readChampionshipSheetStore(env) : migrateChampionshipToSheets(env)
+        if (rows.length > 1) return readChampionshipSheetStore(env)
+        const systemRows = await readChampionshipSheetTab(env, 'System')
+        const migrated = systemRows.slice(1).some(row => row[0] === 'Championship Migrated' && String(row[1]).toLowerCase() === 'true')
+        return migrated ? readChampionshipSheetStore(env) : migrateChampionshipToSheets(env)
     }
     const bucket = env.COMMUNITY_BUCKET
     if (!bucket) throw new Error('COMMUNITY_BUCKET is not configured.')
