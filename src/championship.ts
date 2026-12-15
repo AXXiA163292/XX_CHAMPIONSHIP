@@ -729,63 +729,6 @@ export class Championship extends DurableObject<Env> {
     }
 }
 
-const championshipObject = (env: Env) =>
-    env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('main'))
-
-const CHAMPIONSHIP_MIGRATION_KEY = 'championship/storage-migration-v1.json'
-const CHAMPIONSHIP_BACKUP_KEY = 'championship/editions.before-r2-migration.json'
-
-async function migrateChampionshipToCommunityBucket(env: Env): Promise<void> {
-    const bucket = env.COMMUNITY_BUCKET
-    if (!bucket) throw new Error('COMMUNITY_BUCKET is not configured.')
-
-    const marker = await bucket.get(CHAMPIONSHIP_MIGRATION_KEY)
-    if (marker) return
-
-    const [existingObject, durableStore] = await Promise.all([
-        bucket.get(CHAMPIONSHIP_STORE_KEY),
-        championshipObject(env).getStore().catch(() => null),
-    ])
-
-    let existingRaw = ''
-    let existingStore = normalizeChampionshipStore(null)
-    if (existingObject) {
-        existingRaw = await existingObject.text()
-        try {
-            existingStore = normalizeChampionshipStore(JSON.parse(existingRaw))
-        } catch {
-            existingStore = normalizeChampionshipStore(null)
-        }
-    }
-
-    const durableHasData = !!durableStore && durableStore.editions.length > 0
-    const existingHasData = existingStore.editions.length > 0
-    const durableTime = Date.parse(durableStore?.updatedAt || '') || 0
-    const existingTime = Date.parse(existingStore.updatedAt || '') || 0
-    const useDurableStore = durableHasData && (!existingHasData || durableTime >= existingTime)
-    const migrated = useDurableStore ? durableStore! : existingStore
-
-    if (useDurableStore && existingRaw) {
-        const backup = await bucket.get(CHAMPIONSHIP_BACKUP_KEY)
-        if (!backup) {
-            await bucket.put(CHAMPIONSHIP_BACKUP_KEY, existingRaw, {
-                httpMetadata: { contentType: 'application/json' },
-            })
-        }
-    }
-
-    await bucket.put(CHAMPIONSHIP_STORE_KEY, JSON.stringify(migrated), {
-        httpMetadata: { contentType: 'application/json' },
-    })
-    await bucket.put(CHAMPIONSHIP_MIGRATION_KEY, JSON.stringify({
-        version: 1,
-        source: useDurableStore ? 'durable-objects' : 'existing-r2-or-empty',
-        completedAt: new Date().toISOString(),
-    }), {
-        httpMetadata: { contentType: 'application/json' },
-    })
-}
-
 const sheetsEnabled = (env: Env): boolean => {
     if (!env.GOOGLE_SERVICE_ACCOUNT_EMAIL || !(env.GOOGLE_SERVICE_ACCOUNT_KEY || env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY)) {
         throw new Error('Google Sheets is the Championship source of truth. Configure GOOGLE_SERVICE_ACCOUNT_EMAIL and GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY in the Worker before using Championship.')
