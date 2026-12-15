@@ -1275,8 +1275,8 @@ export class Room extends DurableObject<Env> {
                     const allFinalSuggestions = toSheetCharts(ultimateFinalRoom
                         ? storedEdition.finalsCharts.standard
                         : [...storedEdition.finalsCharts.upper, ...storedEdition.finalsCharts.middle, ...storedEdition.finalsCharts.lower])
-                    poolCharts = finalBracketRoom ? finalPool : cleanGroup ? groupPool : ultimateFinalRoom ? finalPool : toSheetCharts([...storedEdition.finalsCharts.upper, ...storedEdition.finalsCharts.middle])
-                    suggestionCharts = finalBracketRoom
+                    poolCharts = ultimateFinalRoom ? finalPool : finalBracketRoom ? finalPool : cleanGroup ? groupPool : toSheetCharts([...storedEdition.finalsCharts.upper, ...storedEdition.finalsCharts.middle])
+                    suggestionCharts = ultimateFinalRoom || finalBracketRoom
                         ? allFinalSuggestions
                         : cleanGroup ? allGroupSuggestions : allFinalSuggestions
                     editionData = {
