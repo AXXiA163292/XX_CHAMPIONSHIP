@@ -143,7 +143,7 @@ export async function ensureEditionSheets(env: Env, editions: {code:string;name:
 }
 
 export async function readChampionshipSheetTab(env: Env, tab: string): Promise<string[][]> {
-    const result = await googleSheetsRequest<{values?:(string|number|boolean)[][]}>(env,'/values/'+encodeURIComponent("'"+tab.replace(/'/g,"''")+"'!A:Z")+'?valueRenderOption=UNFORMATTED_VALUE')
+    const result = await googleSheetsRequest<{values?:(string|number|boolean)[][]}>(env,'/values/'+encodeURIComponent("'"+tab.replace(/'/g,"''")+"'!A:ZZ")+'?valueRenderOption=UNFORMATTED_VALUE')
     return (result.values || []).map(row=>row.map(value=>String(value ?? '')))
 }
 
@@ -156,7 +156,7 @@ export async function readChampionshipSheetRanges(env:Env,ranges:{tab:string;ran
 
 export async function readChampionshipSheetTabs(env: Env, tabs: string[]): Promise<Record<string,string[][]>> {
     if (!tabs.length) return {}
-    const ranges=tabs.map(tab=>'ranges='+encodeURIComponent("'"+tab.replace(/'/g,"''")+"'!A:Z")).join('&')
+    const ranges=tabs.map(tab=>'ranges='+encodeURIComponent("'"+tab.replace(/'/g,"''")+"'!A:ZZ")).join('&')
     const result=await googleSheetsRequest<{valueRanges?:{values?:(string|number|boolean)[][]}[]}>(env,'/values:batchGet?'+ranges+'&valueRenderOption=UNFORMATTED_VALUE')
     const output:Record<string,string[][]>={}
     tabs.forEach((tab,index)=>{output[tab]=(result.valueRanges?.[index]?.values || []).map(row=>row.map(value=>String(value ?? '')))})
@@ -170,7 +170,7 @@ export async function replaceChampionshipSheetTabs(env:Env,tabs:Record<string,(s
     for(const [name,rows] of Object.entries(tabs))definitions[name]=(rows[0]||[]).map(String)
     await ensureNamedSheets(env,definitions)
     const data=Object.entries(tabs).map(([tab,values])=>({range:"'"+tab.replace(/'/g,"''")+"'!A1",majorDimension:'ROWS',values}))
-    await googleSheetsRequest(env,'/values:batchClear',{method:'POST',body:JSON.stringify({ranges:data.map(item=>item.range.replace('!A1','!A:Z'))})})
+    await googleSheetsRequest(env,'/values:batchClear',{method:'POST',body:JSON.stringify({ranges:data.map(item=>item.range.replace('!A1','!A:ZZ'))})})
     await googleSheetsRequest(env,'/values:batchUpdate?valueInputOption=USER_ENTERED',{method:'POST',body:JSON.stringify({valueInputOption:'USER_ENTERED',data})})
     const properties=await listSheetProperties(env)
     const ids=new Map(properties.map(sheet=>[sheet.title,sheet.sheetId]))
@@ -212,6 +212,8 @@ export async function replaceChampionshipSheetTabs(env:Env,tabs:Record<string,(s
             {repeatCell:{range:{sheetId,startRowIndex:1,endRowIndex:Math.max(rows.length,2)},cell:{userEnteredFormat:{textFormat:{fontFamily:'Arial',fontSize:10},verticalAlignment:'MIDDLE',wrapStrategy:'WRAP'}},fields:'userEnteredFormat.textFormat,userEnteredFormat.verticalAlignment,userEnteredFormat.wrapStrategy'}},
             {updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:1,endIndex:Math.max(rows.length,2)},properties:{pixelSize:30},fields:'pixelSize'}},
         )
+        for(const index of sectionRows)requests.push({updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:index,endIndex:index+1},properties:{pixelSize:45},fields:'pixelSize'}})
+        for(const index of headerRows)requests.push({updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:index,endIndex:index+1},properties:{pixelSize:45},fields:'pixelSize'}})
         const maxColumns=Math.max(1,...rows.map(row=>row.length))
         for(let index=0;index<maxColumns;index++)requests.push({updateDimensionProperties:{range:{sheetId,dimension:'COLUMNS',startIndex:index,endIndex:index+1},properties:{pixelSize:index===0?150:index===1?170:145},fields:'pixelSize'}})
         if(name==='User'){
