@@ -922,7 +922,7 @@ async function migrateChampionshipToSheets(env: Env): Promise<ChampionshipStore>
     return saved
 }
 
-export async function readChampionshipStore(env: Env): Promise<ChampionshipStore> {
+async function loadChampionshipStore(env: Env): Promise<ChampionshipStore> {
     if (sheetsEnabled(env)) {
         await ensureChampionshipSheets(env)
         const rows = await readChampionshipSheetTab(env,'Editions')
@@ -943,10 +943,31 @@ export async function readChampionshipStore(env: Env): Promise<ChampionshipStore
     }
 }
 
+let championshipStoreCache: { value: ChampionshipStore; expiresAt: number } | null = null
+let championshipStorePending: Promise<ChampionshipStore> | null = null
+
+export async function readChampionshipStore(env: Env): Promise<ChampionshipStore> {
+    if (championshipStoreCache && Date.now() < championshipStoreCache.expiresAt) {
+        return normalizeChampionshipStore(championshipStoreCache.value)
+    }
+    if (championshipStorePending) return normalizeChampionshipStore(await championshipStorePending)
+    championshipStorePending = loadChampionshipStore(env)
+    try {
+        const value = await championshipStorePending
+        championshipStoreCache = { value, expiresAt: Date.now() + 60_000 }
+        return normalizeChampionshipStore(value)
+    } finally {
+        championshipStorePending = null
+    }
+}
+
 export async function writeChampionshipStore(env: Env,value: unknown,baseUpdatedAt = ''): Promise<ChampionshipStore> {
     if (sheetsEnabled(env)) {
         await readChampionshipStore(env)
-        return writeChampionshipSheetStore(env,value,baseUpdatedAt)
+        const saved = await writeChampionshipSheetStore(env,value,baseUpdatedAt)
+        championshipStoreCache = { value: saved, expiresAt: Date.now() + 60_000 }
+        activeEditionNamesCache = null
+        return saved
     }
     const bucket = env.COMMUNITY_BUCKET
     if (!bucket) throw new Error('COMMUNITY_BUCKET is not configured.')
