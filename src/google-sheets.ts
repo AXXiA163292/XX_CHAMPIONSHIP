@@ -147,6 +147,13 @@ export async function readChampionshipSheetTab(env: Env, tab: string): Promise<s
     return (result.values || []).map(row=>row.map(value=>String(value ?? '')))
 }
 
+export async function readChampionshipSheetRanges(env:Env,ranges:{tab:string;range:string}[]):Promise<string[][][]>{
+    if(!ranges.length)return []
+    const params=ranges.map(item=>'ranges='+encodeURIComponent("'"+item.tab.replace(/'/g,"''")+"'!"+item.range)).join('&')
+    const result=await googleSheetsRequest<{valueRanges?:{values?:(string|number|boolean)[][]}[]}>(env,'/values:batchGet?'+params+'&valueRenderOption=UNFORMATTED_VALUE')
+    return ranges.map((_,index)=>(result.valueRanges?.[index]?.values||[]).map(row=>row.map(value=>String(value??''))))
+}
+
 export async function readChampionshipSheetTabs(env: Env, tabs: string[]): Promise<Record<string,string[][]>> {
     if (!tabs.length) return {}
     const ranges=tabs.map(tab=>'ranges='+encodeURIComponent("'"+tab.replace(/'/g,"''")+"'!A:Z")).join('&')
