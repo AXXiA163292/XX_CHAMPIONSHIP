@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'
 import type { Env } from './types.ts'
-import { ensureChampionshipSheets, readChampionshipSheetTab, readChampionshipSheetTabs, replaceChampionshipSheetTabs, setChampionshipSystemValue } from './google-sheets.ts'
+import { ensureChampionshipSheets, ensureEditionSheets, readChampionshipSheetTab, readChampionshipSheetTabs, replaceChampionshipSheetTabs, setChampionshipSystemValue, listChampionshipSheetNames, deleteChampionshipSheetTabs } from './google-sheets.ts'
 
 export type ChampionshipPhase = 'spotlight' | 'qualification' | 'group' | 'finals'
 
@@ -798,40 +798,94 @@ const sheetsEnabled = (env: Env): boolean => {
 const cellJson = <T>(value: string | undefined, fallback: T): T => { try { return value ? JSON.parse(value) as T : fallback } catch { return fallback } }
 const cellNumber = (value: string | undefined): number | null => { if (!value?.trim()) return null; const n = Number(value); return Number.isFinite(n) ? n : null }
 
-function championshipToSheetTabs(store: ChampionshipStore) {
-    const editions: (string | number | boolean)[][] = [['Code','Name','Theme','Active','Created At','Updated At','Periods JSON','Qualification Settings JSON','Group Stage Settings JSON','Finals Settings JSON','Chart Visibility JSON']]
-    const charts: (string | number | boolean)[][] = [['Edition','Phase','Set','Bracket','Slot','ID','Title','URL','Jacket URL','Jacket Preview','Artists','Author','Difficulty','Rating','Description','Note Count','Preview URL','Alternate URLs JSON','Alternate Charts JSON']]
-    const groups: (string | number | boolean)[][] = [['Edition','Group ID','Name','Set','Starts At','Ends At']]
-    const participants: (string | number | boolean)[][] = [['Edition','Handle','Display Name','Group ID','Skill','Finals Bracket']]
-    const results: (string | number | boolean)[][] = [['Edition','Handle','Result ID','Phase','Label','Value','Note','Updated At']]
-    const scores: (string | number | boolean)[][] = [['Edition','Handle','Chart ID','Difficulty','Note Count','PP','Great','Good','Miss','Combo']]
-    for (const edition of store.editions) {
-        editions.push([edition.code,edition.name,edition.theme,edition.active,edition.createdAt,edition.updatedAt,JSON.stringify(edition.periods),JSON.stringify({enabled:edition.qualification.enabled}),JSON.stringify({enabled:edition.groupStage.enabled}),JSON.stringify({separateBrackets:edition.finalsCharts.separateBrackets,middleEnabled:edition.finalsCharts.middleEnabled}),edition.chartVisibility ? JSON.stringify(edition.chartVisibility) : ''])
-        const addCharts = (phase: string, set: string, bracket: string, list: ChampionshipChart[]) => list.forEach((chart,index) => {
-            const row = charts.length + 1
-            charts.push([edition.code,phase,set,bracket,index+1,chart.id,chart.title,chart.url,chart.jacketUrl,chart.jacketUrl ? '=IF(I'+row+'="","",IMAGE(I'+row+'))' : '',chart.artists || '',chart.author || '',chart.difficulty || '',chart.rating ?? '',chart.description || '',chart.noteCount ?? '',chart.previewUrl || '',JSON.stringify(chart.alternateUrls || []),JSON.stringify(chart.alternateCharts || [])])
-        })
-        addCharts('qualification','A','',edition.qualification.A); addCharts('qualification','B','',edition.qualification.B)
-        addCharts('group','A','',edition.groupStage.A); addCharts('group','B','',edition.groupStage.B)
-        addCharts('finals','','standard',edition.finalsCharts.standard); addCharts('finals','','upper',edition.finalsCharts.upper)
-        addCharts('finals','','middle',edition.finalsCharts.middle); addCharts('finals','','lower',edition.finalsCharts.lower)
-        for (const group of edition.groups) groups.push([edition.code,group.id,group.name,group.set,group.period.startsAt,group.period.endsAt])
-        for (const participant of edition.participants) {
-            participants.push([edition.code,participant.handle,participant.displayName,participant.groupId,participant.skill ?? '',participant.finalsBracket])
-            for (const result of participant.results) results.push([edition.code,participant.handle,result.id,result.phase,result.label,result.value,result.note,result.updatedAt])
-            for (const score of participant.qualificationScores) scores.push([edition.code,participant.handle,score.chartId,score.difficulty || '',score.noteCount ?? '',score.pp,score.great,score.good,score.miss,score.combo])
-        }
+const cellJson = <T>(value:string|undefined,fallback:T):T=>{try{return value?JSON.parse(value) as T:fallback}catch{return fallback}}
+const cellNumber = (value:string|undefined):number|null=>{if(!value?.trim())return null;const n=Number(value);return Number.isFinite(n)?n:null}
+
+const SECTION_HEADERS = {
+    charts:['Phase','Set','Bracket','Slot','ID','Title','URL','Jacket URL','Jacket Preview','Artists','Author','Difficulty','Rating','Description','Note Count','Preview URL','Alternate URLs JSON','Alternate Charts JSON'],
+    groups:['Group ID','Name','Set','Starts At','Ends At'],
+    participants:['Handle','Display Name','Group ID','Skill','Finals Bracket'],
+    results:['Handle','Result ID','Phase','Label','Value','Note','Updated At'],
+    scores:['Handle','Chart ID','Difficulty','Note Count','PP','Great','Good','Miss','Combo'],
+} as const
+
+function editionSheetRows(edition:ChampionshipEdition):(string|number|boolean)[][]{
+    const rows:(string|number|boolean)[][]=[
+        ['XX! CHAMPIONSHIP',edition.name,edition.code],
+        [],
+        ['EDITION','Code','Name','Theme','Active','Created At','Updated At','Periods JSON','Qualification Enabled','Group Stage Enabled','Finals Settings JSON','Chart Visibility JSON'],
+        ['EDITION',edition.code,edition.name,edition.theme,edition.active,edition.createdAt,edition.updatedAt,JSON.stringify(edition.periods),edition.qualification.enabled,edition.groupStage.enabled,JSON.stringify({separateBrackets:edition.finalsCharts.separateBrackets,middleEnabled:edition.finalsCharts.middleEnabled}),edition.chartVisibility?JSON.stringify(edition.chartVisibility):''],
+        [],
+        ['CHARTS'],
+        [...SECTION_HEADERS.charts],
+    ]
+    const addCharts=(phase:string,set:string,bracket:string,list:ChampionshipChart[])=>list.forEach((chart,index)=>{
+        const row=rows.length+1
+        rows.push([phase,set,bracket,index+1,chart.id,chart.title,chart.url,chart.jacketUrl,chart.jacketUrl?'=IF(H'+row+'="","",IMAGE(H'+row+'))':'',chart.artists||'',chart.author||'',chart.difficulty||'',chart.rating??'',chart.description||'',chart.noteCount??'',chart.previewUrl||'',JSON.stringify(chart.alternateUrls||[]),JSON.stringify(chart.alternateCharts||[])])
+    })
+    addCharts('qualification','A','',edition.qualification.A);addCharts('qualification','B','',edition.qualification.B)
+    addCharts('group','A','',edition.groupStage.A);addCharts('group','B','',edition.groupStage.B)
+    addCharts('finals','','standard',edition.finalsCharts.standard);addCharts('finals','','upper',edition.finalsCharts.upper)
+    addCharts('finals','','middle',edition.finalsCharts.middle);addCharts('finals','','lower',edition.finalsCharts.lower)
+    rows.push([],['GROUPS'],[...SECTION_HEADERS.groups])
+    for(const group of edition.groups) rows.push([group.id,group.name,group.set,group.period.startsAt,group.period.endsAt])
+    rows.push([],['PARTICIPANTS'],[...SECTION_HEADERS.participants])
+    for(const participant of edition.participants) rows.push([participant.handle,participant.displayName,participant.groupId,participant.skill??'',participant.finalsBracket])
+    rows.push([],['RESULTS'],[...SECTION_HEADERS.results])
+    for(const participant of edition.participants) for(const result of participant.results) rows.push([participant.handle,result.id,result.phase,result.label,result.value,result.note,result.updatedAt])
+    rows.push([],['QUALIFICATION SCORES'],[...SECTION_HEADERS.scores])
+    for(const participant of edition.participants) for(const score of participant.qualificationScores) rows.push([participant.handle,score.chartId,score.difficulty||'',score.noteCount??'',score.pp,score.great,score.good,score.miss,score.combo])
+    return rows
+}
+
+function sectionRows(rows:string[][],name:string):string[][]{
+    const marker=rows.findIndex(row=>row[0]===name)
+    if(marker<0)return []
+    let end=rows.findIndex((row,index)=>index>marker&&['CHARTS','GROUPS','PARTICIPANTS','RESULTS','QUALIFICATION SCORES'].includes(row[0]||''))
+    if(end<0)end=rows.length
+    return rows.slice(marker+2,end)
+}
+
+function readEditionSheet(code:string,rows:string[][]):ChampionshipEdition|null{
+    const meta=rows.find(row=>row[0]==='EDITION'&&row[1]===code)
+    if(!meta)return null
+    const rawCharts=sectionRows(rows,'CHARTS')
+    const edition:any={
+        code,name:meta[2]||'',theme:meta[3]||'',active:!['false','0','no'].includes((meta[4]||'true').toLowerCase()),
+        createdAt:meta[5]||'',updatedAt:meta[6]||'',periods:cellJson(meta[7],{}),
+        qualification:{enabled:!['false','0','no'].includes((meta[8]||'false').toLowerCase()),A:[],B:[]},
+        groupStage:{enabled:!['false','0','no'].includes((meta[9]||'false').toLowerCase()),A:[],B:[]},
+        finalsCharts:{...cellJson(meta[10],{separateBrackets:false,middleEnabled:false}),standard:[],upper:[],middle:[],lower:[]},
+        groups:[],participants:[],chartVisibility:cellJson(meta[11],null),
     }
-    return { Editions:editions, Charts:charts, Groups:groups, Participants:participants, Results:results, 'Qualification Scores':scores }
+    for(const row of rawCharts){
+        const chart:ChampionshipChart={id:row[4]||'',title:row[5]||'',url:row[6]||'',jacketUrl:row[7]||'',artists:row[9]||'',author:row[10]||'',difficulty:row[11]||'',rating:cellNumber(row[12]),description:row[13]||'',noteCount:cellNumber(row[14]),previewUrl:row[15]||'',alternateUrls:cellJson(row[16],[]),alternateCharts:cellJson(row[17],[])}
+        const phase=row[0]
+        if(phase==='qualification'||phase==='group') (phase==='qualification'?edition.qualification:edition.groupStage)[row[1]==='B'?'B':'A'].push({...chart,__slot:Number(row[3])||0})
+        else if(phase==='finals'&&['standard','upper','middle','lower'].includes(row[2])) edition.finalsCharts[row[2]].push({...chart,__slot:Number(row[3])||0})
+    }
+    for(const list of [edition.qualification.A,edition.qualification.B,edition.groupStage.A,edition.groupStage.B,edition.finalsCharts.standard,edition.finalsCharts.upper,edition.finalsCharts.middle,edition.finalsCharts.lower]){
+        list.sort((a:any,b:any)=>(a.__slot||0)-(b.__slot||0))
+        for(const chart of list)delete chart.__slot
+    }
+    for(const row of sectionRows(rows,'GROUPS'))if(row[0])edition.groups.push({id:row[0],name:row[1]||row[0],set:row[2]==='B'?'B':'A',period:{startsAt:row[3]||'',endsAt:row[4]||''}})
+    const participants=new Map<string,any>()
+    for(const row of sectionRows(rows,'PARTICIPANTS'))if(row[0]){
+        const participant={handle:row[0],displayName:row[1]||'',groupId:row[2]||'',skill:cellNumber(row[3]),finalsBracket:row[4]||'',results:[],qualificationScores:[]}
+        edition.participants.push(participant);participants.set(row[0],participant)
+    }
+    for(const row of sectionRows(rows,'RESULTS')){const p=participants.get(row[0]||'');if(p)p.results.push({id:row[1]||'',phase:row[2]||'',label:row[3]||'',value:row[4]||'',note:row[5]||'',updatedAt:row[6]||''})}
+    for(const row of sectionRows(rows,'QUALIFICATION SCORES')){const p=participants.get(row[0]||'');if(p)p.qualificationScores.push({chartId:row[1]||'',difficulty:row[2]||'',noteCount:cellNumber(row[3]),pp:Number(row[4]||0),great:Number(row[5]||0),good:Number(row[6]||0),miss:Number(row[7]||0),combo:Number(row[8]||0)})}
+    return normalizeChampionshipStore({editions:[edition]}).editions[0]||null
 }
 
-async function sheetStoreFingerprint(store: ChampionshipStore): Promise<string> {
-    const value = JSON.stringify({ ...store, updatedAt:'' })
-    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))
-    return 'sheets:' + Array.from(digest,byte=>byte.toString(16).padStart(2,'0')).join('')
+async function sheetStoreFingerprint(store:ChampionshipStore):Promise<string>{
+    const value=JSON.stringify({...store,updatedAt:''})
+    const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))
+    return 'sheets:'+Array.from(digest,byte=>byte.toString(16).padStart(2,'0')).join('')
 }
 
-async function readChampionshipSheetStore(env: Env): Promise<ChampionshipStore> {
+async function readLegacyChampionshipSheetStore(env: Env): Promise<ChampionshipStore> {
     await ensureChampionshipSheets(env)
     const tabs = await readChampionshipSheetTabs(env, [
         'Editions', 'Charts', 'Groups', 'Participants', 'Results', 'Qualification Scores',
@@ -897,17 +951,55 @@ async function readChampionshipSheetStore(env: Env): Promise<ChampionshipStore> 
     return store
 }
 
-async function writeChampionshipSheetStore(env: Env,value: unknown,baseUpdatedAt = ''): Promise<ChampionshipStore> {
-    const current = await readChampionshipSheetStore(env)
-    if (baseUpdatedAt && baseUpdatedAt !== current.updatedAt) throw new Error('CONFLICT: Championship data was changed directly in Google Sheets. Reload and re-apply your edit.')
-    const store = normalizeChampionshipStore(value)
-    const now = new Date().toISOString()
-    store.updatedAt = now
-    for (const edition of store.editions) edition.updatedAt = now
-    await replaceChampionshipSheetTabs(env,championshipToSheetTabs(store))
-    const verified = await readChampionshipSheetStore(env)
-    if (JSON.stringify({...verified,updatedAt:''}) !== JSON.stringify({...store,updatedAt:''})) throw new Error('Google Sheets save verification failed: stored data differs.')
+
+
+async function readChampionshipSheetStore(env:Env):Promise<ChampionshipStore>{
+    await ensureChampionshipSheets(env)
+    const names=await listChampionshipSheetNames(env)
+    const legacyNames=['Editions','Charts','Groups','Participants','Results','Qualification Scores']
+    if(names.includes('Editions')){
+        const legacyRows=await readChampionshipSheetTab(env,'Editions')
+        if(legacyRows.length>1){
+            const legacy=await readLegacyChampionshipSheetStore(env)
+            await writeChampionshipSheetStore(env,legacy)
+            await deleteChampionshipSheetTabs(env,legacyNames)
+            return legacy
+        }
+    }
+    const codes=names.filter(name=>/^[WSUF]\\d{2}$/.test(name))
+    const tabs=await readChampionshipSheetTabs(env,codes)
+    const editions=codes.flatMap(code=>{const edition=readEditionSheet(code,tabs[code]||[]);return edition?[edition]:[]})
+    const store=normalizeChampionshipStore({editions})
+    store.updatedAt=await sheetStoreFingerprint(store)
+    return store
+}
+
+async function writeChampionshipSheetStore(env:Env,value:unknown):Promise<ChampionshipStore>{
+    const store=normalizeChampionshipStore(value)
+    const now=new Date().toISOString()
+    store.updatedAt=now
+    for(const edition of store.editions)edition.updatedAt=now
+    const definitions=store.editions.map(edition=>({code:edition.code,name:edition.name}))
+    await ensureEditionSheets(env,definitions)
+    const output:Record<string,(string|number|boolean)[][]>={}
+    for(const edition of store.editions)output[edition.code]=editionSheetRows(edition)
+    if(Object.keys(output).length)await replaceChampionshipSheetTabs(env,output)
+    const names=await listChampionshipSheetNames(env)
+    const activeCodes=new Set(store.editions.map(edition=>edition.code))
+    await deleteChampionshipSheetTabs(env,names.filter(name=>/^[WSUF]\\d{2}$/.test(name)&&!activeCodes.has(name)))
+    const verified=await readChampionshipSheetStoreNoLegacy(env)
+    if(JSON.stringify({...verified,updatedAt:''})!==JSON.stringify({...store,updatedAt:''}))throw new Error('Google Sheets save verification failed: stored data differs.')
     return verified
+}
+
+async function readChampionshipSheetStoreNoLegacy(env:Env):Promise<ChampionshipStore>{
+    const names=await listChampionshipSheetNames(env)
+    const codes=names.filter(name=>/^[WSUF]\\d{2}$/.test(name))
+    const tabs=await readChampionshipSheetTabs(env,codes)
+    const editions=codes.flatMap(code=>{const edition=readEditionSheet(code,tabs[code]||[]);return edition?[edition]:[]})
+    const store=normalizeChampionshipStore({editions})
+    store.updatedAt=await sheetStoreFingerprint(store)
+    return store
 }
 
 async function migrateChampionshipToSheets(env: Env): Promise<ChampionshipStore> {
