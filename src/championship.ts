@@ -793,7 +793,7 @@ function editionSheetRows(edition:ChampionshipEdition):(string|number|boolean)[]
     addSetSection('Songpool A','Songpool B',edition.groupStage.A,edition.groupStage.B)
     rows.push(['FINALS'])
     rows.push(['Slot',...CHART_CELL_HEADERS.map(x=>'Upper Bracket · '+x),...CHART_CELL_HEADERS.map(x=>'Middle Bracket · '+x),...CHART_CELL_HEADERS.map(x=>'Lower Bracket · '+x)])
-    for(let i=0;i<6;i++)rows.push(['F'+(i+1),...chartCells(edition.finalsCharts.upper[i]||edition.finalsCharts.standard[i]),...chartCells(edition.finalsCharts.middle[i]),...chartCells(edition.finalsCharts.lower[i])])
+    for(let i=0;i<6;i++)rows.push(['F'+(i+1),...chartCells((/^U\d{2}$/.test(edition.code)?edition.finalsCharts.standard[i]:edition.finalsCharts.upper[i])),...chartCells(edition.finalsCharts.middle[i]),...chartCells(edition.finalsCharts.lower[i])])
     rows.push([],['GROUPS'],['Group ID','Name','Set','Starts At','Ends At'])
     for(const group of edition.groups)rows.push([group.id,group.name,group.set,group.period.startsAt,group.period.endsAt])
     rows.push([],['PARTICIPANTS'],[...SECTION_HEADERS.participants])
@@ -834,15 +834,16 @@ function readNewEditionSheet(code:string,rows:string[][]):ChampionshipEdition|nu
             if(!slot)continue
             if(kind==='sets'){
                 const a=chartFromCells(row,1,slot),b=chartFromCells(row,1+CHART_CELL_FIELDS.length,slot)
-                if(a)output.A.push(a)
-                if(b)output.B.push(b)
+                if(a)output.A[slot-1]=a
+                if(b)output.B[slot-1]=b
             }else{
                 const upper=chartFromCells(row,1,slot),middle=chartFromCells(row,1+CHART_CELL_FIELDS.length,slot),lower=chartFromCells(row,1+CHART_CELL_FIELDS.length*2,slot)
-                if(upper)output.upper.push(upper)
-                if(middle)output.middle.push(middle)
-                if(lower)output.lower.push(lower)
+                if(upper)output.upper[slot-1]=upper
+                if(middle)output.middle[slot-1]=middle
+                if(lower)output.lower[slot-1]=lower
             }
         }
+        for(const key of Object.keys(output))output[key]=Array.from(output[key],(chart,index)=>chart||{id:'chart-'+(index+1),url:'',title:'',jacketUrl:''})
         return output
     }
     const qualification=chartSection('QUALIFICATIONS','sets')
@@ -860,8 +861,9 @@ function readNewEditionSheet(code:string,rows:string[][]):ChampionshipEdition|nu
         finalsCharts:{
             separateBrackets:!['false','0','no'].includes(String(finalsSettings[2]??'false').toLowerCase()),
             middleEnabled:!['false','0','no'].includes(String(finalsSettings[4]??'false').toLowerCase()),
-            standard:/\bULTIMATE\b/i.test(String(overview[3]||''))?finals.upper:[],
             ...finals,
+            standard:/^U\d{2}$/.test(code)?finals.upper:[],
+            upper:/^U\d{2}$/.test(code)?[]:finals.upper,
         },
         groups:[],participants:[],chartVisibility:visibility&&[visibility[2],visibility[4],visibility[6]].some(value=>String(value??'')!=='')?{qualification:String(visibility[2]||'').toLowerCase()==='true',groupStage:String(visibility[4]||'').toLowerCase()==='true',finals:String(visibility[6]||'').toLowerCase()==='true'}:undefined,
     }
