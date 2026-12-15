@@ -935,7 +935,23 @@ async function writeChampionshipSheetStore(env:Env,value:unknown):Promise<Champi
     await ensureEditionSheets(env,definitions)
     const output:Record<string,(string|number|boolean)[][]>={}
     for(const edition of store.editions)output[edition.code]=editionSheetRows(edition)
-    if(Object.keys(output).length)await replaceChampionshipSheetTabs(env,output)
+    if(Object.keys(output).length){
+        await replaceChampionshipSheetTabs(env,output)
+        const stored=await readChampionshipSheetTabs(env,Object.keys(output))
+        for(const [code,rows] of Object.entries(output)){
+            const actual=stored[code]||[]
+            for(let row=0;row<Math.max(rows.length,actual.length);row++){
+                const expected=rows[row]||[],received=actual[row]||[]
+                for(let col=0;col<Math.max(expected.length,received.length);col++){
+                    if(String(expected[col]??'')!==String(received[col]??'')){
+                        console.error('Google Sheets Championship write mismatch',{code,row:row+1,column:col+1})
+                        throw new Error('Google Sheets did not persist '+code+' row '+(row+1)+' column '+(col+1)+'.')
+                    }
+                }
+            }
+        }
+        console.info('Google Sheets Championship write confirmed',{editions:Object.keys(output),rows:Object.values(output).reduce((sum,rows)=>sum+rows.length,0)})
+    }
     const names=await listChampionshipSheetNames(env)
     const activeCodes=new Set(store.editions.map(edition=>edition.code))
     await deleteChampionshipSheetTabs(env,names.filter(name=>/^[WPSFU]\d{2}$/.test(name)&&!activeCodes.has(name)))
@@ -970,7 +986,7 @@ export async function readChampionshipStore(env: Env): Promise<ChampionshipStore
     championshipStorePending = loadChampionshipStore(env)
     try {
         const value = await championshipStorePending
-        championshipStoreCache = { value, expiresAt: Date.now() + 60_000 }
+        championshipStoreCache = { value, expiresAt: Date.now() + 0 }
         return normalizeChampionshipStore(value)
     } finally {
         championshipStorePending = null
@@ -979,9 +995,9 @@ export async function readChampionshipStore(env: Env): Promise<ChampionshipStore
 
 export async function writeChampionshipStore(env:Env,value:unknown,_baseUpdatedAt=''):Promise<ChampionshipStore>{
     sheetsEnabled(env)
-    await readChampionshipStore(env)
+    await ensureChampionshipSheets(env)
     const saved=await writeChampionshipSheetStore(env,value)
-    championshipStoreCache={value:saved,expiresAt:Date.now()+60_000}
+    championshipStoreCache={value:saved,expiresAt:Date.now()+0}
     activeEditionNamesCache=null
     return saved
 }
@@ -997,7 +1013,7 @@ export async function removeChampionshipQualificationChart(env:Env,editionCode:s
     const existing=charts[index]!
     charts[index]={...existing,id:existing.id||'chart-'+set+'-'+(index+1),url:'',title:'',jacketUrl:'',artists:'',author:'',difficulty:'',rating:null,description:'',noteCount:null,previewUrl:'',alternateUrls:[],alternateCharts:[]}
     const saved=await writeChampionshipSheetStore(env,store)
-    championshipStoreCache={value:saved,expiresAt:Date.now()+60_000}
+    championshipStoreCache={value:saved,expiresAt:Date.now()+0}
     activeEditionNamesCache=null
     return saved
 }
