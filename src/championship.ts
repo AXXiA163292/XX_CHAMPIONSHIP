@@ -990,7 +990,10 @@ export async function removeChampionshipQualificationChart(env: Env,editionCode:
         while (charts.length <= index) charts.push({id:'chart-'+set+'-'+(charts.length+1),url:'',title:'',jacketUrl:''})
         const existing = charts[index]!
         charts[index] = {...existing,id:existing.id || 'chart-'+set+'-'+(index+1),url:'',title:'',jacketUrl:'',artists:'',author:'',difficulty:'',rating:null,description:'',noteCount:null,previewUrl:'',alternateUrls:[],alternateCharts:[]}
-        return writeChampionshipSheetStore(env,store,store.updatedAt)
+        const saved = await writeChampionshipSheetStore(env,store,store.updatedAt)
+        championshipStoreCache = { value: saved, expiresAt: Date.now() + 60_000 }
+        activeEditionNamesCache = null
+        return saved
     }
     await migrateChampionshipToCommunityBucket(env)
     return championshipObject(env).removeCommunityQualificationChart(editionCode,set,index)
