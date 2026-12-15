@@ -1,4 +1,5 @@
 import type { Env } from './types.ts'
+import { CHAMPIONSHIP_SHEETS, readChampionshipSheetTab, replaceChampionshipSheetTabs } from './google-sheets.ts'
 
 export type DirectoryUser = {
     handle: string
@@ -68,13 +69,56 @@ export function normalizeUserDirectory(value: unknown): UserDirectoryStore {
     }
 }
 
+const hasGoogleSheets = (env: Env): boolean =>
+    Boolean(env.GOOGLE_SHEETS_SPREADSHEET_ID && env.GOOGLE_SERVICE_ACCOUNT_EMAIL && env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY)
+
+const userSheetRows = (store: UserDirectoryStore): (string | number | boolean)[][] => [
+    [...CHAMPIONSHIP_SHEETS.Users],
+    ...store.users.map(user => [
+        user.handle,
+        user.displayName,
+        user.discordId,
+        user.rankedMatch,
+        user.createdAt,
+        user.updatedAt,
+    ]),
+]
+
 export async function readUserDirectory(env: Env): Promise<UserDirectoryStore> {
+    if (hasGoogleSheets(env)) {
+        const rows = await readChampionshipSheetTab(env, 'Users')
+        if (rows.length > 1) {
+            const headers = rows[0]!.map(value => value.trim().toLowerCase())
+            const column = (name: string) => headers.indexOf(name.toLowerCase())
+            const users = rows.slice(1).map(row => ({
+                handle: row[column('Handle')] || '',
+                displayName: row[column('Display Name')] || '',
+                discordId: row[column('Discord ID')] || '',
+                rankedMatch: !['false', '0', 'no', 'off'].includes((row[column('Ranked Match')] || 'true').trim().toLowerCase()),
+                createdAt: row[column('Created At')] || '',
+                updatedAt: row[column('Updated At')] || '',
+            }))
+            return normalizeUserDirectory({ updatedAt: new Date().toISOString(), users })
+        }
+
+        const bucket = env.COMMUNITY_BUCKET
+        const legacy = bucket ? await bucket.get(USER_DIRECTORY_KEY) : null
+        if (legacy) {
+            const migrated = normalizeUserDirectory(await legacy.json<unknown>())
+            await replaceChampionshipSheetTabs(env, { Users: userSheetRows(migrated) })
+            const verified = await readChampionshipSheetTab(env, 'Users')
+            if (verified.length - 1 !== migrated.users.length) throw new Error('User directory migration verification failed.')
+            await bucket!.delete(USER_DIRECTORY_KEY)
+            return migrated
+        }
+        await replaceChampionshipSheetTabs(env, { Users: userSheetRows(normalizeUserDirectory(null)) })
+        return normalizeUserDirectory(null)
+    }
+
     const bucket = env.COMMUNITY_BUCKET
     if (!bucket) return normalizeUserDirectory(null)
-
     const object = await bucket.get(USER_DIRECTORY_KEY)
     if (!object) return normalizeUserDirectory(null)
-
     try {
         return normalizeUserDirectory(await object.json<unknown>())
     } catch (error) {
@@ -87,16 +131,20 @@ export async function writeUserDirectory(
     env: Env,
     value: unknown,
 ): Promise<UserDirectoryStore> {
-    const bucket = env.COMMUNITY_BUCKET
-    if (!bucket) throw new Error('COMMUNITY_BUCKET is not configured.')
-
     const store = normalizeUserDirectory(value)
     store.updatedAt = new Date().toISOString()
+    if (hasGoogleSheets(env)) {
+        await replaceChampionshipSheetTabs(env, { Users: userSheetRows(store) })
+        const verified = await readChampionshipSheetTab(env, 'Users')
+        if (verified.length - 1 !== store.users.length) throw new Error('User directory save verification failed.')
+        return store
+    }
 
+    const bucket = env.COMMUNITY_BUCKET
+    if (!bucket) throw new Error('COMMUNITY_BUCKET is not configured.')
     await bucket.put(USER_DIRECTORY_KEY, JSON.stringify(store), {
         httpMetadata: { contentType: 'application/json' },
     })
-
     return store
 }
 
