@@ -101,10 +101,10 @@ async function ensureNamedSheets(env: Env, definitions: Record<string,string[]>)
         if (sheetId === undefined) continue
         requests.push(
             {updateCells:{range:{sheetId,startRowIndex:0,startColumnIndex:0},rows:[{values:headers.map(value=>({userEnteredValue:{stringValue:value}}))}],fields:'userEnteredValue'}},
-            {repeatCell:{range:{sheetId,startRowIndex:0,endRowIndex:1},cell:{userEnteredFormat:{backgroundColor:{red:0.12,green:0.18,blue:0.28},textFormat:{foregroundColor:{red:1,green:1,blue:1},bold:true,fontFamily:'Arial',fontSize:10},verticalAlignment:'MIDDLE',wrapStrategy:'WRAP'}},fields:'userEnteredFormat'}},
+            {repeatCell:{range:{sheetId,startRowIndex:0,endRowIndex:1},cell:{userEnteredFormat:{backgroundColor:{red:0.12,green:0.18,blue:0.28},textFormat:{foregroundColor:{red:1,green:1,blue:1},bold:true,fontFamily:'Montserrat',fontSize:10},verticalAlignment:'MIDDLE',wrapStrategy:'WRAP'}},fields:'userEnteredFormat'}},
             {updateSheetProperties:{properties:{sheetId,gridProperties:{frozenRowCount:1}},fields:'gridProperties.frozenRowCount'}},
             {setBasicFilter:{filter:{range:{sheetId,startRowIndex:0,startColumnIndex:0,endColumnIndex:headers.length}}}},
-            {repeatCell:{range:{sheetId,startRowIndex:1,startColumnIndex:0},cell:{userEnteredFormat:{textFormat:{fontFamily:'Arial',fontSize:10},verticalAlignment:'MIDDLE',wrapStrategy:'WRAP'}},fields:'userEnteredFormat.textFormat,userEnteredFormat.verticalAlignment,userEnteredFormat.wrapStrategy'}},
+            {repeatCell:{range:{sheetId,startRowIndex:1,startColumnIndex:0},cell:{userEnteredFormat:{textFormat:{fontFamily:'Red Hat Display',fontSize:10},verticalAlignment:'MIDDLE',wrapStrategy:'WRAP'}},fields:'userEnteredFormat.textFormat.fontFamily,userEnteredFormat.textFormat.fontSize,userEnteredFormat.verticalAlignment,userEnteredFormat.wrapStrategy'}},
         )
         headers.forEach((header,index)=>requests.push({updateDimensionProperties:{range:{sheetId,dimension:'COLUMNS',startIndex:index,endIndex:index+1},properties:{pixelSize:/JSON|Description|URL|Note/i.test(header)?260:/Title|Name|Handle/i.test(header)?180:125},fields:'pixelSize'}}))
     }
@@ -117,7 +117,7 @@ let sheetsReadyPending: Promise<void> | null = null
 export async function ensureChampionshipSheets(env: Env): Promise<void> {
     if (Date.now() - sheetsReadyAt < 10 * 60 * 1000) return
     if (!sheetsReadyPending) {
-        sheetsReadyPending = ensureNamedSheets(env,{User:['XX! USER DIRECTORY']})
+        sheetsReadyPending = (async()=>{const sheets=await listSheetProperties(env);const old=sheets.find(s=>s.title==='User');if(old&&!sheets.some(s=>s.title==='Index'))await googleSheetsRequest(env,':batchUpdate',{method:'POST',body:JSON.stringify({requests:[{updateSheetProperties:{properties:{sheetId:old.sheetId,title:'Index'},fields:'title'}}]})});await ensureNamedSheets(env,{Index:['XX! INDEX']})})()
             .then(()=>{sheetsReadyAt=Date.now()})
             .catch(error=>{sheetsReadyAt=0;throw error})
             .finally(()=>{sheetsReadyPending=null})
@@ -160,7 +160,7 @@ export async function replaceChampionshipSheetTabs(env:Env,tabs:Record<string,(s
     await ensureNamedSheets(env,definitions)
     const data=Object.entries(tabs).map(([tab,values])=>({range:"'"+tab.replace(/'/g,"''")+"'!A1",majorDimension:'ROWS',values}))
     await googleSheetsRequest(env,'/values:batchClear',{method:'POST',body:JSON.stringify({ranges:data.map(item=>item.range.replace('!A1','!A:ZZ'))})})
-    await googleSheetsRequest(env,'/values:batchUpdate?valueInputOption=USER_ENTERED',{method:'POST',body:JSON.stringify({valueInputOption:'USER_ENTERED',data})})
+    await googleSheetsRequest(env,'/values:batchUpdate?valueInputOption=RAW',{method:'POST',body:JSON.stringify({valueInputOption:'RAW',data})})
     const properties=await listSheetProperties(env)
     const ids=new Map(properties.map(sheet=>[sheet.title,sheet.sheetId]))
     const requests:unknown[]=[]
@@ -170,48 +170,51 @@ export async function replaceChampionshipSheetTabs(env:Env,tabs:Record<string,(s
         SUMMER:{red:230/255,green:145/255,blue:56/255},
         FALL:{red:170/255,green:38/255,blue:11/255},
         ULTIMATE:{red:103/255,green:78/255,blue:167/255},
+        DEFAULT:{red:163/255,green:78/255,blue:121/255},
     }
     for(const [name,rows] of Object.entries(tabs)){
         const sheetId=ids.get(name)
         if(sheetId===undefined)continue
+        requests.push({clearBasicFilter:{sheetId}},{updateSheetProperties:{properties:{sheetId,hidden:false,gridProperties:{hideGridlines:true}},fields:'hidden,gridProperties.hideGridlines'}})
         const title=String(rows[0]?.[0]||'')
-        const theme=Object.keys(palettes).find(key=>title.toUpperCase().includes(key))||'WINTER'
+        const theme=Object.keys(palettes).find(key=>title.toUpperCase().includes(key))||'DEFAULT'
         const accent=palettes[theme]!
+        
         const sectionRows=new Set<number>()
         const headerRows=new Set<number>()
         rows.forEach((row,index)=>{
             const first=String(row[0]||'').trim().toUpperCase()
-            if(['OVERVIEW','PERIODS','QUALIFICATIONS','GROUP PHASE','FINALS','GROUPS','PARTICIPANTS','RESULTS','QUALIFICATION SCORES'].includes(first))sectionRows.add(index)
+            if(['OVERVIEW','PERIODS','QUALIFICATIONS','GROUP PHASE','FINALS','GROUPS','PARTICIPANTS','RESULTS','QUALIFICATION SCORES'].includes(first)&&row.filter(Boolean).length===1)sectionRows.add(index)
             if(['SLOT','GROUP ID','HANDLE'].includes(first)||row.some(cell=>['Handle','Phase','Group ID','Result ID','Chart ID'].includes(String(cell))))headerRows.add(index)
         })
         requests.push({updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:0,endIndex:Math.max(rows.length,2)},properties:{hiddenByUser:false},fields:'hiddenByUser'}})
         requests.push(
-            {repeatCell:{range:{sheetId,startRowIndex:0,endRowIndex:1},cell:{userEnteredFormat:{backgroundColor:accent,textFormat:{foregroundColor:{red:1,green:1,blue:1},bold:true,fontFamily:'Arial',fontSize:16},verticalAlignment:'MIDDLE'}},fields:'userEnteredFormat'}},
+            {repeatCell:{range:{sheetId,startRowIndex:0,endRowIndex:1},cell:{userEnteredFormat:{backgroundColor:accent,textFormat:{foregroundColor:{red:1,green:1,blue:1},bold:true,fontFamily:'Montserrat',fontSize:16},verticalAlignment:'MIDDLE'}},fields:'userEnteredFormat'}},
             {updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:0,endIndex:1},properties:{pixelSize:60},fields:'pixelSize'}},
             {updateSheetProperties:{properties:{sheetId,gridProperties:{frozenRowCount:1}},fields:'gridProperties.frozenRowCount'}},
         )
         for(const index of sectionRows)requests.push(
-            {repeatCell:{range:{sheetId,startRowIndex:index,endRowIndex:index+1},cell:{userEnteredFormat:{backgroundColor:{red:accent.red*0.88+0.12,green:accent.green*0.88+0.12,blue:accent.blue*0.88+0.12},textFormat:{foregroundColor:{red:0.12,green:0.16,blue:0.22},bold:true,fontFamily:'Arial',fontSize:11},verticalAlignment:'MIDDLE'}},fields:'userEnteredFormat'}},
+            {repeatCell:{range:{sheetId,startRowIndex:index,endRowIndex:index+1},cell:{userEnteredFormat:{backgroundColor:{red:accent.red*0.88+0.12,green:accent.green*0.88+0.12,blue:accent.blue*0.88+0.12},textFormat:{foregroundColor:{red:0.12,green:0.16,blue:0.22},bold:true,fontFamily:'Montserrat',fontSize:11},verticalAlignment:'MIDDLE'}},fields:'userEnteredFormat'}},
             {updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:index,endIndex:index+1},properties:{pixelSize:45},fields:'pixelSize'}},
         )
         for(const index of headerRows)requests.push(
-            {repeatCell:{range:{sheetId,startRowIndex:index,endRowIndex:index+1},cell:{userEnteredFormat:{backgroundColor:accent,textFormat:{foregroundColor:{red:1,green:1,blue:1},bold:true,fontFamily:'Arial',fontSize:10},verticalAlignment:'MIDDLE',wrapStrategy:'WRAP'}},fields:'userEnteredFormat'}},
+            {repeatCell:{range:{sheetId,startRowIndex:index,endRowIndex:index+1},cell:{userEnteredFormat:{backgroundColor:accent,textFormat:{foregroundColor:{red:1,green:1,blue:1},bold:true,fontFamily:'Montserrat',fontSize:10},verticalAlignment:'MIDDLE',wrapStrategy:'WRAP'}},fields:'userEnteredFormat'}},
             {updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:index,endIndex:index+1},properties:{pixelSize:45},fields:'pixelSize'}},
         )
         requests.push(
-            {repeatCell:{range:{sheetId,startRowIndex:1,endRowIndex:Math.max(rows.length,2)},cell:{userEnteredFormat:{textFormat:{fontFamily:'Arial',fontSize:10},verticalAlignment:'MIDDLE',wrapStrategy:'WRAP'}},fields:'userEnteredFormat.textFormat,userEnteredFormat.verticalAlignment,userEnteredFormat.wrapStrategy'}},
+            {repeatCell:{range:{sheetId,startRowIndex:1,endRowIndex:Math.max(rows.length,2)},cell:{userEnteredFormat:{textFormat:{fontFamily:'Montserrat',fontSize:10},verticalAlignment:'MIDDLE',wrapStrategy:'WRAP'}},fields:'userEnteredFormat.textFormat,userEnteredFormat.verticalAlignment,userEnteredFormat.wrapStrategy'}},
             {updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:1,endIndex:Math.max(rows.length,2)},properties:{pixelSize:30},fields:'pixelSize'}},
         )
         for(const index of sectionRows)requests.push({updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:index,endIndex:index+1},properties:{pixelSize:45},fields:'pixelSize'}})
         for(const index of headerRows)requests.push({updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:index,endIndex:index+1},properties:{pixelSize:45},fields:'pixelSize'}})
         const maxColumns=Math.max(1,...rows.map(row=>row.length))
         for(let index=0;index<maxColumns;index++)requests.push({updateDimensionProperties:{range:{sheetId,dimension:'COLUMNS',startIndex:index,endIndex:index+1},properties:{pixelSize:index===0?150:index===1?170:145},fields:'pixelSize'}})
-        if(name==='User'){
+        if(name==='Index'){
             const userHeader=rows.findIndex(row=>String(row[0]||'').toLowerCase()==='handle')
-            if(userHeader>=0)requests.push({setBasicFilter:{filter:{range:{sheetId,startRowIndex:userHeader,startColumnIndex:0,endColumnIndex:maxColumns}}}})
+            if(userHeader>=0)requests.push({clearBasicFilter:{sheetId}})
         }else{
             const participantHeader=rows.findIndex(row=>String(row[0]||'').toLowerCase()==='handle')
-            if(participantHeader>=0)requests.push({setBasicFilter:{filter:{range:{sheetId,startRowIndex:participantHeader,startColumnIndex:0,endColumnIndex:maxColumns}}}})
+            if(participantHeader>=0)requests.push({clearBasicFilter:{sheetId}})
         }
     }
     if(requests.length)await googleSheetsRequest(env,':batchUpdate',{method:'POST',body:JSON.stringify({requests})})
@@ -224,6 +227,6 @@ export async function listChampionshipSheetNames(env: Env): Promise<string[]> {
 export async function deleteChampionshipSheetTabs(env: Env,names: string[]): Promise<void> {
     const sheets=await listSheetProperties(env)
     const byName=new Map(sheets.map(sheet=>[sheet.title,sheet.sheetId]))
-    const requests=names.filter(name=>name!=='User').flatMap(name=>{const sheetId=byName.get(name);return sheetId===undefined?[]:[{deleteSheet:{sheetId}}]})
+    const requests=names.filter(name=>name!=='Index').flatMap(name=>{const sheetId=byName.get(name);return sheetId===undefined?[]:[{deleteSheet:{sheetId}}]})
     if(requests.length) await googleSheetsRequest(env,':batchUpdate',{method:'POST',body:JSON.stringify({requests})})
 }
