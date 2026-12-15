@@ -92,7 +92,8 @@ export async function ensureChampionshipSheets(env: Env): Promise<void> {
     const current = await googleSheetsRequest<{ sheets?: { properties: { title: string; sheetId: number } }[] }>(env, '?fields=sheets.properties')
     const existing = new Set((current.sheets || []).map(sheet => sheet.properties.title))
     const names = Object.keys(CHAMPIONSHIP_SHEETS)
-    const requests: unknown[] = names.filter(name => !existing.has(name)).map(title => ({
+    const missing = names.filter(name => !existing.has(name))
+    const requests: unknown[] = missing.map(title => ({
         addSheet: { properties: { title, gridProperties: { frozenRowCount: 1 } } },
     }))
     if (requests.length) {
@@ -106,6 +107,7 @@ export async function ensureChampionshipSheets(env: Env): Promise<void> {
     const ids = new Map((refreshed.sheets || []).map(sheet => [sheet.properties.title, sheet.properties.sheetId]))
     const formatRequests: unknown[] = []
     for (const [title, headers] of Object.entries(CHAMPIONSHIP_SHEETS)) {
+        if (!missing.includes(title as keyof typeof CHAMPIONSHIP_SHEETS)) continue
         const sheetId = ids.get(title)
         if (sheetId === undefined) continue
         formatRequests.push(
@@ -126,6 +128,7 @@ export async function ensureChampionshipSheets(env: Env): Promise<void> {
             Users: [100,180,180,120,180,180],
         }
         for (const [title, sizes] of Object.entries(widths)) {
+            if (!missing.includes(title as keyof typeof CHAMPIONSHIP_SHEETS)) continue
             const sheetId = ids.get(title)
             if (sheetId === undefined) continue
             sizes.forEach((pixelSize, index) => formatRequests.push({
