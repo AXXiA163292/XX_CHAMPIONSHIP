@@ -77,7 +77,10 @@ async function loadUserDirectory(env:Env):Promise<UserDirectoryStore>{
     await ensureChampionshipSheets(env)
     const rows=await readChampionshipSheetTab(env,'User')
     const existing=parseUsers(rows)
-    if(existing) return existing
+    if(existing){
+        if(rows.some(row=>row[0]==='SYSTEM'||row[0]==='USERS'))await replaceChampionshipSheetTabs(env,{User:userSheetRows(existing)})
+        return existing
+    }
     const initial=normalizeUserDirectory({users:DEFAULT_REGISTERED_USERS.map(user=>({...user,displayName:'',rankedMatch:true,createdAt:new Date(0).toISOString(),updatedAt:new Date(0).toISOString()}))})
     await replaceChampionshipSheetTabs(env,{User:userSheetRows(initial)})
     const verified=parseUsers(await readChampionshipSheetTab(env,'User'))
