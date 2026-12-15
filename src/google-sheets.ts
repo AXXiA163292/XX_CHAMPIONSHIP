@@ -1,5 +1,7 @@
 import type { Env } from './types.ts'
 
+export const CHAMPIONSHIP_SPREADSHEET_ID = '1mBDbWoTsZlg-tgdnX7DBCSX1bx6EdEFIaKW6Gb4SkC8'
+
 export const CHAMPIONSHIP_SHEETS = {
     Editions: ['Code', 'Name', 'Theme', 'Active', 'Created At', 'Updated At', 'Periods JSON', 'Qualification Settings JSON', 'Group Stage Settings JSON', 'Finals Settings JSON', 'Chart Visibility JSON'],
     Charts: ['Edition', 'Phase', 'Set', 'Bracket', 'Slot', 'ID', 'Title', 'URL', 'Jacket URL', 'Jacket Preview', 'Artists', 'Author', 'Difficulty', 'Rating', 'Description', 'Note Count', 'Preview URL', 'Alternate URLs JSON', 'Alternate Charts JSON'],
@@ -8,6 +10,7 @@ export const CHAMPIONSHIP_SHEETS = {
     Results: ['Edition', 'Handle', 'Result ID', 'Phase', 'Label', 'Value', 'Note', 'Updated At'],
     'Qualification Scores': ['Edition', 'Handle', 'Chart ID', 'PP', 'Great', 'Good', 'Miss', 'Combo'],
     Users: ['Handle', 'Display Name', 'Discord ID', 'Ranked Match', 'Created At', 'Updated At'],
+    System: ['Key', 'Value'],
 } as const
 
 let cachedToken = ''
@@ -71,7 +74,7 @@ export async function googleSheetsRequest<T>(
     path: string,
     init: RequestInit = {},
 ): Promise<T> {
-    const spreadsheetId = String(env.GOOGLE_SHEETS_SPREADSHEET_ID || '').trim()
+    const spreadsheetId = String(env.GOOGLE_SHEETS_SPREADSHEET_ID || CHAMPIONSHIP_SPREADSHEET_ID).trim()
     if (!spreadsheetId) throw new Error('GOOGLE_SHEETS_SPREADSHEET_ID is missing.')
     const response = await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + spreadsheetId + path, {
         ...init,
@@ -87,7 +90,7 @@ export async function googleSheetsRequest<T>(
 }
 
 export async function ensureChampionshipSheets(env: Env): Promise<void> {
-    const spreadsheetId = String(env.GOOGLE_SHEETS_SPREADSHEET_ID || '').trim()
+    const spreadsheetId = String(env.GOOGLE_SHEETS_SPREADSHEET_ID || CHAMPIONSHIP_SPREADSHEET_ID).trim()
     if (!spreadsheetId) throw new Error('GOOGLE_SHEETS_SPREADSHEET_ID is missing.')
     const current = await googleSheetsRequest<{ sheets?: { properties: { title: string; sheetId: number } }[] }>(env, '?fields=sheets.properties')
     const existing = new Set((current.sheets || []).map(sheet => sheet.properties.title))
@@ -126,6 +129,7 @@ export async function ensureChampionshipSheets(env: Env): Promise<void> {
             Results: [100,100,130,120,180,220,260,180],
             'Qualification Scores': [100,100,220,100,100,100,100,100],
             Users: [100,180,180,120,180,180],
+            System: [240,180],
         }
         for (const [title, sizes] of Object.entries(widths)) {
             if (!missing.includes(title as keyof typeof CHAMPIONSHIP_SHEETS)) continue
