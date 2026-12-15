@@ -1,5 +1,5 @@
 import type { Env } from './types.ts'
-import { CHAMPIONSHIP_SHEETS, ensureChampionshipSheets, readChampionshipSheetTab, replaceChampionshipSheetTabs } from './google-sheets.ts'
+import { CHAMPIONSHIP_SHEETS, ensureChampionshipSheets, readChampionshipSheetTab, replaceChampionshipSheetTabs, setChampionshipSystemValue } from './google-sheets.ts'
 import { DEFAULT_REGISTERED_USERS } from './ranking.ts'
 
 export type DirectoryUser = {
@@ -124,10 +124,8 @@ export async function readUserDirectory(env: Env): Promise<UserDirectoryStore> {
                 updatedAt: new Date(0).toISOString(),
             })),
         })
-    await replaceChampionshipSheetTabs(env, {
-        Users: userSheetRows(initial),
-        System: [['Key', 'Value'], ['Users Initialized', 'TRUE']],
-    })
+    await replaceChampionshipSheetTabs(env, { Users: userSheetRows(initial) })
+    await setChampionshipSystemValue(env, 'Users Initialized', 'TRUE')
     const verified = await readChampionshipSheetTab(env, 'Users')
     if (verified.length - 1 !== initial.users.length) throw new Error('User directory migration verification failed.')
     const verifiedSystem = await readChampionshipSheetTab(env, 'System')
@@ -146,10 +144,8 @@ export async function writeUserDirectory(
     await readUserDirectory(env)
     const store = normalizeUserDirectory(value)
     store.updatedAt = new Date().toISOString()
-    await replaceChampionshipSheetTabs(env, {
-        Users: userSheetRows(store),
-        System: [['Key', 'Value'], ['Users Initialized', 'TRUE']],
-    })
+    await replaceChampionshipSheetTabs(env, { Users: userSheetRows(store) })
+    await setChampionshipSystemValue(env, 'Users Initialized', 'TRUE')
     const verified = await readChampionshipSheetTab(env, 'Users')
     if (verified.length - 1 !== store.users.length) throw new Error('User directory save verification failed.')
     const check = await readUserDirectory(env)
