@@ -160,16 +160,29 @@ const fresh = (): RoomState => ({
     rankingClosing: false,
 })
 
-const ROUND_SLOT_ID_RE = /^(?:G[1-6]|F[1-4])$/i
+const ROUND_SLOT_ID_RE = /^(?:G[1-6]|F[1-6])$/i
 
 const isUltimateTournament = (settings: RoomSettings, edition = ''): boolean =>
     settings.type === 'ultimateRoom' ||
     (settings.type === 'tournament' && isUltimateEdition(edition || settings.edition))
 
+const FINAL_BRACKET_LABELS: Record<string, string> = {
+    upper: 'Upper Bracket',
+    middle: 'Middle Bracket',
+    lower: 'Lower Bracket',
+}
+
+const normalizeFinalBracket = (value: string): string =>
+    value.trim().toLowerCase().replace(/\s+bracket$/i, '')
+
+const isFinalBracketSelector = (value: string): boolean =>
+    Object.prototype.hasOwnProperty.call(FINAL_BRACKET_LABELS, normalizeFinalBracket(value))
+
 const isGroupTournament = (settings: RoomSettings, edition = ''): boolean =>
     settings.type === 'tournament' &&
     !isUltimateTournament(settings, edition) &&
-    Boolean((settings.group ?? '').trim())
+    Boolean((settings.group ?? '').trim()) &&
+    !isFinalBracketSelector(settings.group ?? '')
 
 const getRoomTitle = (settings: RoomSettings, edition = '', hostName = '') => {
     const selectedEdition = (edition || settings.edition || getLiveEdition()).trim().toUpperCase()
@@ -190,7 +203,8 @@ const getRoomTitle = (settings: RoomSettings, edition = '', hostName = '') => {
 
         const cleanGroup = (settings.group ?? '').trim()
         if (cleanGroup) {
-            return `XX! Championship ${selectedEdition} • Group ${cleanGroup}`
+            const bracketLabel = FINAL_BRACKET_LABELS[normalizeFinalBracket(cleanGroup)]
+            return `XX! Championship ${selectedEdition} • ${bracketLabel || `Group ${cleanGroup}`}`
         }
 
         return `XX! Championship ${selectedEdition} • Final`
@@ -1236,40 +1250,44 @@ export class Room extends DurableObject<Env> {
                             return []
                         }
                     })
-                    const group = storedEdition.groups.find(item => item.id === settings.group || item.name.toLowerCase() === settings.group.toLowerCase())
+                    const cleanGroup = String(settings.group ?? '').trim()
+                    const group = storedEdition.groups.find(item =>
+                        item.id.toLowerCase() === cleanGroup.toLowerCase() ||
+                        item.name.toLowerCase() === cleanGroup.toLowerCase() ||
+                        item.name.toLowerCase() === `group ${cleanGroup.toLowerCase()}`,
+                    )
                     const set = group?.set ?? 'A'
                     const groupCharts = storedEdition.groupStage.enabled ? storedEdition.groupStage[set] : storedEdition.groupStage.A
-                    const bracket = settings.group.trim().toLowerCase()
-                    const standardFinalCharts = storedEdition.finalsCharts.standard || []
-                    const legacyLowerFinalCharts = storedEdition.finalsCharts.lower || []
-                    const standardWithLegacyFallback = Array.from(
-                        { length: Math.max(standardFinalCharts.length, legacyLowerFinalCharts.length) },
-                        (_, index) => {
-                            const standard = standardFinalCharts[index]
-                            const legacy = legacyLowerFinalCharts[index]
-                            return standard && String(standard.url || '').trim() ? standard : legacy || standard
-                        },
-                    ).filter((chart): chart is NonNullable<typeof chart> => Boolean(chart))
-                    const finalCharts = storedEdition.finalsCharts.separateBrackets
-                        ? bracket === 'upper' ? storedEdition.finalsCharts.upper : standardWithLegacyFallback
-                        : standardWithLegacyFallback
+                    const bracket = normalizeFinalBracket(cleanGroup)
+                    const finalBracketRoom = !isUltimateTournament(settings, storedEdition.name) && isFinalBracketSelector(cleanGroup)
+                    const finalCharts = bracket === 'upper'
+                        ? storedEdition.finalsCharts.upper
+                        : bracket === 'lower'
+                            ? storedEdition.finalsCharts.lower
+                            : storedEdition.finalsCharts.middle
                     const groupPool = toSheetCharts(groupCharts)
                     const finalPool = toSheetCharts(finalCharts)
                     const allGroupSuggestions = toSheetCharts(storedEdition.groupStage.enabled
                         ? [...storedEdition.groupStage.A, ...storedEdition.groupStage.B]
                         : [...storedEdition.groupStage.A])
-                    const allFinalSuggestions = toSheetCharts(storedEdition.finalsCharts.separateBrackets
-                        ? [...standardWithLegacyFallback, ...storedEdition.finalsCharts.upper]
-                        : [...standardWithLegacyFallback])
-                    poolCharts = bracket === 'upper' || bracket === 'lower' ? finalPool : settings.group ? groupPool : finalPool
-                    suggestionCharts = bracket === 'upper' || bracket === 'lower'
+                    const allFinalSuggestions = toSheetCharts([
+                        ...storedEdition.finalsCharts.middle,
+                        ...storedEdition.finalsCharts.upper,
+                        ...storedEdition.finalsCharts.lower,
+                    ])
+                    poolCharts = finalBracketRoom ? finalPool : cleanGroup ? groupPool : finalPool
+                    suggestionCharts = finalBracketRoom
                         ? allFinalSuggestions
-                        : settings.group ? allGroupSuggestions : allFinalSuggestions
+                        : cleanGroup ? allGroupSuggestions : allFinalSuggestions
                     editionData = {
                         edition: storedEdition.name,
                         groupStage: groupPool,
                         final: finalPool,
-                        divisions: Object.fromEntries(storedEdition.participants.map(participant => [participant.handle, storedEdition.groups.find(item => item.id === participant.groupId)?.name ?? ''])),
+                        divisions: Object.fromEntries(storedEdition.participants.map(participant => {
+                            const groupName = storedEdition.groups.find(item => item.id === participant.groupId)?.name ?? (participant.groupId ? `Group ${participant.groupId}` : '')
+                            const bracketName = FINAL_BRACKET_LABELS[participant.finalsBracket] ?? ''
+                            return [participant.handle, finalBracketRoom || !cleanGroup ? bracketName : groupName]
+                        })),
                         ultimateParticipants: [],
                     }
                 } else {
@@ -3107,6 +3125,12 @@ return {
                 title: 'Upper Bracket',
                 members: members.filter(
                     (member) => this.st.divisions[member.handle] === 'Upper Bracket',
+                ),
+            },
+            {
+                title: 'Middle Bracket',
+                members: members.filter(
+                    (member) => this.st.divisions[member.handle] === 'Middle Bracket',
                 ),
             },
             {
