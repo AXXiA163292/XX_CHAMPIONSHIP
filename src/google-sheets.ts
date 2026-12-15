@@ -178,14 +178,13 @@ export async function replaceChampionshipSheetTabs(env:Env,tabs:Record<string,(s
     for(const [name,rows] of Object.entries(tabs)){
         const sheetId=ids.get(name)
         if(sheetId===undefined)continue
-        const titleRows=new Set<number>([0])
         const sectionRows=new Set<number>()
         const headerRows=new Set<number>()
         const systemRow=rows.findIndex(row=>row[0]==='SYSTEM')
         const usersRow=rows.findIndex((row,index)=>index>systemRow&&row[0]==='USERS')
         rows.forEach((row,index)=>{
             if(['CHARTS','GROUPS','PARTICIPANTS','RESULTS','QUALIFICATION SCORES','SYSTEM','USERS'].includes(String(row[0]||'')))sectionRows.add(index)
-            if(row.some(cell=>['Handle','Phase','Group ID','Result ID','Chart ID','Key'].includes(String(cell))))headerRows.add(index)
+            if((row[0]==='EDITION'&&row[1]==='Code')||row.some(cell=>['Handle','Phase','Group ID','Result ID','Chart ID','Key'].includes(String(cell))))headerRows.add(index)
         })
         if(name==='User'&&systemRow>=0&&usersRow>systemRow)requests.push({updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:systemRow,endIndex:usersRow},properties:{hiddenByUser:true},fields:'hiddenByUser'}})
         requests.push(
@@ -199,7 +198,15 @@ export async function replaceChampionshipSheetTabs(env:Env,tabs:Record<string,(s
         requests.push({updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:1,endIndex:Math.max(rows.length,2)},properties:{pixelSize:28},fields:'pixelSize'}})
         const maxColumns=Math.max(1,...rows.map(row=>row.length))
         for(let index=0;index<maxColumns;index++)requests.push({updateDimensionProperties:{range:{sheetId,dimension:'COLUMNS',startIndex:index,endIndex:index+1},properties:{pixelSize:index===0?150:index===1?180:140},fields:'pixelSize'}})
-        if(rows.some(row=>row[0]==='Handle'))requests.push({setBasicFilter:{filter:{range:{sheetId,startRowIndex:0,startColumnIndex:0,endColumnIndex:maxColumns}}}})
+        if(name==='User'){
+            const userHeader=rows.findIndex(row=>row[0]==='Handle')
+            if(userHeader>=0)requests.push({setBasicFilter:{filter:{range:{sheetId,startRowIndex:userHeader,startColumnIndex:0,endColumnIndex:maxColumns}}}})
+        }else{
+            const chartsMarker=rows.findIndex(row=>row[0]==='CHARTS')
+            const groupsMarker=rows.findIndex((row,index)=>index>chartsMarker&&row[0]==='GROUPS')
+            if(chartsMarker>=0&&groupsMarker>chartsMarker)requests.push({setBasicFilter:{filter:{range:{sheetId,startRowIndex:chartsMarker+1,endRowIndex:groupsMarker,startColumnIndex:0,endColumnIndex:maxColumns}}}})
+            if(chartsMarker>=0&&groupsMarker>chartsMarker)requests.push({updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:chartsMarker+2,endIndex:groupsMarker},properties:{pixelSize:96},fields:'pixelSize'}})
+        }
     }
     if(requests.length)await googleSheetsRequest(env,':batchUpdate',{method:'POST',body:JSON.stringify({requests})})
 }
