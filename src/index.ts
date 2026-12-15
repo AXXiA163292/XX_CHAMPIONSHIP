@@ -75,7 +75,10 @@ function communityBucket(env: WorkerEnv): R2Bucket | null {
 
 async function readRegisteredUsers(env: WorkerEnv) {
     const directory = await readUserDirectory(env)
-    return directory.users.filter(function(user) { return user.rankedMatch && user.discordId }).map(function(user) { return { handle: user.handle, discordId: user.discordId } })
+    const users = directory.users.length
+        ? directory.users
+        : DEFAULT_REGISTERED_USERS.map(user => ({ ...user, rankedMatch: true }))
+    return users.filter(user => user.rankedMatch && user.discordId).map(user => ({ handle: user.handle, discordId: user.discordId }))
 }
 
 function assetsBucket(env: WorkerEnv): R2Bucket | null {
