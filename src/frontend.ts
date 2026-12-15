@@ -1475,7 +1475,7 @@ if(!Number.isFinite(lowerStarts)&&Number.isFinite(latestFinalEnd)){lowerPeriod.s
 }
 fs.standard=[];fs.upper=upperCharts;fs.middle=separateMiddle?middleCharts:upperCharts;fs.lower=lowerCharts;fs.separateBrackets=separateMiddle;fs.middleEnabled=separateMiddle;
 finalSets.push({title:'Upper Bracket',charts:upperCharts,period:upperPeriod});
-finalSets.push({title:'Middle Bracket',charts:middleCharts,period:middlePeriod});
+finalSets.push({title:'Middle Bracket',charts:middleCharts,period:separateMiddle?middlePeriod:null});
 finalSets.push({title:'Lower Bracket',charts:lowerCharts,period:lowerPeriod});
 }
 var finalsEndTimes=[upperPeriod.endsAt,separateMiddle?middlePeriod.endsAt:upperPeriod.endsAt,lowerPeriod.endsAt].map(function(value){return Date.parse(value||'');}).filter(Number.isFinite),finalsEnded=finalsEndTimes.length?Math.max.apply(null,finalsEndTimes):NaN;
