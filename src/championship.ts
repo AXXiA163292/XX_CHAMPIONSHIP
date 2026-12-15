@@ -789,7 +789,7 @@ async function migrateChampionshipToCommunityBucket(env: Env): Promise<void> {
 }
 
 const sheetsEnabled = (env: Env): boolean => {
-    if (!env.GOOGLE_SERVICE_ACCOUNT_EMAIL || !env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY) {
+    if (!env.GOOGLE_SERVICE_ACCOUNT_EMAIL || !(env.GOOGLE_SERVICE_ACCOUNT_KEY || env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY)) {
         throw new Error('Google Sheets is the Championship source of truth. Configure GOOGLE_SERVICE_ACCOUNT_EMAIL and GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY in the Worker before using Championship.')
     }
     return true
