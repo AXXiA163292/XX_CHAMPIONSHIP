@@ -128,7 +128,7 @@ let sheetsReadyPending: Promise<void> | null = null
 export async function ensureChampionshipSheets(env: Env): Promise<void> {
     if (Date.now() - sheetsReadyAt < 10 * 60 * 1000) return
     if (!sheetsReadyPending) {
-        sheetsReadyPending = ensureNamedSheets(env,{User:['XX! USER DIRECTORY','SYSTEM','Key','Value','','USERS',...USER_SHEET_HEADERS]})
+        sheetsReadyPending = ensureNamedSheets(env,{User:['XX! USER DIRECTORY']})
             .then(()=>{sheetsReadyAt=Date.now()})
             .catch(error=>{sheetsReadyAt=0;throw error})
             .finally(()=>{sheetsReadyPending=null})
@@ -175,18 +175,19 @@ export async function setChampionshipSystemValue(env: Env,key: string,value: str
     const values=new Map<string,string>()
     for(const row of systemRows) if(row[0]) values.set(row[0],row[1] || '')
     values.set(key,value)
-    const userStart=end>=0?end:5
-    const userRows=rows.slice(userStart)
-    const output=[['XX! USER DIRECTORY'],['SYSTEM'],['Key','Value'],...Array.from(values,([k,v])=>[k,v]),[],['USERS'],...userRows.slice(userRows[0]?.[0]==='Handle'?0:1)]
+    const userStart=end>=0?end+2:0
+    const userRows=userStart?rows.slice(userStart):[]
+    const output=[['XX! USER DIRECTORY'],[],['SYSTEM'],['Key','Value'],...Array.from(values,([k,v])=>[k,v]),[],['USERS'],USER_SHEET_HEADERS as unknown as string[],...userRows.slice(userRows[0]?.[0]==='Handle'?1:0)]
     await replaceChampionshipSheetTabs(env,{User:output})
 }
 
-export async function setChampionshipSystemValue(env: Env, key: string, value: string): Promise<void> {
-    const rows = await readChampionshipSheetTab(env, 'System')
-    const values = new Map<string, string>()
-    for (const row of rows.slice(1)) if (row[0]) values.set(row[0], row[1] || '')
-    values.set(key, value)
-    await replaceChampionshipSheetTabs(env, {
-        System: [['Key', 'Value'], ...Array.from(values, ([name, entry]) => [name, entry])],
-    })
+export async function listChampionshipSheetNames(env: Env): Promise<string[]> {
+    return (await listSheetProperties(env)).map(sheet=>sheet.title)
+}
+
+export async function deleteChampionshipSheetTabs(env: Env,names: string[]): Promise<void> {
+    const sheets=await listSheetProperties(env)
+    const byName=new Map(sheets.map(sheet=>[sheet.title,sheet.sheetId]))
+    const requests=names.filter(name=>name!=='User').flatMap(name=>{const sheetId=byName.get(name);return sheetId===undefined?[]:[{deleteSheet:{sheetId}}]})
+    if(requests.length) await googleSheetsRequest(env,':batchUpdate',{method:'POST',body:JSON.stringify({requests})})
 }
