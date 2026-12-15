@@ -825,7 +825,7 @@ function editionSheetRows(edition:ChampionshipEdition):(string|number|boolean)[]
         [edition.name],
         [],
         ['OVERVIEW'],
-        ['Code',edition.code,'Theme',edition.theme,'Active',edition.active,'Created At',edition.createdAt,'Updated At',edition.updatedAt],
+        ['Code',edition.code,'Theme',edition.theme,'Active',edition.active,'Created At',edition.createdAt,'Updated At',edition.updatedAt,'Qualification Enabled',edition.qualification.enabled,'Group Stage Enabled',edition.groupStage.enabled],
         [],
         ['PERIODS'],
         ['Spotlight','Starts At',edition.periods.spotlight.startsAt,'Ends At',edition.periods.spotlight.endsAt],
@@ -909,15 +909,15 @@ function readNewEditionSheet(code:string,rows:string[][]):ChampionshipEdition|nu
             spotlight:getPeriod('Spotlight'),qualification:getPeriod('Qualification'),groupPhase:getPeriod('Group Phase'),
             groups:{},finals:{...getPeriod('Finals'),middleBracket:getPeriod('Middle Bracket'),lowerBracket:getPeriod('Lower Bracket')},
         },
-        qualification:{enabled:qualification.A.some((chart:ChampionshipChart)=>Boolean(chart.url)),...qualification},
-        groupStage:{enabled:groupStage.A.some((chart:ChampionshipChart)=>Boolean(chart.url)),...groupStage},
+        qualification:{enabled:!['false','0','no'].includes(String(overview[11]??'false').toLowerCase()),...qualification},
+        groupStage:{enabled:!['false','0','no'].includes(String(overview[13]??'false').toLowerCase()),...groupStage},
         finalsCharts:{
             separateBrackets:!['false','0','no'].includes(String(finalsSettings[2]??'false').toLowerCase()),
             middleEnabled:!['false','0','no'].includes(String(finalsSettings[4]??'false').toLowerCase()),
             standard:/\\bULTIMATE\\b/i.test(String(overview[3]||''))?finals.upper:[],
             ...finals,
         },
-        groups:[],participants:[],chartVisibility:visibility?{qualification:visibility[2]==='true',groupStage:visibility[4]==='true',finals:visibility[6]==='true'}:undefined,
+        groups:[],participants:[],chartVisibility:visibility?{qualification:String(visibility[2]||'').toLowerCase()==='true',groupStage:String(visibility[4]||'').toLowerCase()==='true',finals:String(visibility[6]||'').toLowerCase()==='true'}:undefined,
     }
     if(groupsStart>=0){for(const row of rows.slice(groupsStart+2,participantsStart>groupsStart?participantsStart:rows.length))if(row[0]){const period={startsAt:row[3]||'',endsAt:row[4]||''};edition.groups.push({id:row[0],name:row[1]||row[0],set:row[2]==='B'?'B':'A',period});edition.periods.groups[row[0]]=period}}
     const participantMap=new Map<string,any>()
@@ -1001,7 +1001,19 @@ async function readChampionshipSheetStoreNoLegacy(env:Env):Promise<ChampionshipS
 async function loadChampionshipStore(env:Env):Promise<ChampionshipStore>{
     sheetsEnabled(env)
     await ensureChampionshipSheets(env)
-    return readChampionshipSheetStoreNoLegacy(env)
+    const store=await readChampionshipSheetStoreNoLegacy(env)
+    const names=await listChampionshipSheetNames(env)
+    const oldLayout=names.some(name=>/^[WPSFU]\d{2}$/.test(name))
+    if(oldLayout){
+        const codes=names.filter(name=>/^[WPSFU]\d{2}$/.test(name))
+        const tabs=await readChampionshipSheetTabs(env,codes)
+        if(codes.some(code=>tabs[code]?.[0]?.[0]==='XX! CHAMPIONSHIP')){
+            const output:Record<string,(string|number|boolean)[][]>={}
+            for(const edition of store.editions)output[edition.code]=editionSheetRows(edition)
+            if(Object.keys(output).length)await replaceChampionshipSheetTabs(env,output)
+        }
+    }
+    return store
 }
 
 let championshipStoreCache: { value: ChampionshipStore; expiresAt: number } | null = null
