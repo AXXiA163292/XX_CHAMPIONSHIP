@@ -2,17 +2,6 @@ import type { Env } from './types.ts'
 
 export const CHAMPIONSHIP_SPREADSHEET_ID = '1mBDbWoTsZlg-tgdnX7DBCSX1bx6EdEFIaKW6Gb4SkC8'
 
-export const LEGACY_CHAMPIONSHIP_SHEETS = {
-    Editions: ['Code', 'Name', 'Theme', 'Active', 'Created At', 'Updated At', 'Periods JSON', 'Qualification Settings JSON', 'Group Stage Settings JSON', 'Finals Settings JSON', 'Chart Visibility JSON'],
-    Charts: ['Edition', 'Phase', 'Set', 'Bracket', 'Slot', 'ID', 'Title', 'URL', 'Jacket URL', 'Jacket Preview', 'Artists', 'Author', 'Difficulty', 'Rating', 'Description', 'Note Count', 'Preview URL', 'Alternate URLs JSON', 'Alternate Charts JSON'],
-    Groups: ['Edition', 'Group ID', 'Name', 'Set', 'Starts At', 'Ends At'],
-    Participants: ['Edition', 'Handle', 'Display Name', 'Group ID', 'Skill', 'Finals Bracket'],
-    Results: ['Edition', 'Handle', 'Result ID', 'Phase', 'Label', 'Value', 'Note', 'Updated At'],
-    'Qualification Scores': ['Edition', 'Handle', 'Chart ID', 'Difficulty', 'Note Count', 'PP', 'Great', 'Good', 'Miss', 'Combo'],
-    Users: ['Handle', 'Display Name', 'Discord ID', 'Ranked Match', 'Created At', 'Updated At'],
-    System: ['Key', 'Value'],
-} as const
-
 export const USER_SHEET_HEADERS = ['Handle', 'Display Name', 'Discord ID', 'Ranked Match', 'Created At', 'Updated At'] as const
 
 
