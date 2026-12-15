@@ -222,6 +222,7 @@ function performance(
     match: RankMatch,
     player: RankParticipant,
 ) {
+    if (!match?.chart || typeof match.chart !== 'object' || !player || typeof player !== 'object') return null
     const r = player.result
 
     if (
@@ -322,9 +323,14 @@ export function matchAwards(
     match: RankMatch,
     registeredUsers: readonly RegisteredUser[] = DEFAULT_REGISTERED_USERS,
 ) {
+    const participants = Array.isArray(match?.participants)
+        ? match.participants.filter((p): p is RankParticipant =>
+            Boolean(p && typeof p.handle === 'string' && p.handle.trim()),
+        )
+        : []
     const unique = [
         ...new Map(
-            match.participants.map(p => [p.handle, p]),
+            participants.map(p => [p.handle, p]),
         ).values(),
     ]
 
