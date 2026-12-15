@@ -89,7 +89,8 @@ async function loadUserDirectory(env:Env):Promise<UserDirectoryStore>{
     const rows=await readChampionshipSheetTab(env,'User')
     if(rows.length>1){
         const store=parseUsers(rows)
-        if(store.users.length||rows.some(row=>row[0]==='Handle')) return store
+        const system=parseSystem(rows)
+        if(store.users.length||String(system.get('Users Initialized')||'').toLowerCase()==='true') return store
     }
     const legacyRows=await readChampionshipSheetTab(env,'Users').catch(()=>[])
     let initial:UserDirectoryStore
