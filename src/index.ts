@@ -31,6 +31,7 @@ export { Championship } from './championship.ts'
 import { handleForDiscordId, isRegistered, seasonById } from './ranking.ts'
 import { readChampionshipStore, writeChampionshipStore, normalizeChampionshipStore, readChampionshipEditions, removeChampionshipQualificationChart } from './championship.ts'
 import { readUserDirectory, writeUserDirectory, normalizeUserDirectory } from './users.ts'
+import { CHAMPIONSHIP_SPREADSHEET_ID } from './google-sheets.ts'
 import { calculatePP } from './pp.ts'
 type WorkerEnv = Env & {
     COMMUNITY_BUCKET?: R2Bucket
@@ -1508,6 +1509,37 @@ export default {
             catch (error) {
                 const text = error instanceof Error ? error.message : 'Could not save Championship data.'
                 return message(text.includes('CONFLICT') ? 409 : 503, text)
+            }
+        }
+
+        if (path === '/api/admin/sheets/status' && req.method === 'GET') {
+            if (!(await isWebsiteAdmin(req, env))) return message(403, 'Administrator only.')
+            try {
+                const championship = await readChampionshipStore(env)
+                const directory = await readUserDirectory(env)
+                const chartCount = championship.editions.reduce((sum, edition) =>
+                    sum + edition.qualification.A.length + edition.qualification.B.length +
+                    edition.groupStage.A.length + edition.groupStage.B.length +
+                    edition.finalsCharts.standard.length + edition.finalsCharts.upper.length +
+                    edition.finalsCharts.middle.length + edition.finalsCharts.lower.length, 0)
+                const participantCount = championship.editions.reduce((sum, edition) => sum + edition.participants.length, 0)
+                const resultCount = championship.editions.reduce((sum, edition) =>
+                    sum + edition.participants.reduce((count, participant) => count + participant.results.length, 0), 0)
+                const qualificationScoreCount = championship.editions.reduce((sum, edition) =>
+                    sum + edition.participants.reduce((count, participant) => count + participant.qualificationScores.length, 0), 0)
+                return json({
+                    storage: 'google-sheets',
+                    spreadsheetId: CHAMPIONSHIP_SPREADSHEET_ID,
+                    spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/' + CHAMPIONSHIP_SPREADSHEET_ID + '/edit',
+                    editions: championship.editions.length,
+                    charts: chartCount,
+                    participants: participantCount,
+                    results: resultCount,
+                    qualificationScores: qualificationScoreCount,
+                    users: directory.users.length,
+                })
+            } catch (error) {
+                return message(503, error instanceof Error ? error.message : 'Google Sheets storage check failed.')
             }
         }
 
