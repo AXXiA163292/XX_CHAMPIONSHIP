@@ -105,6 +105,7 @@ export type RankMatch = {
         coverUrl?: string | null
     }
     participants: RankParticipant[]
+    registeredHandles?: string[]
 }
 
 export type RankUpdate = {
@@ -350,10 +351,13 @@ export function matchAwards(
             comparePerformance(a.perf, b.perf),
         )
 
+    const registeredHandles = new Set(
+        Array.isArray(match.registeredHandles)
+            ? match.registeredHandles.map(handle => String(handle).trim())
+            : registeredUsers.map(user => user.handle),
+    )
     const registered = all.filter(
-        x =>
-            isRegistered(x.player.handle, registeredUsers) &&
-            x.player.started,
+        x => registeredHandles.has(x.player.handle) && x.player.started,
     )
 
     const battle =
