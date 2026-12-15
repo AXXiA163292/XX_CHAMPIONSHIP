@@ -89,7 +89,7 @@ export async function googleSheetsRequest<T>(
     return await response.json() as T
 }
 
-export async function ensureChampionshipSheets(env: Env): Promise<void> {
+async function ensureChampionshipSheetsUncached(env: Env): Promise<void> {
     const spreadsheetId = CHAMPIONSHIP_SPREADSHEET_ID
     if (!spreadsheetId) throw new Error('GOOGLE_SHEETS_SPREADSHEET_ID is missing.')
     const current = await googleSheetsRequest<{ sheets?: { properties: { title: string; sheetId: number } }[] }>(env, '?fields=sheets.properties')
@@ -150,6 +150,23 @@ export async function ensureChampionshipSheets(env: Env): Promise<void> {
             body: JSON.stringify({ requests: formatRequests }),
         })
     }
+}
+
+let sheetsReadyAt = 0
+let sheetsReadyPending: Promise<void> | null = null
+
+export async function ensureChampionshipSheets(env: Env): Promise<void> {
+    if (Date.now() - sheetsReadyAt < 10 * 60 * 1000) return
+    if (!sheetsReadyPending) {
+        sheetsReadyPending = ensureChampionshipSheetsUncached(env)
+            .then(() => { sheetsReadyAt = Date.now() })
+            .catch(error => {
+                sheetsReadyAt = 0
+                throw error
+            })
+            .finally(() => { sheetsReadyPending = null })
+    }
+    await sheetsReadyPending
 }
 
 export async function readChampionshipSheetTab(env: Env, tab: keyof typeof CHAMPIONSHIP_SHEETS): Promise<string[][]> {
