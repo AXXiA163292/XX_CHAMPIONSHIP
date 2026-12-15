@@ -201,6 +201,9 @@ const cleanCharts = (value: unknown, max = 12, maxAlternateUrls = 0): Championsh
             },
         )
         : []
+const cleanFinalCharts = (value: unknown, max = 6): ChampionshipChart[] =>
+    cleanCharts(value, max).map((chart, index) => ({ ...chart, id: `F${index + 1}` }))
+
 const cleanSets = (value: unknown, maxCharts = 6, maxAlternateUrls = 0): ChampionshipChartSets => {
     const raw = value && typeof value === 'object'
         ? value as Record<string, unknown>
@@ -297,6 +300,20 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
         ? raw.finalsCharts as Record<string, unknown>
         : {}
     const hasMiddleBracketSchema = Object.prototype.hasOwnProperty.call(finalsRaw, 'middle')
+    const standardFinalCharts = cleanFinalCharts(finalsRaw.standard, 6)
+    const legacyMiddleCharts = cleanFinalCharts(finalsRaw.lower, 4)
+    const middleFinalCharts = hasMiddleBracketSchema
+        ? cleanFinalCharts(finalsRaw.middle, 4)
+        : Array.from({ length: Math.max(standardFinalCharts.length, legacyMiddleCharts.length) }, (_, index) => {
+            const standard = standardFinalCharts[index]
+            const legacy = legacyMiddleCharts[index]
+            return standard && String(standard.url || '').trim() ? standard : legacy || standard || {
+                id: `F${index + 1}`,
+                url: '',
+                title: '',
+                jacketUrl: '',
+            }
+        })
 
     const groups = groupsRaw
         .map(cleanGroup)
@@ -395,21 +412,10 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
         groupStage: cleanSets(raw.groupStage, 6, 0),
         finalsCharts: {
             separateBrackets: !ultimateEdition && finalsRaw.separateBrackets === true,
-            standard: cleanCharts(finalsRaw.standard, 6),
-            upper: ultimateEdition ? [] : cleanCharts(finalsRaw.upper, 4),
-            middle: ultimateEdition ? [] : hasMiddleBracketSchema
-                ? cleanCharts(finalsRaw.middle, 4)
-                : Array.from({ length: Math.max(cleanCharts(finalsRaw.standard, 4).length, cleanCharts(finalsRaw.lower, 4).length) }, (_, index) => {
-                    const standard = cleanCharts(finalsRaw.standard, 4)[index]
-                    const legacy = cleanCharts(finalsRaw.lower, 4)[index]
-                    return standard && String(standard.url || '').trim() ? standard : legacy || standard || {
-                        id: `F-M${index + 1}`,
-                        url: '',
-                        title: '',
-                        jacketUrl: '',
-                    }
-                }),
-            lower: ultimateEdition || !hasMiddleBracketSchema ? [] : cleanCharts(finalsRaw.lower, 6),
+            standard: ultimateEdition ? standardFinalCharts : [],
+            upper: ultimateEdition ? [] : cleanFinalCharts(finalsRaw.upper, 4),
+            middle: ultimateEdition ? [] : middleFinalCharts,
+            lower: ultimateEdition || !hasMiddleBracketSchema ? [] : cleanFinalCharts(finalsRaw.lower, 6),
         },
         groups,
         participants,
