@@ -74,7 +74,7 @@ export async function googleSheetsRequest<T>(
     path: string,
     init: RequestInit = {},
 ): Promise<T> {
-    const spreadsheetId = String(env.GOOGLE_SHEETS_SPREADSHEET_ID || CHAMPIONSHIP_SPREADSHEET_ID).trim()
+    const spreadsheetId = CHAMPIONSHIP_SPREADSHEET_ID
     if (!spreadsheetId) throw new Error('GOOGLE_SHEETS_SPREADSHEET_ID is missing.')
     const response = await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + spreadsheetId + path, {
         ...init,
@@ -90,7 +90,7 @@ export async function googleSheetsRequest<T>(
 }
 
 export async function ensureChampionshipSheets(env: Env): Promise<void> {
-    const spreadsheetId = String(env.GOOGLE_SHEETS_SPREADSHEET_ID || CHAMPIONSHIP_SPREADSHEET_ID).trim()
+    const spreadsheetId = CHAMPIONSHIP_SPREADSHEET_ID
     if (!spreadsheetId) throw new Error('GOOGLE_SHEETS_SPREADSHEET_ID is missing.')
     const current = await googleSheetsRequest<{ sheets?: { properties: { title: string; sheetId: number } }[] }>(env, '?fields=sheets.properties')
     const existing = new Set((current.sheets || []).map(sheet => sheet.properties.title))
