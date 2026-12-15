@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'
 import type { Env } from './types.ts'
-import { ensureChampionshipSheets, ensureEditionSheets, readChampionshipSheetTab, readChampionshipSheetTabs, replaceChampionshipSheetTabs, setChampionshipSystemValue, listChampionshipSheetNames, deleteChampionshipSheetTabs } from './google-sheets.ts'
+import { ensureChampionshipSheets, ensureEditionSheets, readChampionshipSheetTab, readChampionshipSheetTabs, readChampionshipSheetRanges, replaceChampionshipSheetTabs, setChampionshipSystemValue, listChampionshipSheetNames, deleteChampionshipSheetTabs } from './google-sheets.ts'
 
 export type ChampionshipPhase = 'spotlight' | 'qualification' | 'group' | 'finals'
 
@@ -1094,8 +1094,14 @@ export async function readActiveChampionshipEditionNames(env:Env):Promise<string
     if(activeEditionNamesCache&&Date.now()<activeEditionNamesCache.expiresAt)return [...activeEditionNamesCache.value]
     if(activeEditionNamesPending)return [...await activeEditionNamesPending]
     activeEditionNamesPending=(async()=>{
-        const store=await readChampionshipStore(env)
-        const names=store.editions.filter(edition=>edition.active).map(edition=>edition.name)
+        sheetsEnabled(env)
+        await ensureChampionshipSheets(env)
+        const codes=(await listChampionshipSheetNames(env)).filter(name=>/^[WPSFU]\\d{2}$/.test(name))
+        const data=await readChampionshipSheetRanges(env,codes.map(tab=>({tab,range:'A4:E4'})))
+        const names=data.flatMap(rows=>{
+            const row=rows[0]||[]
+            return row[0]==='EDITION'&&!['false','0','no'].includes(String(row[4]??'true').toLowerCase())&&row[2]?[String(row[2])]:[]
+        })
         activeEditionNamesCache={value:names,expiresAt:Date.now()+60_000}
         return names
     })()
