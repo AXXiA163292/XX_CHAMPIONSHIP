@@ -195,6 +195,7 @@ export async function replaceChampionshipSheetTabs(env:Env,tabs:Record<string,(s
             if(['OVERVIEW','PERIODS','QUALIFICATIONS','GROUP PHASE','FINALS','GROUPS','PARTICIPANTS','RESULTS','QUALIFICATION SCORES'].includes(first))sectionRows.add(index)
             if(['SLOT','GROUP ID','HANDLE'].includes(first)||row.some(cell=>['Handle','Phase','Group ID','Result ID','Chart ID'].includes(String(cell))))headerRows.add(index)
         })
+        requests.push({updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:0,endIndex:Math.max(rows.length,2)},properties:{hiddenByUser:false},fields:'hiddenByUser'}})
         requests.push(
             {repeatCell:{range:{sheetId,startRowIndex:0,endRowIndex:1},cell:{userEnteredFormat:{backgroundColor:accent,textFormat:{foregroundColor:{red:1,green:1,blue:1},bold:true,fontFamily:'Arial',fontSize:16},verticalAlignment:'MIDDLE'}},fields:'userEnteredFormat'}},
             {updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:0,endIndex:1},properties:{pixelSize:60},fields:'pixelSize'}},
