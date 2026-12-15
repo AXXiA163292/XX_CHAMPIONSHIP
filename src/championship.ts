@@ -679,6 +679,7 @@ export class Championship extends DurableObject<Env> {
                 alternateCharts: [],
             }
             store.updatedAt = new Date().toISOString()
+            edition.updatedAt = store.updatedAt
 
             await bucket.put(CHAMPIONSHIP_STORE_KEY, JSON.stringify(store), {
                 httpMetadata: { contentType: 'application/json' },
