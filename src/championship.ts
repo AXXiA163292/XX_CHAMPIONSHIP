@@ -9,6 +9,7 @@ export type PhasePeriod = {
 }
 
 export type FinalsPeriod = PhasePeriod & {
+    middleBracket?: PhasePeriod
     lowerBracket?: PhasePeriod
 }
 
@@ -71,7 +72,7 @@ export type ChampionshipParticipant = {
     skill: number | null
     results: ChampionshipResult[]
     qualificationScores: { chartId: string; pp: number; great: number; good: number; miss: number; combo: number }[]
-    finalsBracket: 'upper' | 'lower' | ''
+    finalsBracket: 'upper' | 'middle' | 'lower' | ''
 }
 
 export type ChampionshipEdition = {
@@ -94,6 +95,7 @@ export type ChampionshipEdition = {
         separateBrackets: boolean
         standard: ChampionshipChart[]
         upper: ChampionshipChart[]
+        middle: ChampionshipChart[]
         lower: ChampionshipChart[]
     }
     groups: ChampionshipGroup[]
@@ -231,7 +233,7 @@ const cleanResults = (value: unknown): ChampionshipResult[] => {
     }).slice(0, 200)
 }
 
-const cleanParticipant = (value: unknown): ChampionshipParticipant | null => {
+const cleanParticipant = (value: unknown, legacyLowerBracket = false): ChampionshipParticipant | null => {
     if (!value || typeof value !== 'object') return null
 
     const raw = value as Record<string, unknown>
@@ -243,11 +245,14 @@ const cleanParticipant = (value: unknown): ChampionshipParticipant | null => {
         ? null
         : Number(skillValue)
 
+    const rawBracket = String(raw.finalsBracket ?? '')
+    const finalsBracket = legacyLowerBracket && rawBracket === 'lower' ? 'middle' : rawBracket
+
     return {
         handle,
         displayName: cleanText(raw.displayName, 48),
         groupId: cleanText(raw.groupId, 32),
-        finalsBracket: raw.finalsBracket === 'upper' || raw.finalsBracket === 'lower' ? raw.finalsBracket : '',
+        finalsBracket: finalsBracket === 'upper' || finalsBracket === 'middle' || finalsBracket === 'lower' ? finalsBracket : ''
         skill: skill !== null && Number.isFinite(skill) && skill >= 0
             ? Math.min(skill, 100000)
             : null,
@@ -290,6 +295,7 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
     const finalsRaw = raw.finalsCharts && typeof raw.finalsCharts === 'object'
         ? raw.finalsCharts as Record<string, unknown>
         : {}
+    const hasMiddleBracketSchema = Object.prototype.hasOwnProperty.call(finalsRaw, 'middle')
 
     const groups = groupsRaw
         .map(cleanGroup)
@@ -312,19 +318,46 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
     }
 
     const participants = participantsRaw
-        .map(cleanParticipant)
+        .map(entry => cleanParticipant(entry, !hasMiddleBracketSchema))
         .filter((participant): participant is ChampionshipParticipant => participant !== null)
         .slice(0, 1000)
     const finalsPeriod = cleanPeriod(periodsRaw.finals) as FinalsPeriod
     const finalsRawPeriod = periodsRaw.finals && typeof periodsRaw.finals === 'object'
         ? periodsRaw.finals as Record<string, unknown>
         : {}
-    if (finalsRawPeriod.lowerBracket && typeof finalsRawPeriod.lowerBracket === 'object') {
+    const hasMiddleBracketPeriodSchema = Object.prototype.hasOwnProperty.call(finalsRawPeriod, 'middleBracket')
+    const legacyMiddlePeriod = hasMiddleBracketPeriodSchema
+        ? finalsRawPeriod.middleBracket
+        : finalsRawPeriod.lowerBracket
+    if (legacyMiddlePeriod && typeof legacyMiddlePeriod === 'object') {
+        finalsPeriod.middleBracket = cleanPeriod(legacyMiddlePeriod)
+    } else {
+        finalsPeriod.middleBracket = EMPTY_PERIOD()
+    }
+    if (finalsRawPeriod.lowerBracket && typeof finalsRawPeriod.lowerBracket === 'object' && hasMiddleBracketPeriodSchema) {
         finalsPeriod.lowerBracket = cleanPeriod(finalsRawPeriod.lowerBracket)
+    } else {
+        finalsPeriod.lowerBracket = EMPTY_PERIOD()
     }
     if (!finalsPeriod.endsAt && finalsPeriod.startsAt) {
         const start = Date.parse(finalsPeriod.startsAt)
         if (Number.isFinite(start)) finalsPeriod.endsAt = new Date(start + 30 * 60_000).toISOString()
+    }
+    for (const period of [finalsPeriod.middleBracket, finalsPeriod.lowerBracket]) {
+        if (period?.startsAt && !period.endsAt) {
+            const start = Date.parse(period.startsAt)
+            if (Number.isFinite(start)) period.endsAt = new Date(start + 30 * 60_000).toISOString()
+        }
+    }
+    if (!finalsPeriod.lowerBracket.startsAt) {
+        const previousEnds = [finalsPeriod.endsAt, finalsPeriod.middleBracket.endsAt]
+            .map(value => Date.parse(value || ''))
+            .filter(Number.isFinite)
+        if (previousEnds.length) {
+            const start = Math.max(...previousEnds) + 30 * 60_000
+            finalsPeriod.lowerBracket.startsAt = new Date(start).toISOString()
+            finalsPeriod.lowerBracket.endsAt = new Date(start + 30 * 60_000).toISOString()
+        }
     }
     const chartVisibilityRaw = raw.chartVisibility && typeof raw.chartVisibility === 'object'
         ? raw.chartVisibility as Record<string, unknown>
@@ -353,7 +386,19 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
             separateBrackets: finalsRaw.separateBrackets === true,
             standard: cleanCharts(finalsRaw.standard, 6),
             upper: cleanCharts(finalsRaw.upper, 4),
-            lower: cleanCharts(finalsRaw.lower, 4),
+            middle: hasMiddleBracketSchema
+                ? cleanCharts(finalsRaw.middle, 4)
+                : Array.from({ length: Math.max(cleanCharts(finalsRaw.standard, 4).length, cleanCharts(finalsRaw.lower, 4).length) }, (_, index) => {
+                    const standard = cleanCharts(finalsRaw.standard, 4)[index]
+                    const legacy = cleanCharts(finalsRaw.lower, 4)[index]
+                    return standard && String(standard.url || '').trim() ? standard : legacy || standard || {
+                        id: `F-M${index + 1}`,
+                        url: '',
+                        title: '',
+                        jacketUrl: '',
+                    }
+                }),
+            lower: hasMiddleBracketSchema ? cleanCharts(finalsRaw.lower, 6) : [],
         },
         groups,
         participants,
