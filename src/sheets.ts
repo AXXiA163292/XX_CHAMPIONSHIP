@@ -7,7 +7,7 @@ const METADATA_TAB = 'METADATA_RAW'
 const R2_LEVEL_LIST_KEY = 'server/level-list/index.json'
 const R2_PLAYLISTS_KEY = 'server/playlists/index.json'
 const R2_CONSTANTS_KEY = 'server/constants/index.json'
-const R2_METADATA_ROWS_KEY = 'ranked-match/metadata-raw.json'
+const R2_METADATA_ROWS_KEY = 'ranked-match/metadata-raw-v5.json'
 const REFRESH_CACHE_MS = 2 * 60 * 60 * 1000
 const rankedTierKey = (tier: RankedTier) =>
     `ranked-match/${tier.toUpperCase()}/pool.json`
@@ -61,7 +61,8 @@ export type SheetChart = {
     coverUrl?: string | null
     musicVocalIds?: number[]
     sekaiVocalVersion?: number
-    metadataVersion?: 4
+    isPlus?: boolean
+    metadataVersion?: 5
 }
 
 export type EditionData = {
@@ -424,6 +425,7 @@ function projectMetadataRows(rows: string[][]): string[][] {
     ...Array.from({length: 12}, (_, i) => `v${i + 2}musicvocaltype`),
     ...OFFICIAL_DIFFS.flatMap(diff => [
         `${diff}playlevel`,
+        `${diff}isplus`,
         `${diff}levellinksbuga`,
         `${diff}totalnotecount`,
         `${diff}judgment`,
@@ -1014,6 +1016,7 @@ function officialRankedPoolFromSheet(
         ]),
     ) as Record<OfficialDiff, number>
 
+    const plusCols = {ms: compactHeaders.indexOf('msisplus'), ap: compactHeaders.indexOf('apisplus')}
     const rules = RANKED_TIERS[tier]
     const pool: SheetChart[] = []
 
@@ -1125,6 +1128,7 @@ function officialRankedPoolFromSheet(
     ...chart,
     ...(displayTitle ? {displayTitle} : {}),
     playLevel: level,
+    ...((diff === 'ms' || diff === 'ap') && plusCols[diff] >= 0 && /^(true|false|1|0)$/i.test(normalizeId(cells[plusCols[diff]])) ? {isPlus: /^(true|1)$/i.test(normalizeId(cells[plusCols[diff]]))} : {}),
     constant,
     constantSource: judgmentValue !== null
         ? 'judgment'
@@ -1138,7 +1142,7 @@ function officialRankedPoolFromSheet(
         ? normalizeId(cells[jacketUrlCol]) || null
         : null,
     musicVocalIds: vocalMetadata.musicVocalIds,
-    metadataVersion: 4,
+    metadataVersion: 5,
     ...(vocalMetadata.sekaiVocalVersion
         ? {sekaiVocalVersion: vocalMetadata.sekaiVocalVersion}
         : {}),
@@ -1308,7 +1312,7 @@ async function getRankedTierOfficialPool(
     if (
                 cached &&
         cached.every(c =>
-            c.metadataVersion === 4 &&
+            c.metadataVersion === 5 &&
             Object.prototype.hasOwnProperty.call(c, 'judgment') &&
             Object.prototype.hasOwnProperty.call(c, 'coverUrl') &&
             (
