@@ -1020,7 +1020,7 @@ export async function readActiveChampionshipEditionNames(env:Env):Promise<string
         sheetsEnabled(env)
         const store=await readChampionshipStore(env)
         return store.editions.filter(edition=>edition.active).map(edition=>edition.name)
-    })())
+    })()
     try{return [...await activeEditionNamesPending]}finally{activeEditionNamesPending=null}
 }
 
