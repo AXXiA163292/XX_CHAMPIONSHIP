@@ -1101,11 +1101,17 @@ export async function readActiveChampionshipEditionNames(env:Env):Promise<string
         sheetsEnabled(env)
         await ensureChampionshipSheets(env)
         const codes=(await listChampionshipSheetNames(env)).filter(name=>/^[WPSFU]\d{2}$/.test(name))
-        const data=await readChampionshipSheetRanges(env,codes.map(tab=>({tab,range:'A4:E4'})))
-        const names=data.flatMap(rows=>{
-            const row=rows[0]||[]
-            return row[0]==='EDITION'&&!['false','0','no'].includes(String(row[4]??'true').toLowerCase())&&row[2]?[String(row[2])]:[]
-        })
+        let names:string[]
+        if(!codes.length){
+            const store=await readChampionshipStore(env)
+            names=store.editions.filter(edition=>edition.active).map(edition=>edition.name)
+        }else{
+            const data=await readChampionshipSheetRanges(env,codes.map(tab=>({tab,range:'A4:E4'})))
+            names=data.flatMap(rows=>{
+                const row=rows[0]||[]
+                return row[0]==='EDITION'&&!['false','0','no'].includes(String(row[4]??'true').toLowerCase())&&row[2]?[String(row[2])]:[]
+            })
+        }
         activeEditionNamesCache={value:names,expiresAt:Date.now()+60_000}
         return names
     })()
