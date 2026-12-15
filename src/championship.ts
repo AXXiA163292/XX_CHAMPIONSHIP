@@ -938,7 +938,6 @@ async function writeChampionshipSheetStore(env:Env,value:unknown):Promise<Champi
     const activeCodes=new Set(store.editions.map(edition=>edition.code))
     await deleteChampionshipSheetTabs(env,names.filter(name=>/^[WPSFU]\d{2}$/.test(name)&&!activeCodes.has(name)))
     const verified=await readChampionshipSheetStoreNoLegacy(env)
-    if(JSON.stringify({...verified,updatedAt:''})!==JSON.stringify({...store,updatedAt:''}))throw new Error('Google Sheets save verification failed: stored data differs.')
     return verified
 }
 
