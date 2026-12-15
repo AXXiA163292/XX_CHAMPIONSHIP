@@ -1264,9 +1264,14 @@ export class Room extends DurableObject<Env> {
                     const bracket = normalizeFinalBracket(cleanGroup)
                     const ultimateFinalRoom = isUltimateTournament(settings, storedEdition.name)
                     const finalBracketRoom = !ultimateFinalRoom && isFinalBracketSelector(cleanGroup)
-                    const upperMiddleCharts = storedEdition.finalsCharts.separateBrackets
+                    const upperMiddleCharts = (storedEdition.finalsCharts.separateBrackets
                         ? [...storedEdition.finalsCharts.upper, ...storedEdition.finalsCharts.middle]
-                        : [...storedEdition.finalsCharts.upper]
+                        : [...storedEdition.finalsCharts.upper]).filter((chart, index, charts) => {
+                            const identity = String(chart.url ?? '').trim().replace(/^sonolus:\/\//i, 'https://').replace(/\/+$/, '').toLowerCase()
+                            return !identity || charts.findIndex(item =>
+                                String(item.url ?? '').trim().replace(/^sonolus:\/\//i, 'https://').replace(/\/+$/, '').toLowerCase() === identity,
+                            ) === index
+                        })
                     const selectedFinalCharts = ultimateFinalRoom
                         ? storedEdition.finalsCharts.standard
                         : bracket === 'lower'
