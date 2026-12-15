@@ -111,7 +111,6 @@ export async function readUserDirectory(env: Env): Promise<UserDirectoryStore> {
             await bucket!.delete(USER_DIRECTORY_KEY)
             return migrated
         }
-        await replaceChampionshipSheetTabs(env, { Users: userSheetRows(normalizeUserDirectory(null)) })
         return normalizeUserDirectory(null)
     }
 
