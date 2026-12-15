@@ -798,7 +798,7 @@ function championshipToSheetTabs(store: ChampionshipStore) {
     const results: (string | number | boolean)[][] = [['Edition','Handle','Result ID','Phase','Label','Value','Note','Updated At']]
     const scores: (string | number | boolean)[][] = [['Edition','Handle','Chart ID','PP','Great','Good','Miss','Combo']]
     for (const edition of store.editions) {
-        editions.push([edition.code,edition.name,edition.theme,edition.active,edition.createdAt,edition.updatedAt,JSON.stringify(edition.periods),JSON.stringify({enabled:edition.qualification.enabled}),JSON.stringify({enabled:edition.groupStage.enabled}),JSON.stringify({separateBrackets:edition.finalsCharts.separateBrackets,middleEnabled:edition.finalsCharts.middleEnabled}),JSON.stringify(edition.chartVisibility || {})])
+        editions.push([edition.code,edition.name,edition.theme,edition.active,edition.createdAt,edition.updatedAt,JSON.stringify(edition.periods),JSON.stringify({enabled:edition.qualification.enabled}),JSON.stringify({enabled:edition.groupStage.enabled}),JSON.stringify({separateBrackets:edition.finalsCharts.separateBrackets,middleEnabled:edition.finalsCharts.middleEnabled}),edition.chartVisibility ? JSON.stringify(edition.chartVisibility) : ''])
         const addCharts = (phase: string, set: string, bracket: string, list: ChampionshipChart[]) => list.forEach((chart,index) => {
             const row = charts.length + 1
             charts.push([edition.code,phase,set,bracket,index+1,chart.id,chart.title,chart.url,chart.jacketUrl,chart.jacketUrl ? '=IF(I'+row+'="","",IMAGE(I'+row+'))' : '',chart.artists || '',chart.author || '',chart.difficulty || '',chart.rating ?? '',chart.description || '',chart.noteCount ?? '',chart.previewUrl || '',JSON.stringify(chart.alternateUrls || []),JSON.stringify(chart.alternateCharts || [])])
@@ -839,7 +839,7 @@ async function readChampionshipSheetStore(env: Env): Promise<ChampionshipStore> 
             qualification:{enabled:cellJson<{enabled?:boolean}>(row[7],{}).enabled === true,A:[],B:[]},
             groupStage:{enabled:cellJson<{enabled?:boolean}>(row[8],{}).enabled === true,A:[],B:[]},
             finalsCharts:{...cellJson(row[9],{separateBrackets:false,middleEnabled:false}),standard:[],upper:[],middle:[],lower:[]},
-            groups:[],participants:[],chartVisibility:cellJson(row[10],{}),
+            groups:[],participants:[],chartVisibility:cellJson(row[10],null),
         })
     }
     for (const row of cr.slice(1)) {
