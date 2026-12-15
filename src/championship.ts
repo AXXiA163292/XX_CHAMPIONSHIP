@@ -956,13 +956,7 @@ async function readChampionshipSheetStore(env:Env):Promise<ChampionshipStore>{
         if(legacyRows.length>1){
             const legacy=await readLegacyChampionshipSheetStore(env)
             const saved=await writeChampionshipSheetStore(env,legacy)
-            await setChampionshipSystemValue(env,'Championship Migrated','TRUE')
-            await championshipObject(env).clearStore()
-            if(env.COMMUNITY_BUCKET){
-                await Promise.all([env.COMMUNITY_BUCKET.delete(CHAMPIONSHIP_STORE_KEY),env.COMMUNITY_BUCKET.delete(CHAMPIONSHIP_MIGRATION_KEY),env.COMMUNITY_BUCKET.delete(CHAMPIONSHIP_BACKUP_KEY)])
-                const remaining=await Promise.all([env.COMMUNITY_BUCKET.get(CHAMPIONSHIP_STORE_KEY),env.COMMUNITY_BUCKET.get(CHAMPIONSHIP_MIGRATION_KEY),env.COMMUNITY_BUCKET.get(CHAMPIONSHIP_BACKUP_KEY)])
-                if(remaining.some(Boolean))throw new Error('Legacy Championship copies could not be fully removed from R2.')
-            }
+            await removeLegacyChampionshipCopies(env)
             await deleteChampionshipSheetTabs(env,legacyNames)
             return saved
         }
@@ -1003,6 +997,17 @@ async function readChampionshipSheetStoreNoLegacy(env:Env):Promise<ChampionshipS
     return store
 }
 
+async function removeLegacyChampionshipCopies(env:Env):Promise<void>{
+    await championshipObject(env).clearStore()
+    const bucket=env.COMMUNITY_BUCKET
+    if(bucket){
+        await Promise.all([bucket.delete(CHAMPIONSHIP_STORE_KEY),bucket.delete(CHAMPIONSHIP_MIGRATION_KEY),bucket.delete(CHAMPIONSHIP_BACKUP_KEY)])
+        const remaining=await Promise.all([bucket.get(CHAMPIONSHIP_STORE_KEY),bucket.get(CHAMPIONSHIP_MIGRATION_KEY),bucket.get(CHAMPIONSHIP_BACKUP_KEY)])
+        if(remaining.some(Boolean))throw new Error('Legacy Championship copies could not be fully removed from R2.')
+    }
+    await setChampionshipSystemValue(env,'Championship Migrated','TRUE')
+}
+
 async function migrateChampionshipToSheets(env:Env):Promise<ChampionshipStore>{
     const bucket=env.COMMUNITY_BUCKET
     if(!bucket)throw new Error('COMMUNITY_BUCKET is required for the initial Championship migration.')
@@ -1010,16 +1015,7 @@ async function migrateChampionshipToSheets(env:Env):Promise<ChampionshipStore>{
     const object=await bucket.get(CHAMPIONSHIP_STORE_KEY)
     const source=object?normalizeChampionshipStore(await object.json<unknown>()):normalizeChampionshipStore(null)
     const saved=await writeChampionshipSheetStore(env,source)
-    await setChampionshipSystemValue(env,'Championship Migrated','TRUE')
-    const userRows=await readChampionshipSheetTab(env,'User')
-    const systemStart=userRows.findIndex(row=>row[0]==='SYSTEM')
-    const usersStart=userRows.findIndex(row=>row[0]==='USERS')
-    const marker=userRows.slice(systemStart+2,usersStart>systemStart?usersStart:undefined).some(row=>row[0]==='Championship Migrated'&&String(row[1]).toLowerCase()==='true')
-    if(!marker)throw new Error('Championship migration marker could not be verified. Legacy data was retained.')
-    await championshipObject(env).clearStore()
-    await Promise.all([bucket.delete(CHAMPIONSHIP_STORE_KEY),bucket.delete(CHAMPIONSHIP_MIGRATION_KEY),bucket.delete(CHAMPIONSHIP_BACKUP_KEY)])
-    const remaining=await Promise.all([bucket.get(CHAMPIONSHIP_STORE_KEY),bucket.get(CHAMPIONSHIP_MIGRATION_KEY),bucket.get(CHAMPIONSHIP_BACKUP_KEY)])
-    if(remaining.some(Boolean))throw new Error('Championship migration completed in Sheets, but legacy R2 data could not be fully deleted.')
+    await removeLegacyChampionshipCopies(env)
     return saved
 }
 
@@ -1029,11 +1025,16 @@ async function loadChampionshipStore(env:Env):Promise<ChampionshipStore>{
     const names=await listChampionshipSheetNames(env)
     const legacyExists=names.includes('Editions')&&(await readChampionshipSheetTab(env,'Editions')).length>1
     const editionExists=names.some(name=>/^[WPSFU]\d{2}$/.test(name))
-    if(legacyExists||editionExists)return readChampionshipSheetStore(env)
     const userRows=await readChampionshipSheetTab(env,'User')
     const systemStart=userRows.findIndex(row=>row[0]==='SYSTEM')
     const usersStart=userRows.findIndex(row=>row[0]==='USERS')
     const migrated=userRows.slice(systemStart+2,usersStart>systemStart?usersStart:undefined).some(row=>row[0]==='Championship Migrated'&&String(row[1]).toLowerCase()==='true')
+    if(legacyExists)return readChampionshipSheetStore(env)
+    if(editionExists){
+        const store=await readChampionshipSheetStore(env)
+        if(!migrated)await removeLegacyChampionshipCopies(env)
+        return store
+    }
     return migrated?readChampionshipSheetStore(env):migrateChampionshipToSheets(env)
 }
 
