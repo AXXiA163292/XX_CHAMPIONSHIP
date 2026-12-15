@@ -786,7 +786,12 @@ async function migrateChampionshipToCommunityBucket(env: Env): Promise<void> {
     })
 }
 
-const sheetsEnabled = (env: Env): boolean => Boolean(env.GOOGLE_SHEETS_SPREADSHEET_ID && env.GOOGLE_SERVICE_ACCOUNT_EMAIL && env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY)
+const sheetsEnabled = (env: Env): boolean => {
+    if (!env.GOOGLE_SERVICE_ACCOUNT_EMAIL || !env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY) {
+        throw new Error('Google Sheets is the Championship source of truth. Configure GOOGLE_SERVICE_ACCOUNT_EMAIL and GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY in the Worker before using Championship.')
+    }
+    return true
+}
 const cellJson = <T>(value: string | undefined, fallback: T): T => { try { return value ? JSON.parse(value) as T : fallback } catch { return fallback } }
 const cellNumber = (value: string | undefined): number | null => { if (!value?.trim()) return null; const n = Number(value); return Number.isFinite(n) ? n : null }
 
