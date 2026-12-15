@@ -1002,42 +1002,38 @@ async function readChampionshipSheetStoreNoLegacy(env:Env):Promise<ChampionshipS
     return store
 }
 
-async function migrateChampionshipToSheets(env: Env): Promise<ChampionshipStore> {
-    const bucket = env.COMMUNITY_BUCKET
-    if (!bucket) throw new Error('COMMUNITY_BUCKET is required for the initial Championship migration.')
+async function migrateChampionshipToSheets(env:Env):Promise<ChampionshipStore>{
+    const bucket=env.COMMUNITY_BUCKET
+    if(!bucket)throw new Error('COMMUNITY_BUCKET is required for the initial Championship migration.')
     await migrateChampionshipToCommunityBucket(env)
-    const object = await bucket.get(CHAMPIONSHIP_STORE_KEY)
-    const source = object ? normalizeChampionshipStore(await object.json<unknown>()) : normalizeChampionshipStore(null)
-    const saved = await writeChampionshipSheetStore(env,source)
-    await setChampionshipSystemValue(env, 'Championship Migrated', 'TRUE')
-    const systemRows = await readChampionshipSheetTab(env, 'System')
-    if (!systemRows.slice(1).some(row => row[0] === 'Championship Migrated' && String(row[1]).toLowerCase() === 'true')) throw new Error('Championship migration marker could not be verified. Legacy data was retained.')
+    const object=await bucket.get(CHAMPIONSHIP_STORE_KEY)
+    const source=object?normalizeChampionshipStore(await object.json<unknown>()):normalizeChampionshipStore(null)
+    const saved=await writeChampionshipSheetStore(env,source)
+    await setChampionshipSystemValue(env,'Championship Migrated','TRUE')
+    const userRows=await readChampionshipSheetTab(env,'User')
+    const systemStart=userRows.findIndex(row=>row[0]==='SYSTEM')
+    const usersStart=userRows.findIndex(row=>row[0]==='USERS')
+    const marker=userRows.slice(systemStart+2,usersStart>systemStart?usersStart:undefined).some(row=>row[0]==='Championship Migrated'&&String(row[1]).toLowerCase()==='true')
+    if(!marker)throw new Error('Championship migration marker could not be verified. Legacy data was retained.')
     await championshipObject(env).clearStore()
     await Promise.all([bucket.delete(CHAMPIONSHIP_STORE_KEY),bucket.delete(CHAMPIONSHIP_MIGRATION_KEY),bucket.delete(CHAMPIONSHIP_BACKUP_KEY)])
-    const remaining = await Promise.all([bucket.get(CHAMPIONSHIP_STORE_KEY),bucket.get(CHAMPIONSHIP_MIGRATION_KEY),bucket.get(CHAMPIONSHIP_BACKUP_KEY)])
-    if (remaining.some(Boolean)) throw new Error('Championship migration completed in Sheets, but legacy R2 data could not be fully deleted.')
+    const remaining=await Promise.all([bucket.get(CHAMPIONSHIP_STORE_KEY),bucket.get(CHAMPIONSHIP_MIGRATION_KEY),bucket.get(CHAMPIONSHIP_BACKUP_KEY)])
+    if(remaining.some(Boolean))throw new Error('Championship migration completed in Sheets, but legacy R2 data could not be fully deleted.')
     return saved
 }
 
-async function loadChampionshipStore(env: Env): Promise<ChampionshipStore> {
-    if (sheetsEnabled(env)) {
-        await ensureChampionshipSheets(env)
-        const rows = await readChampionshipSheetTab(env,'Editions')
-        if (rows.length > 1) return readChampionshipSheetStore(env)
-        const systemRows = await readChampionshipSheetTab(env, 'System')
-        const migrated = systemRows.slice(1).some(row => row[0] === 'Championship Migrated' && String(row[1]).toLowerCase() === 'true')
-        return migrated ? readChampionshipSheetStore(env) : migrateChampionshipToSheets(env)
-    }
-    const bucket = env.COMMUNITY_BUCKET
-    if (!bucket) throw new Error('COMMUNITY_BUCKET is not configured.')
-    await migrateChampionshipToCommunityBucket(env)
-    const object = await bucket.get(CHAMPIONSHIP_STORE_KEY)
-    if (!object) return normalizeChampionshipStore(null)
-    try { return normalizeChampionshipStore(await object.json<unknown>()) }
-    catch (error) {
-        console.error('[Championship] Could not read Championship store:',error)
-        throw new Error('Could not read Championship data from the community store.')
-    }
+async function loadChampionshipStore(env:Env):Promise<ChampionshipStore>{
+    sheetsEnabled(env)
+    await ensureChampionshipSheets(env)
+    const names=await listChampionshipSheetNames(env)
+    const legacyExists=names.includes('Editions')&&(await readChampionshipSheetTab(env,'Editions')).length>1
+    const editionExists=names.some(name=>/^[WSUF]\\d{2}$/.test(name))
+    if(legacyExists||editionExists)return readChampionshipSheetStore(env)
+    const userRows=await readChampionshipSheetTab(env,'User')
+    const systemStart=userRows.findIndex(row=>row[0]==='SYSTEM')
+    const usersStart=userRows.findIndex(row=>row[0]==='USERS')
+    const migrated=userRows.slice(systemStart+2,usersStart>systemStart?usersStart:undefined).some(row=>row[0]==='Championship Migrated'&&String(row[1]).toLowerCase()==='true')
+    return migrated?readChampionshipSheetStore(env):migrateChampionshipToSheets(env)
 }
 
 let championshipStoreCache: { value: ChampionshipStore; expiresAt: number } | null = null
@@ -1061,7 +1057,7 @@ export async function readChampionshipStore(env: Env): Promise<ChampionshipStore
 export async function writeChampionshipStore(env: Env,value: unknown,baseUpdatedAt = ''): Promise<ChampionshipStore> {
     if (sheetsEnabled(env)) {
         await readChampionshipStore(env)
-        const saved = await writeChampionshipSheetStore(env,value,baseUpdatedAt)
+        const saved = await writeChampionshipSheetStore(env,value)
         championshipStoreCache = { value: saved, expiresAt: Date.now() + 60_000 }
         activeEditionNamesCache = null
         return saved
@@ -1082,7 +1078,7 @@ export async function removeChampionshipQualificationChart(env: Env,editionCode:
         while (charts.length <= index) charts.push({id:'chart-'+set+'-'+(charts.length+1),url:'',title:'',jacketUrl:''})
         const existing = charts[index]!
         charts[index] = {...existing,id:existing.id || 'chart-'+set+'-'+(index+1),url:'',title:'',jacketUrl:'',artists:'',author:'',difficulty:'',rating:null,description:'',noteCount:null,previewUrl:'',alternateUrls:[],alternateCharts:[]}
-        const saved = await writeChampionshipSheetStore(env,store,store.updatedAt)
+        const saved = await writeChampionshipSheetStore(env,store)
         championshipStoreCache = { value: saved, expiresAt: Date.now() + 60_000 }
         activeEditionNamesCache = null
         return saved
@@ -1094,27 +1090,16 @@ export async function removeChampionshipQualificationChart(env: Env,editionCode:
 let activeEditionNamesCache: { value: string[]; expiresAt: number } | null = null
 let activeEditionNamesPending: Promise<string[]> | null = null
 
-export async function readActiveChampionshipEditionNames(env: Env): Promise<string[]> {
-    if (activeEditionNamesCache && Date.now() < activeEditionNamesCache.expiresAt) {
-        return [...activeEditionNamesCache.value]
-    }
-    if (activeEditionNamesPending) return [...await activeEditionNamesPending]
-    activeEditionNamesPending = (async () => {
-        sheetsEnabled(env)
-        await ensureChampionshipSheets(env)
-        const rows = await readChampionshipSheetTab(env, 'Editions')
-        const names = rows.slice(1)
-            .filter(row => row[0]?.trim() && !['false', '0', 'no'].includes(String(row[3] ?? 'true').trim().toLowerCase()))
-            .map(row => String(row[1] ?? '').trim())
-            .filter(Boolean)
-        activeEditionNamesCache = { value: names, expiresAt: Date.now() + 60_000 }
+export async function readActiveChampionshipEditionNames(env:Env):Promise<string[]>{
+    if(activeEditionNamesCache&&Date.now()<activeEditionNamesCache.expiresAt)return [...activeEditionNamesCache.value]
+    if(activeEditionNamesPending)return [...await activeEditionNamesPending]
+    activeEditionNamesPending=(async()=>{
+        const store=await readChampionshipStore(env)
+        const names=store.editions.filter(edition=>edition.active).map(edition=>edition.name)
+        activeEditionNamesCache={value:names,expiresAt:Date.now()+60_000}
         return names
     })()
-    try {
-        return [...await activeEditionNamesPending]
-    } finally {
-        activeEditionNamesPending = null
-    }
+    try{return [...await activeEditionNamesPending]}finally{activeEditionNamesPending=null}
 }
 
 export async function readChampionshipEditions(env: Env): Promise<ChampionshipEdition[]> {
