@@ -413,8 +413,8 @@ border-top:1px solid var(--accent);background:var(--accent);box-shadow:0 -5px 20
 .championship-url-slot .championship-url-clear{grid-column:1;grid-row:1;}
 .championship-url-slot .championship-url-paste{grid-column:1;grid-row:2;}
 .championship-url-slot .championship-url-reset{grid-column:2;grid-row:1;justify-self:start;}
-.championship-url-slot .championship-url-input{grid-column:2;grid-row:2;width:100%;height:29px;min-height:29px;max-height:29px;align-self:stretch;box-sizing:border-box;padding:5px 8px;border:1px solid var(--season-border,var(--line));border-radius:5px;background:var(--season-sheet,var(--surface));color:var(--season-ink,var(--ink));font-size:10px;}
-.championship-url-slot button{display:inline-flex;align-items:center;justify-content:center;width:29px;min-width:29px;height:29px;min-height:29px;padding:0;border:1px solid var(--season-border,var(--line));border-radius:4px;background:var(--season-sheet,var(--surface));color:var(--season-ink,var(--ink));cursor:pointer;}
+.championship-url-slot .championship-url-input{grid-column:2;grid-row:2;width:100%;height:29px;min-height:29px;max-height:29px;align-self:stretch;box-sizing:border-box;padding:5px 8px;border:1px solid #c9c9c9;border-radius:5px;background:#fff;color:#222;font-size:10px;}
+.championship-url-slot button{display:inline-flex;align-items:center;justify-content:center;width:29px;min-width:29px;height:29px;min-height:29px;padding:0;border:1px solid currentColor;border-radius:4px;background:color-mix(in srgb,currentColor 13%,transparent);color:inherit;cursor:pointer;}
 .championship-url-slot .championship-url-clear{grid-column:1;grid-row:1;border-radius:3px;}
 .championship-url-slot .championship-url-reset{width:auto;min-width:29px;padding:0 9px;font-size:10px;font-weight:800;}
 .championship-url-slot:not(:has(.championship-url-paste)) .championship-url-reset{grid-column:1;grid-row:1;}
