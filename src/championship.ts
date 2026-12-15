@@ -252,7 +252,7 @@ const cleanParticipant = (value: unknown, legacyLowerBracket = false): Champions
         handle,
         displayName: cleanText(raw.displayName, 48),
         groupId: cleanText(raw.groupId, 32),
-        finalsBracket: finalsBracket === 'upper' || finalsBracket === 'middle' || finalsBracket === 'lower' ? finalsBracket : ''
+        finalsBracket: finalsBracket === 'upper' || finalsBracket === 'middle' || finalsBracket === 'lower' ? finalsBracket : '',
         skill: skill !== null && Number.isFinite(skill) && skill >= 0
             ? Math.min(skill, 100000)
             : null,
@@ -281,6 +281,7 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
     const raw = value as Record<string, unknown>
     const code = cleanText(raw.code, 8).toUpperCase()
     const name = cleanText(raw.name, 80)
+    const ultimateEdition = /\bULTIMATE\b/i.test(name) || cleanText(raw.theme, 120).toUpperCase() === 'ULTIMATE'
 
     if (!/^[A-Z][A-Z0-9]{1,7}$/.test(code) || !name) return null
 
@@ -321,6 +322,7 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
         .map(entry => cleanParticipant(entry, !hasMiddleBracketSchema))
         .filter((participant): participant is ChampionshipParticipant => participant !== null)
         .slice(0, 1000)
+    if (ultimateEdition) participants.forEach(participant => { participant.finalsBracket = '' })
     const finalsPeriod = cleanPeriod(periodsRaw.finals) as FinalsPeriod
     const finalsRawPeriod = periodsRaw.finals && typeof periodsRaw.finals === 'object'
         ? periodsRaw.finals as Record<string, unknown>
@@ -364,6 +366,10 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
             finalsPeriod.lowerBracket.endsAt = new Date(earliestLowerStart + duration).toISOString()
         }
     }
+    if (ultimateEdition) {
+        delete finalsPeriod.middleBracket
+        delete finalsPeriod.lowerBracket
+    }
     const chartVisibilityRaw = raw.chartVisibility && typeof raw.chartVisibility === 'object'
         ? raw.chartVisibility as Record<string, unknown>
         : null
@@ -388,10 +394,10 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
         qualification: cleanSets(raw.qualification, 6, 2),
         groupStage: cleanSets(raw.groupStage, 6, 0),
         finalsCharts: {
-            separateBrackets: finalsRaw.separateBrackets === true,
+            separateBrackets: !ultimateEdition && finalsRaw.separateBrackets === true,
             standard: cleanCharts(finalsRaw.standard, 6),
-            upper: cleanCharts(finalsRaw.upper, 4),
-            middle: hasMiddleBracketSchema
+            upper: ultimateEdition ? [] : cleanCharts(finalsRaw.upper, 4),
+            middle: ultimateEdition ? [] : hasMiddleBracketSchema
                 ? cleanCharts(finalsRaw.middle, 4)
                 : Array.from({ length: Math.max(cleanCharts(finalsRaw.standard, 4).length, cleanCharts(finalsRaw.lower, 4).length) }, (_, index) => {
                     const standard = cleanCharts(finalsRaw.standard, 4)[index]
@@ -403,7 +409,7 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
                         jacketUrl: '',
                     }
                 }),
-            lower: hasMiddleBracketSchema ? cleanCharts(finalsRaw.lower, 6) : [],
+            lower: ultimateEdition || !hasMiddleBracketSchema ? [] : cleanCharts(finalsRaw.lower, 6),
         },
         groups,
         participants,
