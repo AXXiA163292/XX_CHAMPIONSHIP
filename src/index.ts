@@ -28,7 +28,7 @@ export { Lobby } from './lobby.ts'
 export { Chat } from './chat.ts'
 export { Ranking } from './rankma-index.ts'
 export { Championship } from './championship.ts'
-import { handleForDiscordId, isRegistered, seasonById } from './ranking.ts'
+import { handleForDiscordId, seasonById } from './ranking.ts'
 import { readChampionshipStore, writeChampionshipStore, normalizeChampionshipStore, readActiveChampionshipEditionNames, removeChampionshipQualificationChart } from './championship.ts'
 import { readUserDirectory, writeUserDirectory, normalizeUserDirectory } from './users.ts'
 import { CHAMPIONSHIP_SPREADSHEET_ID, googleSheetsRequest } from './google-sheets.ts'
@@ -3177,7 +3177,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
 
             let title: string | undefined
 
-            if (session && isRegistered(session.user.handle, await readRegisteredUsers(env))) {
+            if (session) {
                 const position = await rankingStub(env)
                     .playerPosition(session.user.handle)
                     .catch((error) => {
@@ -3185,14 +3185,16 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                         return { rank: null, index: 0 }
                     })
 
-                const username = (
-                    session.user.name.trim() || session.user.handle
-                ).replace(/[\r\n]+/g, ' ')
+                if (position.rank !== null || position.index > 0) {
+                    const username = (
+                        session.user.name.trim() || session.user.handle
+                    ).replace(/[\r\n]+/g, ' ')
 
-                                title = [
-                    `Hi ${username}!`,
-                    `Ranking ${position.rank ?? 'N/A'} • !NDEX ${position.index}`,
-                ].join('\n')
+                    title = [
+                        `Hi ${username}!`,
+                        `Ranking ${position.rank ?? 'N/A'} • !NDEX ${position.index}`,
+                    ].join('\n')
+                }
             }
 
             return json({
