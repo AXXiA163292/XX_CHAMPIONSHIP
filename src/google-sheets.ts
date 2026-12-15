@@ -33,7 +33,7 @@ function privateKeyBytes(pem: string): Uint8Array {
 async function accessToken(env: Env): Promise<string> {
     if (cachedToken && Date.now() < cachedTokenExpiresAt - 60_000) return cachedToken
     const email = String(env.GOOGLE_SERVICE_ACCOUNT_EMAIL || '').trim()
-    const privateKey = String(env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY || '').replace(/\\n/g, '\n')
+    const privateKey = String(env.GOOGLE_SERVICE_ACCOUNT_KEY || env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY || '').replace(/\\n/g, '\n')
     if (!email || !privateKey) throw new Error('Google Sheets service-account credentials are missing.')
 
     const now = Math.floor(Date.now() / 1000)
