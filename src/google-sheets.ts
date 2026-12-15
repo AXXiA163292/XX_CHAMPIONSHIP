@@ -160,6 +160,23 @@ export async function readChampionshipSheetTab(env: Env, tab: keyof typeof CHAMP
     return (result.values || []).map(row => row.map(value => String(value ?? '')))
 }
 
+export async function readChampionshipSheetTabs(
+    env: Env,
+    tabs: (keyof typeof CHAMPIONSHIP_SHEETS)[],
+): Promise<Partial<Record<keyof typeof CHAMPIONSHIP_SHEETS, string[][]>>> {
+    if (!tabs.length) return {}
+    const ranges = tabs.map(tab => 'ranges=' + encodeURIComponent("'" + tab.replace(/'/g, "''") + "'!A:Z")).join('&')
+    const result = await googleSheetsRequest<{ valueRanges?: { values?: (string | number | boolean)[][] }[] }>(
+        env,
+        '/values:batchGet?' + ranges + '&valueRenderOption=UNFORMATTED_VALUE',
+    )
+    const output: Partial<Record<keyof typeof CHAMPIONSHIP_SHEETS, string[][]>> = {}
+    tabs.forEach((tab, index) => {
+        output[tab] = (result.valueRanges?.[index]?.values || []).map(row => row.map(value => String(value ?? '')))
+    })
+    return output
+}
+
 export async function replaceChampionshipSheetTabs(
     env: Env,
     tabs: Partial<Record<keyof typeof CHAMPIONSHIP_SHEETS, (string | number | boolean)[][]>>,
