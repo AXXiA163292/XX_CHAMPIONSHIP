@@ -531,7 +531,7 @@ export function normalizeChampionshipStore(value: unknown): ChampionshipStore {
 }
 
 export function editionCodeFromName(name: string): string | null {
-    const match = /^(WINTER|SPRING|SUMMER|FALL|AUTUMN)\s+(20\d{2})$/i.exec(name.trim())
+    const match = /^(WINTER|SPRING|SUMMER|FALL|AUTUMN|ULTIMATE)\s+(20\d{2})$/i.exec(name.trim())
     if (!match) return null
 
     const prefix: Record<string, string> = {
@@ -547,7 +547,7 @@ export function editionCodeFromName(name: string): string | null {
 }
 
 export function editionNameFromCode(code: string): string {
-    const match = /^([WSUF])(\d{2})$/i.exec(code.trim())
+    const match = /^([WPSFU])(\d{2})$/i.exec(code.trim())
     if (!match) return code.trim().toUpperCase()
 
     const name: Record<string, string> = {
@@ -965,7 +965,7 @@ async function readChampionshipSheetStore(env:Env):Promise<ChampionshipStore>{
             return legacy
         }
     }
-    const codes=names.filter(name=>/^[WSUF]\d{2}$/.test(name))
+    const codes=names.filter(name=>/^[WPSFU]\d{2}$/.test(name))
     const tabs=await readChampionshipSheetTabs(env,codes)
     const editions=codes.flatMap(code=>{const edition=readEditionSheet(code,tabs[code]||[]);return edition?[edition]:[]})
     const store=normalizeChampionshipStore({editions})
@@ -985,7 +985,7 @@ async function writeChampionshipSheetStore(env:Env,value:unknown):Promise<Champi
     if(Object.keys(output).length)await replaceChampionshipSheetTabs(env,output)
     const names=await listChampionshipSheetNames(env)
     const activeCodes=new Set(store.editions.map(edition=>edition.code))
-    await deleteChampionshipSheetTabs(env,names.filter(name=>/^[WSUF]\d{2}$/.test(name)&&!activeCodes.has(name)))
+    await deleteChampionshipSheetTabs(env,names.filter(name=>/^[WPSFU]\d{2}$/.test(name)&&!activeCodes.has(name)))
     const verified=await readChampionshipSheetStoreNoLegacy(env)
     if(JSON.stringify({...verified,updatedAt:''})!==JSON.stringify({...store,updatedAt:''}))throw new Error('Google Sheets save verification failed: stored data differs.')
     return verified
@@ -993,7 +993,7 @@ async function writeChampionshipSheetStore(env:Env,value:unknown):Promise<Champi
 
 async function readChampionshipSheetStoreNoLegacy(env:Env):Promise<ChampionshipStore>{
     const names=await listChampionshipSheetNames(env)
-    const codes=names.filter(name=>/^[WSUF]\d{2}$/.test(name))
+    const codes=names.filter(name=>/^[WPSFU]\d{2}$/.test(name))
     const tabs=await readChampionshipSheetTabs(env,codes)
     const editions=codes.flatMap(code=>{const edition=readEditionSheet(code,tabs[code]||[]);return edition?[edition]:[]})
     const store=normalizeChampionshipStore({editions})
@@ -1026,7 +1026,7 @@ async function loadChampionshipStore(env:Env):Promise<ChampionshipStore>{
     await ensureChampionshipSheets(env)
     const names=await listChampionshipSheetNames(env)
     const legacyExists=names.includes('Editions')&&(await readChampionshipSheetTab(env,'Editions')).length>1
-    const editionExists=names.some(name=>/^[WSUF]\d{2}$/.test(name))
+    const editionExists=names.some(name=>/^[WPSFU]\d{2}$/.test(name))
     if(legacyExists||editionExists)return readChampionshipSheetStore(env)
     const userRows=await readChampionshipSheetTab(env,'User')
     const systemStart=userRows.findIndex(row=>row[0]==='SYSTEM')
