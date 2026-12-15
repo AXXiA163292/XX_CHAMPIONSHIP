@@ -1474,8 +1474,12 @@ var latestFinalEnd=Math.max(Date.parse(upperPeriod.endsAt||''),separateMiddle?Da
 if(!Number.isFinite(lowerStarts)&&Number.isFinite(latestFinalEnd)){lowerPeriod.startsAt=new Date(latestFinalEnd+30*60*1000).toISOString();lowerPeriod.endsAt=new Date(latestFinalEnd+60*60*1000).toISOString();}
 }
 fs.standard=[];fs.upper=upperCharts;fs.middle=separateMiddle?middleCharts:upperCharts;fs.lower=lowerCharts;fs.separateBrackets=separateMiddle;fs.middleEnabled=separateMiddle;
+if(separateMiddle){
 finalSets.push({title:'Upper Bracket',charts:upperCharts,period:upperPeriod});
-finalSets.push({title:'Middle Bracket',charts:middleCharts,period:separateMiddle?middlePeriod:null});
+finalSets.push({title:'Middle Bracket',charts:middleCharts,period:middlePeriod});
+}else{
+finalSets.push({title:'Upper Brackets',charts:upperCharts,period:upperPeriod});
+}
 finalSets.push({title:'Lower Bracket',charts:lowerCharts,period:lowerPeriod});
 }
 var finalsEndTimes=[upperPeriod.endsAt,separateMiddle?middlePeriod.endsAt:upperPeriod.endsAt,lowerPeriod.endsAt].map(function(value){return Date.parse(value||'');}).filter(Number.isFinite),finalsEnded=finalsEndTimes.length?Math.max.apply(null,finalsEndTimes):NaN;
