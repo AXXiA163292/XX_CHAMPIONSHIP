@@ -228,20 +228,6 @@ export async function replaceChampionshipSheetTabs(env:Env,tabs:Record<string,(s
     if(requests.length)await googleSheetsRequest(env,':batchUpdate',{method:'POST',body:JSON.stringify({requests})})
 }
 
-export async function setChampionshipSystemValue(env: Env,key: string,value: string): Promise<void> {
-    const rows=await readChampionshipSheetTab(env,'User')
-    const marker=rows.findIndex(row=>row[0]==='SYSTEM')
-    const end=rows.findIndex((row,index)=>index>marker && row[0]==='USERS')
-    const systemRows=marker>=0?rows.slice(marker+2,end>marker?end:undefined):[]
-    const values=new Map<string,string>()
-    for(const row of systemRows) if(row[0]) values.set(row[0],row[1] || '')
-    values.set(key,value)
-    const userStart=end>=0?end+2:0
-    const userRows=userStart?rows.slice(userStart):[]
-    const output=[['XX! USER DIRECTORY'],[],['SYSTEM'],['Key','Value'],...Array.from(values,([k,v])=>[k,v]),[],['USERS'],USER_SHEET_HEADERS as unknown as string[],...userRows.slice(userRows[0]?.[0]==='Handle'?1:0)]
-    await replaceChampionshipSheetTabs(env,{User:output})
-}
-
 export async function listChampionshipSheetNames(env: Env): Promise<string[]> {
     return (await listSheetProperties(env)).map(sheet=>sheet.title)
 }
