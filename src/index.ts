@@ -1381,7 +1381,10 @@ export default {
                 const qualificationEnd = Date.parse(periods.qualification?.endsAt || '')
                 const qualificationStarted = Number.isFinite(qualificationStart) && now >= qualificationStart
                 const qualificationEnded = Number.isFinite(qualificationEnd) && now >= qualificationEnd
-                const finalsMoment = Date.parse(periods.finals?.endsAt || '')
+                const finalsEndTimes = [periods.finals?.endsAt, periods.finals?.middleBracket?.endsAt, periods.finals?.lowerBracket?.endsAt]
+                    .map(value => Date.parse(value || ''))
+                    .filter(Number.isFinite)
+                const finalsMoment = finalsEndTimes.length ? Math.max(...finalsEndTimes) : NaN
                 const finalsEnded = Number.isFinite(finalsMoment) && now >= finalsMoment
                 const ultimateEdition = (/\bULTIMATE\b/i.test(String(edition.name || '')) && /20\d{2}/.test(String(edition.name || ''))) || String(edition.theme || '').trim().toUpperCase() === 'ULTIMATE'
                 const publicEdition: any = {
@@ -1430,6 +1433,7 @@ export default {
                             ...edition.finalsCharts,
                             standard: hideSet(edition.finalsCharts?.standard),
                             upper: hideSet(edition.finalsCharts?.upper),
+                            middle: hideSet(edition.finalsCharts?.middle),
                             lower: hideSet(edition.finalsCharts?.lower),
                         }
                     }
@@ -1456,6 +1460,7 @@ export default {
                         ...publicEdition.finalsCharts,
                         standard: await resolveSet(publicEdition.finalsCharts.standard),
                         upper: await resolveSet(publicEdition.finalsCharts.upper),
+                        middle: await resolveSet(publicEdition.finalsCharts.middle),
                         lower: await resolveSet(publicEdition.finalsCharts.lower),
                     }
                 }
