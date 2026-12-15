@@ -93,6 +93,7 @@ export type ChampionshipEdition = {
     groupStage: ChampionshipChartSets
     finalsCharts: {
         separateBrackets: boolean
+        middleEnabled: boolean
         standard: ChampionshipChart[]
         upper: ChampionshipChart[]
         middle: ChampionshipChart[]
@@ -317,11 +318,13 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
         })
     const upperUrls = rawUpperFinalCharts.map(chart => String(chart.url || '').trim())
     const middleUrls = rawMiddleFinalCharts.map(chart => String(chart.url || '').trim())
-    const hasDistinctMiddleBracket = !ultimateEdition &&
-        finalsRaw.separateBrackets === true &&
-        upperUrls.some(Boolean) &&
-        middleUrls.some(Boolean) &&
-        upperUrls.some((url, index) => url !== middleUrls[index])
+    const hasDistinctMiddleBracket = !ultimateEdition && (
+        finalsRaw.middleEnabled === true ||
+        (finalsRaw.separateBrackets === true &&
+            upperUrls.some(Boolean) &&
+            middleUrls.some(Boolean) &&
+            upperUrls.some((url, index) => url !== middleUrls[index]))
+    )
     const upperFinalCharts = !upperUrls.some(Boolean) && middleUrls.some(Boolean)
         ? rawMiddleFinalCharts
         : rawUpperFinalCharts
@@ -429,6 +432,7 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
         groupStage: cleanSets(raw.groupStage, 6, 0),
         finalsCharts: {
             separateBrackets: hasDistinctMiddleBracket,
+            middleEnabled: hasDistinctMiddleBracket,
             standard: ultimateEdition ? standardFinalCharts : [],
             upper: ultimateEdition ? [] : upperFinalCharts,
             middle: ultimateEdition ? [] : middleFinalCharts,
