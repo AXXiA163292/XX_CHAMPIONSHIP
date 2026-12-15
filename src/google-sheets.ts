@@ -22,7 +22,7 @@ const base64url = (bytes: Uint8Array): string => {
 const encodeJson = (value: unknown): string => base64url(encoder.encode(JSON.stringify(value)))
 
 function privateKeyBytes(pem: string): Uint8Array {
-    const body = pem.replace('-----BEGIN PRIVATE KEY-----', '').replace('-----END PRIVATE KEY-----', '').replaceAll('\\n', '').replaceAll('\\r', '').replaceAll(' ', '')
+    const body = pem.replace('-----BEGIN PRIVATE KEY-----', '').replace('-----END PRIVATE KEY-----', '').replaceAll('\n', '').replaceAll('\r', '').replaceAll(' ', '')
     const binary = atob(body)
     return Uint8Array.from(binary, char => char.charCodeAt(0))
 }
