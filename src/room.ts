@@ -1029,10 +1029,12 @@ export class Room extends DurableObject<Env> {
             settings.title = defaultCustomRoomTitle(host.name)
         }
 
-        const championshipStore = await readChampionshipStore(this.env).catch((error) => {
-            console.error('[ROOM CONFIG] Could not load Championship editions:', error)
-            return null
-        })
+        const championshipStore = isOpenType(settings.type)
+            ? null
+            : await readChampionshipStore(this.env).catch((error) => {
+                console.error('[ROOM CONFIG] Could not load Championship editions:', error)
+                return null
+            })
         const allChampionshipEditions = championshipStore?.editions ?? []
         const championshipEditions = allChampionshipEditions.filter(edition => edition.active)
         const requestedName = (settings.edition || getLiveEdition()).trim().toUpperCase()
