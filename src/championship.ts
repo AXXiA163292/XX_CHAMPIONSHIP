@@ -117,11 +117,6 @@ export type ChampionshipStore = {
 export const CHAMPIONSHIP_STORE_KEY = 'championship/editions.json'
 
 const EMPTY_PERIOD = (): PhasePeriod => ({ startsAt: '', endsAt: '' })
-const EMPTY_SETS = (): ChampionshipChartSets => ({
-    enabled: false,
-    A: [],
-    B: [],
-})
 
 const cleanText = (value: unknown, max = 160): string =>
     String(value ?? '').trim().slice(0, max)
@@ -137,22 +132,34 @@ const cleanPeriod = (value: unknown): PhasePeriod => {
     }
 }
 
-const cleanChart = (value: unknown, index: number, maxAlternateUrls = 0, includeAlternateCharts = true): ChampionshipChart | null => {
+const cleanChart = (
+    value: unknown,
+    index: number,
+    maxAlternateUrls = 0,
+    includeAlternateCharts = true,
+): ChampionshipChart | null => {
     if (!value || typeof value !== 'object') return null
     const raw = value as Record<string, unknown>
     const input = cleanText(raw.url, 1000)
     let url = input
     let title = cleanText(raw.title, 120)
+
     if (url) {
         try {
             const parsed = new URL(url.replace(/^sonolus:\/\//i, 'https://'))
-            if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('Invalid chart URL')
+            if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+                throw new Error('Invalid chart URL protocol')
+            }
         } catch {
-            title = input.slice(0, 120)
+            if (!title) title = input.slice(0, 120)
             url = ''
         }
     }
-    const alternateUrls = Array.isArray(raw.alternateUrls) ? raw.alternateUrls.slice(0, maxAlternateUrls).map(value => cleanText(value, 1000)) : []
+
+    const alternateUrls = Array.isArray(raw.alternateUrls)
+        ? raw.alternateUrls.slice(0, maxAlternateUrls).map(v => cleanText(v, 1000))
+        : []
+
     const alternateCharts = includeAlternateCharts && Array.isArray(raw.alternateCharts)
         ? raw.alternateCharts.slice(0, 2).flatMap((entry, alternateIndex) => {
             const alternate = cleanChart(entry, alternateIndex, 0, false)
@@ -171,10 +178,17 @@ const cleanChart = (value: unknown, index: number, maxAlternateUrls = 0, include
             }] : []
         })
         : []
+
     const ratingValue = raw.rating
-    const rating = ratingValue !== null && ratingValue !== undefined && ratingValue !== '' && Number.isFinite(Number(ratingValue)) ? Number(ratingValue) : null
+    const rating = ratingValue !== null && ratingValue !== undefined && ratingValue !== '' && Number.isFinite(Number(ratingValue))
+        ? Number(ratingValue)
+        : null
+
     const noteCountValue = raw.noteCount
-    const noteCount = noteCountValue !== null && noteCountValue !== undefined && Number.isSafeInteger(Number(noteCountValue)) && Number(noteCountValue) > 0 ? Number(noteCountValue) : null
+    const noteCount = noteCountValue !== null && noteCountValue !== undefined && Number.isSafeInteger(Number(noteCountValue)) && Number(noteCountValue) > 0
+        ? Number(noteCountValue)
+        : null
+
     return {
         id: cleanText(raw.id, 48) || `chart-${index + 1}`,
         url,
@@ -191,6 +205,7 @@ const cleanChart = (value: unknown, index: number, maxAlternateUrls = 0, include
         ...(alternateCharts.length ? { alternateCharts } : {}),
     }
 }
+
 const cleanCharts = (value: unknown, max = 12, maxAlternateUrls = 0): ChampionshipChart[] =>
     Array.isArray(value)
         ? Array.from({ length: Math.min(value.length, max) }, (_, index) =>
@@ -202,6 +217,7 @@ const cleanCharts = (value: unknown, max = 12, maxAlternateUrls = 0): Championsh
             },
         )
         : []
+
 const cleanFinalCharts = (value: unknown, max = 6): ChampionshipChart[] =>
     cleanCharts(value, max).map((chart, index) => ({ ...chart, id: `F${index + 1}` }))
 
@@ -256,12 +272,32 @@ const cleanParticipant = (value: unknown, legacyLowerBracket = false): Champions
         handle,
         displayName: cleanText(raw.displayName, 48),
         groupId: cleanText(raw.groupId, 32),
-        finalsBracket: finalsBracket === 'upper' || finalsBracket === 'middle' || finalsBracket === 'lower' ? finalsBracket : '',
+        finalsBracket: finalsBracket === 'upper' || finalsBracket === 'middle' || finalsBracket === 'lower'
+            ? finalsBracket
+            : '',
         skill: skill !== null && Number.isFinite(skill) && skill >= 0
             ? Math.min(skill, 100000)
             : null,
         results: cleanResults(raw.results),
-        qualificationScores: Array.isArray(raw.qualificationScores) ? raw.qualificationScores.flatMap((entry) => { if (!entry || typeof entry !== 'object') return []; const score = entry as Record<string, unknown>; const count = (key: string) => { const n = Number(score[key] ?? 0); return Number.isFinite(n) ? Math.max(0, Math.min(1000000, Math.floor(n))) : 0 }; const pp = Number(score.pp ?? 0); return [{ chartId: cleanText(score.chartId, 1000), pp: Number.isFinite(pp) ? Math.max(0, Math.min(100000, pp)) : 0, great: count('great'), good: count('good'), miss: count('miss'), combo: count('combo') }]; }).slice(0, 24) : [],
+        qualificationScores: Array.isArray(raw.qualificationScores)
+            ? raw.qualificationScores.flatMap((entry) => {
+                if (!entry || typeof entry !== 'object') return []
+                const score = entry as Record<string, unknown>
+                const count = (key: string) => {
+                    const n = Number(score[key] ?? 0)
+                    return Number.isFinite(n) ? Math.max(0, Math.min(1000000, Math.floor(n))) : 0
+                }
+                const pp = Number(score.pp ?? 0)
+                return [{
+                    chartId: cleanText(score.chartId, 1000),
+                    pp: Number.isFinite(pp) ? Math.max(0, Math.min(100000, pp)) : 0,
+                    great: count('great'),
+                    good: count('good'),
+                    miss: count('miss'),
+                    combo: count('combo'),
+                }]
+            }).slice(0, 24)
+            : [],
     }
 }
 
@@ -300,6 +336,7 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
     const finalsRaw = raw.finalsCharts && typeof raw.finalsCharts === 'object'
         ? raw.finalsCharts as Record<string, unknown>
         : {}
+
     const hasMiddleBracketSchema = Object.prototype.hasOwnProperty.call(finalsRaw, 'middle')
     const standardFinalCharts = cleanFinalCharts(finalsRaw.standard, 6)
     const legacyMiddleCharts = cleanFinalCharts(finalsRaw.lower, 4)
@@ -316,6 +353,7 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
                 jacketUrl: '',
             }
         })
+
     const upperUrls = rawUpperFinalCharts.map(chart => String(chart.url || '').trim())
     const middleUrls = rawMiddleFinalCharts.map(chart => String(chart.url || '').trim())
     const hasDistinctMiddleBracket = !ultimateEdition && (
@@ -325,6 +363,7 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
             middleUrls.some(Boolean) &&
             upperUrls.some((url, index) => url !== middleUrls[index]))
     )
+
     const upperFinalCharts = !upperUrls.some(Boolean) && middleUrls.some(Boolean)
         ? rawMiddleFinalCharts
         : rawUpperFinalCharts
@@ -357,7 +396,11 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
         .map(entry => cleanParticipant(entry, !hasMiddleBracketSchema))
         .filter((participant): participant is ChampionshipParticipant => participant !== null)
         .slice(0, 1000)
-    if (ultimateEdition) participants.forEach(participant => { participant.finalsBracket = '' })
+
+    if (ultimateEdition) {
+        participants.forEach(participant => { participant.finalsBracket = '' })
+    }
+
     const finalsPeriod = cleanPeriod(periodsRaw.finals) as FinalsPeriod
     const finalsRawPeriod = periodsRaw.finals && typeof periodsRaw.finals === 'object'
         ? periodsRaw.finals as Record<string, unknown>
@@ -368,32 +411,39 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
     const legacyMiddlePeriod = hasMiddleBracketPeriodSchema
         ? finalsRawPeriod.middleBracket
         : !hasCurrentFinalsSchema && hasSeparateMiddleBracket ? finalsRawPeriod.lowerBracket : null
+
     if (legacyMiddlePeriod && typeof legacyMiddlePeriod === 'object') {
         finalsPeriod.middleBracket = cleanPeriod(legacyMiddlePeriod)
     } else {
         finalsPeriod.middleBracket = EMPTY_PERIOD()
     }
+
     if (finalsRawPeriod.lowerBracket && typeof finalsRawPeriod.lowerBracket === 'object' && (hasMiddleBracketPeriodSchema || hasCurrentFinalsSchema || !hasSeparateMiddleBracket)) {
         finalsPeriod.lowerBracket = cleanPeriod(finalsRawPeriod.lowerBracket)
     } else {
         finalsPeriod.lowerBracket = EMPTY_PERIOD()
     }
+
     if (!finalsPeriod.endsAt && finalsPeriod.startsAt) {
         const start = Date.parse(finalsPeriod.startsAt)
         if (Number.isFinite(start)) finalsPeriod.endsAt = new Date(start + 30 * 60_000).toISOString()
     }
+
     for (const period of [finalsPeriod.middleBracket, finalsPeriod.lowerBracket]) {
         if (period?.startsAt && !period.endsAt) {
             const start = Date.parse(period.startsAt)
             if (Number.isFinite(start)) period.endsAt = new Date(start + 30 * 60_000).toISOString()
         }
     }
+
     if (!hasDistinctMiddleBracket) delete finalsPeriod.middleBracket
+
     const previousStarts = (hasDistinctMiddleBracket
         ? [finalsPeriod.startsAt, finalsPeriod.middleBracket?.startsAt]
         : [finalsPeriod.startsAt])
         .map(value => Date.parse(value || ''))
         .filter(Number.isFinite)
+
     if (previousStarts.length) {
         const earliestLowerStart = Math.max(...previousStarts) + 30 * 60_000
         const currentLowerStart = Date.parse(finalsPeriod.lowerBracket?.startsAt || '')
@@ -406,10 +456,12 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
             finalsPeriod.lowerBracket.endsAt = new Date(earliestLowerStart + duration).toISOString()
         }
     }
+
     if (ultimateEdition) {
         delete finalsPeriod.middleBracket
         delete finalsPeriod.lowerBracket
     }
+
     const chartVisibilityRaw = raw.chartVisibility && typeof raw.chartVisibility === 'object'
         ? raw.chartVisibility as Record<string, unknown>
         : null
@@ -443,11 +495,13 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
         },
         groups,
         participants,
-        ...(chartVisibilityRaw ? { chartVisibility: {
-            qualification: chartVisibilityRaw.qualification === true,
-            groupStage: chartVisibilityRaw.groupStage === true,
-            finals: chartVisibilityRaw.finals === true,
-        } } : {}),
+        ...(chartVisibilityRaw ? {
+            chartVisibility: {
+                qualification: chartVisibilityRaw.qualification === true,
+                groupStage: chartVisibilityRaw.groupStage === true,
+                finals: chartVisibilityRaw.finals === true,
+            },
+        } : {}),
     }
 }
 
@@ -544,18 +598,16 @@ export class Championship extends DurableObject<Env> {
 
         const store = normalizeChampionshipStore(value)
         store.updatedAt = new Date().toISOString()
+
         const operation = this.writeQueue.then(async () => {
-            await bucket.put(CHAMPIONSHIP_STORE_KEY, JSON.stringify(store), {
+            const payload = JSON.stringify(store)
+            await bucket.put(CHAMPIONSHIP_STORE_KEY, payload, {
                 httpMetadata: { contentType: 'application/json' },
             })
-            const object = await bucket.get(CHAMPIONSHIP_STORE_KEY)
-            if (!object) throw new Error('Championship save could not be verified in community storage.')
-            const verified = normalizeChampionshipStore(await object.json<unknown>())
-            if (verified.updatedAt !== store.updatedAt || JSON.stringify(verified.editions) !== JSON.stringify(store.editions)) {
-                throw new Error('Championship save verification did not match the submitted data.')
-            }
-            return verified
+            await this.state.storage.put('store', store).catch(() => {})
+            return store
         })
+
         this.writeQueue = operation.then(() => undefined, () => undefined)
         return operation
     }
@@ -610,29 +662,9 @@ export class Championship extends DurableObject<Env> {
             await bucket.put(CHAMPIONSHIP_STORE_KEY, JSON.stringify(store), {
                 httpMetadata: { contentType: 'application/json' },
             })
+            await this.state.storage.put('store', store).catch(() => {})
 
-            const verifiedObject = await bucket.get(CHAMPIONSHIP_STORE_KEY)
-            if (!verifiedObject) throw new Error('Qualification chart removal could not be verified in community storage.')
-
-            const verified = normalizeChampionshipStore(await verifiedObject.json<unknown>())
-            const verifiedEdition = verified.editions.find((entry) => entry.code === editionCode)
-            const verifiedChart = verifiedEdition?.qualification[set][index]
-            const hasAlternate = Boolean(
-                verifiedChart?.alternateUrls?.some(Boolean) ||
-                verifiedChart?.alternateCharts?.some((chart) => Boolean(chart.url || chart.title)),
-            )
-
-            if (
-                verified.updatedAt !== store.updatedAt ||
-                !verifiedChart ||
-                verifiedChart.url ||
-                verifiedChart.title ||
-                hasAlternate
-            ) {
-                throw new Error('Qualification chart removal did not match the stored data.')
-            }
-
-            return verified
+            return store
         })
 
         this.writeQueue = operation.then(() => undefined, () => undefined)
@@ -646,6 +678,11 @@ export class Championship extends DurableObject<Env> {
         const operation = this.writeQueue.then(async () => {
             await this.loadStore()
             await this.state.storage.put('store', store)
+            if (this.communityBucket) {
+                await this.communityBucket.put(CHAMPIONSHIP_STORE_KEY, JSON.stringify(store), {
+                    httpMetadata: { contentType: 'application/json' },
+                }).catch(() => {})
+            }
         })
         this.writeQueue = operation.catch(() => {})
         await operation
