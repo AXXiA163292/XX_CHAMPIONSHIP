@@ -783,16 +783,16 @@ function editionSheetRows(edition:ChampionshipEdition):(string|number|boolean)[]
         [],
         ['QUALIFICATIONS'],
     ]
-    const addSetSection=(name:string,a:ChampionshipChart[],b:ChampionshipChart[])=>{
-        rows.push(['Slot',...CHART_CELL_HEADERS.map(x=>'A '+x),...CHART_CELL_HEADERS.map(x=>'B '+x)])
+    const addSetSection=(left:string,right:string,a:ChampionshipChart[],b:ChampionshipChart[])=>{
+        rows.push(['Slot',...CHART_CELL_HEADERS.map(x=>left+' · '+x),...CHART_CELL_HEADERS.map(x=>right+' · '+x)])
         for(let i=0;i<6;i++)rows.push(['Q'+(i+1),...chartCells(a[i]),...chartCells(b[i])])
         rows.push([])
     }
-    addSetSection('QUALIFICATIONS',edition.qualification.A,edition.qualification.B)
+    addSetSection('Setlist A','Setlist B',edition.qualification.A,edition.qualification.B)
     rows.push(['GROUP PHASE'])
-    addSetSection('GROUP PHASE',edition.groupStage.A,edition.groupStage.B)
+    addSetSection('Songpool A','Songpool B',edition.groupStage.A,edition.groupStage.B)
     rows.push(['FINALS'])
-    rows.push(['Slot',...CHART_CELL_HEADERS.map(x=>'Upper '+x),...CHART_CELL_HEADERS.map(x=>'Middle '+x),...CHART_CELL_HEADERS.map(x=>'Lower '+x)])
+    rows.push(['Slot',...CHART_CELL_HEADERS.map(x=>'Upper Bracket · '+x),...CHART_CELL_HEADERS.map(x=>'Middle Bracket · '+x),...CHART_CELL_HEADERS.map(x=>'Lower Bracket · '+x)])
     for(let i=0;i<6;i++)rows.push(['F'+(i+1),...chartCells(edition.finalsCharts.upper[i]||edition.finalsCharts.standard[i]),...chartCells(edition.finalsCharts.middle[i]),...chartCells(edition.finalsCharts.lower[i])])
     rows.push([],['GROUPS'],['Group ID','Name','Set','Starts At','Ends At'])
     for(const group of edition.groups)rows.push([group.id,group.name,group.set,group.period.startsAt,group.period.endsAt])
