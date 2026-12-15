@@ -174,7 +174,7 @@ const FINAL_BRACKET_LABELS: Record<string, string> = {
 
 const normalizeFinalBracket = (value: string): string => {
     const normalized = value.trim().toLowerCase().replace(/\s+bracket$/i, '')
-    return normalized === 'l' ? 'lower' : normalized
+    return normalized === 'u' ? 'upper' : normalized === 'm' ? 'middle' : normalized === 'l' ? 'lower' : normalized
 }
 
 const isFinalBracketSelector = (value: string): boolean =>
