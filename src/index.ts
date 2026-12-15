@@ -31,7 +31,7 @@ export { Championship } from './championship.ts'
 import { handleForDiscordId, isRegistered, seasonById } from './ranking.ts'
 import { readChampionshipStore, writeChampionshipStore, normalizeChampionshipStore, readChampionshipEditions, removeChampionshipQualificationChart } from './championship.ts'
 import { readUserDirectory, writeUserDirectory, normalizeUserDirectory } from './users.ts'
-import { CHAMPIONSHIP_SPREADSHEET_ID } from './google-sheets.ts'
+import { CHAMPIONSHIP_SPREADSHEET_ID, googleSheetsRequest } from './google-sheets.ts'
 import { calculatePP } from './pp.ts'
 type WorkerEnv = Env & {
     COMMUNITY_BUCKET?: R2Bucket
@@ -1270,10 +1270,45 @@ async function proxyToUnch(
     }
 }
 
-export default {
-    async fetch(req: Request, env: WorkerEnv): Promise<Response> {
+async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         const url = new URL(req.url)
         const path = url.pathname.replace(/\/+$/, '') || '/'
+
+        if (path === '/api/diagnostics' && req.method === 'GET') {
+            const suppliedKey = url.search.match(/[?&]key=([^&]*)/)?.[1]
+            let decodedKey = ''
+            try { decodedKey = suppliedKey === undefined ? '' : decodeURIComponent(suppliedKey) } catch { decodedKey = '' }
+            const expectedKey = String(env.DIAGNOSTICS_KEY || '')
+            if (!expectedKey || decodedKey !== expectedKey) return message(403, 'Invalid diagnostics key.')
+            const checks: Record<string, unknown> = {
+                worker: 'running',
+                route: path,
+                timestamp: new Date().toISOString(),
+                requestId: req.headers.get('cf-ray') || crypto.randomUUID(),
+                configuration: {
+                    sheetsEmailConfigured: Boolean(env.GOOGLE_SERVICE_ACCOUNT_EMAIL),
+                    sheetsKeyConfigured: Boolean(env.GOOGLE_SERVICE_ACCOUNT_KEY || env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY),
+                    communityBucketConfigured: Boolean(env.COMMUNITY_BUCKET),
+                    assetsBucketConfigured: Boolean(env.SONOLUS_ASSETS_BUCKET),
+                    championshipBindingConfigured: Boolean(env.CHAMPIONSHIP),
+                    roomBindingConfigured: Boolean(env.ROOM),
+                    lobbyBindingConfigured: Boolean(env.LOBBY),
+                },
+            }
+            try {
+                const sheet = await googleSheetsRequest<{ properties?: { title?: string }; sheets?: { properties?: { title?: string } }[] }>(env, '?fields=properties.title,sheets.properties.title')
+                checks.googleSheets = {
+                    ok: true,
+                    spreadsheetTitle: sheet.properties?.title || null,
+                    tabs: (sheet.sheets || []).map(item => item.properties?.title).filter(Boolean),
+                }
+            } catch (error) {
+                const detail = error instanceof Error ? error.message : String(error)
+                console.error('[Diagnostics] Google Sheets check failed', { requestId: checks.requestId, error: detail })
+                checks.googleSheets = { ok: false, error: detail }
+            }
+            return json(checks)
+        }
 
         if (req.method === 'OPTIONS') {
             return new Response(null, {
@@ -3308,5 +3343,25 @@ export default {
         }
 
         return new Response('Not found', { status: 404 })
+}
+
+export default {
+    async fetch(req: Request, env: WorkerEnv): Promise<Response> {
+        const requestId = req.headers.get('cf-ray') || crypto.randomUUID()
+        const path = new URL(req.url).pathname
+        try {
+            return await handleRequest(req, env)
+        } catch (error) {
+            const detail = error instanceof Error ? error.message : String(error)
+            console.error('[Worker] Unhandled request error', {
+                requestId,
+                method: req.method,
+                path,
+                errorName: error instanceof Error ? error.name : 'UnknownError',
+                error: detail,
+                stack: error instanceof Error ? error.stack : undefined,
+            })
+            return json({ message: 'Internal Server Error', requestId }, 500)
+        }
     },
 } satisfies ExportedHandler<WorkerEnv>
