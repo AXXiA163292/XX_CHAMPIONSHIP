@@ -6,7 +6,7 @@ export const GROUP_ORDER = [
 ] as const
 
 export type GroupName = typeof GROUP_ORDER[number]
-export type BracketName = 'Upper Bracket' | 'Lower Bracket'
+export type BracketName = 'Upper Bracket' | 'Middle Bracket' | 'Lower Bracket'
 
 export type SongPoolChart = {
     url: string | null
@@ -20,6 +20,7 @@ export type EditionComposition = {
     final: {
         brackets: {
             upperBracket: string[]
+            middleBracket: string[]
             lowerBracket: string[]
         }
     }
@@ -130,6 +131,7 @@ export function getDivision(
     }
 
     return division === 'Upper Bracket' ||
+        division === 'Middle Bracket' ||
         division === 'Lower Bracket'
         ? division
         : null
