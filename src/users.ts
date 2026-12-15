@@ -71,7 +71,7 @@ export function normalizeUserDirectory(value: unknown): UserDirectoryStore {
 }
 
 const hasGoogleSheets = (env: Env): boolean => {
-    if (!env.GOOGLE_SERVICE_ACCOUNT_EMAIL || !env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY) {
+    if (!env.GOOGLE_SERVICE_ACCOUNT_EMAIL || !(env.GOOGLE_SERVICE_ACCOUNT_KEY || env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY)) {
         throw new Error('Google Sheets is the user directory source of truth. Configure GOOGLE_SERVICE_ACCOUNT_EMAIL and GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY in the Worker.')
     }
     return true
