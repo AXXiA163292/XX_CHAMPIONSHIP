@@ -474,6 +474,85 @@ export class Championship extends DurableObject<Env> {
         return operation
     }
 
+    async removeCommunityQualificationChart(
+        editionCode: string,
+        set: 'A' | 'B',
+        index: number,
+    ): Promise<ChampionshipStore> {
+        const bucket = this.communityBucket
+        if (!bucket) throw new Error('COMMUNITY_BUCKET is not configured.')
+        if (!Number.isInteger(index) || index < 0 || index >= 6) {
+            throw new Error('Invalid qualification chart slot.')
+        }
+
+        const operation = this.writeQueue.then(async () => {
+            const object = await bucket.get(CHAMPIONSHIP_STORE_KEY)
+            if (!object) throw new Error('Championship data was not found in community storage.')
+
+            const store = normalizeChampionshipStore(await object.json<unknown>())
+            const edition = store.editions.find((entry) => entry.code === editionCode)
+            if (!edition) throw new Error('Championship edition was not found.')
+
+            const charts = edition.qualification[set]
+            while (charts.length <= index) {
+                charts.push({
+                    id: `chart-${set}-${charts.length + 1}`,
+                    url: '',
+                    title: '',
+                    jacketUrl: '',
+                })
+            }
+
+            const existing = charts[index]!
+            charts[index] = {
+                id: existing.id || `chart-${set}-${index + 1}`,
+                url: '',
+                title: '',
+                jacketUrl: '',
+                artists: '',
+                author: '',
+                difficulty: '',
+                rating: null,
+                description: '',
+                noteCount: null,
+                previewUrl: '',
+                alternateUrls: [],
+                alternateCharts: [],
+            }
+            store.updatedAt = new Date().toISOString()
+
+            await bucket.put(CHAMPIONSHIP_STORE_KEY, JSON.stringify(store), {
+                httpMetadata: { contentType: 'application/json' },
+            })
+
+            const verifiedObject = await bucket.get(CHAMPIONSHIP_STORE_KEY)
+            if (!verifiedObject) throw new Error('Qualification chart removal could not be verified in community storage.')
+
+            const verified = normalizeChampionshipStore(await verifiedObject.json<unknown>())
+            const verifiedEdition = verified.editions.find((entry) => entry.code === editionCode)
+            const verifiedChart = verifiedEdition?.qualification[set][index]
+            const hasAlternate = Boolean(
+                verifiedChart?.alternateUrls?.some(Boolean) ||
+                verifiedChart?.alternateCharts?.some((chart) => Boolean(chart.url || chart.title)),
+            )
+
+            if (
+                verified.updatedAt !== store.updatedAt ||
+                !verifiedChart ||
+                verifiedChart.url ||
+                verifiedChart.title ||
+                hasAlternate
+            ) {
+                throw new Error('Qualification chart removal did not match the stored data.')
+            }
+
+            return verified
+        })
+
+        this.writeQueue = operation.then(() => undefined, () => undefined)
+        return operation
+    }
+
     async putStore(value: unknown): Promise<ChampionshipStore> {
         const store = normalizeChampionshipStore(value)
         store.updatedAt = new Date().toISOString()
@@ -570,6 +649,16 @@ export async function writeChampionshipStore(
 
     await migrateChampionshipToCommunityBucket(env)
     return championshipObject(env).putCommunityStore(value)
+}
+
+export async function removeChampionshipQualificationChart(
+    env: Env,
+    editionCode: string,
+    set: 'A' | 'B',
+    index: number,
+): Promise<ChampionshipStore> {
+    await migrateChampionshipToCommunityBucket(env)
+    return championshipObject(env).removeCommunityQualificationChart(editionCode, set, index)
 }
 
 export async function readChampionshipEditions(env: Env): Promise<ChampionshipEdition[]> {
