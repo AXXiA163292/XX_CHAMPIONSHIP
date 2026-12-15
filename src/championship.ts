@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'
 import type { Env } from './types.ts'
+import { ensureChampionshipSheets, readChampionshipSheetTab, replaceChampionshipSheetTabs } from './google-sheets.ts'
 
 export type ChampionshipPhase = 'spotlight' | 'qualification' | 'group' | 'finals'
 
@@ -592,6 +593,11 @@ export class Championship extends DurableObject<Env> {
         return this.loadStore()
     }
 
+    async clearStore(): Promise<void> {
+        await this.state.storage.delete('store')
+        this.initialization = null
+    }
+
     async putCommunityStore(value: unknown, baseUpdatedAt = ''): Promise<ChampionshipStore> {
         const bucket = this.communityBucket
         if (!bucket) throw new Error('COMMUNITY_BUCKET is not configured.')
@@ -780,42 +786,166 @@ async function migrateChampionshipToCommunityBucket(env: Env): Promise<void> {
     })
 }
 
+const sheetsEnabled = (env: Env): boolean => Boolean(env.GOOGLE_SHEETS_SPREADSHEET_ID && env.GOOGLE_SERVICE_ACCOUNT_EMAIL && env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY)
+const cellJson = <T>(value: string | undefined, fallback: T): T => { try { return value ? JSON.parse(value) as T : fallback } catch { return fallback } }
+const cellNumber = (value: string | undefined): number | null => { if (!value?.trim()) return null; const n = Number(value); return Number.isFinite(n) ? n : null }
+
+function championshipToSheetTabs(store: ChampionshipStore) {
+    const editions: (string | number | boolean)[][] = [['Code','Name','Theme','Active','Created At','Updated At','Periods JSON','Qualification Settings JSON','Group Stage Settings JSON','Finals Settings JSON','Chart Visibility JSON']]
+    const charts: (string | number | boolean)[][] = [['Edition','Phase','Set','Bracket','Slot','ID','Title','URL','Jacket URL','Jacket Preview','Artists','Author','Difficulty','Rating','Description','Note Count','Preview URL','Alternate URLs JSON','Alternate Charts JSON']]
+    const groups: (string | number | boolean)[][] = [['Edition','Group ID','Name','Set','Starts At','Ends At']]
+    const participants: (string | number | boolean)[][] = [['Edition','Handle','Display Name','Group ID','Skill','Finals Bracket']]
+    const results: (string | number | boolean)[][] = [['Edition','Handle','Result ID','Phase','Label','Value','Note','Updated At']]
+    const scores: (string | number | boolean)[][] = [['Edition','Handle','Chart ID','PP','Great','Good','Miss','Combo']]
+    for (const edition of store.editions) {
+        editions.push([edition.code,edition.name,edition.theme,edition.active,edition.createdAt,edition.updatedAt,JSON.stringify(edition.periods),JSON.stringify({enabled:edition.qualification.enabled}),JSON.stringify({enabled:edition.groupStage.enabled}),JSON.stringify({separateBrackets:edition.finalsCharts.separateBrackets,middleEnabled:edition.finalsCharts.middleEnabled}),JSON.stringify(edition.chartVisibility || {})])
+        const addCharts = (phase: string, set: string, bracket: string, list: ChampionshipChart[]) => list.forEach((chart,index) => {
+            const row = charts.length + 1
+            charts.push([edition.code,phase,set,bracket,index+1,chart.id,chart.title,chart.url,chart.jacketUrl,chart.jacketUrl ? '=IF(I'+row+'="","",IMAGE(I'+row+'))' : '',chart.artists || '',chart.author || '',chart.difficulty || '',chart.rating ?? '',chart.description || '',chart.noteCount ?? '',chart.previewUrl || '',JSON.stringify(chart.alternateUrls || []),JSON.stringify(chart.alternateCharts || [])])
+        })
+        addCharts('qualification','A','',edition.qualification.A); addCharts('qualification','B','',edition.qualification.B)
+        addCharts('group','A','',edition.groupStage.A); addCharts('group','B','',edition.groupStage.B)
+        addCharts('finals','','standard',edition.finalsCharts.standard); addCharts('finals','','upper',edition.finalsCharts.upper)
+        addCharts('finals','','middle',edition.finalsCharts.middle); addCharts('finals','','lower',edition.finalsCharts.lower)
+        for (const group of edition.groups) groups.push([edition.code,group.id,group.name,group.set,group.period.startsAt,group.period.endsAt])
+        for (const participant of edition.participants) {
+            participants.push([edition.code,participant.handle,participant.displayName,participant.groupId,participant.skill ?? '',participant.finalsBracket])
+            for (const result of participant.results) results.push([edition.code,participant.handle,result.id,result.phase,result.label,result.value,result.note,result.updatedAt])
+            for (const score of participant.qualificationScores) scores.push([edition.code,participant.handle,score.chartId,score.pp,score.great,score.good,score.miss,score.combo])
+        }
+    }
+    return { Editions:editions, Charts:charts, Groups:groups, Participants:participants, Results:results, 'Qualification Scores':scores }
+}
+
+async function sheetStoreFingerprint(store: ChampionshipStore): Promise<string> {
+    const value = JSON.stringify({ ...store, updatedAt:'' })
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))
+    return 'sheets:' + Array.from(digest,byte=>byte.toString(16).padStart(2,'0')).join('')
+}
+
+async function readChampionshipSheetStore(env: Env): Promise<ChampionshipStore> {
+    await ensureChampionshipSheets(env)
+    const [er,cr,gr,pr,rr,sr] = await Promise.all([
+        readChampionshipSheetTab(env,'Editions'),readChampionshipSheetTab(env,'Charts'),readChampionshipSheetTab(env,'Groups'),
+        readChampionshipSheetTab(env,'Participants'),readChampionshipSheetTab(env,'Results'),readChampionshipSheetTab(env,'Qualification Scores'),
+    ])
+    const editions = new Map<string,any>()
+    for (const row of er.slice(1)) {
+        const code = (row[0] || '').trim()
+        if (!code) continue
+        editions.set(code,{
+            code,name:row[1] || '',theme:row[2] || '',active:!['false','0','no'].includes((row[3] || 'true').toLowerCase()),
+            createdAt:row[4] || '',updatedAt:row[5] || '',periods:cellJson(row[6],{}),
+            qualification:{enabled:cellJson<{enabled?:boolean}>(row[7],{}).enabled === true,A:[],B:[]},
+            groupStage:{enabled:cellJson<{enabled?:boolean}>(row[8],{}).enabled === true,A:[],B:[]},
+            finalsCharts:{...cellJson(row[9],{separateBrackets:false,middleEnabled:false}),standard:[],upper:[],middle:[],lower:[]},
+            groups:[],participants:[],chartVisibility:cellJson(row[10],{}),
+        })
+    }
+    for (const row of cr.slice(1)) {
+        const edition = editions.get(row[0] || '')
+        if (!edition) continue
+        const chart: ChampionshipChart = {id:row[5] || '',title:row[6] || '',url:row[7] || '',jacketUrl:row[8] || '',artists:row[10] || '',author:row[11] || '',difficulty:row[12] || '',rating:cellNumber(row[13]),description:row[14] || '',noteCount:cellNumber(row[15]),previewUrl:row[16] || '',alternateUrls:cellJson(row[17],[]),alternateCharts:cellJson(row[18],[])}
+        const phase = row[1]
+        if (phase === 'qualification' || phase === 'group') (phase === 'qualification' ? edition.qualification : edition.groupStage)[row[2] === 'B' ? 'B' : 'A'].push(chart)
+        else if (phase === 'finals') {
+            const bracket = row[3] as 'standard'|'upper'|'middle'|'lower'
+            if (['standard','upper','middle','lower'].includes(bracket)) edition.finalsCharts[bracket].push(chart)
+        }
+    }
+    for (const row of gr.slice(1)) {
+        const edition = editions.get(row[0] || '')
+        if (edition && row[1]) edition.groups.push({id:row[1],name:row[2] || row[1],set:row[3] === 'B' ? 'B' : 'A',period:{startsAt:row[4] || '',endsAt:row[5] || ''}})
+    }
+    const participantMap = new Map<string,any>()
+    for (const row of pr.slice(1)) {
+        const edition = editions.get(row[0] || '')
+        if (!edition || !row[1]) continue
+        const participant = {handle:row[1],displayName:row[2] || '',groupId:row[3] || '',skill:cellNumber(row[4]),finalsBracket:row[5] || '',results:[],qualificationScores:[]}
+        edition.participants.push(participant)
+        participantMap.set(row[0]+':'+row[1],participant)
+    }
+    for (const row of rr.slice(1)) {
+        const p = participantMap.get((row[0] || '')+':'+(row[1] || ''))
+        if (p) p.results.push({id:row[2] || '',phase:row[3] || '',label:row[4] || '',value:row[5] || '',note:row[6] || '',updatedAt:row[7] || ''})
+    }
+    for (const row of sr.slice(1)) {
+        const p = participantMap.get((row[0] || '')+':'+(row[1] || ''))
+        if (p) p.qualificationScores.push({chartId:row[2] || '',pp:Number(row[3] || 0),great:Number(row[4] || 0),good:Number(row[5] || 0),miss:Number(row[6] || 0),combo:Number(row[7] || 0)})
+    }
+    const store = normalizeChampionshipStore({updatedAt:'',editions:[...editions.values()]})
+    store.updatedAt = await sheetStoreFingerprint(store)
+    return store
+}
+
+async function writeChampionshipSheetStore(env: Env,value: unknown,baseUpdatedAt = ''): Promise<ChampionshipStore> {
+    const current = await readChampionshipSheetStore(env)
+    if (baseUpdatedAt && baseUpdatedAt !== current.updatedAt) throw new Error('CONFLICT: Championship data was changed directly in Google Sheets. Reload and re-apply your edit.')
+    const store = normalizeChampionshipStore(value)
+    const now = new Date().toISOString()
+    store.updatedAt = now
+    for (const edition of store.editions) edition.updatedAt = now
+    await replaceChampionshipSheetTabs(env,championshipToSheetTabs(store))
+    const verified = await readChampionshipSheetStore(env)
+    if (JSON.stringify({...verified,updatedAt:''}) !== JSON.stringify({...store,updatedAt:''})) throw new Error('Google Sheets save verification failed: stored data differs.')
+    return verified
+}
+
+async function migrateChampionshipToSheets(env: Env): Promise<ChampionshipStore> {
+    const bucket = env.COMMUNITY_BUCKET
+    if (!bucket) throw new Error('COMMUNITY_BUCKET is required for the initial Championship migration.')
+    await migrateChampionshipToCommunityBucket(env)
+    const object = await bucket.get(CHAMPIONSHIP_STORE_KEY)
+    const source = object ? normalizeChampionshipStore(await object.json<unknown>()) : normalizeChampionshipStore(null)
+    const saved = await writeChampionshipSheetStore(env,source)
+    await championshipObject(env).clearStore()
+    await Promise.all([bucket.delete(CHAMPIONSHIP_STORE_KEY),bucket.delete(CHAMPIONSHIP_MIGRATION_KEY),bucket.delete(CHAMPIONSHIP_BACKUP_KEY)])
+    return saved
+}
+
 export async function readChampionshipStore(env: Env): Promise<ChampionshipStore> {
+    if (sheetsEnabled(env)) {
+        await ensureChampionshipSheets(env)
+        const rows = await readChampionshipSheetTab(env,'Editions')
+        return rows.length > 1 ? readChampionshipSheetStore(env) : migrateChampionshipToSheets(env)
+    }
     const bucket = env.COMMUNITY_BUCKET
     if (!bucket) throw new Error('COMMUNITY_BUCKET is not configured.')
-
     await migrateChampionshipToCommunityBucket(env)
     const object = await bucket.get(CHAMPIONSHIP_STORE_KEY)
     if (!object) return normalizeChampionshipStore(null)
-
-    try {
-        return normalizeChampionshipStore(await object.json<unknown>())
-    } catch (error) {
-        console.error('[Championship] Could not read Championship store:', error)
+    try { return normalizeChampionshipStore(await object.json<unknown>()) }
+    catch (error) {
+        console.error('[Championship] Could not read Championship store:',error)
         throw new Error('Could not read Championship data from the community store.')
     }
 }
 
-export async function writeChampionshipStore(
-    env: Env,
-    value: unknown,
-    baseUpdatedAt = '',
-): Promise<ChampionshipStore> {
+export async function writeChampionshipStore(env: Env,value: unknown,baseUpdatedAt = ''): Promise<ChampionshipStore> {
+    if (sheetsEnabled(env)) {
+        await readChampionshipStore(env)
+        return writeChampionshipSheetStore(env,value,baseUpdatedAt)
+    }
     const bucket = env.COMMUNITY_BUCKET
     if (!bucket) throw new Error('COMMUNITY_BUCKET is not configured.')
-
     await migrateChampionshipToCommunityBucket(env)
-    return championshipObject(env).putCommunityStore(value, baseUpdatedAt)
+    return championshipObject(env).putCommunityStore(value,baseUpdatedAt)
 }
 
-export async function removeChampionshipQualificationChart(
-    env: Env,
-    editionCode: string,
-    set: 'A' | 'B',
-    index: number,
-): Promise<ChampionshipStore> {
+export async function removeChampionshipQualificationChart(env: Env,editionCode: string,set: 'A'|'B',index: number): Promise<ChampionshipStore> {
+    if (sheetsEnabled(env)) {
+        const store = await readChampionshipStore(env)
+        const edition = store.editions.find(entry => entry.code === editionCode)
+        if (!edition) throw new Error('Championship edition was not found.')
+        if (!Number.isInteger(index) || index < 0 || index >= 6) throw new Error('Invalid qualification chart slot.')
+        const charts = edition.qualification[set]
+        while (charts.length <= index) charts.push({id:'chart-'+set+'-'+(charts.length+1),url:'',title:'',jacketUrl:''})
+        const existing = charts[index]!
+        charts[index] = {...existing,id:existing.id || 'chart-'+set+'-'+(index+1),url:'',title:'',jacketUrl:'',artists:'',author:'',difficulty:'',rating:null,description:'',noteCount:null,previewUrl:'',alternateUrls:[],alternateCharts:[]}
+        return writeChampionshipSheetStore(env,store,store.updatedAt)
+    }
     await migrateChampionshipToCommunityBucket(env)
-    return championshipObject(env).removeCommunityQualificationChart(editionCode, set, index)
+    return championshipObject(env).removeCommunityQualificationChart(editionCode,set,index)
 }
 
 export async function readChampionshipEditions(env: Env): Promise<ChampionshipEdition[]> {
