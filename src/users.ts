@@ -89,7 +89,7 @@ const userSheetRows = (store: UserDirectoryStore): (string | number | boolean)[]
     ]),
 ]
 
-export async function readUserDirectory(env: Env): Promise<UserDirectoryStore> {
+async function loadUserDirectory(env: Env): Promise<UserDirectoryStore> {
     hasGoogleSheets(env)
     await ensureChampionshipSheets(env)
     const rows = await readChampionshipSheetTab(env, 'Users')
@@ -136,6 +136,24 @@ export async function readUserDirectory(env: Env): Promise<UserDirectoryStore> {
     return initial
 }
 
+let directoryCache: { value: UserDirectoryStore; expiresAt: number } | null = null
+let directoryPending: Promise<UserDirectoryStore> | null = null
+
+export async function readUserDirectory(env: Env): Promise<UserDirectoryStore> {
+    if (directoryCache && Date.now() < directoryCache.expiresAt) {
+        return normalizeUserDirectory(directoryCache.value)
+    }
+    if (directoryPending) return normalizeUserDirectory(await directoryPending)
+    directoryPending = loadUserDirectory(env)
+    try {
+        const value = await directoryPending
+        directoryCache = { value, expiresAt: Date.now() + 60_000 }
+        return normalizeUserDirectory(value)
+    } finally {
+        directoryPending = null
+    }
+}
+
 export async function writeUserDirectory(
     env: Env,
     value: unknown,
@@ -145,11 +163,13 @@ export async function writeUserDirectory(
     const store = normalizeUserDirectory(value)
     store.updatedAt = new Date().toISOString()
     await replaceChampionshipSheetTabs(env, { Users: userSheetRows(store) })
+    directoryCache = null
     await setChampionshipSystemValue(env, 'Users Initialized', 'TRUE')
     const verified = await readChampionshipSheetTab(env, 'Users')
     if (verified.length - 1 !== store.users.length) throw new Error('User directory save verification failed.')
     const check = await readUserDirectory(env)
     if (JSON.stringify(check.users) !== JSON.stringify(store.users)) throw new Error('User directory content verification failed.')
+    directoryCache = { value: store, expiresAt: Date.now() + 60_000 }
     return store
 }
 
