@@ -857,7 +857,7 @@ function readNewEditionSheet(code:string,rows:string[][]):ChampionshipEdition|nu
         finalsCharts:{
             separateBrackets:!['false','0','no'].includes(String(finalsSettings[2]??'false').toLowerCase()),
             middleEnabled:!['false','0','no'].includes(String(finalsSettings[4]??'false').toLowerCase()),
-            standard:/\\bULTIMATE\\b/i.test(String(overview[3]||''))?finals.upper:[],
+            standard:/\bULTIMATE\b/i.test(String(overview[3]||''))?finals.upper:[],
             ...finals,
         },
         groups:[],participants:[],chartVisibility:visibility?{qualification:String(visibility[2]||'').toLowerCase()==='true',groupStage:String(visibility[4]||'').toLowerCase()==='true',finals:String(visibility[6]||'').toLowerCase()==='true'}:undefined,
