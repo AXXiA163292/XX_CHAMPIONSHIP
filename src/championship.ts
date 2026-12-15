@@ -803,44 +803,134 @@ const SECTION_HEADERS = {
     scores:['Handle','Chart ID','Difficulty','Note Count','PP','Great','Good','Miss','Combo'],
 } as const
 
+const CHART_CELL_FIELDS = ['id','title','url','jacketUrl','artists','author','difficulty','rating','description','noteCount','previewUrl','alternateUrls','alternateCharts'] as const
+const CHART_CELL_HEADERS = ['ID','Title','URL','Jacket URL','Artists','Author','Difficulty','Rating','Description','Note Count','Preview URL','Alternate URLs JSON','Alternate Charts JSON']
+
+function chartCells(chart:ChampionshipChart|undefined):(string|number|boolean)[]{
+    if(!chart)return Array(CHART_CELL_FIELDS.length).fill('')
+    return [chart.id,chart.title,chart.url,chart.jacketUrl,chart.artists||'',chart.author||'',chart.difficulty||'',chart.rating??'',chart.description||'',chart.noteCount??'',chart.previewUrl||'',JSON.stringify(chart.alternateUrls||[]),JSON.stringify(chart.alternateCharts||[])]
+}
+
+function chartFromCells(row:string[],start:number,slot:number):ChampionshipChart{
+    const value=(index:number)=>row[start+index]||''
+    return {
+        id:value(0)||'chart-'+slot,title:value(1),url:value(2),jacketUrl:value(3),artists:value(4),author:value(5),difficulty:value(6),
+        rating:cellNumber(value(7)),description:value(8),noteCount:cellNumber(value(9)),previewUrl:value(10),
+        alternateUrls:cellJson(value(11),[]),alternateCharts:cellJson(value(12),[]),
+    }
+}
+
 function editionSheetRows(edition:ChampionshipEdition):(string|number|boolean)[][]{
     const rows:(string|number|boolean)[][]=[
-        ['XX! CHAMPIONSHIP',edition.name,edition.code],
+        [edition.name],
         [],
-        ['EDITION','Code','Name','Theme','Active','Created At','Updated At','Periods JSON','Qualification Enabled','Group Stage Enabled','Finals Settings JSON','Chart Visibility JSON'],
-        ['EDITION',edition.code,edition.name,edition.theme,edition.active,edition.createdAt,edition.updatedAt,JSON.stringify(edition.periods),edition.qualification.enabled,edition.groupStage.enabled,JSON.stringify({separateBrackets:edition.finalsCharts.separateBrackets,middleEnabled:edition.finalsCharts.middleEnabled}),edition.chartVisibility?JSON.stringify(edition.chartVisibility):''],
+        ['OVERVIEW'],
+        ['Code',edition.code,'Theme',edition.theme,'Active',edition.active,'Created At',edition.createdAt,'Updated At',edition.updatedAt],
         [],
-        ['CHARTS'],
-        [...SECTION_HEADERS.charts],
+        ['PERIODS'],
+        ['Spotlight','Starts At',edition.periods.spotlight.startsAt,'Ends At',edition.periods.spotlight.endsAt],
+        ['Qualification','Starts At',edition.periods.qualification.startsAt,'Ends At',edition.periods.qualification.endsAt],
+        ['Group Phase','Starts At',edition.periods.groupPhase.startsAt,'Ends At',edition.periods.groupPhase.endsAt],
+        ['Finals','Starts At',edition.periods.finals.startsAt,'Ends At',edition.periods.finals.endsAt],
+        ['Middle Bracket','Starts At',edition.periods.finals.middleBracket?.startsAt||'','Ends At',edition.periods.finals.middleBracket?.endsAt||''],
+        ['Lower Bracket','Starts At',edition.periods.finals.lowerBracket?.startsAt||'','Ends At',edition.periods.finals.lowerBracket?.endsAt||''],
+        ['Finals Settings','Separate Brackets',edition.finalsCharts.separateBrackets,'Middle Enabled',edition.finalsCharts.middleEnabled],
+        ['Chart Visibility','Qualification',edition.chartVisibility?.qualification??false,'Group Stage',edition.chartVisibility?.groupStage??false,'Finals',edition.chartVisibility?.finals??false],
+        [],
+        ['QUALIFICATIONS'],
     ]
-    const addCharts=(phase:string,set:string,bracket:string,list:ChampionshipChart[])=>list.forEach((chart,index)=>{
-        const row=rows.length+1
-        rows.push([phase,set,bracket,index+1,chart.id,chart.title,chart.url,chart.jacketUrl,chart.jacketUrl?'=IF(H'+row+'="","",IMAGE(H'+row+'))':'',chart.artists||'',chart.author||'',chart.difficulty||'',chart.rating??'',chart.description||'',chart.noteCount??'',chart.previewUrl||'',JSON.stringify(chart.alternateUrls||[]),JSON.stringify(chart.alternateCharts||[])])
-    })
-    addCharts('qualification','A','',edition.qualification.A);addCharts('qualification','B','',edition.qualification.B)
-    addCharts('group','A','',edition.groupStage.A);addCharts('group','B','',edition.groupStage.B)
-    addCharts('finals','','standard',edition.finalsCharts.standard);addCharts('finals','','upper',edition.finalsCharts.upper)
-    addCharts('finals','','middle',edition.finalsCharts.middle);addCharts('finals','','lower',edition.finalsCharts.lower)
-    rows.push([],['GROUPS'],[...SECTION_HEADERS.groups])
-    for(const group of edition.groups) rows.push([group.id,group.name,group.set,group.period.startsAt,group.period.endsAt])
+    const addSetSection=(name:string,a:ChampionshipChart[],b:ChampionshipChart[])=>{
+        rows.push(['Slot',...CHART_CELL_HEADERS.map(x=>'A '+x),...CHART_CELL_HEADERS.map(x=>'B '+x)])
+        for(let i=0;i<6;i++)rows.push(['Q'+(i+1),...chartCells(a[i]),...chartCells(b[i])])
+        rows.push([])
+    }
+    addSetSection('QUALIFICATIONS',edition.qualification.A,edition.qualification.B)
+    rows.push(['GROUP PHASE'])
+    addSetSection('GROUP PHASE',edition.groupStage.A,edition.groupStage.B)
+    rows.push(['FINALS'])
+    rows.push(['Slot',...CHART_CELL_HEADERS.map(x=>'Upper '+x),...CHART_CELL_HEADERS.map(x=>'Middle '+x),...CHART_CELL_HEADERS.map(x=>'Lower '+x)])
+    for(let i=0;i<6;i++)rows.push(['F'+(i+1),...chartCells(edition.finalsCharts.upper[i]||edition.finalsCharts.standard[i]),...chartCells(edition.finalsCharts.middle[i]),...chartCells(edition.finalsCharts.lower[i])])
+    rows.push([],['GROUPS'],['Group ID','Name','Set','Starts At','Ends At'])
+    for(const group of edition.groups)rows.push([group.id,group.name,group.set,group.period.startsAt,group.period.endsAt])
     rows.push([],['PARTICIPANTS'],[...SECTION_HEADERS.participants])
-    for(const participant of edition.participants) rows.push([participant.handle,participant.displayName,participant.groupId,participant.skill??'',participant.finalsBracket])
+    for(const participant of edition.participants)rows.push([participant.handle,participant.displayName,participant.groupId,participant.skill??'',participant.finalsBracket])
     rows.push([],['RESULTS'],[...SECTION_HEADERS.results])
-    for(const participant of edition.participants) for(const result of participant.results) rows.push([participant.handle,result.id,result.phase,result.label,result.value,result.note,result.updatedAt])
+    for(const participant of edition.participants)for(const result of participant.results)rows.push([participant.handle,result.id,result.phase,result.label,result.value,result.note,result.updatedAt])
     rows.push([],['QUALIFICATION SCORES'],[...SECTION_HEADERS.scores])
-    for(const participant of edition.participants) for(const score of participant.qualificationScores) rows.push([participant.handle,score.chartId,score.difficulty||'',score.noteCount??'',score.pp,score.great,score.good,score.miss,score.combo])
+    for(const participant of edition.participants)for(const score of participant.qualificationScores)rows.push([participant.handle,score.chartId,score.difficulty||'',score.noteCount??'',score.pp,score.great,score.good,score.miss,score.combo])
     return rows
 }
 
-function sectionRows(rows:string[][],name:string):string[][]{
-    const marker=rows.findIndex(row=>row[0]===name)
-    if(marker<0)return []
-    let end=rows.findIndex((row,index)=>index>marker&&['CHARTS','GROUPS','PARTICIPANTS','RESULTS','QUALIFICATION SCORES'].includes(row[0]||''))
-    if(end<0)end=rows.length
-    return rows.slice(marker+2,end)
+function sectionStart(rows:string[][],name:string):number{return rows.findIndex(row=>row[0]===name)}
+
+function readNewEditionSheet(code:string,rows:string[][]):ChampionshipEdition|null{
+    if(!rows.length||rows[0]?.[0]==='XX! CHAMPIONSHIP')return null
+    const overview=rows.find(row=>row[0]==='Code')
+    if(!overview)return null
+    const getPeriod=(name:string):PhasePeriod=>{
+        const row=rows.find(item=>item[0]===name)
+        return {startsAt:row?.[2]||'',endsAt:row?.[4]||''}
+    }
+    const finalsSettings=rows.find(row=>row[0]==='Finals Settings')||[]
+    const visibility=rows.find(row=>row[0]==='Chart Visibility')
+    const groupsStart=sectionStart(rows,'GROUPS')
+    const participantsStart=sectionStart(rows,'PARTICIPANTS')
+    const resultsStart=sectionStart(rows,'RESULTS')
+    const scoresStart=sectionStart(rows,'QUALIFICATION SCORES')
+    const chartSection=(name:string,kind:'sets'|'finals')=>{
+        const start=sectionStart(rows,name)
+        if(start<0)return kind==='sets'?{A:[],B:[]}:{upper:[],middle:[],lower:[]}
+        const header=start+1
+        const output:any=kind==='sets'?{A:[],B:[]}:{upper:[],middle:[],lower:[]}
+        const end=rows.findIndex((row,index)=>index>header&&(['GROUP PHASE','FINALS','GROUPS'].includes(row[0]||'')))
+        const stop=end<0?rows.length:end
+        for(let index=header+1;index<stop;index++){
+            const row=rows[index]||[]
+            const slot=Number(String(row[0]||'').replace(/^[QF]/,''))
+            if(!slot)continue
+            if(kind==='sets'){
+                output.A.push(chartFromCells(row,1,slot))
+                output.B.push(chartFromCells(row,1+CHART_CELL_FIELDS.length,slot))
+            }else{
+                output.upper.push(chartFromCells(row,1,slot))
+                output.middle.push(chartFromCells(row,1+CHART_CELL_FIELDS.length,slot))
+                output.lower.push(chartFromCells(row,1+CHART_CELL_FIELDS.length*2,slot))
+            }
+        }
+        return output
+    }
+    const qualification=chartSection('QUALIFICATIONS','sets')
+    const groupStage=chartSection('GROUP PHASE','sets')
+    const finals=chartSection('FINALS','finals')
+    const edition:any={
+        code,name:rows[0][0]||'',theme:overview[3]||'',active:!['false','0','no'].includes((overview[5]||'true').toLowerCase()),
+        createdAt:overview[7]||'',updatedAt:overview[9]||'',
+        periods:{
+            spotlight:getPeriod('Spotlight'),qualification:getPeriod('Qualification'),groupPhase:getPeriod('Group Phase'),
+            groups:{},finals:{...getPeriod('Finals'),middleBracket:getPeriod('Middle Bracket'),lowerBracket:getPeriod('Lower Bracket')},
+        },
+        qualification:{enabled:qualification.A.some((chart:ChampionshipChart)=>Boolean(chart.url)),...qualification},
+        groupStage:{enabled:groupStage.A.some((chart:ChampionshipChart)=>Boolean(chart.url)),...groupStage},
+        finalsCharts:{
+            separateBrackets:!['false','0','no'].includes(String(finalsSettings[2]??'false').toLowerCase()),
+            middleEnabled:!['false','0','no'].includes(String(finalsSettings[4]??'false').toLowerCase()),
+            standard:[],...finals,
+        },
+        groups:[],participants:[],chartVisibility:visibility?{qualification:visibility[2]==='true',groupStage:visibility[4]==='true',finals:visibility[6]==='true'}:undefined,
+    }
+    if(groupsStart>=0){for(const row of rows.slice(groupsStart+2,participantsStart>groupsStart?participantsStart:rows.length))if(row[0]){const period={startsAt:row[3]||'',endsAt:row[4]||''};edition.groups.push({id:row[0],name:row[1]||row[0],set:row[2]==='B'?'B':'A',period});edition.periods.groups[row[0]]=period}}
+    const participantMap=new Map<string,any>()
+    if(participantsStart>=0){const end=resultsStart>participantsStart?resultsStart:rows.length;for(const row of rows.slice(participantsStart+2,end))if(row[0]){const p={handle:row[0],displayName:row[1]||'',groupId:row[2]||'',skill:cellNumber(row[3]),finalsBracket:row[4]||'',results:[],qualificationScores:[]};edition.participants.push(p);participantMap.set(p.handle,p)}}
+    if(resultsStart>=0){const end=scoresStart>resultsStart?scoresStart:rows.length;for(const row of rows.slice(resultsStart+2,end)){const p=participantMap.get(row[0]||'');if(p)p.results.push({id:row[1]||'',phase:row[2]||'',label:row[3]||'',value:row[4]||'',note:row[5]||'',updatedAt:row[6]||''})}}
+    if(scoresStart>=0)for(const row of rows.slice(scoresStart+2)){const p=participantMap.get(row[0]||'');if(p)p.qualificationScores.push({chartId:row[1]||'',difficulty:row[2]||'',noteCount:cellNumber(row[3]),pp:Number(row[4]||0),great:Number(row[5]||0),good:Number(row[6]||0),miss:Number(row[7]||0),combo:Number(row[8]||0)})}
+    return normalizeChampionshipStore({editions:[edition]}).editions[0]||null
 }
 
 function readEditionSheet(code:string,rows:string[][]):ChampionshipEdition|null{
+    return readNewEditionSheet(code,rows)||readLegacyEditionSheet(code,rows)
+}
+
+function readLegacyEditionSheet(code:string,rows:string[][]):ChampionshipEdition|null{
     const meta=rows.find(row=>row[0]==='EDITION'&&row[1]===code)
     if(!meta)return null
     const rawCharts=sectionRows(rows,'CHARTS')
