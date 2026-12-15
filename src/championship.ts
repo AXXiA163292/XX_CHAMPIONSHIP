@@ -363,15 +363,16 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
         ? periodsRaw.finals as Record<string, unknown>
         : {}
     const hasMiddleBracketPeriodSchema = Object.prototype.hasOwnProperty.call(finalsRawPeriod, 'middleBracket')
+    const hasSeparateMiddleBracket = hasMiddleBracketPeriodSchema || finalsRaw.middleEnabled === true || finalsRaw.separateBrackets === true
     const legacyMiddlePeriod = hasMiddleBracketPeriodSchema
         ? finalsRawPeriod.middleBracket
-        : finalsRawPeriod.lowerBracket
+        : hasSeparateMiddleBracket ? finalsRawPeriod.lowerBracket : null
     if (legacyMiddlePeriod && typeof legacyMiddlePeriod === 'object') {
         finalsPeriod.middleBracket = cleanPeriod(legacyMiddlePeriod)
     } else {
         finalsPeriod.middleBracket = EMPTY_PERIOD()
     }
-    if (finalsRawPeriod.lowerBracket && typeof finalsRawPeriod.lowerBracket === 'object' && hasMiddleBracketPeriodSchema) {
+    if (finalsRawPeriod.lowerBracket && typeof finalsRawPeriod.lowerBracket === 'object' && (hasMiddleBracketPeriodSchema || !hasSeparateMiddleBracket)) {
         finalsPeriod.lowerBracket = cleanPeriod(finalsRawPeriod.lowerBracket)
     } else {
         finalsPeriod.lowerBracket = EMPTY_PERIOD()
