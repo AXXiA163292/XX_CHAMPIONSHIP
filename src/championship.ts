@@ -958,12 +958,16 @@ async function readChampionshipSheetStore(env:Env):Promise<ChampionshipStore>{
         const legacyRows=await readChampionshipSheetTab(env,'Editions')
         if(legacyRows.length>1){
             const legacy=await readLegacyChampionshipSheetStore(env)
-            await writeChampionshipSheetStore(env,legacy)
+            const saved=await writeChampionshipSheetStore(env,legacy)
             await setChampionshipSystemValue(env,'Championship Migrated','TRUE')
             await championshipObject(env).clearStore()
-            if(env.COMMUNITY_BUCKET)await Promise.all([env.COMMUNITY_BUCKET.delete(CHAMPIONSHIP_STORE_KEY),env.COMMUNITY_BUCKET.delete(CHAMPIONSHIP_MIGRATION_KEY),env.COMMUNITY_BUCKET.delete(CHAMPIONSHIP_BACKUP_KEY)])
+            if(env.COMMUNITY_BUCKET){
+                await Promise.all([env.COMMUNITY_BUCKET.delete(CHAMPIONSHIP_STORE_KEY),env.COMMUNITY_BUCKET.delete(CHAMPIONSHIP_MIGRATION_KEY),env.COMMUNITY_BUCKET.delete(CHAMPIONSHIP_BACKUP_KEY)])
+                const remaining=await Promise.all([env.COMMUNITY_BUCKET.get(CHAMPIONSHIP_STORE_KEY),env.COMMUNITY_BUCKET.get(CHAMPIONSHIP_MIGRATION_KEY),env.COMMUNITY_BUCKET.get(CHAMPIONSHIP_BACKUP_KEY)])
+                if(remaining.some(Boolean))throw new Error('Legacy Championship copies could not be fully removed from R2.')
+            }
             await deleteChampionshipSheetTabs(env,legacyNames)
-            return legacy
+            return saved
         }
     }
     const codes=names.filter(name=>/^[WPSFU]\d{2}$/.test(name))
