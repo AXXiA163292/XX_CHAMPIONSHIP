@@ -138,6 +138,7 @@ export async function ensureChampionshipSheets(env: Env): Promise<void> {
                     fields: 'pixelSize',
                 },
             }))
+            if (title === 'Charts') formatRequests.push({ updateDimensionProperties: { range: { sheetId, dimension: 'ROWS', startIndex: 1, endIndex: 1000 }, properties: { pixelSize: 96 }, fields: 'pixelSize' } })
         }
     if (formatRequests.length) {
         await googleSheetsRequest(env, ':batchUpdate', {
