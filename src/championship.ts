@@ -386,7 +386,8 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
             if (Number.isFinite(start)) period.endsAt = new Date(start + 30 * 60_000).toISOString()
         }
     }
-    const previousEnds = finalsRaw.separateBrackets === true
+    if (!hasDistinctMiddleBracket) delete finalsPeriod.middleBracket
+    const previousEnds = hasDistinctMiddleBracket
         ? [finalsPeriod.endsAt, finalsPeriod.middleBracket?.endsAt]
         : [finalsPeriod.endsAt]
         .map(value => Date.parse(value || ''))
