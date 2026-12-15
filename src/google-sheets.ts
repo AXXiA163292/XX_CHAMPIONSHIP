@@ -81,8 +81,8 @@ export async function googleSheetsRequest<T>(
     return await response.json() as T
 }
 
-async function listSheetProperties(env: Env): Promise<{title:string;sheetId:number}[]> {
-    const result = await googleSheetsRequest<{sheets?:{properties:{title:string;sheetId:number}}[]}>(env,'?fields=sheets.properties')
+async function listSheetProperties(env: Env): Promise<{title:string;sheetId:number;gridProperties?:{rowCount:number;columnCount:number}}[]> {
+    const result = await googleSheetsRequest<{sheets?:{properties:{title:string;sheetId:number;gridProperties?:{rowCount:number;columnCount:number}}}[]}>(env,'?fields=sheets.properties')
     return (result.sheets || []).map(sheet => sheet.properties)
 }
 
@@ -90,6 +90,7 @@ async function ensureNamedSheets(env: Env, definitions: Record<string,string[]>)
     const existing = await listSheetProperties(env)
     const existingNames = new Set(existing.map(sheet => sheet.title))
     const missing = Object.entries(definitions).filter(([title]) => !existingNames.has(title))
+    if (!missing.length) return
     if (missing.length) {
         await googleSheetsRequest(env,':batchUpdate',{method:'POST',body:JSON.stringify({requests:missing.map(([title])=>({addSheet:{properties:{title,gridProperties:{frozenRowCount:1}}}}))})})
     }
@@ -132,7 +133,7 @@ export async function ensureEditionSheets(env: Env, editions: {code:string;name:
 }
 
 export async function readChampionshipSheetTab(env: Env, tab: string): Promise<string[][]> {
-    const result = await googleSheetsRequest<{values?:(string|number|boolean)[][]}>(env,'/values/'+encodeURIComponent("'"+tab.replace(/'/g,"''")+"'!A:ZZ")+'?valueRenderOption=UNFORMATTED_VALUE')
+    const result = await googleSheetsRequest<{values?:(string|number|boolean)[][]}>(env,'/values/'+encodeURIComponent("'"+tab.replace(/'/g,"''")+"'")+'?valueRenderOption=UNFORMATTED_VALUE')
     return (result.values || []).map(row=>row.map(value=>String(value ?? '')))
 }
 
@@ -145,7 +146,7 @@ export async function readChampionshipSheetRanges(env:Env,ranges:{tab:string;ran
 
 export async function readChampionshipSheetTabs(env: Env, tabs: string[]): Promise<Record<string,string[][]>> {
     if (!tabs.length) return {}
-    const ranges=tabs.map(tab=>'ranges='+encodeURIComponent("'"+tab.replace(/'/g,"''")+"'!A:ZZ")).join('&')
+    const ranges=tabs.map(tab=>'ranges='+encodeURIComponent("'"+tab.replace(/'/g,"''")+"'")).join('&')
     const result=await googleSheetsRequest<{valueRanges?:{values?:(string|number|boolean)[][]}[]}>(env,'/values:batchGet?'+ranges+'&valueRenderOption=UNFORMATTED_VALUE')
     const output:Record<string,string[][]>={}
     tabs.forEach((tab,index)=>{output[tab]=(result.valueRanges?.[index]?.values || []).map(row=>row.map(value=>String(value ?? '')))})
@@ -158,66 +159,19 @@ export async function replaceChampionshipSheetTabs(env:Env,tabs:Record<string,(s
     const definitions:Record<string,string[]>={}
     for(const [name,rows] of Object.entries(tabs))definitions[name]=(rows[0]||[]).map(String)
     await ensureNamedSheets(env,definitions)
-    const data=Object.entries(tabs).map(([tab,values])=>({range:"'"+tab.replace(/'/g,"''")+"'!A1",majorDimension:'ROWS',values}))
-    await googleSheetsRequest(env,'/values:batchClear',{method:'POST',body:JSON.stringify({ranges:data.map(item=>item.range.replace('!A1','!A:ZZ'))})})
-    await googleSheetsRequest(env,'/values:batchUpdate?valueInputOption=RAW',{method:'POST',body:JSON.stringify({valueInputOption:'RAW',data})})
     const properties=await listSheetProperties(env)
-    const ids=new Map(properties.map(sheet=>[sheet.title,sheet.sheetId]))
     const requests:unknown[]=[]
-    const palettes:Record<string,{red:number;green:number;blue:number}>={
-        WINTER:{red:60/255,green:120/255,blue:216/255},
-        SPRING:{red:106/255,green:168/255,blue:79/255},
-        SUMMER:{red:230/255,green:145/255,blue:56/255},
-        FALL:{red:170/255,green:38/255,blue:11/255},
-        ULTIMATE:{red:103/255,green:78/255,blue:167/255},
-        DEFAULT:{red:163/255,green:78/255,blue:121/255},
-    }
     for(const [name,rows] of Object.entries(tabs)){
-        const sheetId=ids.get(name)
-        if(sheetId===undefined)continue
-        requests.push({clearBasicFilter:{sheetId}},{updateSheetProperties:{properties:{sheetId,hidden:false,gridProperties:{hideGridlines:true}},fields:'hidden,gridProperties.hideGridlines'}})
-        const title=String(rows[0]?.[0]||'')
-        const theme=Object.keys(palettes).find(key=>title.toUpperCase().includes(key))||'DEFAULT'
-        const accent=palettes[theme]!
-        
-        const sectionRows=new Set<number>()
-        const headerRows=new Set<number>()
-        rows.forEach((row,index)=>{
-            const first=String(row[0]||'').trim().toUpperCase()
-            if(['OVERVIEW','PERIODS','QUALIFICATIONS','GROUP PHASE','FINALS','GROUPS','PARTICIPANTS','RESULTS','QUALIFICATION SCORES'].includes(first)&&row.filter(Boolean).length===1)sectionRows.add(index)
-            if(['SLOT','GROUP ID','HANDLE'].includes(first)||row.some(cell=>['Handle','Phase','Group ID','Result ID','Chart ID'].includes(String(cell))))headerRows.add(index)
-        })
-        requests.push({updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:0,endIndex:Math.max(rows.length,2)},properties:{hiddenByUser:false},fields:'hiddenByUser'}})
-        requests.push(
-            {repeatCell:{range:{sheetId,startRowIndex:0,endRowIndex:1},cell:{userEnteredFormat:{backgroundColor:accent,textFormat:{foregroundColor:{red:1,green:1,blue:1},bold:true,fontFamily:'Montserrat',fontSize:16},verticalAlignment:'MIDDLE'}},fields:'userEnteredFormat'}},
-            {updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:0,endIndex:1},properties:{pixelSize:60},fields:'pixelSize'}},
-            {updateSheetProperties:{properties:{sheetId,gridProperties:{frozenRowCount:1}},fields:'gridProperties.frozenRowCount'}},
-        )
-        for(const index of sectionRows)requests.push(
-            {repeatCell:{range:{sheetId,startRowIndex:index,endRowIndex:index+1},cell:{userEnteredFormat:{backgroundColor:{red:accent.red*0.88+0.12,green:accent.green*0.88+0.12,blue:accent.blue*0.88+0.12},textFormat:{foregroundColor:{red:0.12,green:0.16,blue:0.22},bold:true,fontFamily:'Montserrat',fontSize:11},verticalAlignment:'MIDDLE'}},fields:'userEnteredFormat'}},
-            {updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:index,endIndex:index+1},properties:{pixelSize:45},fields:'pixelSize'}},
-        )
-        for(const index of headerRows)requests.push(
-            {repeatCell:{range:{sheetId,startRowIndex:index,endRowIndex:index+1},cell:{userEnteredFormat:{backgroundColor:accent,textFormat:{foregroundColor:{red:1,green:1,blue:1},bold:true,fontFamily:'Montserrat',fontSize:10},verticalAlignment:'MIDDLE',wrapStrategy:'WRAP'}},fields:'userEnteredFormat'}},
-            {updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:index,endIndex:index+1},properties:{pixelSize:45},fields:'pixelSize'}},
-        )
-        requests.push(
-            {repeatCell:{range:{sheetId,startRowIndex:1,endRowIndex:Math.max(rows.length,2)},cell:{userEnteredFormat:{textFormat:{fontFamily:'Montserrat',fontSize:10},verticalAlignment:'MIDDLE',wrapStrategy:'WRAP'}},fields:'userEnteredFormat.textFormat,userEnteredFormat.verticalAlignment,userEnteredFormat.wrapStrategy'}},
-            {updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:1,endIndex:Math.max(rows.length,2)},properties:{pixelSize:30},fields:'pixelSize'}},
-        )
-        for(const index of sectionRows)requests.push({updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:index,endIndex:index+1},properties:{pixelSize:45},fields:'pixelSize'}})
-        for(const index of headerRows)requests.push({updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:index,endIndex:index+1},properties:{pixelSize:45},fields:'pixelSize'}})
-        const maxColumns=Math.max(1,...rows.map(row=>row.length))
-        for(let index=0;index<maxColumns;index++)requests.push({updateDimensionProperties:{range:{sheetId,dimension:'COLUMNS',startIndex:index,endIndex:index+1},properties:{pixelSize:index===0?150:index===1?170:145},fields:'pixelSize'}})
-        if(name==='Index'){
-            const userHeader=rows.findIndex(row=>String(row[0]||'').toLowerCase()==='handle')
-            if(userHeader>=0)requests.push({clearBasicFilter:{sheetId}})
-        }else{
-            const participantHeader=rows.findIndex(row=>String(row[0]||'').toLowerCase()==='handle')
-            if(participantHeader>=0)requests.push({clearBasicFilter:{sheetId}})
-        }
+        const sheet=properties.find(item=>item.title===name)
+        if(!sheet)throw new Error('Missing sheet: '+name)
+        const grid=sheet.gridProperties
+        const height=Math.max(grid?.rowCount||1000,rows.length)
+        const width=Math.max(grid?.columnCount||26,...rows.map(row=>row.length))
+        if(height!==grid?.rowCount||width!==grid?.columnCount)requests.push({updateSheetProperties:{properties:{sheetId:sheet.sheetId,gridProperties:{rowCount:height,columnCount:width}},fields:'gridProperties.rowCount,gridProperties.columnCount'}})
+        requests.push({updateCells:{range:{sheetId:sheet.sheetId,startRowIndex:0,endRowIndex:height,startColumnIndex:0,endColumnIndex:width},rows:rows.map(row=>({values:row.map(value=>({userEnteredValue:typeof value==='boolean'?{boolValue:value}:typeof value==='number'?{numberValue:value}:{stringValue:value}}))})),fields:'userEnteredValue'}})
     }
-    if(requests.length)await googleSheetsRequest(env,':batchUpdate',{method:'POST',body:JSON.stringify({requests})})
+    await googleSheetsRequest(env,':batchUpdate',{method:'POST',body:JSON.stringify({requests})})
+
 }
 
 export async function listChampionshipSheetNames(env: Env): Promise<string[]> {
