@@ -174,10 +174,13 @@ export async function replaceChampionshipSheetTabs(env:Env,tabs:Record<string,(s
         const titleRows=new Set<number>([0])
         const sectionRows=new Set<number>()
         const headerRows=new Set<number>()
+        const systemRow=rows.findIndex(row=>row[0]==='SYSTEM')
+        const usersRow=rows.findIndex((row,index)=>index>systemRow&&row[0]==='USERS')
         rows.forEach((row,index)=>{
             if(['CHARTS','GROUPS','PARTICIPANTS','RESULTS','QUALIFICATION SCORES','SYSTEM','USERS'].includes(String(row[0]||'')))sectionRows.add(index)
             if(row.some(cell=>['Handle','Phase','Group ID','Result ID','Chart ID','Key'].includes(String(cell))))headerRows.add(index)
         })
+        if(name==='User'&&systemRow>=0&&usersRow>systemRow)requests.push({updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:systemRow,endIndex:usersRow},properties:{hiddenByUser:true},fields:'hiddenByUser'}})
         requests.push(
             {repeatCell:{range:{sheetId,startRowIndex:0,endRowIndex:1},cell:{userEnteredFormat:{backgroundColor:{red:0.12,green:0.18,blue:0.28},textFormat:{foregroundColor:{red:1,green:1,blue:1},bold:true,fontFamily:'Arial',fontSize:12},verticalAlignment:'MIDDLE'}},fields:'userEnteredFormat'}},
             {updateDimensionProperties:{range:{sheetId,dimension:'ROWS',startIndex:0,endIndex:1},properties:{pixelSize:34},fields:'pixelSize'}},
