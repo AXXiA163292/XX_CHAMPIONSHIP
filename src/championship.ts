@@ -754,8 +754,9 @@ function chartCells(chart:ChampionshipChart|undefined):(string|number|boolean)[]
     return [chart.id,chart.title,chart.url,chart.jacketUrl,chart.artists||'',chart.author||'',chart.difficulty||'',chart.rating??'',chart.description||'',chart.noteCount??'',chart.previewUrl||'',JSON.stringify(chart.alternateUrls||[]),JSON.stringify(chart.alternateCharts||[])]
 }
 
-function chartFromCells(row:string[],start:number,slot:number):ChampionshipChart{
+function chartFromCells(row:string[],start:number,slot:number):ChampionshipChart|null{
     const value=(index:number)=>row[start+index]||''
+    if(!CHART_CELL_FIELDS.some((_,index)=>Boolean(value(index))))return null
     return {
         id:value(0)||'chart-'+slot,title:value(1),url:value(2),jacketUrl:value(3),artists:value(4),author:value(5),difficulty:value(6),
         rating:cellNumber(value(7)),description:value(8),noteCount:cellNumber(value(9)),previewUrl:value(10),
@@ -778,7 +779,7 @@ function editionSheetRows(edition:ChampionshipEdition):(string|number|boolean)[]
         ['Middle Bracket','Starts At',edition.periods.finals.middleBracket?.startsAt||'','Ends At',edition.periods.finals.middleBracket?.endsAt||''],
         ['Lower Bracket','Starts At',edition.periods.finals.lowerBracket?.startsAt||'','Ends At',edition.periods.finals.lowerBracket?.endsAt||''],
         ['Finals Settings','Separate Brackets',edition.finalsCharts.separateBrackets,'Middle Enabled',edition.finalsCharts.middleEnabled],
-        ['Chart Visibility','Qualification',edition.chartVisibility?.qualification??false,'Group Stage',edition.chartVisibility?.groupStage??false,'Finals',edition.chartVisibility?.finals??false],
+        ['Chart Visibility','Qualification',edition.chartVisibility?edition.chartVisibility.qualification:'','Group Stage',edition.chartVisibility?edition.chartVisibility.groupStage:'','Finals',edition.chartVisibility?edition.chartVisibility.finals:''],
         [],
         ['QUALIFICATIONS'],
     ]
@@ -832,12 +833,14 @@ function readNewEditionSheet(code:string,rows:string[][]):ChampionshipEdition|nu
             const slot=Number(String(row[0]||'').replace(/^[QF]/,''))
             if(!slot)continue
             if(kind==='sets'){
-                output.A.push(chartFromCells(row,1,slot))
-                output.B.push(chartFromCells(row,1+CHART_CELL_FIELDS.length,slot))
+                const a=chartFromCells(row,1,slot),b=chartFromCells(row,1+CHART_CELL_FIELDS.length,slot)
+                if(a)output.A.push(a)
+                if(b)output.B.push(b)
             }else{
-                output.upper.push(chartFromCells(row,1,slot))
-                output.middle.push(chartFromCells(row,1+CHART_CELL_FIELDS.length,slot))
-                output.lower.push(chartFromCells(row,1+CHART_CELL_FIELDS.length*2,slot))
+                const upper=chartFromCells(row,1,slot),middle=chartFromCells(row,1+CHART_CELL_FIELDS.length,slot),lower=chartFromCells(row,1+CHART_CELL_FIELDS.length*2,slot)
+                if(upper)output.upper.push(upper)
+                if(middle)output.middle.push(middle)
+                if(lower)output.lower.push(lower)
             }
         }
         return output
@@ -860,7 +863,7 @@ function readNewEditionSheet(code:string,rows:string[][]):ChampionshipEdition|nu
             standard:/\bULTIMATE\b/i.test(String(overview[3]||''))?finals.upper:[],
             ...finals,
         },
-        groups:[],participants:[],chartVisibility:visibility?{qualification:String(visibility[2]||'').toLowerCase()==='true',groupStage:String(visibility[4]||'').toLowerCase()==='true',finals:String(visibility[6]||'').toLowerCase()==='true'}:undefined,
+        groups:[],participants:[],chartVisibility:visibility&&[visibility[2],visibility[4],visibility[6]].some(value=>String(value??'')!=='')?{qualification:String(visibility[2]||'').toLowerCase()==='true',groupStage:String(visibility[4]||'').toLowerCase()==='true',finals:String(visibility[6]||'').toLowerCase()==='true'}:undefined,
     }
     if(groupsStart>=0){for(const row of rows.slice(groupsStart+2,participantsStart>groupsStart?participantsStart:rows.length))if(row[0]){const period={startsAt:row[3]||'',endsAt:row[4]||''};edition.groups.push({id:row[0],name:row[1]||row[0],set:row[2]==='B'?'B':'A',period});edition.periods.groups[row[0]]=period}}
     const participantMap=new Map<string,any>()
