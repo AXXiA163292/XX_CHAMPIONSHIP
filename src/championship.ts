@@ -351,14 +351,14 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
             if (Number.isFinite(start)) period.endsAt = new Date(start + 30 * 60_000).toISOString()
         }
     }
-    const previousEnds = [finalsPeriod.endsAt, finalsPeriod.middleBracket.endsAt]
+    const previousEnds = [finalsPeriod.endsAt, finalsPeriod.middleBracket?.endsAt]
         .map(value => Date.parse(value || ''))
         .filter(Number.isFinite)
     if (previousEnds.length) {
         const earliestLowerStart = Math.max(...previousEnds) + 30 * 60_000
-        const currentLowerStart = Date.parse(finalsPeriod.lowerBracket.startsAt || '')
+        const currentLowerStart = Date.parse(finalsPeriod.lowerBracket?.startsAt || '')
         if (!Number.isFinite(currentLowerStart) || currentLowerStart < earliestLowerStart) {
-            const currentLowerEnd = Date.parse(finalsPeriod.lowerBracket.endsAt || '')
+            const currentLowerEnd = Date.parse(finalsPeriod.lowerBracket?.endsAt || '')
             const duration = Number.isFinite(currentLowerStart) && Number.isFinite(currentLowerEnd) && currentLowerEnd > currentLowerStart
                 ? currentLowerEnd - currentLowerStart
                 : 30 * 60_000
