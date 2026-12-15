@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'
-import { isRankedTier, isRegistered, seasonAt, type ConstantSource, type RankMatch, type RankParticipant, type RankReceipt } from './ranking.ts'
+import { isRankedTier, seasonAt, type ConstantSource, type RankMatch, type RankParticipant, type RankReceipt } from './ranking.ts'
+import { readUserDirectory } from './users.ts'
 import {
     EMPTY_ROOM_TTL_MS,
     MAX_ROOM_LIFESPAN_MS,
@@ -2476,7 +2477,7 @@ export class Room extends DurableObject<Env> {
             this.diag('status-playing', { readyCount: readyMembers.length, kind, label })
         } else if (current === 'playing' && next === 'selecting') {
             let completedRound: RoundRecord | null = null
-            const rankMatch = this.roundBusy() ? null : this.makeRankMatch()
+            const rankMatch = this.roundBusy() ? null : await this.makeRankMatch()
 
             const ultimateAllSkipped = isUltimateTournament(state.settings, state.edition)
                 && Object.keys(state.results).length > 0
@@ -2585,12 +2586,15 @@ export class Room extends DurableObject<Env> {
         return this.st.settings.type === 'rankedRoom' && isRankedTier(this.st.settings.tier)
     }
 
-    private makeRankMatch(): RankMatch | null {
+    private async makeRankMatch(): Promise<RankMatch | null> {
         const s = this.st
         const round = s.round
         const info = s.levelInfo
         if (!this.rankingEnabled() || !round?.rankingParticipants?.length || !round.rankingStartedAt || !s.level || !info) return null
-        if (!Object.keys(s.results).length || !round.rankingParticipants.some(p => isRegistered(p.handle) && p.started)) return null
+        if (!Object.keys(s.results).length) return null
+        const directory = await readUserDirectory(this.env)
+        const registeredHandles = new Set(directory.users.filter(user => user.rankedMatch && user.discordId).map(user => user.handle))
+        if (!round.rankingParticipants.some(p => registeredHandles.has(p.handle) && p.started)) return null
         return {
             id: round.state, startedAt: round.rankingStartedAt, endedAt: Date.now(), tier: s.settings.tier,
                                                 chart: {
