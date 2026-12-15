@@ -29,7 +29,7 @@ export { Chat } from './chat.ts'
 export { Ranking } from './rankma-index.ts'
 export { Championship } from './championship.ts'
 import { DEFAULT_REGISTERED_USERS, handleForDiscordId, isRegistered, normalizeRegisteredUsers, seasonById } from './ranking.ts'
-import { readChampionshipStore, writeChampionshipStore, normalizeChampionshipStore, readChampionshipEditions } from './championship.ts'
+import { readChampionshipStore, writeChampionshipStore, normalizeChampionshipStore, readChampionshipEditions, removeChampionshipQualificationChart } from './championship.ts'
 import { readUserDirectory, writeUserDirectory, normalizeUserDirectory, isDirectoryRankedUser } from './users.ts'
 import { calculatePP } from './pp.ts'
 type WorkerEnv = Env & {
@@ -1478,6 +1478,28 @@ export default {
         if (path === '/api/admin/championship' && req.method === 'GET') {
             if (!(await isWebsiteAdmin(req, env))) return message(403, 'Administrator only.')
             return json(await readChampionshipStore(env))
+        }
+
+        if (path === '/api/admin/championship/qualification-chart' && req.method === 'DELETE') {
+            if (!(await isWebsiteAdmin(req, env))) return message(403, 'Administrator only.')
+
+            let body: any
+            try { body = await req.json() } catch { return message(400, 'Invalid qualification chart removal request.') }
+
+            const editionCode = String(body?.editionCode ?? '').trim().toUpperCase()
+            const set = body?.set === 'A' || body?.set === 'B' ? body.set : null
+            const index = body?.index
+
+            if (!/^[A-Z][A-Z0-9]{1,7}$/.test(editionCode) || !set || !Number.isInteger(index) || index < 0 || index >= 6) {
+                return message(400, 'A valid edition, chart set and qualification slot are required.')
+            }
+
+            try {
+                const store = await removeChampionshipQualificationChart(env, editionCode, set, index)
+                return json({ ok: true, ...store })
+            } catch (error) {
+                return message(503, error instanceof Error ? error.message : 'Could not remove the qualification chart.')
+            }
         }
 
         if (path === '/api/admin/championship' && req.method === 'PUT') {
