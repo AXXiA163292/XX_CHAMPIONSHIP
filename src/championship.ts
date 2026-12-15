@@ -994,21 +994,20 @@ export async function writeChampionshipStore(env:Env,value:unknown,_baseUpdatedA
     return saved
 }
 
-export async function removeChampionshipQualificationChart(env: Env,editionCode: string,set: 'A'|'B',index: number): Promise<ChampionshipStore> {
-    if (sheetsEnabled(env)) {
-        const store = await readChampionshipStore(env)
-        const edition = store.editions.find(entry => entry.code === editionCode)
-        if (!edition) throw new Error('Championship edition was not found.')
-        if (!Number.isInteger(index) || index < 0 || index >= 6) throw new Error('Invalid qualification chart slot.')
-        const charts = edition.qualification[set]
-        while (charts.length <= index) charts.push({id:'chart-'+set+'-'+(charts.length+1),url:'',title:'',jacketUrl:''})
-        const existing = charts[index]!
-        charts[index] = {...existing,id:existing.id || 'chart-'+set+'-'+(index+1),url:'',title:'',jacketUrl:'',artists:'',author:'',difficulty:'',rating:null,description:'',noteCount:null,previewUrl:'',alternateUrls:[],alternateCharts:[]}
-        const saved = await writeChampionshipSheetStore(env,store)
-        championshipStoreCache = { value: saved, expiresAt: Date.now() + 60_000 }
-        activeEditionNamesCache = null
-        return saved
-    }
+export async function removeChampionshipQualificationChart(env:Env,editionCode:string,set:'A'|'B',index:number):Promise<ChampionshipStore>{
+    sheetsEnabled(env)
+    const store=await readChampionshipStore(env)
+    const edition=store.editions.find(entry=>entry.code===editionCode)
+    if(!edition)throw new Error('Championship edition was not found.')
+    if(!Number.isInteger(index)||index<0||index>=6)throw new Error('Invalid qualification chart slot.')
+    const charts=edition.qualification[set]
+    while(charts.length<=index)charts.push({id:'chart-'+set+'-'+(charts.length+1),url:'',title:'',jacketUrl:''})
+    const existing=charts[index]!
+    charts[index]={...existing,id:existing.id||'chart-'+set+'-'+(index+1),url:'',title:'',jacketUrl:'',artists:'',author:'',difficulty:'',rating:null,description:'',noteCount:null,previewUrl:'',alternateUrls:[],alternateCharts:[]}
+    const saved=await writeChampionshipSheetStore(env,store)
+    championshipStoreCache={value:saved,expiresAt:Date.now()+60_000}
+    activeEditionNamesCache=null
+    return saved
 }
 
 let activeEditionNamesCache: { value: string[]; expiresAt: number } | null = null
@@ -1019,22 +1018,9 @@ export async function readActiveChampionshipEditionNames(env:Env):Promise<string
     if(activeEditionNamesPending)return [...await activeEditionNamesPending]
     activeEditionNamesPending=(async()=>{
         sheetsEnabled(env)
-        await ensureChampionshipSheets(env)
-        const codes=(await listChampionshipSheetNames(env)).filter(name=>/^[WPSFU]\d{2}$/.test(name))
-        let names:string[]
-        if(!codes.length){
-            const store=await readChampionshipStore(env)
-            names=store.editions.filter(edition=>edition.active).map(edition=>edition.name)
-        }else{
-            const data=await readChampionshipSheetRanges(env,codes.map(tab=>({tab,range:'A4:E4'})))
-            names=data.flatMap(rows=>{
-                const row=rows[0]||[]
-                return row[0]==='EDITION'&&!['false','0','no'].includes(String(row[4]??'true').toLowerCase())&&row[2]?[String(row[2])]:[]
-            })
-        }
-        activeEditionNamesCache={value:names,expiresAt:Date.now()+60_000}
-        return names
-    })()
+        const store=await readChampionshipStore(env)
+        return store.editions.filter(edition=>edition.active).map(edition=>edition.name)
+    })())
     try{return [...await activeEditionNamesPending]}finally{activeEditionNamesPending=null}
 }
 
