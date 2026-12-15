@@ -17,12 +17,12 @@ const encoder = new TextEncoder()
 const base64url = (bytes: Uint8Array): string => {
     let binary = ''
     for (const byte of bytes) binary += String.fromCharCode(byte)
-    return btoa(binary).replace(/=/g, '').replace(/\\+/g, '-').replace(/\\//g, '_')
+    return btoa(binary).replaceAll('=', '').replaceAll('+', '-').replaceAll('/', '_')
 }
 const encodeJson = (value: unknown): string => base64url(encoder.encode(JSON.stringify(value)))
 
 function privateKeyBytes(pem: string): Uint8Array {
-    const body = pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g, '')
+    const body = pem.replace('-----BEGIN PRIVATE KEY-----', '').replace('-----END PRIVATE KEY-----', '').replaceAll('\\n', '').replaceAll('\\r', '').replaceAll(' ', '')
     const binary = atob(body)
     return Uint8Array.from(binary, char => char.charCodeAt(0))
 }
