@@ -28,7 +28,7 @@ export { Lobby } from './lobby.ts'
 export { Chat } from './chat.ts'
 export { Ranking } from './rankma-index.ts'
 export { Championship } from './championship.ts'
-import { DEFAULT_REGISTERED_USERS, handleForDiscordId, isRegistered, seasonById } from './ranking.ts'
+import { handleForDiscordId, isRegistered, seasonById } from './ranking.ts'
 import { readChampionshipStore, writeChampionshipStore, normalizeChampionshipStore, readChampionshipEditions, removeChampionshipQualificationChart } from './championship.ts'
 import { readUserDirectory, writeUserDirectory, normalizeUserDirectory } from './users.ts'
 import { calculatePP } from './pp.ts'
@@ -75,10 +75,7 @@ function communityBucket(env: WorkerEnv): R2Bucket | null {
 
 async function readRegisteredUsers(env: WorkerEnv) {
     const directory = await readUserDirectory(env)
-    const users = directory.users.length
-        ? directory.users
-        : DEFAULT_REGISTERED_USERS.map(user => ({ ...user, rankedMatch: true }))
-    return users.filter(user => user.rankedMatch && user.discordId).map(user => ({ handle: user.handle, discordId: user.discordId }))
+    return directory.users.filter(user => user.rankedMatch && user.discordId).map(user => ({ handle: user.handle, discordId: user.discordId }))
 }
 
 function assetsBucket(env: WorkerEnv): R2Bucket | null {
@@ -1517,8 +1514,7 @@ export default {
         if (path === '/api/admin/users' && req.method === 'GET') {
             if (!(await isWebsiteAdmin(req, env))) return message(403, 'Administrator only.')
             const stored = await readUserDirectory(env)
-            const users = stored.users.length ? stored.users : DEFAULT_REGISTERED_USERS.map(user => ({ handle: user.handle, displayName: '', discordId: user.discordId, rankedMatch: true, createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString() }))
-            return json({ users })
+            return json({ users: stored.users })
         }
 
         if (path === '/api/admin/users' && req.method === 'PUT') {
