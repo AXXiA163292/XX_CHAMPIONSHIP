@@ -363,16 +363,17 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
         ? periodsRaw.finals as Record<string, unknown>
         : {}
     const hasMiddleBracketPeriodSchema = Object.prototype.hasOwnProperty.call(finalsRawPeriod, 'middleBracket')
+    const hasCurrentFinalsSchema = hasMiddleBracketSchema || Object.prototype.hasOwnProperty.call(finalsRaw, 'middleEnabled')
     const hasSeparateMiddleBracket = hasMiddleBracketPeriodSchema || finalsRaw.middleEnabled === true || finalsRaw.separateBrackets === true
     const legacyMiddlePeriod = hasMiddleBracketPeriodSchema
         ? finalsRawPeriod.middleBracket
-        : hasSeparateMiddleBracket ? finalsRawPeriod.lowerBracket : null
+        : !hasCurrentFinalsSchema && hasSeparateMiddleBracket ? finalsRawPeriod.lowerBracket : null
     if (legacyMiddlePeriod && typeof legacyMiddlePeriod === 'object') {
         finalsPeriod.middleBracket = cleanPeriod(legacyMiddlePeriod)
     } else {
         finalsPeriod.middleBracket = EMPTY_PERIOD()
     }
-    if (finalsRawPeriod.lowerBracket && typeof finalsRawPeriod.lowerBracket === 'object' && (hasMiddleBracketPeriodSchema || !hasSeparateMiddleBracket)) {
+    if (finalsRawPeriod.lowerBracket && typeof finalsRawPeriod.lowerBracket === 'object' && (hasMiddleBracketPeriodSchema || hasCurrentFinalsSchema || !hasSeparateMiddleBracket)) {
         finalsPeriod.lowerBracket = cleanPeriod(finalsRawPeriod.lowerBracket)
     } else {
         finalsPeriod.lowerBracket = EMPTY_PERIOD()
@@ -388,13 +389,13 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
         }
     }
     if (!hasDistinctMiddleBracket) delete finalsPeriod.middleBracket
-    const previousEnds = (hasDistinctMiddleBracket
-        ? [finalsPeriod.endsAt, finalsPeriod.middleBracket?.endsAt]
-        : [finalsPeriod.endsAt])
+    const previousStarts = (hasDistinctMiddleBracket
+        ? [finalsPeriod.startsAt, finalsPeriod.middleBracket?.startsAt]
+        : [finalsPeriod.startsAt])
         .map(value => Date.parse(value || ''))
         .filter(Number.isFinite)
-    if (previousEnds.length) {
-        const earliestLowerStart = Math.max(...previousEnds) + 30 * 60_000
+    if (previousStarts.length) {
+        const earliestLowerStart = Math.max(...previousStarts) + 30 * 60_000
         const currentLowerStart = Date.parse(finalsPeriod.lowerBracket?.startsAt || '')
         if (!Number.isFinite(currentLowerStart) || currentLowerStart < earliestLowerStart) {
             const currentLowerEnd = Date.parse(finalsPeriod.lowerBracket?.endsAt || '')
