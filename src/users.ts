@@ -17,8 +17,6 @@ export type UserDirectoryStore = {
     users: DirectoryUser[]
 }
 
-export const USER_DIRECTORY_KEY = 'users/directory.json'
-
 const cleanText = (value: unknown,max: number): string => String(value ?? '').trim().slice(0,max)
 
 export function normalizeDirectoryUser(value: unknown): DirectoryUser | null {
