@@ -322,8 +322,9 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
     if (!value || typeof value !== 'object') return null
 
     const raw = value as Record<string, unknown>
-    const code = cleanText(raw.code, 8).toUpperCase()
+    const rawCode = cleanText(raw.code, 8).toUpperCase()
     const name = cleanText(raw.name, 80)
+    const code = editionCodeFromName(name) || rawCode
     const ultimateEdition = /\bULTIMATE\b/i.test(name) || cleanText(raw.theme, 120).toUpperCase() === 'ULTIMATE'
 
     if (!/^[A-Z][A-Z0-9]{1,7}$/.test(code) || !name) return null
