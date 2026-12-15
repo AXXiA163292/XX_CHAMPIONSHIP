@@ -536,8 +536,9 @@ export function editionCodeFromName(name: string): string | null {
 
     const prefix: Record<string, string> = {
         WINTER: 'W',
-        SPRING: 'S',
-        SUMMER: 'U',
+        SPRING: 'P',
+        SUMMER: 'S',
+        ULTIMATE: 'U',
         FALL: 'F',
         AUTUMN: 'F',
     }
@@ -551,9 +552,10 @@ export function editionNameFromCode(code: string): string {
 
     const name: Record<string, string> = {
         W: 'WINTER',
-        S: 'SPRING',
-        U: 'SUMMER',
+        P: 'SPRING',
+        S: 'SUMMER',
         F: 'FALL',
+        U: 'ULTIMATE',
     }
 
     return `${name[match[1]!.toUpperCase()]} 20${match[2]}`
@@ -956,6 +958,9 @@ async function readChampionshipSheetStore(env:Env):Promise<ChampionshipStore>{
         if(legacyRows.length>1){
             const legacy=await readLegacyChampionshipSheetStore(env)
             await writeChampionshipSheetStore(env,legacy)
+            await setChampionshipSystemValue(env,'Championship Migrated','TRUE')
+            await championshipObject(env).clearStore()
+            if(env.COMMUNITY_BUCKET)await Promise.all([env.COMMUNITY_BUCKET.delete(CHAMPIONSHIP_STORE_KEY),env.COMMUNITY_BUCKET.delete(CHAMPIONSHIP_MIGRATION_KEY),env.COMMUNITY_BUCKET.delete(CHAMPIONSHIP_BACKUP_KEY)])
             await deleteChampionshipSheetTabs(env,legacyNames)
             return legacy
         }
