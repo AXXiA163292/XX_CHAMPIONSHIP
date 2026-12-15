@@ -1264,22 +1264,27 @@ export class Room extends DurableObject<Env> {
                     const bracket = normalizeFinalBracket(cleanGroup)
                     const ultimateFinalRoom = isUltimateTournament(settings, storedEdition.name)
                     const finalBracketRoom = !ultimateFinalRoom && isFinalBracketSelector(cleanGroup)
-                    const finalCharts = ultimateFinalRoom
+                    const upperMiddleCharts = storedEdition.finalsCharts.separateBrackets
+                        ? [...storedEdition.finalsCharts.upper, ...storedEdition.finalsCharts.middle]
+                        : [...storedEdition.finalsCharts.upper]
+                    const selectedFinalCharts = ultimateFinalRoom
                         ? storedEdition.finalsCharts.standard
                         : bracket === 'lower'
                             ? storedEdition.finalsCharts.lower
-                            : [...storedEdition.finalsCharts.upper, ...storedEdition.finalsCharts.middle]
+                            : bracket === 'middle'
+                                ? storedEdition.finalsCharts.separateBrackets
+                                    ? storedEdition.finalsCharts.middle
+                                    : storedEdition.finalsCharts.upper
+                                : bracket === 'upper'
+                                    ? storedEdition.finalsCharts.upper
+                                    : upperMiddleCharts
                     const groupPool = toSheetCharts(groupCharts)
-                    const finalPool = toSheetCharts(finalCharts)
+                    const finalPool = toSheetCharts(selectedFinalCharts)
                     const allGroupSuggestions = toSheetCharts(storedEdition.groupStage.enabled
                         ? [...storedEdition.groupStage.A, ...storedEdition.groupStage.B]
                         : [...storedEdition.groupStage.A])
-                    const allFinalSuggestions = toSheetCharts(ultimateFinalRoom
-                        ? storedEdition.finalsCharts.standard
-                        : bracket === 'lower'
-                            ? storedEdition.finalsCharts.lower
-                            : [...storedEdition.finalsCharts.upper, ...storedEdition.finalsCharts.middle])
-                    poolCharts = ultimateFinalRoom ? finalPool : finalBracketRoom ? finalPool : cleanGroup ? groupPool : toSheetCharts([...storedEdition.finalsCharts.upper, ...storedEdition.finalsCharts.middle])
+                    const allFinalSuggestions = finalPool
+                    poolCharts = ultimateFinalRoom ? finalPool : finalBracketRoom ? finalPool : cleanGroup ? groupPool : finalPool
                     suggestionCharts = ultimateFinalRoom || finalBracketRoom
                         ? allFinalSuggestions
                         : cleanGroup ? allGroupSuggestions : allFinalSuggestions
