@@ -424,14 +424,18 @@ border-top:1px solid var(--accent);background:var(--accent);box-shadow:0 -5px 20
 
 .performance-song-title,.performance-detail-title,.championship-song-title,.champ-song-modal-info h2,.championship-result-performance-title,.qualification-result-song-info strong{font-family:'Space Grotesk',sans-serif;font-weight:700}
 .round-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.round-fields input{width:100%;min-width:0}.group-results>summary{font-size:16px;font-weight:800}
-.group-round{margin-top:10px}
-.group-round>.championship-result-performance-summary{grid-template-columns:84px minmax(0,1fr)}
-.group-round .championship-result-performance-title{font-size:16px;line-height:1.35}
-.group-play{border-top:1px solid var(--line);padding-top:10px}
-.group-play-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
-.group-play-head>strong:first-child{overflow-wrap:anywhere;flex:1}
-.group-play-head .championship-result-performance-pp{padding:0}
-@media(max-width:600px){.group-round>.championship-result-performance-summary{grid-template-columns:70px minmax(0,1fr)}.group-round .championship-result-performance-title{font-size:14px}}
+.group-round-tabs{display:grid;gap:4px;margin:12px 0}
+.group-round-tab{display:block;width:100%;text-align:left;font:inherit;font-weight:700;font-size:14px;line-height:1.45;overflow-wrap:anywhere;white-space:normal;color:inherit;background:transparent;border:0;border-left:4px solid transparent;padding:8px 10px;border-radius:4px;cursor:pointer}
+.group-round-tab time{display:inline-block;white-space:nowrap}
+.group-round-tab[aria-selected=true]{border-left-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface));color:var(--accent)}
+.group-round-tab:hover{background:var(--surface)}
+.group-round[hidden]{display:none}
+.group-round .group-play{margin-top:8px}
+.group-play>.championship-result-performance-summary{grid-template-columns:84px minmax(0,1fr) auto}
+.group-play .championship-result-performance-info{gap:2px}
+.group-play .championship-result-full-combo{font-size:12px}
+.group-play .round-fields{margin:8px 0}
+@media(max-width:600px){.group-play>.championship-result-performance-summary{grid-template-columns:70px minmax(0,1fr) auto}.group-round-tab{font-size:13px}}
 </style>
 </head>
 <body>
@@ -1515,6 +1519,7 @@ if(String(state.handle||'')==='163292'){var editActions=make('div','championship
 });updateChampionshipCountdowns();
 }
 var resultSnapshot=null, pendingPP=new Set(), failedPP=new Set();
+var groupRoundSequence=0;
 function championshipJudgments(score,perfect,hasCombo){
     var stats=make('div','performance-judgments championship-result-performance-judgments');[['Perfect',perfect,false],['Great',Number(score.great||0),false],['Good',Number(score.good||0),false],['Miss',Number(score.miss||0),false],['Combo',hasCombo?Number(score.combo||0):'—',true]].forEach(function(item){var stat=make('div','judgment-stat'+(item[2]?' is-combo':''));stat.append(make('span','',item[0]),make('strong','',item[1]===null?'—':item[1]));stats.appendChild(stat);});
     return stats;
@@ -1579,23 +1584,54 @@ function renderGroupRounds(ed,root,editing){
         box.appendChild(make('summary','','Group '+key));
         var standings=make('div','championship-skill-ranking');
         paintRanking(standings,rows);box.appendChild(standings);
+        var tabs=make('div','group-round-tabs'),entries=[];
+        tabs.setAttribute('role','tablist');
+        tabs.setAttribute('aria-label','Group '+key+' rounds');
+        tabs.setAttribute('aria-orientation','vertical');
+        box.appendChild(tabs);
+        function activate(index){
+            entries.forEach(function(entry,i){
+                entry.tab.setAttribute('aria-selected',String(index===i));
+                entry.tab.tabIndex=index===i?0:-1;
+                entry.panel.hidden=index!==i;
+            });
+        }
         rounds.forEach(function(plays){
-            var r=plays[0],detail=make('details','championship-result-performance group-round');
-            var summary=make('summary','championship-result-performance-summary'),img=make('img','championship-result-performance-jacket');
+            var r=plays[0],index=entries.length,tab=make('button','group-round-tab',groupRoundTitle(r));
+            var detail=make('div','group-round'),id='group-round-'+(++groupRoundSequence);
+            var title=tab.textContent;
+            if(title.endsWith(' UTC')&&title.includes(' · ')){
+                var split=title.lastIndexOf(' · ')+3;
+                var stamp=make('time','',title.slice(split));
+                stamp.dateTime=r.endedAtUTC;
+                tab.textContent=title.slice(0,split);tab.appendChild(stamp);
+            }
+            entries.push({tab:tab,panel:detail});
+            tab.type='button';tab.id=id+'-tab';tab.setAttribute('role','tab');
+            tab.setAttribute('aria-controls',id);
+            detail.id=id;detail.setAttribute('role','tabpanel');detail.setAttribute('aria-labelledby',tab.id);
+            tab.onclick=function(){activate(index);};
+            tab.onkeydown=function(event){
+                var count=entries.length,keys={ArrowDown:(index+1)%count,ArrowUp:(index+count-1)%count,Home:0,End:count-1};
+                var next=keys[event.key];
+                if(typeof next!=='number')return;
+                event.preventDefault();activate(next);entries[next].tab.focus();
+            };
+            tabs.appendChild(tab);
             var color=({easy:'#58a85a',normal:'#4b9bd8',hard:'#e6b83f',expert:'#e45b58',master:'#9b62c9',append:'#c05ca8'})[String(r.difficulty||'').toLowerCase()];
-            detail.style.borderLeftColor=color||'#888';
-            img.alt='';img.loading='lazy';
-            img.onerror=function(){img.onerror=null;img.src=UNKNOWN_JACKET;};
-            img.src=r.jacketUrl||championshipJacketForUrl(r.levelUrl)||UNKNOWN_JACKET;
-            var info=make('div','championship-result-performance-info');
-            info.appendChild(make('strong','championship-result-performance-title',groupRoundTitle(r)));
-            summary.append(img,info);detail.appendChild(summary);
-            plays.sort(compare).forEach(function(play){
-                var pp=play.mode==='pp',line=make('div','championship-result-performance-details group-play');
-                var head=make('div','group-play-head'),grade=({allPerfect:'ALL PERFECT',fullCombo:'FULL COMBO',pass:'PASS',fail:'FAIL',X:'X'})[play.grade]||play.grade;
-                head.appendChild(make('strong','',play.player||play.handle));
-                if(!editing)head.append(make('span','championship-result-full-combo',grade),make('strong','championship-result-performance-pp',pp?play.points.toFixed(1)+'pp':play.points+' pts'));
-                line.appendChild(head);
+            var jacket=r.jacketUrl||championshipJacketForUrl(r.levelUrl)||UNKNOWN_JACKET;
+            plays.sort(compare).forEach(function(play,rank){
+                var pp=play.mode==='pp',card=make('details','championship-result-performance group-play');
+                var head=make('summary','championship-result-performance-summary'),img=make('img','championship-result-performance-jacket');
+                var info=make('div','championship-result-performance-info'),line=make('div','championship-result-performance-details');
+                var grades={allPerfect:'ALL PERFECT',fullCombo:'FULL COMBO',pass:'PASS',fail:'FAIL',X:'X'};
+                var badge=make('span','championship-result-full-combo',grades[play.grade]||play.grade);
+                function scoreText(){return pp?play.points.toFixed(1)+'pp':play.points+' pts';}
+                var points=make('strong','championship-result-performance-pp',scoreText());
+                card.style.borderLeftColor=color||'#888';card.open=editing||rank===0;
+                img.alt='';img.loading='lazy';img.onerror=function(){img.onerror=null;img.src=UNKNOWN_JACKET;};img.src=jacket;
+                info.append(make('strong','championship-result-performance-title',play.player||play.handle),make('span','muted','#'+play.handle),badge);
+                head.append(img,info,points);card.append(head,line);
                 if(editing){
                     var grid=make('div','round-fields');
                     ['perfect','great','good','miss','combo','points'].forEach(function(field){
@@ -1603,7 +1639,7 @@ function renderGroupRounds(ed,root,editing){
                         input.type='number';input.min='0';input.step=field==='points'&&pp?'any':'1';input.value=String(play[field]);
                         input.onchange=function(){
                             if(!input.checkValidity()||!input.value){input.value=String(play[field]);return;}
-                            play[field]=Number(input.value);
+                            play[field]=Number(input.value);points.textContent=scoreText();
                             paintRanking(standings,rows);
                             paintRanking(overall,playsForEdition);
                             markChampResultsDirty(ed);
@@ -1612,15 +1648,16 @@ function renderGroupRounds(ed,root,editing){
                     });
                     var grade=make('select');
                     ['allPerfect','fullCombo','pass','fail','X'].forEach(function(value){grade.appendChild(make('option','',value));});
-                    grade.value=play.grade;grade.onchange=function(){play.grade=grade.value;markChampResultsDirty(ed);};
+                    grade.value=play.grade;grade.onchange=function(){play.grade=grade.value;badge.textContent=grades[play.grade];markChampResultsDirty(ed);};
                     line.append(grid,grade);reset(line,[play],'Reset player');
                 }else{
                     line.appendChild(championshipJudgments(play,play.perfect,true));
                 }
-                detail.appendChild(line);
+                detail.appendChild(card);
             });
             reset(detail,plays,'Reset round');box.appendChild(detail);
         });
+        activate(0);
         reset(box,rows,'Reset group');root.appendChild(box);
     });
 }
