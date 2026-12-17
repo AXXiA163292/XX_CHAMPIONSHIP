@@ -3201,7 +3201,7 @@ export class Room extends DurableObject<Env> {
             if (qualification) {
                 output.unshift({title: 'SK!LL',scores: presentMembers.filter(m => !viewerId || m.id === viewerId).map(m => {
                     const skill = state.qualificationSkills?.[m.handle]
-                    return {userId:m.id,value:state.pendingRounds?.length ? 'Sync pending' : skill != null ? skill.total.toFixed(2)+' · Song best '+skill.best.toFixed(1)+'pp' : state.history.length ? 'No participant record' : 'No results'}
+                    return {userId:m.id,value:state.pendingRounds?.length ? 'Sync pending' : skill != null ? skill.total.toFixed(2)+' · Song best '+skill.best.toFixed(1)+'pp' : state.history.length ? 'N/A' : 'No results'}
                 })})
             }
             const receipt = state.rankingLast
