@@ -1,4 +1,4 @@
-import { songRoute } from './songs.ts'
+import { songRoute, storeCatalog } from './songs.ts'
 import {
     SERVER_TITLE,
     STAFF_CHAT_HANDLES,
@@ -1280,7 +1280,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         const url = new URL(req.url)
         const path = url.pathname.replace(/\/+$/, '') || '/'
 
-        if (path === '/api/songs' && req.method === 'GET') return songRoute(url)
+        if (path === '/api/songs' && req.method === 'GET') return songRoute(url,env.SONOLUS_ASSETS_BUCKET)
 
         if (path === '/api/diagnostics' && req.method === 'GET') {
             const suppliedKey = url.search.match(/[?&]key=([^&]*)/)?.[1]
@@ -2076,6 +2076,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
 
             const part = url.searchParams.get('part')
 
+            if (part === 'catalog' && req.method === 'POST') return storeCatalog(req,env.SONOLUS_ASSETS_BUCKET)
             if (part === 'prepare') {
                 const summary = await refreshDailyAssets(env, {
                     type: 'prepare',

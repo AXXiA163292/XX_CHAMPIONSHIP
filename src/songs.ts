@@ -1,7 +1,7 @@
 import { CUSTOM_SHEET_ID, parseCSV, judgmentConstant } from './sheets.ts'
 
 type Fields = Record<string, string>
-const modes = ['ez','nm','hr','ex','ms','ap','gm']
+const modes = ['ez','nm','hr','ex','ms','ap']
 const summary = new Set([
     'id','displayTitle','title_en','title_jp','romanizedTitle','translatedTitle','jacketUrl',
     'displayCreatorArtist','unit','type','bpm','gameLength','publishedAt','releasedAt',
@@ -33,7 +33,7 @@ function record(header:string[], row:string[], custom:boolean, detail:boolean) {
     for (let i=0;i<header.length;i++) {
         const name = header[i]?.trim(), value = row[i]?.trim()
         if (!name || !value || /^(?:-|N\/A|#(?:N\/A|REF!|VALUE!|ERROR!|DIV\/0!))$/i.test(value)) continue
-        if (!summary.has(name) && !(detail && /^(?:(?:ez|nm|hr|ex|ms|ap|gm)(?:LvlId|TotalNoteCount|Constant|LevelLinkSbuga|LevelLink|ChartSvg|ChartPng|ChartSus|ChartData|Description|Likes|Comments|History|Judgment|Elements|Comments_en|History_en|Elements_en)|(?:romaji|japanese|english|korean|romanja|pinyin|chinese)Lyrics|display(?:Composer|Lyricist|Arranger)|v\d+(?:url|label|version|singers|unit)|audioLink|audioPreLink|intro|trivia|fullLength|exclusivity|title_(?:kr|cn|tc)|fandomUrl|sekaiViewerUrl|musicCollaboration(?:_jp)?|has(?:Og|3d|2d)Mv|hasOgmv|releasedAt_\w+)$/.test(name))) continue
+        if (!summary.has(name) && !(detail && /^(?:(?:ez|nm|hr|ex|ms|ap)(?:LvlId|TotalNoteCount|Constant|LevelLinkSbuga|LevelLink|ChartSvg|ChartPng|ChartSus|ChartData|Description|Likes|Comments|History|Judgment|Elements|Comments_en|History_en|Elements_en)|(?:romaji|japanese|english|korean|romanja|pinyin|chinese)Lyrics|display(?:Composer|Lyricist|Arranger)|v\d+(?:url|label|version|singers|unit)|audioLink|audioPreLink|intro|trivia|fullLength|exclusivity|title_(?:kr|cn|tc)|fandomUrl|sekaiViewerUrl|musicCollaboration(?:_jp)?|has(?:Og|3d|2d)Mv|hasOgmv|releasedAt_\w+)$/.test(name))) continue
         item[name] = value
     }
     if (!item.displayTitle) return
@@ -123,18 +123,103 @@ async function sonolusData(link:string) {
     } catch { return null }
 }
 
-export async function songRoute(url:URL):Promise<Response> {
+// One atomic R2 object. First 64 KiB holds little-endian byte offsets and lengths.
+// Node builds the snapshot off the Worker, which reads just the requested range.
+const catalogKey='songs/official-v1.bin'
+const directorySize=65536
+const regions=['jp','en','tc','kr','cn']
+export async function buildCatalog(){
+    const dates=new Map<string,Fields>()
+    for(const region of regions){
+        const [header,...rows]=await csv(region+'_musics',{tq:'select A,N'})
+        if(header[1]!=='publishedAt') {
+            const [names]=await csv(region+'_musics',{range:'A1:AZ2'})
+            const idx=names.indexOf('publishedAt')
+            if(idx<0)continue
+            const [, ...correct]=await csv(region+'_musics',{tq:'select A,'+column(idx)})
+            rows.splice(0,rows.length,...correct)
+        }
+        for(const [id,raw] of rows){
+            const ms=Number(raw.replace(/[^0-9]/g,''))
+            if(!id||!Number.isFinite(ms)||ms<1e11||ms>5e12)continue
+            const entry=dates.get(id)||{}
+            entry['game_'+region]=new Date(ms+({jp:9,tc:8,en:0,kr:9,cn:8}[region]||0)*3600000).toISOString().slice(0,10)
+            entry['stamp_'+region]=String(ms)
+            dates.set(id,entry)
+        }
+    }
+    const [, ...counts]=await csv('jp_musicDifficulties',{tq:'select B,C,F'})
+    const notes=new Map<string,Fields>()
+    for(const [id,mode,count] of counts){
+        const d=modes[['easy','normal','hard','expert','master','append'].indexOf(mode)]
+        if(!d||!/^\d+$/.test(count))continue
+        const current=notes.get(id)||{}
+        current[d+'TotalNoteCount']=count
+        notes.set(id,current)
+    }
+    const [names,...rows]=await csv('METADATA_RAW',{})
+    const index=[],chunks:Uint8Array[]=[]
+    const header=new Uint8Array(directorySize),view=new DataView(header.buffer),encoder=new TextEncoder()
+    for(const [i,row] of rows.entries()){
+        const item=record(names,row,false,false)
+        if(!item)continue
+        if(i+2>=directorySize/8)throw Error('Catalog directory full')
+        const detail=record(names,row,false,true)
+        index.push({...item,...dates.get(item.id),row:i+2})
+        chunks[i+2]=encoder.encode(JSON.stringify({...detail,...dates.get(item.id),...notes.get(item.id)}))
+    }
+    const summaryBytes=encoder.encode(JSON.stringify(index))
+    view.setUint32(0,summaryBytes.length,true)
+    let size=directorySize+summaryBytes.length
+    chunks.forEach((chunk,row)=>{
+        view.setUint32(row*8,size,true)
+        view.setUint32(row*8+4,chunk.length,true)
+        size+=chunk.length
+    })
+    const body=new Uint8Array(size)
+    body.set(header)
+    body.set(summaryBytes,directorySize)
+    chunks.forEach((chunk,row)=>body.set(chunk,view.getUint32(row*8,true)))
+    return body
+}
+
+export async function storeCatalog(req:Request,bucket:R2Bucket){
+    const size=Number(req.headers.get('Content-Length'))
+    if(!req.body||size<directorySize||size>90000000)return new Response(null,{status:400})
+    await bucket.put(catalogKey,req.body)
+    return Response.json({catalog:true})
+}
+
+async function snapshot(bucket:R2Bucket,row:number){
+    if(row>=directorySize/8)return null
+    const pointer=await bucket.get(catalogKey,{range:{offset:row*8,length:8}})
+    if(!pointer)return null
+    const view=new DataView(await pointer.arrayBuffer())
+    const offset=row?view.getUint32(0,true):directorySize
+    const length=view.getUint32(row?4:0,true)
+    if(!length)return null
+    const result=await bucket.get(catalogKey,{range:{offset,length},onlyIf:{etagMatches:pointer.etag}})
+    return result&&'body' in result?result:null
+}
+
+export async function songRoute(url:URL,bucket?:R2Bucket):Promise<Response> {
     const kind = url.searchParams.get('kind')
     const row = Number(url.searchParams.get('row') || 0)
     const chart = url.searchParams.get('chart') || ''
     if ((kind!=='official' && kind!=='custom') || !Number.isInteger(row) || row<0 || row===1 || row>10000 ||
         (chart && (!row || !modes.includes(chart)))) return new Response(null,{status:400})
-    const key = new Request(url.origin+'/api/songs?kind='+kind+'&row='+row+'&chart='+chart)
+    const key = new Request(url.origin+'/api/songs?v=2&kind='+kind+'&row='+row+'&chart='+chart)
     const cache = caches.default
     try {
         const hit = await cache.match(key)
         if (hit) return hit
-        const data = await metadata(kind==='custom',row)
+        const stored=kind==='official'&&bucket?await snapshot(bucket,row).catch(()=>null):null
+        if(stored&&!chart){
+            const response=new Response(stored.body,{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=300'}})
+            await cache.put(key,response.clone()).catch(()=>{})
+            return response
+        }
+        const data = stored ? await stored.json<Fields>() : await metadata(kind==='custom',row)
         if (!data) return new Response(null,{status:404})
         let result:Response
         if (chart && !Array.isArray(data)) {
