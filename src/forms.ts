@@ -161,7 +161,7 @@ const groupOption = {
     required: false,
     type: 'text' as const,
     def: '',
-    placeholder: 'Group A, upper, middle or lower',
+    placeholder: 'Group A, upper, middle, lower, XX! or XX!L',
     limit: 24,
     shortcuts: [],
 }
