@@ -766,7 +766,7 @@ async function roomItems(env: WorkerEnv, _session: AuthSession | null, includePr
             }
 
             if (current.visibility === 'private' && !includePrivate) return null
-            if (includePrivate) return {name:current.name,title:current.title,subtitle:current.subtitle,master:current.master,visibility:current.visibility}
+            if (includePrivate) return {name:current.name,title:current.title,subtitle:current.subtitle,master:current.master,visibility:current.visibility,status:current.status,players:current.players,round:current.round}
 
             const cover = await resolveRoomCover(env, current)
 
@@ -775,6 +775,10 @@ async function roomItems(env: WorkerEnv, _session: AuthSession | null, includePr
                 title: current.title,
                 subtitle: current.subtitle,
                 master: current.master,
+                edition: current.edition,
+                group: current.group,
+                visibility: current.visibility,
+                type: current.type,
                 ...(cover ? { cover } : {}),
                 tags: [],
             }
