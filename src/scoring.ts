@@ -6,6 +6,7 @@ import type { GameplayResult, Sil } from './types.ts'
 export type RoundKind = 'tournament' | 'warmup' | 'rewind' | 'freeplay'
 
 export type RoundRecord = {
+    roundId?: string
     level: Sil | null
     edition?: string
     levelTitle?: string

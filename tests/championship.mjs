@@ -31,6 +31,9 @@ const {Championship,normalizeChampionshipEdition,editionSheetRows,readChampionsh
 const {renderSitePage,DEFAULT_SITE_CONFIG}=await import('../src/frontend.ts')
 const {parseSettings,roomForms}=await import('../src/forms.ts')
 const forms=roomForms(true,['WINTER 2027','ULTIMATE 2027'])
+const groupOption=forms.find(form=>form.type==='tournament').options.find(option=>option.query==='group')
+assert.equal(groupOption.name,'Group/Bracket')
+assert.equal(groupOption.placeholder,'(A-K,X/L,M,U)')
 for(const type of ['tournament','ultimateRoom']){
     assert.equal(forms.find(f=>f.type===type).options.some(o=>o.query==='scoring'),false)
     const edition=type==='tournament'?'WINTER 2027':'ULTIMATE 2027'
@@ -40,7 +43,7 @@ assert.ok(forms.find(f=>f.type==='casualRoom').options.some(o=>o.query==='scorin
 assert.equal(parseSettings('type=rankedRoom&scoring=pp').scoring,'rankedMatch')
 const html=renderSitePage({base:'https://test',config:DEFAULT_SITE_CONFIG})
 for(const [,script] of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))new Script(script)
-const titleCode=html.slice(html.indexOf('function groupRoundTitle('),html.indexOf('function renderGroupRounds('))
+const titleCode=html.slice(html.indexOf('function groupRoundTime('),html.indexOf('function renderGroupRounds('))
 const roundTitle=new Script(titleCode+';groupRoundTitle').runInNewContext()
 assert.equal(roundTitle({label:'Round 1',song:'Engelsjagd',difficulty:'master',rating:31,endedAtUTC:'2026-12-17T06:38:31.123Z'}),'Engelsjagd · MASTER Lvl.31 · 17/12/26 06:38:31 UTC')
 const chart=id=>({id,title:id,jacketUrl:'https://test.local/'+id+'.jpg',url:'https://test.local/levels/'+id,rating:31,difficulty:'MASTER',noteCount:1000})
@@ -78,7 +81,7 @@ assert.equal(q.effectiveLeadId(),'last')
 sockets.pop()
 assert.equal(q.effectiveMasterId(),'p')
 assert.equal(q.view('p').suggestions.length,4)
-async function play(room,index=0,great=0){
+async function play(room,index=0,great=0,grade='fullCombo'){
     const send=(type,data)=>room.handle('p',{type,...data})
     if(index!==null){
         const {address,name}=room.st.poolCharts[index]
@@ -90,7 +93,7 @@ async function play(room,index=0,great=0){
     assert.equal(room.st.status,'playing')
     const state=room.st.round.state
     await send('startGameplay',{state})
-    await send('finishGameplay',{state,result:{grade:'fullCombo',combo:1000,perfect:1000-great,great,good:0,miss:0,totalCount:1000,arcadeScore:0,accuracyScore:0}})
+    await send('finishGameplay',{state,result:{grade,combo:1000,perfect:1000-great,great,good:0,miss:0,totalCount:1000,arcadeScore:0,accuracyScore:0}})
     assert.equal(room.st.status,'selecting')
 }
 const stale=await readChampionshipStore(env)
@@ -102,7 +105,7 @@ const groupPlay=saved.rounds.find(r=>r.group==='XX!')
 assert.equal(groupPlay.mode,'pp')
 assert.equal(groupPlay.jacketUrl,'https://test.local/G-A1.jpg')
 const oldRow=globalThis.tabs.W27.find(row=>row[0]===groupPlay.id)
-oldRow.pop()
+oldRow.splice(-3)
 const legacy=(await read()).rounds.find(row=>row.id===groupPlay.id)
 assert.equal(legacy.jacketUrl,'')
 assert.equal(legacy.points,groupPlay.points)
@@ -204,3 +207,35 @@ await confirm(ultimate)
 assert.equal(ultimate.st.status,'selecting')
 assert.equal(ultimate.st.level,null)
 console.log('Tournament options, Confirm, replay, Skip and Ultimate passed')
+
+const effective=new Script(titleCode+';effectiveGroupPlays').runInNewContext()
+const replayRoom=await room('A')
+await play(replayRoom,0,0,'X')
+await play(replayRoom,0,5)
+await play(replayRoom,0,10)
+const attempts=(await read()).rounds.filter(r=>r.group==='A')
+assert.equal(attempts.length,3)
+const [original,retry,extra]=attempts
+assert.equal(retry.rewindOf,original.id)
+assert.equal(retry.rewindApplied,'yes')
+assert.equal(extra.rewindApplied,'no')
+const second={...original,handle:'456',points:300,grade:'pass'}
+const skipped={...retry,handle:'456',points:0,grade:'X',rewindApplied:'no'}
+const combined=effective([original,second,retry,skipped,extra])
+assert.equal(combined.plays.length,2)
+assert.equal(combined.plays[0],retry)
+assert.equal(combined.base.get(retry),original)
+assert.equal(combined.attempts.get(retry).length,3)
+assert.equal(combined.plays[1],second)
+const older=[original,retry].map(({rewindApplied,rewindOf,...row})=>row)
+assert.equal(effective(older).plays[0],older[1])
+for(const finalsBracket of ['lower','middle','upper']){
+    const store=await readChampionshipStore(env)
+    const groupId=finalsBracket==='lower'?'':'A'
+    Object.assign(store.editions[0].participants[0],{finalsBracket,groupId})
+    await writeChampionshipStore(env,store,store.updatedAt)
+    const participant=(await read()).participants[0]
+    assert.equal(participant.finalsBracket,finalsBracket)
+    assert.equal(participant.groupId,groupId)
+}
+console.log('Rewind merging, legacy rows and bracket storage passed')

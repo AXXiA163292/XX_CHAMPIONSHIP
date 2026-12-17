@@ -5,13 +5,15 @@ import { ensureChampionshipSheets, ensureEditionSheets, readChampionshipSheetTab
 const textColumns = ['id','group','endedAtUTC','label','kind','mode','chartId','song','difficulty','handle','player','grade','levelUrl'] as const
 const numberColumns = ['rating','constant','noteCount','perfect','great','good','miss','combo','points'] as const
 // Keep existing round columns in place for sheets created before jacket snapshots.
-const columns = [...textColumns,...numberColumns,'jacketUrl'] as const
-export type ChampionshipPlay = { jacketUrl: string } & Record<typeof textColumns[number],string> & Record<typeof numberColumns[number],number>
+const columns = [...textColumns,...numberColumns,'jacketUrl','rewindOf','rewindApplied'] as const
+export type ChampionshipPlay = { jacketUrl: string; rewindOf: string; rewindApplied: string } & Record<typeof textColumns[number],string> & Record<typeof numberColumns[number],number>
 
 function cleanPlay(value: unknown): ChampionshipPlay[] {
     if (!value || typeof value !== 'object') return []
     const row = value as Record<string,unknown>
     const play = {} as ChampionshipPlay
+    play.rewindOf = cleanText(row.rewindOf,64)
+    play.rewindApplied = cleanText(row.rewindApplied,3)
     play.jacketUrl = cleanText(row.jacketUrl,2048)
     for (const key of textColumns) play[key] = cleanText(row[key], key === 'levelUrl' ? 2048 : 256)
     for (const key of numberColumns) {

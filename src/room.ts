@@ -2674,11 +2674,18 @@ export class Room extends DurableObject<Env> {
     private queueRound(code: string,id: string,round: RoundRecord) {
         const s = this.st
         const chart = s.poolCharts.find(c => sameLevel(round.level,c))
+        round.roundId = id
+        const rewind = round.roundKind === 'rewind'
+        const original = rewind ? s.history.find(previous =>
+            previous.roundKind === 'tournament' && sameLevel(previous.level,round.level)
+        ) : undefined
         const endedAtUTC = new Date().toISOString()
         const rows = Object.entries(round.results).flatMap(([uid,result]): ChampionshipPlay[] => {
             const member = s.members.find(m => m.id === uid)
             if (!member) return []
             return [{
+                rewindOf:original?.roundId || '',
+                rewindApplied:rewind ? (round.rewindEligibleUserIds?.includes(uid) && !isPlayerX(result) && !result.disqualified ? 'yes' : 'no') : '',
                 id,group:s.settings.group,endedAtUTC,label:round.roundLabel || '',kind:round.roundKind || '',
                 mode:s.settings.scoring, chartId:chart?.id || '', song:round.levelTitle || chart?.displayTitle || round.level?.name || '',
                 jacketUrl:s.levelInfo?.coverUrl || chart?.coverUrl || '',

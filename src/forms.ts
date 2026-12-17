@@ -152,11 +152,11 @@ const editionOption = (editions: string[], defaultEdition?: string) => ({
 
 const groupOption = {
     query: 'group',
-    name: 'Group or bracket',
+    name: 'Group/Bracket',
     required: false,
     type: 'text' as const,
     def: '',
-    placeholder: 'Q (Qualifications), Group A, upper, middle, lower, XX! or XX!L',
+    placeholder: '(A-K,X/L,M,U)',
     limit: 24,
     shortcuts: [],
 }
