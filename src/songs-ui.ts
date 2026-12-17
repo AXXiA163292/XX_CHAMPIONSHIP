@@ -12,8 +12,8 @@ export const songPage = `
 </div>
 <div class="sb-diffs" id="sbDiff"></div>
 <div class="sb-fields hidden" id="sbFilters">
-<label>Minimum level<select id="sbMin"></select></label><label>Maximum level<select id="sbMax"></select></label>
-<label>Released from<input type="date" id="sbFrom"></label><label>Released by<input type="date" id="sbTo"></label>
+<label>Minimum level<input type="text" inputmode="decimal" id="sbMin" placeholder="Any"></label><label>Maximum level<input type="text" inputmode="decimal" id="sbMax" placeholder="Any"></label>
+<label class="hidden">Charter<input type="search" id="sbCharter" placeholder="Name or handle"></label>
 <label>Region<select id="sbRegion"><option value="jp">Japan</option><option value="en">Global</option><option value="tc">Taiwan</option><option value="kr">Korea</option><option value="cn">China</option></select></label>
 <label>Unit<select id="sbUnit"></select></label><label>Type<select id="sbType"></select></label>
 <label>Tier<select id="sbTier"></select></label><label>Chart<select id="sbFlag"></select></label>
@@ -33,7 +33,7 @@ export const songSettings = `
 export const songStyle = `
 .hero:has(.has-song){display:block!important}
 .hero-banner.has-song img:not(.song-back){display:none}
-.hero-banner .song-back{object-position:center}
+.hero-banner .song-back{object-position:50% 40%}
 .hero-banner .jacket-back{filter:blur(8px) brightness(.76);transform:scale(1.09)}
 .bottom-nav{grid-template-columns:1fr 1fr 1.48fr 1fr 1fr}
 .bottom-tab{min-width:0;padding:0}
@@ -61,7 +61,7 @@ export const songStyle = `
 #sbList{display:grid;gap:9px;grid-template-columns:repeat(auto-fill,minmax(min(345px,100%),1fr))}
 .sb button.sb-card{display:flex;padding:0;text-align:left;background:var(--surface);overflow:hidden;gap:12px;align-items:center;transition:background .15s}
 .sb-card:hover,.sb button:hover,.sb-link:hover{filter:brightness(.96)}
-.sb-jacket{height:94px;width:94px;flex:none;object-fit:cover;background:linear-gradient(145deg,var(--accent-light),var(--accent));display:grid;place-items:center;color:white;font-size:32px}
+.sb-jacket{height:94px;width:94px;flex:none;object-fit:cover;background:var(--surface2) center/cover no-repeat;display:block;overflow:hidden}
 .sb-copy{display:grid;min-width:0;gap:2px;padding-right:8px;flex:1}
 .sb-copy>span,.sb-copy>strong,.sb-copy>small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sb-copy strong{font-size:16px;line-height:1.22;font-weight:900}
@@ -142,13 +142,19 @@ function date(v){
  const [y,mo,d]=m[1].length===4?[m[1],m[2],m[3]]:[m[3],m[2],m[1]]
  return +y>1970?y+'-'+mo.padStart(2,'0')+'-'+d.padStart(2,'0'):''
 }
+const unknown='https://static.wikia.nocookie.net/projectsekai/images/d/d5/Unknownalbumart.png/revision/latest'
 function jacket(s){
- const empty=make('span','sb-jacket','♫')
- if(!safe(s.jacketUrl))return empty
- const im=make('img','sb-jacket');im.alt='';im.loading='lazy';im.onerror=()=>im.replaceWith(empty);im.src=safe(s.jacketUrl);return im
+ const slot=make('span','sb-jacket')
+ slot.style.backgroundImage='url("'+unknown+'")'
+ if(safe(s.jacketUrl)){
+  const im=make('img');im.alt='';im.loading='lazy';im.style.cssText='width:100%;height:100%;object-fit:cover;opacity:0'
+  im.onload=()=>{im.style.opacity='1';slot.style.backgroundImage='none'}
+  im.onerror=()=>im.remove();im.src=safe(s.jacketUrl);slot.append(im)
+ }
+ return slot
 }
 function chip(el,d){el.style.setProperty('--dc',colors[d]);el.dataset.d=d;return el}
-const pools={},filters=['Query','Sort','Min','Max','From','To','Region','Unit','Type','Tier','Flag']
+const pools={},filters=['Query','Sort','Min','Max','Charter','Region','Unit','Type','Tier','Flag']
 let kind='official',diff='',limit=36,matches=[],view=0,stop=()=>{},prior=0,active=false
 function url(row){return '/api/songs?kind='+kind+(row?'&row='+row:'')}
 async function get(path){const r=await fetch(path);if(!r.ok)throw Error('Request failed');return r.json()}
@@ -163,12 +169,12 @@ function release(s,d){
  return date(s[d+'PublishedAt'])||date(s.publishedAt)||date(s.releasedAt)||diffs(s).map(x=>date(s[x+'PublishedAt'])).sort().pop()||''
 }
 function filter(){
- const q=fold($('Query').value),sort=$('Sort').value,from=$('From').value,to=$('To').value
+ const q=fold($('Query').value),sort=$('Sort').value,charter=kind==='custom'?fold($('Charter').value):''
  const flag=$('Flag').value,tier=$('Tier').value,min=+$('Min').value,max=+$('Max').value||Infinity
  const all=pools[kind],customMode=kind==='custom'
  if(!all)return
  limit=36
- const count=filters.slice(2).filter(k=>$(k).selectedIndex>0||($(k).type==='date'&&$(k).value)).length
+ const count=filters.slice(2).filter(k=>$(k).selectedIndex>0||($(k).tagName==='INPUT'&&$(k).value)).length
  $('Filter').textContent='Filters'+(count?' · '+count:'')
  matches=[]
  for(const s of all){
@@ -177,8 +183,7 @@ function filter(){
    const n=+s[d+'PlayLevel']
    if(diff&&diff!==d||n<min||n>max||tier&&tier!==s[d+'Judgment_en'])return false
    if(flag&&!yes(s[d+flag]))return false
-   const dt=release(s,customMode?d:diff)
-   return (!from||dt>=from)&&(!to||dt&&dt<=to)
+   return !charter||fold(s[d+'Charters']).includes(charter)
   })
   if(ds.length)matches.push({s,ds,date:release(s,customMode?ds[0]:diff),n:Math.max(...ds.map(d=>+s[d+'PlayLevel']+(yes(s[d+'IsPlus'])?.5:0)))})
  }
@@ -228,16 +233,19 @@ async function browse(next){
   if(!Array.isArray(songs)||!songs.length)throw Error()
   pools[next]=songs
   for(const s of songs)s.search=fold([s.id,s.displayTitle,s.title_en,s.title_jp,s.romanizedTitle,s.translatedTitle,artist(s),s.unit].join(' '))
+  const order=['top+','top','high','appropriate','lower','last place','lowest-']
+  const orderOf=v=>{const i=order.indexOf(v.trim().toLowerCase());return i>=0?i:v.toLowerCase()==='unclear'?100:90}
   for(const k of ['Unit','Type','Tier']){
    const values=[...new Set(songs.flatMap(s=>k==='Tier'?diffs(s).map(d=>s[d+'Judgment_en']):[s[k.toLowerCase()]]).filter(Boolean))].sort()
+   if(k==='Tier')values.sort((a,b)=>orderOf(a)-orderOf(b))
    select($(k),[['','All'],...values.map(v=>[v,v])]);$(k).parentNode.classList.toggle('hidden',!values.length)
   }
+  $('Charter').parentNode.classList.toggle('hidden',kind!=='custom')
   $('Region').parentNode.classList.toggle('hidden',kind==='custom')
   select($('Flag'),[['','All'],kind==='custom'?['StaffPick','Staff picks']:['IsPlus','Plus levels']])
   filter()
  }catch{if(token===view)message($('List'),'Could not load songs.',()=>browse(next))}
 }
-for(const k of ['Min','Max'])select($(k),[['','Any'],...Array.from({length:50},(_,i)=>[String(i+1),String(i+1)])])
 for(const k of filters)$(k).oninput=filter
 $('Reset').onclick=reset
 const more=new IntersectionObserver(entries=>{
@@ -245,7 +253,7 @@ const more=new IntersectionObserver(entries=>{
  const start=limit;limit+=36;cards(start)
 },{rootMargin:'700px 0px'})
 $('Filter').onclick=()=>{$('Filter').setAttribute('aria-expanded',String(!$('Filters').classList.toggle('hidden')))}
-for(const b of $('Tabs').children)b.onclick=()=>{if(b.dataset.kind!==kind){diff='';$('Region').selectedIndex=0;$('Query').value='';browse(b.dataset.kind)}}
+for(const b of $('Tabs').children)b.onclick=()=>{if(b.dataset.kind!==kind){diff='';$('Charter').value='';$('Region').selectedIndex=0;$('Query').value='';browse(b.dataset.kind)}}
 function block(parent,title,expanded=false){
  const el=make('details','sb-block');el.open=expanded;el.append(make('summary','',title));parent.append(el);return el
 }
@@ -368,7 +376,7 @@ function renderSong(parent,s,row,initial){
   const modified=d==='ap'&&base>0?base*Math.pow(1+((39-base)/13)**2,1/13.06):0
   body.append(chip(make('span','sb-chip',names[d]+' Lvl.'+level(s,d)),d))
   if(yes(val('StaffPick')))body.append(make('b','','  ★ Staff Pick'))
-  facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',tier],[custom?'Constant':'39S',Number(val('Constant'))>0?Number(val('Constant')).toFixed(2):''],['Ranked',val('Ranked')&&base.toFixed(2)],['APPEND adjusted',modified&&modified.toFixed(2)]])
+  facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',tier],[custom?'Constant':'39S',Number(val('Constant'))>0?Number(val('Constant')).toFixed(2):''],['XX!',val('Ranked')&&base.toFixed(2)],['APPEND adjusted',modified&&modified.toFixed(2)]])
   const player=make('div');body.append(player)
   destroy=preview(player,s,d,url(row),audio)
   const links=make('div','sb-actions')

@@ -532,7 +532,6 @@ ${songSettings}
 var $=function(id){var n=document.getElementById(id);if(n)return n;n=document.createElement('div');n.showModal=n.close=function(){};return n;};
 var SITE_BASE=${JSON.stringify(base)};
 var UNKNOWN_JACKET='https://static.wikia.nocookie.net/projectsekai/images/d/d5/Unknownalbumart.png/revision/latest';
-var PLACEHOLDER_JACKET="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23888' fill-opacity='.25'/%3E%3Ctext x='32' y='43' font-size='30' text-anchor='middle' fill='%23888'%3E%3F%3C/text%3E%3C/svg%3E";
 var state={
 posts:[],rooms:[],filter:'all',page:'home',rankTab:'leaderboard',championships:[],championshipYear:'',
 rankData:null,handle:'',playerName:'',
@@ -1090,22 +1089,16 @@ return '';
 }
 function attachJacket(img,p){
 var url=resolveJacketUrl(p)||UNKNOWN_JACKET;
-var step=url===UNKNOWN_JACKET?1:0;
+img.style.backgroundImage='url("'+UNKNOWN_JACKET+'")';
+img.style.backgroundSize='cover';
+img.style.backgroundPosition='center';
+img.onload=function(){img.style.backgroundImage='none';};
 img.alt='';
 img.loading='lazy';
 img.referrerPolicy='no-referrer';
 img.onerror=function(){
-if(step===0){
-step=1;
-console.warn('Jacket failed to load:',url);
-img.src=UNKNOWN_JACKET;
-}else if(step===1){
-step=2;
-img.src=PLACEHOLDER_JACKET;
-}else{
 img.onerror=null;
-img.remove();
-}
+img.src=UNKNOWN_JACKET;
 };
 img.src=url;
 return true;
