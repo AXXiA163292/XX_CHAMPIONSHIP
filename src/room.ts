@@ -2046,7 +2046,7 @@ export class Room extends DurableObject<Env> {
                     return this.resync(uid)
                 }
 
-                if (isMaster && wanted === 'skipped' && !isOpenType(state.settings.type)) {
+                if (isMaster && wanted === 'skipped' && !isOpenType(state.settings.type) && !qualifying(state.settings)) {
                     return this.skipTournamentLevel(uid)
                 }
                 state.statuses[uid] = wanted
@@ -2325,6 +2325,7 @@ export class Room extends DurableObject<Env> {
 
     private async prepareTournamentLevel(): Promise<boolean> {
         const state = this.st
+        if (qualifying(state.settings)) return Boolean(state.level)
         const ultimate = isUltimateTournament(state.settings,state.edition)
         // A normal tournament keeps the selection for a possible replay.
         if (!ultimate && state.level) return true
@@ -2933,7 +2934,11 @@ export class Room extends DurableObject<Env> {
             (member) => this.socketsOf(member.id).length > 0,
         )
 
-        if (qualifying(this.st.settings)) return active.at(-1)?.id ?? null
+        if (qualifying(this.st.settings)) {
+            const players = active.filter(member => member.handle !== TOURNAMENT_HOST_HANDLE)
+            return players.find(member => member.id === this.st.masterId)?.id
+                ?? players.at(-1)?.id ?? active.at(-1)?.id ?? null
+        }
         if (
             this.st.masterId &&
             active.some((member) => member.id === this.st.masterId)
@@ -2953,7 +2958,11 @@ export class Room extends DurableObject<Env> {
             (member) => this.socketsOf(member.id).length > 0,
         )
 
-        if (qualifying(this.st.settings)) return active.at(-1)?.id ?? null
+        if (qualifying(this.st.settings)) {
+            const players = active.filter(member => member.handle !== TOURNAMENT_HOST_HANDLE)
+            return players.find(member => member.id === this.st.leadId)?.id
+                ?? players.at(-1)?.id ?? active.at(-1)?.id ?? null
+        }
         if (
             this.st.leadId &&
             active.some((member) => member.id === this.st.leadId)
@@ -3200,7 +3209,7 @@ export class Room extends DurableObject<Env> {
             if (qualification) {
                 output.unshift({title: 'SK!LL',scores: presentMembers.filter(m => !viewerId || m.id === viewerId).map(m => {
                     const skill = state.qualificationSkills?.[m.handle]
-                    return {userId:m.id,value:state.pendingRounds?.length ? 'Sync pending' : skill != null ? skill.total.toFixed(2)+' · Song best '+skill.best.toFixed(1)+'pp' : state.history.length ? 'N/A' : 'No results'}
+                    return {userId:m.id,value:state.pendingRounds?.length ? 'Sync pending' : skill != null ? Math.round(skill.total)+' · Best • '+skill.best.toFixed(1)+'pp' : state.history.length ? 'N/A' : 'No results'}
                 })})
             }
             const receipt = state.rankingLast
