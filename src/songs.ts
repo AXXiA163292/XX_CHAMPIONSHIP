@@ -141,7 +141,7 @@ export async function buildCatalog(){
         }
         for(const [id,raw] of rows){
             const ms=Number(raw.replace(/[^0-9]/g,''))
-            if(!id||ms<1e11||ms>5e12)continue
+            if(!id||!Number.isFinite(ms)||ms<1e11||ms>5e12)continue
             const entry=dates.get(id)||{}
             entry['game_'+region]=new Date(ms+({jp:9,tc:8,en:0,kr:9,cn:8}[region]||0)*3600000).toISOString().slice(0,10)
             entry['stamp_'+region]=String(ms)

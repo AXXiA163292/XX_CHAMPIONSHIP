@@ -1,10 +1,16 @@
 from playwright.sync_api import sync_playwright
-import gzip,json
+import io,json,wave
+buf=io.BytesIO()
+with wave.open(buf,'wb') as sound:
+ sound.setparams((1,2,8000,0,'NONE',''))
+ sound.writeframes(bytes(16000*60))
+
 from urllib.parse import urlparse,parse_qs
 data=json.load(open('fixtures.json'))
 from pathlib import Path
 def route(r):
  u=urlparse(r.request.url)
+ if r.request.resource_type=='media':return r.fulfill(body=buf.getvalue(),content_type='audio/wav')
  if u.path=='/' and u.hostname=='test.local':return r.fulfill(path='site.html',content_type='text/html')
  if u.path=='/api/songs':
   p=parse_qs(u.query)
@@ -31,13 +37,13 @@ with sync_playwright() as pw:
   page.set_viewport_size(dict(width=360,height=800))
  widths()
  page.screenshot(path='list.png')
+ assert 'GIMMICK' not in p('#sbDiff').inner_text()
  p('#sbQuery').fill('zzzz');p('.sb-empty button').click()
  p('#sbFilter').click();p('#sbMin').select_option('29');assert p('.sb-card').count()==1
  p('#sbReset').click();p('#sbFilter').click()
  p('#sbQuery').fill('Tell');p('.sb-card').click()
- if Path('official.svg').exists():
-  p('#sbDetail button').filter(has_text='Full chart').click()
-  page.wait_for_function('document.querySelector(".sb-sheet img")?.naturalWidth>0');print('Official image passed')
+ assert p('#sbDetail button[data-d]').first.get_attribute('data-d')=='ap'
+ p('#sbDetail button[data-d=ms]').click()
  if Path('official.bin').exists():
   p('#sbDetail .sb-primary').click();p('canvas').wait_for();widths();print('official interactive chart passed')
  page.screenshot(path='chart.png')
@@ -51,7 +57,10 @@ with sync_playwright() as pw:
  page.wait_for_function("parseFloat(document.querySelector('.sb-view input').value)>0")
  p('#sbDetail button').filter(has_text='Full chart').click()
  page.wait_for_function('document.querySelector(".sb-sheet canvas")?.width>1 && document.querySelectorAll(".sb-sheet canvas").length>1')
- print('Full chart passed')
+ p('#sbDetail button').filter(has_text='Play').click()
+ page.wait_for_function("document.querySelector('audio').currentTime>.3 && document.querySelector('.sb-sheet canvas+div+div')?.style.top")
+ assert p('#sbDetail button').filter(has_text='Audio').count()==0
+ print('Full chart and audio passed')
  p('[data-page=settings]').click();assert p('#sbOptions select').first.input_value()=='On'
  p('[data-page=home]').click();assert p('#homePage').is_visible()
  assert not errs
