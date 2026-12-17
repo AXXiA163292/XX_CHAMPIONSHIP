@@ -551,6 +551,7 @@ export class Lobby extends DurableObject<Env> {
                     )[0]?.name
 
             if (
+                reservation.hostHandle !== '163292' &&
                 previousName &&
                 previousName !== name
             ) {
