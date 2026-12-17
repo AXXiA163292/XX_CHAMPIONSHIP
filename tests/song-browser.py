@@ -15,6 +15,7 @@ def route(r):
  if u.path.startswith('/api/preview/v1/'):return r.fulfill(path=u.path.split('/')[-1]+'.json',content_type='application/json')
  if u.path=='/api/songs':
   p=parse_qs(u.query)
+  if 'chart' in p and p.get('row')==[str(data['official'][1]['row'])] and p['kind']==['official']:return r.fulfill(body=Path('beam.bin').read_bytes())
   if 'chart' in p:return r.fulfill(body=Path(p['kind'][0]+'.bin').read_bytes())
   return r.fulfill(json=data[p['kind'][0]+p.get('row',[''])[0]])
  if u.hostname=='cdn.untitledcharts.com' and r.request.resource_type=='fetch':return r.fulfill(body=Path('custom.bin').read_bytes(),headers={'Access-Control-Allow-Origin':'*'})
