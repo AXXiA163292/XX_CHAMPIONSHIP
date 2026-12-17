@@ -100,7 +100,7 @@ async function metadata(custom:boolean, row:number) {
 
 // Some score hosts redirect to their CDN. Never follow a redirect outside these asset hosts.
 const chartHosts = new Set(['storage.sekai.best','sonolus.sekai.best','sonolus.sbuga.com',
-    'cdn.sbuga.com','cdn.untitledcharts.com','asset3.pjsekai.moe','asset.pjsekai.moe'])
+    'sbugaisthemostsbuga.sbuga.com','cdn.sbuga.com','cdn.untitledcharts.com','asset3.pjsekai.moe','asset.pjsekai.moe'])
 async function chartFetch(url:URL, remaining=2):Promise<Response|null> {
     if (url.protocol!=='https:' || !chartHosts.has(url.hostname) || url.port || url.username || url.password) return null
     try {
@@ -112,13 +112,14 @@ async function chartFetch(url:URL, remaining=2):Promise<Response|null> {
         return response
     } catch { return null }
 }
-async function sonolusData(link:string) {
+async function sonolusData(link:string,field:'cover'|'data'='data') {
     if (!/^https:\/\/sonolus\.(?:sekai\.best|sbuga\.com)\/levels\/[\w-]+\/?$/.test(link)) return null
     try {
         const endpoint=new URL(link.replace('/levels/','/sonolus/levels/'))
         const res=await chartFetch(endpoint)
-        const level=await res?.json() as {item?:{data?:{url?:string}}}
-        const url=level?.item?.data?.url
+        const level=await res?.json() as {item?:Partial<Record<'cover'|'data',{url?:string}>>}
+        const url=level?.item?.[field]?.url
+        if(field==='cover' && url && !chartHosts.has(new URL(url,endpoint).hostname))console.warn('Unsupported cover source',new URL(url,endpoint).hostname)
         return url ? chartFetch(new URL(url,endpoint)) : null
     } catch { return null }
 }
@@ -246,10 +247,10 @@ export async function storeCatalog(req:Request,bucket:R2Bucket){
     return Response.json({catalog:true,custom})
 }
 
-async function snapshot(bucket:R2Bucket,row:number,custom:boolean){
+async function snapshot(bucket:R2Bucket,row:number,custom:boolean,etag?:string){
     if(row>=directorySize/8)return null
     const pointer=await bucket.get(catalogKey(custom),{range:{offset:row*8,length:8}})
-    if(!pointer)return null
+    if(!pointer||etag&&pointer.etag!==etag)return null
     const view=new DataView(await pointer.arrayBuffer())
     const offset=row?view.getUint32(0,true):directorySize
     const length=view.getUint32(row?4:0,true)
@@ -258,27 +259,63 @@ async function snapshot(bucket:R2Bucket,row:number,custom:boolean){
     return result&&'body' in result?result:null
 }
 
+// Grouping and sorting change row positions. Only trust a row if its ID still matches.
+async function songById(bucket:R2Bucket,custom:boolean,row:number,id:string) {
+    const candidate=await snapshot(bucket,row,custom)
+    if(candidate){
+        const song=await candidate.json<Fields>()
+        if(song.id===id)return song
+    }
+    const index=await snapshot(bucket,0,custom)
+    if(!index)throw Error('Missing catalog')
+    const entry=(await index.json<{id:string,row:number}[]>()).find(item=>item.id===id)
+    if(!entry)return null
+    const resolved=await snapshot(bucket,entry.row,custom,index.etag)
+    if(!resolved)throw Error('Catalog changed during lookup')
+    return resolved.json<Fields>()
+}
+
+async function coverFor(song:Fields) {
+    for(const suffix of ['LevelLinkSbuga','LevelLink']){
+        const link=['ms','ex','hr','nm','ez','ap'].map(d=>song[d+suffix]).find(Boolean)
+        if(!link)continue
+        const response=await sonolusData(link,'cover')
+        if(!response)continue
+        const bytes=await response.arrayBuffer()
+        const sig=new Uint8Array(bytes,0,Math.min(12,bytes.byteLength))
+        const type=sig[0]===137&&sig[1]===80?'png':sig[0]===255&&sig[1]===216?'jpeg':
+            sig[0]===82&&sig[8]===87?'webp':null
+        if(type)return new Response(bytes,{headers:{'Content-Type':'image/'+type,'X-Content-Type-Options':'nosniff','Cache-Control':'public,max-age=86400'}})
+    }
+    return new Response(null,{status:404})
+}
+
 export async function songRoute(url:URL,bucket?:R2Bucket):Promise<Response> {
     const kind = url.searchParams.get('kind')
     const row = Number(url.searchParams.get('row') || 0)
+    const id=url.searchParams.get('id')||''
+    const cover=url.searchParams.get('cover')==='1'
+    if(id.length>128||id&&!row||cover&&(kind!=='official'||!row))return new Response(null,{status:400})
     const chart = url.searchParams.get('chart') || ''
     if ((kind!=='official' && kind!=='custom') || !Number.isInteger(row) || row<0 || row===1 || row>10000 ||
         (chart && (!row || !modes.includes(chart)))) return new Response(null,{status:400})
-    const key = new Request(url.origin+'/api/songs?v=3&kind='+kind+'&row='+row+'&chart='+chart)
+    const key = new Request(url.origin+'/api/songs?v=4&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
     const cache = caches.default
     try {
         const hit = await cache.match(key)
         if (hit) return hit
-        const stored=bucket?await snapshot(bucket,row,kind==='custom').catch(()=>null):null
-        if(stored&&!chart){
+        const stored=bucket&&!id?await snapshot(bucket,row,kind==='custom'):null
+        if(stored&&!chart&&!cover){
             const response=new Response(stored.body,{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=300'}})
             await cache.put(key,response.clone()).catch(()=>{})
             return response
         }
-        const data = stored ? await stored.json<Fields>() : await metadata(kind==='custom',row)
+        if(bucket&&row&&!stored&&!id)return new Response(null,{status:404})
+        const data = bucket&&id ? await songById(bucket,kind==='custom',row,id) : stored ? await stored.json<Fields>() : await metadata(kind==='custom',row)
         if (!data) return new Response(null,{status:404})
         let result:Response
-        if (chart && !Array.isArray(data)) {
+        if (cover && !Array.isArray(data))result=await coverFor(data)
+        else if (chart && !Array.isArray(data)) {
             const src = data[chart+(kind==='custom'?'ChartData':'ChartSus')]
             const allowed = kind==='custom' ? /^https:\/\/cdn\.untitledcharts\.com\/[a-f0-9/]+$/i
                 : /^https:\/\/asset3\.pjsekai\.moe\/music\/music_score\/[0-9_]+\/(easy|normal|hard|expert|master|append)$/i
@@ -300,7 +337,8 @@ export async function songRoute(url:URL,bucket?:R2Bucket):Promise<Response> {
             if (!response?.ok || !response.body) return new Response(null,{status:502})
             result = new Response(response.body,{headers:{'Content-Type':'application/octet-stream','X-Content-Type-Options':'nosniff'}})
         } else result = Response.json(data)
-        result.headers.set('Cache-Control','public, max-age=300')
+        if(!result.ok)return result
+        if(!cover)result.headers.set('Cache-Control','public, max-age=300')
         await cache.put(key,result.clone()).catch(()=>{})
         return result
     } catch (error) {

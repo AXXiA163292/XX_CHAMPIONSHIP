@@ -146,17 +146,20 @@ const unknown='https://static.wikia.nocookie.net/projectsekai/images/d/d5/Unknow
 function jacket(s){
  const slot=make('span','sb-jacket')
  slot.style.backgroundImage='url("'+unknown+'")'
- if(safe(s.jacketUrl)){
+ const backup=kind==='official'?url(s.row,s.id)+'&cover=1':''
+ if(safe(s.jacketUrl)||backup){
   const im=make('img');im.alt='';im.loading='lazy';im.style.cssText='width:100%;height:100%;object-fit:cover;opacity:0'
   im.onload=()=>{im.style.opacity='1';slot.style.backgroundImage='none'}
-  im.onerror=()=>im.remove();im.src=safe(s.jacketUrl);slot.append(im)
+  im.referrerPolicy='no-referrer'
+  im.onerror=()=>{if(backup&&im.getAttribute('src')!==backup)im.src=backup;else im.remove()}
+  im.src=safe(s.jacketUrl)||backup;slot.append(im)
  }
  return slot
 }
 function chip(el,d){el.style.setProperty('--dc',colors[d]);el.dataset.d=d;return el}
 const pools={},filters=['Query','Sort','Min','Max','Charter','Region','Unit','Type','Tier','Flag']
 let kind='official',diff='',limit=36,matches=[],view=0,stop=()=>{},prior=0,active=false
-function url(row){return '/api/songs?kind='+kind+(row?'&row='+row:'')}
+function url(row,id){return '/api/songs?v=4&kind='+kind+(row?'&row='+row:'')+(id?'&id='+encodeURIComponent(id):'')}
 async function get(path){const r=await fetch(path);if(!r.ok)throw Error('Request failed');return r.json()}
 function message(box,msg,retry){
  const el=make('div','sb-empty',msg)
@@ -255,7 +258,9 @@ const more=new IntersectionObserver(entries=>{
 $('Filter').onclick=()=>{$('Filter').setAttribute('aria-expanded',String(!$('Filters').classList.toggle('hidden')))}
 for(const b of $('Tabs').children)b.onclick=()=>{if(b.dataset.kind!==kind){diff='';$('Charter').value='';$('Region').selectedIndex=0;$('Query').value='';browse(b.dataset.kind)}}
 function block(parent,title,expanded=false){
- const el=make('details','sb-block');el.open=expanded;el.append(make('summary','',title));parent.append(el);return el
+ const foldable=kind==='custom'&&title==='Description'
+ const el=make(foldable?'details':'section','sb-block')
+ el.append(make(foldable?'summary':'h3','',title));parent.append(el);return el
 }
 function table(parent,header,rows,cls=''){
  const clip=make('div','sb-scroll'),t=make('table',cls)
@@ -354,9 +359,9 @@ async function openSong(s,initial,card){
  root.replaceChildren(back,hero,content);window.scrollTo({top:0,behavior:'instant'});back.focus({preventScroll:true})
  message(content,'Loading chart details…')
  try{
-  const song=await get(url(s.row));if(token!==view)return
-  if(song.displayTitle!==s.displayTitle||s.id&&song.id&&s.id!==song.id){
-   delete pools[kind];message(content,'The song list has changed.',()=>{leave();browse(kind)});return
+  const song=await get(url(s.row,s.id));if(token!==view)return
+  if(s.id?song.id!==s.id:song.displayTitle!==s.displayTitle){
+   delete pools[kind];leave();await browse(kind);return
   }
   content.replaceChildren()
   renderSong(content,song,s.row,initial)
@@ -378,7 +383,7 @@ function renderSong(parent,s,row,initial){
   if(yes(val('StaffPick')))body.append(make('b','','  ★ Staff Pick'))
   facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',tier],[custom?'Constant':'39S',Number(val('Constant'))>0?Number(val('Constant')).toFixed(2):''],['XX!',val('Ranked')&&base.toFixed(2)],['APPEND adjusted',modified&&modified.toFixed(2)]])
   const player=make('div');body.append(player)
-  destroy=preview(player,s,d,url(row),audio)
+  destroy=preview(player,s,d,url(row,s.id),audio)
   const links=make('div','sb-actions')
   addLink(links,custom?'Chart page':'Sonolus',val('LevelLink'))
   addLink(links,'Sbuga',val('LevelLinkSbuga'))

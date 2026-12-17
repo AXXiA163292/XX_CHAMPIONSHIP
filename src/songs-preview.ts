@@ -214,9 +214,16 @@ function preview(parent,s,d,path,audio){
  const menu=make('div','sb-actions'),screen=make('div')
  parent.append(menu,screen)
  let cleanup=()=>{},generation=0,parsed
- function clear(){generation++;cleanup();cleanup=()=>{};screen.replaceChildren()}
+ const session={}
+ const rolling=btn('Chart preview',()=>live(false))
+ const full=btn('Full chart',()=>source?live(true):image())
+ function activate(overview){
+  rolling.setAttribute('aria-pressed',String(!overview))
+  full.setAttribute('aria-pressed',String(overview))
+ }
+ function clear(switching=false){generation++;cleanup(switching);cleanup=()=>{};screen.replaceChildren()}
  function image(){
-  clear()
+  clear(true);activate(true)
   const wrap=make('div','sb-sheet'),img=make('img'),tools=make('div','sb-actions')
   let index=0
   img.alt='Full chart · '+names[d]
@@ -228,7 +235,7 @@ function preview(parent,s,d,path,audio){
   img.src=images[0];wrap.append(img);tools.append(zoom);screen.append(tools,wrap)
  }
  async function live(overview=false){
-  clear()
+  clear(true);activate(overview===true)
   const current=generation,abort=new AbortController()
   cleanup=()=>abort.abort()
   message(screen,'Loading chart…')
@@ -243,15 +250,15 @@ function preview(parent,s,d,path,audio){
     parsed=timeline(data,s.bpm);png.disabled=false
    }
    if(current!==generation)return
-   screen.replaceChildren();cleanup=overview===true?overviewChart(screen,parsed,audio):player(screen,parsed,audio)
+   screen.replaceChildren();cleanup=overview===true?overviewChart(screen,parsed,audio,session):player(screen,parsed,audio,session)
   }catch{
    if(current!==generation)return
    message(screen,'Interactive preview unavailable for this chart.',live)
    if(images.length)screen.append(btn('View full chart',image))
   }
  }
- if(source)menu.append(btn('Chart preview',()=>live(false),'sb-primary'))
- if(images.length||source)menu.append(btn('Full chart',()=>source?live(true):image()))
+ if(source)menu.append(rolling)
+ if(images.length||source)menu.append(full)
  const png=btn('Preview png',()=>{
   if(parsed)exportChart(parsed,s.displayTitle+' '+names[d])
   else if(images.length)window.open(safe(s[d+'ChartPng'])||images[0],'_blank','noopener')
@@ -264,7 +271,7 @@ function preview(parent,s,d,path,audio){
  return clear
 }
 // Tile a complete chart in time order. Reuse the same drawing routine and lane geometry.
-function overviewChart(parent,chart,audio){
+function overviewChart(parent,chart,audio,session){
  const tools=make('div','sb-actions'),wrap=make('div','sb-sheet')
  const zoom=select(make('select'),settings[1][2].map(z=>[z,z+'%']),prefs.zoom)
  zoom.setAttribute('aria-label','Chart zoom')
@@ -280,7 +287,7 @@ function overviewChart(parent,chart,audio){
   if(line.parentNode!==col)col.append(line)
   const h=col.firstChild.clientHeight,y=h-14-(t-i*12)/12*(h-28)
   line.style.top=y+'px'
-  if(playing||clock&&document.activeElement===clock.seek){
+  if(playing||!clock||document.activeElement===clock.seek){
    wrap.scrollLeft=col.offsetLeft+(col.offsetWidth-wrap.clientWidth)/2
    wrap.scrollTop=y-wrap.clientHeight*.65
   }
@@ -310,10 +317,10 @@ function overviewChart(parent,chart,audio){
   clock?.update()
  }
  zoom.onchange=()=>{change('zoom',zoom.value);render()};render()
- clock=transport(tools,chart,audio,track)
+ clock=transport(tools,chart,audio,session,track)
  tools.after(clock.seek)
- wrap.scrollTop=wrap.scrollHeight
- return ()=>{clock.close();observer.disconnect()}
+ if(!session.time)wrap.scrollTop=wrap.scrollHeight
+ return switching=>{clock.close(switching);observer.disconnect()}
 }
 function paint(canvas,chart,time,seconds,overview,exportSize){
   canvas.targets=[]
@@ -389,7 +396,7 @@ function hit(type){
  gain.gain.exponentialRampToValueAtTime(.0001,t+life)
  osc.connect(gain).connect(ctx.destination);osc.start(t);osc.stop(t+life)
 }
-function transport(tools,chart,audio,draw){
+function transport(tools,chart,audio,session,draw){
  const {notes,duration}=chart
  const offset=Number(prefs.offset)/1000
  const seek=make('input'),out=make('output')
@@ -463,15 +470,20 @@ function transport(tools,chart,audio,draw){
  const events={play:onPlay,pause:onPause,seeked:onSeek,error:onError}
  for(const [k,f] of Object.entries(events))audio?.addEventListener(k,f)
  seek.oninput=()=>jump(+seek.value)
+ if(session.time!=null){time=session.time;waiting=session.waiting;useAudio=session.useAudio&&!audio?.error}
+ if(audio&&!audio.paused&&useAudio)onPlay()
+ else if(session.playing){
+  playing=true;last=performance.now();locate();frame=requestAnimationFrame(step)
+ }
  update()
- if(audio&&!audio.paused)onPlay()
- return {seek,pause,jump,update,position:()=>time,close(){
+ return {seek,pause,jump,update,position:()=>time,close(switching){
+  Object.assign(session,{time,playing,waiting,useAudio})
   for(const [k,f] of Object.entries(events))audio?.removeEventListener(k,f)
   cancelAnimationFrame(frame);playing=false
-  if(audio){audio.pause();audio.playbackRate=1}
+  if(audio&&!switching){audio.pause();audio.playbackRate=1}
  }}
 }
-function player(parent,chart,audio){
+function player(parent,chart,audio,session){
  const view=make('div','sb-view'),canvas=make('canvas'),tools=make('div','sb-actions')
  canvas.setAttribute('aria-label','Chart preview. Drag vertically to seek.')
  const mirror=btn('Mirror',()=>{change('mirror',prefs.mirror==='On'?'Off':'On');clock.update()})
@@ -480,7 +492,7 @@ function player(parent,chart,audio){
  tools.append(mirror,span)
  if(view.requestFullscreen)tools.append(btn('Fullscreen',()=>document.fullscreenElement?document.exitFullscreen():view.requestFullscreen().catch(()=>{})))
  const info=noteBox();view.append(canvas,info,tools);parent.append(view)
- const clock=transport(tools,chart,audio,t=>{
+ const clock=transport(tools,chart,audio,session,t=>{
   paint(canvas,chart,t,Number(span.value),false)
   mirror.setAttribute('aria-pressed',String(prefs.mirror==='On'))
  })
@@ -491,6 +503,6 @@ function player(parent,chart,audio){
  canvas.onpointerup=e=>{if(drag&&Math.hypot(e.clientX-drag[2],e.clientY-drag[0])<6)inspectNote(canvas,e,info)}
  canvas.onlostpointercapture=()=>drag=null
  const resize=new ResizeObserver(clock.update);resize.observe(canvas)
- return ()=>{clock.close();resize.disconnect()}
+ return switching=>{clock.close(switching);resize.disconnect()}
 }
 `
