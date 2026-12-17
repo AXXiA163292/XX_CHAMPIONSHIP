@@ -560,6 +560,36 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
     }
 }
 
+
+// Draft quotas: groups, Q per group, q, direct qualifiers.
+export const QUALIFICATION_QUOTAS = [[3,1,3,0],[3,1,3,1],[3,1,3,2],[4,1,5,0],[4,1,4,1],[4,1,4,2],[5,1,6,0],[4,2,4,0],[4,2,3,1],[4,2,3,2],[4,2,3,3],[5,2,5,0],[5,2,4,1],[5,2,4,2],[5,2,4,3],[6,2,6,0],[5,3,3,0],[5,3,2,1],[5,3,2,2],[5,3,1,3],[5,3,1,4],[6,3,2,0],[6,3,2,1],[6,3,1,2],[6,3,1,3],[6,3,0,4],[7,3,2,0],[6,3,5,0],[6,3,5,1],[6,3,4,2],[6,3,4,3],[6,3,3,4],[6,3,3,5],[7,3,5,0],[7,3,5,1],[7,3,4,2],[7,3,4,3],[7,3,3,4],[7,3,3,5],[6,4,5,0],[6,4,5,1],[6,4,4,2],[6,4,4,3],[6,4,3,4],[6,4,3,5],[6,4,2,6],[6,4,2,7],[7,4,5,0],[7,4,5,1],[7,4,4,2],[7,4,4,3],[7,4,3,4],[7,4,3,5],[7,4,2,6],[7,5,1,0],[7,5,1,1],[7,5,1,2],[7,5,0,3],[7,5,0,4],[7,4,6,5],[7,4,6,6],[7,4,5,7],[7,4,5,8],[8,5,1,0],[8,5,1,1],[8,5,0,2],[8,5,0,3],[8,4,7,4],[8,4,7,5],[8,4,6,6],[8,4,6,7],[8,4,5,8],[9,5,1,0],[9,5,0,1],[9,5,0,2],[9,4,8,3],[9,4,8,4],[9,4,7,5],[9,4,7,6],[9,4,6,7],[9,4,6,8],[10,5,0,0],[10,5,0,1],[10,4,9,2],[10,4,9,3],[10,4,8,4],[10,4,8,5],[10,4,7,6],[10,4,7,7],[10,4,6,8],[11,5,0,0]] as const
+export function applyQualificationAssignments(ed: ChampionshipEdition, now = Date.now()): void {
+    const end = Date.parse(ed.periods.qualification.endsAt)
+    if (!Number.isFinite(end) || now < end || ed.entryStandard == null) return
+    const ultimate = /^U\d{2}$/.test(ed.code)
+    if (!ultimate && (ed.qualificationStandard == null || ed.entryStandard > ed.qualificationStandard)) return
+    const ranked = ed.participants.filter(p => p.qualificationScores.length > 0 || p.skill != null).map(p => {
+        if (p.qualificationScores.length) p.skill = p.qualificationScores.map(s => s.pp).sort((a,b)=>b-a).slice(0,6).reduce((sum,pp,i)=>sum+pp*Math.pow(.6,i),0)
+        return p
+    }).sort((a,b)=>(b.skill??0)-(a.skill??0)||a.handle.localeCompare(b.handle))
+    if (ultimate) {
+        for (const p of ed.participants) if (p.groupId !== 'Wildcard') p.groupId = ranked.includes(p) && (p.skill??0) >= ed.entryStandard! ? 'X' : ''
+        return
+    }
+    const eligible = ranked.filter(p => (p.skill??0) >= ed.qualificationStandard!).slice(0,99)
+    const lower = ranked.filter(p => (p.skill??0) >= ed.entryStandard! && (p.skill??0) < ed.qualificationStandard!).slice(0,39)
+    if (eligible.length < 9) return
+    const [count,,,direct] = QUALIFICATION_QUOTAS[eligible.length-9]!
+    const groupStarted = Date.parse(ed.periods.groupPhase.startsAt)
+    if (ed.rounds.some(r => /^[A-K]$/.test(r.group)) || (Number.isFinite(groupStarted) && now >= groupStarted)) return
+    for (const p of ed.participants) { p.groupId = ''; p.finalsBracket = '' }
+    for (const p of lower) { p.groupId = 'L'; p.finalsBracket = 'lower' }
+    eligible.slice(0,direct).forEach(p => { p.groupId = 'X'; p.finalsBracket = 'upper' })
+    const ids = Array.from({length:count},(_,i)=>String.fromCharCode(65+i))
+    for (const id of ids) if (!ed.groups.some(g=>g.id===id)) ed.groups.push({id,name:'Group '+id,set:'A',period:ed.periods.groups[id]??EMPTY_PERIOD()})
+    eligible.slice(direct).forEach((p,i)=>{const block=Math.floor(i/count),slot=i%count;p.groupId=ids[block%2===0?slot:count-1-slot]!;p.finalsBracket=ed.finalsCharts.middleEnabled?'middle':'upper'})
+}
+
 export function normalizeChampionshipStore(value: unknown): ChampionshipStore {
     const raw = value && typeof value === 'object'
         ? value as Record<string, unknown>
@@ -572,6 +602,7 @@ export function normalizeChampionshipStore(value: unknown): ChampionshipStore {
         const edition = normalizeChampionshipEdition(entry)
         if (!edition || codes.has(edition.code)) continue
         codes.add(edition.code)
+        applyQualificationAssignments(edition)
         editions.push(edition)
     }
 
