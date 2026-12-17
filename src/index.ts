@@ -1,3 +1,4 @@
+import { previewAsset } from './preview-assets.ts'
 import { songRoute, storeCatalog } from './songs.ts'
 import {
     SERVER_TITLE,
@@ -1280,6 +1281,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         const url = new URL(req.url)
         const path = url.pathname.replace(/\/+$/, '') || '/'
 
+        if (path.startsWith('/api/preview/v1/') && req.method === 'GET') return previewAsset(path.slice('/api/preview/v1/'.length))
         if (path === '/api/songs' && req.method === 'GET') return songRoute(url,env.SONOLUS_ASSETS_BUCKET)
 
         if (path === '/api/diagnostics' && req.method === 'GET') {

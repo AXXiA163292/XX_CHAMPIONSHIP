@@ -42,3 +42,6 @@ await Promise.all(['official','custom'].map(async kind=>{
  if(d.ok)fs.writeFileSync(kind+'.bin',Buffer.from(await d.arrayBuffer()))
 }))
 fs.writeFileSync('fixtures.json',JSON.stringify(result))
+
+import {previewAsset} from '../src/preview-assets.ts'
+for(const key of ['skin1','skin2','sfx1','sfx2','particles'])fs.writeFileSync(key+'.json',await previewAsset(key).text())
