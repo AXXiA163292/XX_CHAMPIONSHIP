@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers'
 import { isRankedTier, seasonAt, type ConstantSource, type RankMatch, type RankParticipant, type RankReceipt } from './ranking.ts'
 import { readUserDirectory } from './users.ts'
 import {
+    DEFAULT_SCORING,
     EMPTY_ROOM_TTL_MS,
     MAX_ROOM_LIFESPAN_MS,
     RESERVED_ROOM_TTL_MS,
@@ -754,8 +755,8 @@ export class Room extends DurableObject<Env> {
                 this.st.settings.random = false
             }
 
-            if (!['pp', 'rankedMatch'].includes(this.st.settings.scoring)) {
-                this.st.settings.scoring = 'pp'
+            if (!isOpenType(this.st.settings.type) || !['pp', 'rankedMatch'].includes(this.st.settings.scoring)) {
+                this.st.settings.scoring = DEFAULT_SCORING
             }
 
             const uniqueMembers = new Map<string, Member>()
@@ -1060,11 +1061,11 @@ export class Room extends DurableObject<Env> {
                 requestedEdition,
             )
 
+            settings.scoring = DEFAULT_SCORING
             settings.group = (settings.group ?? '').trim().replace(/^group\s+/i,'')
             if (/^(?:[A-KXT]|XX!L?)$/i.test(settings.group)) settings.group = settings.group.toUpperCase()
             if (settings.group.toUpperCase() === 'Q') {
                 settings.group = 'Q'
-                settings.scoring = 'pp'
             }
 
             if (!settings.edition) {
@@ -3086,7 +3087,8 @@ export class Room extends DurableObject<Env> {
                     : null
 
             const history = live ? [...state.history, live] : state.history
-            const allTotals = open ? totals(history, mode) : (() => {
+            const qualification = qualifying(state.settings)
+            const allTotals = qualification ? [] : open ? totals(history, mode) : (() => {
                 const map = new Map<string, number>()
                 for (const member of state.members) {
                     map.set(member.id, 0)
@@ -3114,30 +3116,29 @@ export class Room extends DurableObject<Env> {
                 }[]
             }[] = []
 
-            const divisions = this.getDivisions(presentMembers)
-const hasRegisteredRankedPlayer =
-    this.rankingEnabled() &&
-    Boolean(state.rankingLast && Object.keys(state.rankingLast.players).length)
+            const hasRegisteredRankedPlayer =
+                this.rankingEnabled() &&
+                Boolean(state.rankingLast && Object.keys(state.rankingLast.players).length)
 
-if (!hasRegisteredRankedPlayer) {
-    for (const division of divisions) {
-        const divisionIds = new Set(division.members.map((member) => member.id))
-        const divisionTotals = allTotals
-            .filter((total) => divisionIds.has(total.userId) && present.has(total.userId))
+            if (!qualification && !hasRegisteredRankedPlayer) {
+                for (const division of this.getDivisions(presentMembers)) {
+                    const divisionIds = new Set(division.members.map((member) => member.id))
+                    const divisionTotals = allTotals
+                        .filter((total) => divisionIds.has(total.userId) && present.has(total.userId))
 
-        output.push({
-            title: division.title
-                ? `Standings · ${division.title}`
-                : 'Standings',
-            scores: divisionTotals.map((total) => ({
-                userId: total.userId,
-                value: fmtScore(total.score, mode),
-            })),
-        })
-    }
-}
+                    output.push({
+                        title: division.title
+                            ? `Standings · ${division.title}`
+                            : 'Standings',
+                        scores: divisionTotals.map((total) => ({
+                            userId: total.userId,
+                            value: fmtScore(total.score, mode),
+                        })),
+                    })
+                }
+            }
 
-            if (state.settings.type !== 'casualRoom') {
+            if (!qualification && state.settings.type !== 'casualRoom') {
                 for (const member of state.members) {
                     if (present.has(member.id)) continue
 
@@ -3189,7 +3190,7 @@ if (!hasRegisteredRankedPlayer) {
                 roundSection(rec, state.history.slice(0, index), false)
             }
 
-            if (qualifying(state.settings)) {
+            if (qualification) {
                 output.unshift({title: 'SK!LL',scores: presentMembers.filter(m => !viewerId || m.id === viewerId).map(m => {
                     const skill = state.qualificationSkills?.[m.handle]
                     return {userId:m.id,value:state.pendingRounds?.length ? 'Sync pending' : skill != null ? skill.total.toFixed(2)+' · Song best '+skill.best.toFixed(1)+'pp' : state.history.length ? 'No participant record' : 'No results'}

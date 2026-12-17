@@ -29,7 +29,15 @@ registerHooks({
 const {Room}=await import('../src/room.ts')
 const {Championship,normalizeChampionshipEdition,editionSheetRows,readChampionshipStore,writeChampionshipStore}=await import('../src/championship.ts')
 const {renderSitePage,DEFAULT_SITE_CONFIG}=await import('../src/frontend.ts')
-const {parseSettings}=await import('../src/forms.ts')
+const {parseSettings,roomForms}=await import('../src/forms.ts')
+const forms=roomForms(true,['WINTER 2027','ULTIMATE 2027'])
+for(const type of ['tournament','ultimateRoom']){
+    assert.equal(forms.find(f=>f.type===type).options.some(o=>o.query==='scoring'),false)
+    const edition=type==='tournament'?'WINTER 2027':'ULTIMATE 2027'
+    assert.equal(parseSettings(new URLSearchParams({type,edition,scoring:'rankedMatch'})).scoring,'pp')
+}
+assert.ok(forms.find(f=>f.type==='casualRoom').options.some(o=>o.query==='scoring'))
+assert.equal(parseSettings('type=rankedRoom&scoring=pp').scoring,'rankedMatch')
 const html=renderSitePage({base:'https://test',config:DEFAULT_SITE_CONFIG})
 for(const [,script] of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))new Script(script)
 const chart=id=>({id,title:id,url:'https://test.local/levels/'+id,rating:31,difficulty:'MASTER',noteCount:1000})
@@ -87,7 +95,13 @@ await Promise.all([play(q,1),play(group)])
 const read=async()=> (await readChampionshipStore(env)).editions[0]
 let saved=await read()
 assert.equal(saved.rounds.length,2)
-assert.equal(saved.rounds.find(r=>r.group==='XX!').points,3000)
+const groupPlay=saved.rounds.find(r=>r.group==='XX!')
+assert.equal(groupPlay.mode,'pp')
+assert.ok(groupPlay.points>0)
+assert.equal(groupPlay.points,saved.rounds.find(r=>r.group==='Q').points)
+assert.ok(group.sections('p').some(section=>section.title.startsWith('Standings')))
+assert.ok(!q.sections('p').some(section=>section.title.startsWith('Standings')))
+assert.ok(q.sections('p').some(section=>section.title.includes('Round 1')))
 assert.equal(saved.participants[0].qualificationScores[0].chartId,'Q-A1')
 const skill=saved.participants[0].skill
 assert.ok(skill>0)

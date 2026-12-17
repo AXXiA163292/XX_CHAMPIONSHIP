@@ -127,18 +127,13 @@ export function defaultCustomRoomTitle(hostName?: string): string {
     return clean ? `${clean}'s room` : 'Custom Room'
 }
 
-const tournamentScoringOption = {
+const customScoringOption = {
     query: 'scoring',
     name: 'Round scoring',
     required: false,
     type: 'select' as const,
-    def: DEFAULT_SCORING,
-    values: Object.entries(SCORING_MODES).map(([name, title]) => ({ name, title })),
-}
-
-const customScoringOption = {
-    ...tournamentScoringOption,
     def: DEFAULT_OPEN_SCORING,
+    values: Object.entries(SCORING_MODES).map(([name, title]) => ({ name, title })),
 }
 
 const editionOption = (editions: string[], defaultEdition?: string) => ({
@@ -288,13 +283,11 @@ export const roomForms = (
                 ? [
                     editionOption(seasonalEditions, defaultSeasonalEdition),
                     groupOption,
-                    tournamentScoringOption,
                     tournamentVisibilityOption,
                 ]
                 : type === 'ultimateRoom'
                     ? [
                         editionOption(ultimateEditions, defaultUltimateEdition),
-                        tournamentScoringOption,
                         tournamentVisibilityOption,
                     ]
                     : type === 'casualRoom'
@@ -451,10 +444,9 @@ export function parseSettings(
     const roomType = type as RoomType
     const open = isOpenType(roomType)
 
-    const scoring =
-        p.get('scoring') ||
-        existing?.scoring ||
-        (open ? DEFAULT_OPEN_SCORING : DEFAULT_SCORING)
+    const scoring = open
+        ? p.get('scoring') || existing?.scoring || DEFAULT_OPEN_SCORING
+        : DEFAULT_SCORING
 
     const roundMode: RoundKind = existing?.roundMode ?? 'tournament'
 
