@@ -2,6 +2,47 @@ import { DurableObject } from 'cloudflare:workers'
 import type { Env } from './types.ts'
 import { ensureChampionshipSheets, ensureEditionSheets, readChampionshipSheetTabs, readChampionshipSheetRanges, replaceChampionshipSheetTabs, listChampionshipSheetNames, deleteChampionshipSheetTabs } from './google-sheets.ts'
 
+const textColumns = ['id','group','endedAtUTC','label','kind','mode','chartId','song','difficulty','handle','player','grade','levelUrl'] as const
+const numberColumns = ['rating','constant','noteCount','perfect','great','good','miss','combo','points'] as const
+const columns = [...textColumns,...numberColumns]
+export type ChampionshipPlay = Record<typeof textColumns[number],string> & Record<typeof numberColumns[number],number>
+
+function cleanPlay(value: unknown): ChampionshipPlay[] {
+    if (!value || typeof value !== 'object') return []
+    const row = value as Record<string,unknown>
+    const play = {} as ChampionshipPlay
+    for (const key of textColumns) play[key] = cleanText(row[key], key === 'levelUrl' ? 2048 : 256)
+    for (const key of numberColumns) {
+        const n = Number(row[key])
+        play[key] = Number.isFinite(n) && n >= 0 ? n : 0
+    }
+    return play.id && play.group && /^\d+$/.test(play.handle) ? [play] : []
+}
+
+export function recordPlays(edition: ChampionshipEdition, plays: ChampionshipPlay[]) {
+    const skills: Record<string,{total:number; best:number}> = {}
+    const duplicate = edition.rounds.some(row => row.id === plays[0]?.id)
+    if (!duplicate) edition.rounds.push(...plays)
+    for (const row of plays) {
+        if (row.group !== 'Q') continue
+        const p = edition.participants.find(p => p.handle === row.handle)
+        if (!p) continue
+        const scores = p.qualificationScores
+        const best = scores.find(score => score.chartId === row.chartId)
+        const pp = Math.round(row.points * 10) / 10
+        if (!duplicate && row.grade !== 'X' && row.chartId && pp > (best?.pp ?? 0)) {
+            const {chartId,difficulty,noteCount,great,good,miss,combo} = row
+            const score = {chartId,difficulty,noteCount,great,good,miss,combo,pp}
+            if (best) Object.assign(best,score)
+            else scores.push(score)
+        }
+        p.skill = scores.map(s => s.pp).sort((a,b) => b-a).slice(0,6)
+            .reduce((total,points,index) => total + points * 0.6 ** index,0)
+        skills[p.handle] = {total:p.skill,best:scores.find(score => score.chartId === row.chartId)?.pp ?? 0}
+    }
+    return {duplicate,skills}
+}
+
 export type ChampionshipPhase = 'spotlight' | 'qualification' | 'group' | 'finals'
 
 export type PhasePeriod = {
@@ -101,6 +142,7 @@ export type ChampionshipEdition = {
         lower: ChampionshipChart[]
     }
     groups: ChampionshipGroup[]
+    rounds: ChampionshipPlay[]
     participants: ChampionshipParticipant[]
     chartVisibility?: {
         qualification: boolean
@@ -499,6 +541,7 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
         },
         groups,
         participants,
+        rounds: Array.isArray(raw.rounds) ? raw.rounds.flatMap(cleanPlay) : [],
         ...(chartVisibilityRaw ? {
             chartVisibility: {
                 qualification: chartVisibilityRaw.qualification === true,
@@ -526,7 +569,7 @@ export function normalizeChampionshipStore(value: unknown): ChampionshipStore {
 
     return {
         version: 1,
-        updatedAt: cleanText(raw.updatedAt, 40) || new Date(0).toISOString(),
+        updatedAt: cleanText(raw.updatedAt, 100) || new Date(0).toISOString(),
         editions: editions.slice(0, 100),
     }
 }
@@ -572,6 +615,43 @@ export class Championship extends DurableObject<Env> {
         super(ctx, env)
         this.state = ctx
         this.communityBucket = env.COMMUNITY_BUCKET
+    }
+
+    private serialize<T>(task: () => Promise<T>): Promise<T> {
+        const result = this.writeQueue.then(task)
+        this.writeQueue = result.then(() => undefined, () => undefined)
+        return result
+    }
+
+    async resultsRevision(): Promise<string> {
+        return await this.state.storage.get<string>('resultsRevision') || ''
+    }
+
+    saveSheets(value: ChampionshipStore, base: string) {
+        return this.serialize(async () => {
+            const current = await loadChampionshipStore(this.env)
+            if (base !== current.updatedAt) throw new Error('CONFLICT: Championship results changed. Reload before editing again.')
+            const saved = await writeChampionshipSheetStore(this.env, value)
+            await this.state.storage.put('resultsRevision',crypto.randomUUID())
+            return saved
+        })
+    }
+
+    submitRound(code: string, rows: ChampionshipPlay[]) {
+        return this.serialize(async () => {
+            if (!/^[WPSFU]\d{2}$/.test(code)) throw new Error('Invalid edition')
+            if (!rows.length) throw new Error('Empty championship round')
+            const tabs = await readChampionshipSheetTabs(this.env,[code])
+            const edition = readEditionSheet(code,tabs[code] || [])
+            if (!edition) throw new Error('Missing championship edition '+code)
+            const {duplicate,skills} = recordPlays(edition,rows.flatMap(cleanPlay))
+            if (!duplicate) {
+                edition.updatedAt = new Date().toISOString()
+                await replaceChampionshipSheetTabs(this.env,{[code]:editionSheetRows(edition)})
+            }
+            await this.state.storage.put('resultsRevision',rows[0]!.id)
+            return skills
+        })
     }
 
     private async loadStore(): Promise<ChampionshipStore> {
@@ -800,6 +880,8 @@ function editionSheetRows(edition:ChampionshipEdition):(string|number|boolean)[]
     for(const participant of edition.participants)rows.push([participant.handle,participant.displayName,participant.groupId,participant.skill??'',participant.finalsBracket])
     rows.push([],['RESULTS'],[...SECTION_HEADERS.results])
     for(const participant of edition.participants)for(const result of participant.results)rows.push([participant.handle,result.id,result.phase,result.label,result.value,result.note,result.updatedAt])
+    rows.push([],['ROUND DETAILS'],columns)
+    for(const play of edition.rounds) rows.push(columns.map(key=>play[key]))
     rows.push([],['QUALIFICATION SCORES'],[...SECTION_HEADERS.scores])
     for(const participant of edition.participants)for(const score of participant.qualificationScores)rows.push([participant.handle,score.chartId,score.difficulty||'',score.noteCount??'',score.pp,score.great,score.good,score.miss,score.combo])
     return rows
@@ -870,7 +952,10 @@ function readNewEditionSheet(code:string,rows:string[][]):ChampionshipEdition|nu
     if(groupsStart>=0){for(const row of rows.slice(groupsStart+2,participantsStart>groupsStart?participantsStart:rows.length))if(row[0]){const period={startsAt:row[3]||'',endsAt:row[4]||''};edition.groups.push({id:row[0],name:row[1]||row[0],set:row[2]==='B'?'B':'A',period});edition.periods.groups[row[0]]=period}}
     const participantMap=new Map<string,any>()
     if(participantsStart>=0){const end=resultsStart>participantsStart?resultsStart:rows.length;for(const row of rows.slice(participantsStart+2,end))if(row[0]){const p={handle:row[0],displayName:row[1]||'',groupId:row[2]||'',skill:cellNumber(row[3]),finalsBracket:row[4]||'',results:[],qualificationScores:[]};edition.participants.push(p);participantMap.set(p.handle,p)}}
-    if(resultsStart>=0){const end=scoresStart>resultsStart?scoresStart:rows.length;for(const row of rows.slice(resultsStart+2,end)){const p=participantMap.get(row[0]||'');if(p)p.results.push({id:row[1]||'',phase:row[2]||'',label:row[3]||'',value:row[4]||'',note:row[5]||'',updatedAt:row[6]||''})}}
+    const roundsStart=sectionStart(rows,'ROUND DETAILS')
+    if(roundsStart>=0)edition.rounds=rows.slice(roundsStart+2,scoresStart<0?undefined:scoresStart)
+        .map(row=>Object.fromEntries(columns.map((key,i)=>[key,row[i]])))
+    if(resultsStart>=0){const end=roundsStart>resultsStart?roundsStart:scoresStart>resultsStart?scoresStart:rows.length;for(const row of rows.slice(resultsStart+2,end)){const p=participantMap.get(row[0]||'');if(p)p.results.push({id:row[1]||'',phase:row[2]||'',label:row[3]||'',value:row[4]||'',note:row[5]||'',updatedAt:row[6]||''})}}
     if(scoresStart>=0)for(const row of rows.slice(scoresStart+2)){const p=participantMap.get(row[0]||'');if(p)p.qualificationScores.push({chartId:row[1]||'',difficulty:row[2]||'',noteCount:cellNumber(row[3]),pp:Number(row[4]||0),great:Number(row[5]||0),good:Number(row[6]||0),miss:Number(row[7]||0),combo:Number(row[8]||0)})}
     return normalizeChampionshipStore({editions:[edition]}).editions[0]||null
 }
@@ -996,7 +1081,7 @@ export async function readChampionshipStore(env: Env): Promise<ChampionshipStore
 export async function writeChampionshipStore(env:Env,value:unknown,_baseUpdatedAt=''):Promise<ChampionshipStore>{
     sheetsEnabled(env)
     await ensureChampionshipSheets(env)
-    const saved=await writeChampionshipSheetStore(env,value)
+    const saved=await env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('main')).saveSheets(normalizeChampionshipStore(value),_baseUpdatedAt)
     championshipStoreCache={value:saved,expiresAt:Date.now()+0}
     activeEditionNamesCache=null
     return saved
@@ -1012,7 +1097,7 @@ export async function removeChampionshipQualificationChart(env:Env,editionCode:s
     while(charts.length<=index)charts.push({id:'chart-'+set+'-'+(charts.length+1),url:'',title:'',jacketUrl:''})
     const existing=charts[index]!
     charts[index]={...existing,id:existing.id||'chart-'+set+'-'+(index+1),url:'',title:'',jacketUrl:'',artists:'',author:'',difficulty:'',rating:null,description:'',noteCount:null,previewUrl:'',alternateUrls:[],alternateCharts:[]}
-    const saved=await writeChampionshipSheetStore(env,store)
+    const saved=await writeChampionshipStore(env,store,store.updatedAt)
     championshipStoreCache={value:saved,expiresAt:Date.now()+0}
     activeEditionNamesCache=null
     return saved

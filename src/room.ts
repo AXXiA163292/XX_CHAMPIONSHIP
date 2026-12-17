@@ -34,7 +34,7 @@ import {
     type RoundKind,
     type RoundRecord,
 } from './scoring.ts'
-import { readChampionshipStore, writeChampionshipStore } from './championship.ts'
+import { type ChampionshipPlay, readChampionshipStore, writeChampionshipStore } from './championship.ts'
 import {
     getLiveEdition,
     pickRankedLevel,
@@ -107,6 +107,9 @@ type RoomState = {
     ultimateRoundIndex: number
     statuses: Record<string, UserStatus>
     round: { state: string; seed: number; kind: RoundKind; label: string; rankingStartedAt?: number; rankingParticipants?: RankParticipant[] } | null
+    championshipCode?: string
+    pendingRounds?: {code:string; rows:ChampionshipPlay[]}[]
+    qualificationSkills?: Record<string,{total:number; best:number}>
     rankingPending: RankMatch[]
     rankingLast: RankReceipt | null
     rankingClosing: boolean
@@ -181,6 +184,8 @@ const normalizeFinalBracket = (value: string): string => {
 const isFinalBracketSelector = (value: string): boolean =>
     Object.prototype.hasOwnProperty.call(FINAL_BRACKET_LABELS, normalizeFinalBracket(value))
 
+const qualifying = (settings: RoomSettings) => settings.type === 'tournament' && settings.group === 'Q'
+
 const isGroupTournament = (settings: RoomSettings, edition = ''): boolean =>
     settings.type === 'tournament' &&
     !isUltimateTournament(settings, edition) &&
@@ -207,7 +212,7 @@ const getRoomTitle = (settings: RoomSettings, edition = '', hostName = '') => {
         const cleanGroup = (settings.group ?? '').trim()
         if (cleanGroup) {
             const bracket = normalizeFinalBracket(cleanGroup)
-            const bracketLabel = cleanGroup.toUpperCase() === 'XX!L' ? 'XX! • Lower Bracket' : cleanGroup.toUpperCase() === 'XX!' ? 'XX!' : bracket === 'lower' ? 'Lower Bracket Final' : isFinalBracketSelector(cleanGroup) ? 'Final' : `Group ${cleanGroup}`
+            const bracketLabel = qualifying(settings) ? 'Qualifications' : cleanGroup.toUpperCase() === 'XX!L' ? 'XX! • Lower Bracket' : cleanGroup.toUpperCase() === 'XX!' ? 'XX!' : bracket === 'lower' ? 'Lower Bracket Final' : isFinalBracketSelector(cleanGroup) ? 'Final' : `Group ${cleanGroup}`
             return `XX! Championship ${selectedEdition} • ${bracketLabel}`
         }
 
@@ -796,7 +801,7 @@ export class Room extends DurableObject<Env> {
         if (!level) return false
         return pool.some(
             (chart) =>
-                ROUND_SLOT_ID_RE.test(chart.id) &&
+                (isGroupTournament(this.st.settings,this.st.edition) || ROUND_SLOT_ID_RE.test(chart.id)) &&
                 sameLevel(level, chart),
         )
     }
@@ -834,6 +839,7 @@ export class Room extends DurableObject<Env> {
         )
 
         if (inPool) {
+            if (qualifying(this.st.settings)) return 'tournament'
             const alreadyPlayedThisSong = editionHistory.some((record) =>
                 sameLevel(record.level, level),
             )
@@ -879,12 +885,12 @@ export class Room extends DurableObject<Env> {
             return
         }
 
-        if (this.st.rankingPending.length) {
+        if (this.st.rankingPending.length || this.st.pendingRounds?.length) {
             delayMs = Math.min(delayMs ?? 30000, 30000)
         }
 
         if (this.hasInfiniteLifespan()) {
-            if (this.st.rankingPending.length) {
+            if (this.st.rankingPending.length || this.st.pendingRounds?.length) {
                 await this.ctx.storage.setAlarm(now + (delayMs ?? 30000))
             } else {
                 await this.ctx.storage.deleteAlarm()
@@ -918,7 +924,7 @@ export class Room extends DurableObject<Env> {
         const sockets = this.ctx.getWebSockets()
 
         if (flushRanking) await this.flushRanking()
-        if (this.st.rankingPending.length) {
+        if (this.st.rankingPending.length || this.st.pendingRounds?.length) {
             this.st.rankingClosing = true
             await this.save()
             await this.ctx.storage.setAlarm(Date.now() + 60000)
@@ -1053,7 +1059,13 @@ export class Room extends DurableObject<Env> {
                 requestedEdition,
             )
 
-            settings.group = (settings.group ?? '').trim()
+            settings.group = (settings.group ?? '').trim().replace(/^group\s+/i,'')
+            if (/^(?:[A-KXT]|XX!L?)$/i.test(settings.group)) settings.group = settings.group.toUpperCase()
+            if (settings.group.toUpperCase() === 'Q') {
+                settings.group = 'Q'
+                settings.scoring = 'pp'
+                settings.visibility = 'private'
+            }
 
             if (!settings.edition) {
                 console.error('[ROOM CONFIG] No active Championship edition is available in the R2 edition store.')
@@ -1235,6 +1247,7 @@ export class Room extends DurableObject<Env> {
             } else if (settings.type === 'tournament') {
                 const storedEdition = championshipEditions.find(edition => edition.name.toUpperCase() === settings.edition.toUpperCase() || edition.code.toUpperCase() === settings.edition.toUpperCase())
                 if (storedEdition) {
+                    this.st.championshipCode = storedEdition.code
                     const toSheetCharts = (items: typeof storedEdition.groupStage.A): SheetChart[] => items.flatMap(chart => {
                         const rawUrl = String(chart.url ?? '').trim()
                         if (!rawUrl) return []
@@ -1245,6 +1258,9 @@ export class Room extends DurableObject<Env> {
                             if (!name) return []
                             return [{
                                 id: chart.id,
+                                playLevel: chart.rating ?? undefined,
+                                difficulty: chart.difficulty,
+                                noteCount: chart.noteCount ?? undefined,
                                 url: rawUrl,
                                 address: parsed.origin,
                                 name,
@@ -1262,6 +1278,7 @@ export class Room extends DurableObject<Env> {
                         item.name.toLowerCase() === cleanGroup.toLowerCase() ||
                         item.name.toLowerCase() === `group ${cleanGroup.toLowerCase()}`,
                     )
+                    if (group && !qualifying(settings) && !isFinalBracketSelector(cleanGroup)) settings.group = group.id
                     const set = group?.set ?? 'A'
                     const groupCharts = storedEdition.groupStage.enabled ? storedEdition.groupStage[set] : storedEdition.groupStage.A
                     const bracket = normalizeFinalBracket(cleanGroup)
@@ -1298,7 +1315,16 @@ export class Room extends DurableObject<Env> {
                     suggestionCharts = ultimateFinalRoom || finalBracketRoom
                         ? allFinalSuggestions
                         : cleanGroup ? allGroupSuggestions : allFinalSuggestions
-                    if (charterPool) {
+                    if (qualifying(settings)) {
+                        const q = storedEdition.qualification
+                        const charts = [...q.A,...q.B].flatMap(chart => [
+                            chart,
+                            ...(chart.alternateCharts || []).map(alt => ({...alt,id:chart.id})),
+                            ...(chart.alternateUrls || []).map(url => ({id:chart.id,url,title:chart.title,jacketUrl:chart.jacketUrl})),
+                        ])
+                        poolCharts = toSheetCharts(charts).filter((chart,i,list) => list.findIndex(other => sameLevel(chart,other)) === i)
+                        suggestionCharts = poolCharts
+                    } else if (charterPool) {
                         poolCharts = charterPool.filter((chart, index, list) => list.findIndex(item => item.address === chart.address && item.name === chart.name) === index)
                         suggestionCharts = poolCharts
                     }
@@ -1335,6 +1361,7 @@ export class Room extends DurableObject<Env> {
         }
 
 
+        if (isGroupTournament(settings, settings.edition) && (!editionData || !poolCharts.length)) return false
         this.st.edition = isOpenType(settings.type) ? '' : settings.edition
         this.st.divisions = editionData
             ? cleanDivisions(editionData.divisions)
@@ -1609,6 +1636,7 @@ export class Room extends DurableObject<Env> {
 
     async alarm(): Promise<void> {
         this.diag('alarm-fired')
+        await this.flushRounds()
         await this.flushRanking()
         if (this.st.rankingClosing) {
             await this.expireAndDestroy('room closed', false)
@@ -1648,12 +1676,16 @@ export class Room extends DurableObject<Env> {
         const isMaster = uid === this.effectiveMasterId()
         const isLead = uid === this.effectiveLeadId()
 
+        if (qualifying(state.settings)) {
+            if (['removeUser','resetScoreboard','addSuggestion','removeSuggestion','clearSuggestions','swapSuggestions','updateLead','updateMaster','updateLevelOption'].includes(cmd.type)) return this.resync(uid)
+            if (cmd.type === 'updateStatus' && state.status === 'playing') return this.resync(uid)
+        }
         switch (cmd.type) {
             case 'updateLevel': {
                 if (
                     !isLead ||
                     state.status !== 'selecting' ||
-                    !isSil(cmd.level)
+                    !isSil(cmd.level) || (qualifying(state.settings) && !this.isPoolSong(cmd.level))
                 ) {
                     return this.resync(uid)
                 }
@@ -1683,11 +1715,17 @@ export class Room extends DurableObject<Env> {
                 const selectedChart = state.poolCharts.find(
                     (chart) => sameLevel(cmd.level, chart),
                 )
-                state.levelInfo = await fetchLevelInfo(
-    state.level,
-    selectedChart?.constant,
-    selectedChart?.displayTitle,
-)
+                const selection = state.level
+                const info = await fetchLevelInfo(selection,selectedChart?.constant,selectedChart?.displayTitle)
+                if (state.level !== selection) return
+                state.levelInfo = selectedChart ? {
+                    ...info, title: info?.title || selectedChart.displayTitle || selection.name,
+                    difficulty: info?.difficulty || selectedChart.difficulty || '',
+                    firstTag: info?.firstTag || selectedChart.difficulty || '',
+                    rating: info?.rating ?? selectedChart.playLevel ?? null,
+                    constant: info?.constant ?? selectedChart.playLevel ?? null,
+                    noteCount: info?.noteCount ?? selectedChart.noteCount ?? null,
+                } : info
                 this.pushScoreboard()
                 return
             }
@@ -1710,6 +1748,7 @@ export class Room extends DurableObject<Env> {
 
                 if (
                     !isMaster ||
+                    qualifying(state.settings) ||
                     !parsed ||
                     parsed.type !== state.settings.type ||
                     (!tournamentHost && !isOpenType(parsed.type)) ||
@@ -1727,7 +1766,7 @@ export class Room extends DurableObject<Env> {
 
                 if (state.settings.type === 'tournament' || state.settings.type === 'ultimateRoom') {
                     nextSettings.visibility =
-                        parsed.visibility === 'public' ? 'public' : 'locked'
+                        parsed.visibility === 'private' ? 'private' : parsed.visibility === 'public' ? 'public' : 'locked'
                 }
 
                 if (state.settings.type === 'casualRoom') {
@@ -2175,6 +2214,7 @@ export class Room extends DurableObject<Env> {
                     state.round &&
                     cmd.state === state.round.state &&
                     isResult(cmd.result) &&
+                    (!isGroupTournament(state.settings,state.edition) || state.statuses[uid] === 'playing') &&
                     (!state.round.rankingParticipants || state.round.rankingParticipants.some(p => p.id === uid && p.started)) &&
                     !state.results[uid]
 
@@ -2282,6 +2322,7 @@ export class Room extends DurableObject<Env> {
         }
 
         if (current === 'selecting' && next === 'preparing') {
+            if (qualifying(state.settings) && (!this.isPoolSong(state.level) || !state.levelInfo?.constant)) return this.resync(uid)
             if (state.settings.type === 'rankedRoom') {
                 let pick: SheetChart | null = null
 
@@ -2496,6 +2537,9 @@ export class Room extends DurableObject<Env> {
                     Object.entries(state.results).map(([k, v]) => [k, sanitizeWireResult(v)]),
                 )
                 completedRound = this.makeRoundRecord(state.history)
+                if (state.round && state.championshipCode && isGroupTournament(state.settings,state.edition)) {
+                    this.queueRound(state.championshipCode,state.round.state,completedRound)
+                }
                 state.history.push(completedRound)
             }
 
@@ -2552,7 +2596,7 @@ export class Room extends DurableObject<Env> {
                                     title: completedRound.levelTitle || completedChart.displayTitle || completedChart.name,
                                     jacketUrl: completedChart.coverUrl || '',
                                 }
-                                await writeChampionshipStore(this.env, store)
+                                await writeChampionshipStore(this.env, store, store.updatedAt)
                                 console.log('[ULTIMATE PICK SAVED]', {
                                     edition: ultimateEdition.name,
                                     slot: `F${slot + 1}`,
@@ -2578,6 +2622,10 @@ export class Room extends DurableObject<Env> {
             if (rankMatch) state.rankingPending.push(rankMatch)
             // Persist before the cross-object call; the ranking DO deduplicates the round UUID.
             await this.save()
+            if (state.pendingRounds?.length) {
+                await this.scheduleNextAlarm()
+                await this.flushRounds()
+            }
             await this.flushRanking()
             this.pushScoreboard()
             await this.applyRandomLevel(true)
@@ -2588,6 +2636,46 @@ export class Room extends DurableObject<Env> {
 
             this.diag('status-selecting-from-playing')
         }
+    }
+
+    private queueRound(code: string,id: string,round: RoundRecord) {
+        const s = this.st
+        const chart = s.poolCharts.find(c => sameLevel(round.level,c))
+        const endedAtUTC = new Date().toISOString()
+        const rows = Object.entries(round.results).flatMap(([uid,result]): ChampionshipPlay[] => {
+            const member = s.members.find(m => m.id === uid)
+            if (!member) return []
+            return [{
+                id,group:s.settings.group,endedAtUTC,label:round.roundLabel || '',kind:round.roundKind || '',
+                mode:s.settings.scoring, chartId:chart?.id || '', song:round.levelTitle || chart?.displayTitle || round.level?.name || '',
+                levelUrl:chart?.url || '',difficulty:round.difficulty || '',rating:round.levelRating || 0,
+                constant:round.levelConstant || 0,noteCount:round.noteCount || result.totalCount,
+                handle:member.handle,player:member.name,grade:result.disqualified ? 'X' : result.grade,
+                perfect:result.perfect,great:result.great,good:result.good,miss:result.miss,combo:result.combo,
+                points:this.effectiveRoundScore(uid,result,round,s.history,s.settings.scoring),
+            }]
+        })
+        if (rows.length) (s.pendingRounds ??= []).push({code,rows})
+    }
+
+    private roundFlush?: Promise<void>
+    private async flushRounds() {
+        if (this.roundFlush) return this.roundFlush
+        const state = this.st
+        if (!state.pendingRounds?.length) return
+        this.roundFlush = (async () => {
+            while (state.pendingRounds?.length) {
+                const {code,rows} = state.pendingRounds[0]!
+                const stub = this.env.CHAMPIONSHIP.get(this.env.CHAMPIONSHIP.idFromName('main'))
+                const skills = await stub.submitRound(code,rows)
+                state.qualificationSkills = {...state.qualificationSkills,...skills}
+                state.pendingRounds.shift()
+                await this.save()
+                this.pushScoreboard()
+            }
+        })().catch(error => console.error('Championship sync pending',error))
+          .finally(() => { this.roundFlush = undefined })
+        return this.roundFlush
     }
 
     private rankingEnabled(): boolean {
@@ -2810,6 +2898,7 @@ export class Room extends DurableObject<Env> {
             (member) => this.socketsOf(member.id).length > 0,
         )
 
+        if (qualifying(this.st.settings)) return active.at(-1)?.id ?? null
         if (
             this.st.masterId &&
             active.some((member) => member.id === this.st.masterId)
@@ -2829,6 +2918,7 @@ export class Room extends DurableObject<Env> {
             (member) => this.socketsOf(member.id).length > 0,
         )
 
+        if (qualifying(this.st.settings)) return active.at(-1)?.id ?? null
         if (
             this.st.leadId &&
             active.some((member) => member.id === this.st.leadId)
@@ -2882,12 +2972,12 @@ export class Room extends DurableObject<Env> {
             master,
             lead,
             options: [
-                ...roomFormsForType(
+                ...(qualifying(state.settings) ? [] : roomFormsForType(
                     state.settings.type,
                     this.hostIsTournament(),
                     state.editionOptions,
                     state.edition,
-                ),
+                )),
                 ...(isOwner ? [closeRoomForm] : []),
             ],
             optionValues: isOwner && !isMaster
@@ -2902,9 +2992,9 @@ export class Room extends DurableObject<Env> {
                 ? state.levelOptions
                 : [],
             autoExit: 'off',
-            isSuggestionsLocked: state.settings.type === 'rankedRoom' ||
+            isSuggestionsLocked: qualifying(state.settings) || state.settings.type === 'rankedRoom' ||
                 (state.settings.type !== 'casualRoom' && !isMaster),
-            suggestions: isMaster || state.settings.type === 'casualRoom'
+            suggestions: qualifying(state.settings) ? suggestionsFromCharts(state.poolCharts,uid) : isMaster || state.settings.type === 'casualRoom'
                 ? state.suggestions
                 : [],
             scoreboardDescription: '',
@@ -3072,6 +3162,12 @@ if (!hasRegisteredRankedPlayer) {
                 roundSection(rec, state.history.slice(0, index), false)
             }
 
+            if (qualifying(state.settings)) {
+                output.unshift({title: 'SK!LL',scores: presentMembers.filter(m => !viewerId || m.id === viewerId).map(m => {
+                    const skill = state.qualificationSkills?.[m.handle]
+                    return {userId:m.id,value:state.pendingRounds?.length ? 'Sync pending' : skill != null ? skill.total.toFixed(2)+' · Song best '+skill.best.toFixed(1)+'pp' : state.history.length ? 'No participant record' : 'No results'}
+                })})
+            }
             const receipt = state.rankingLast
 if (this.rankingEnabled() && receipt?.season.id === seasonAt().id) {
     const scores = Object.entries(receipt.players)

@@ -753,7 +753,7 @@ async function resolveRoomCover(
     return undefined
 }
 
-async function roomItems(env: WorkerEnv, _session: AuthSession | null) {
+async function roomItems(env: WorkerEnv, _session: AuthSession | null, includePrivate = false) {
     const rooms = await lobby(env).list()
 
     const items = await Promise.all(
@@ -765,7 +765,8 @@ async function roomItems(env: WorkerEnv, _session: AuthSession | null) {
                 return null
             }
 
-            if (current.visibility === 'private') return null
+            if (current.visibility === 'private' && !includePrivate) return null
+            if (includePrivate) return {name:current.name,title:current.title,subtitle:current.subtitle,master:current.master,visibility:current.visibility}
 
             const cover = await resolveRoomCover(env, current)
 
@@ -1380,6 +1381,11 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             return message(410, 'Manage users from the user directory. Only users with a Discord ID are included in Rankma.')
         }
 
+        if (path === '/api/championship/revision' && req.method === 'GET') {
+            const writer = env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('main'))
+            return json({revision:await writer.resultsRevision()})
+        }
+
         if (path === '/api/championship' && req.method === 'GET') {
             const store = await readChampionshipStore(env)
             const directory = await readUserDirectory(env)
@@ -1417,6 +1423,9 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 const ultimateEdition = (/\bULTIMATE\b/i.test(String(edition.name || '')) && /20\d{2}/.test(String(edition.name || ''))) || String(edition.theme || '').trim().toUpperCase() === 'ULTIMATE'
                 const publicEdition: any = {
                     ...edition,
+                    rounds: isSpoilerAdmin ? edition.rounds : edition.rounds
+                        .filter(row => row.group !== 'Q' && (!testGroup(row.group) || ownGroup === row.group))
+                        .map(row => groupPhaseEnded ? row : {...row, song:'', levelUrl:'', chartId:'', difficulty:'', rating:0, constant:0}),
                     groups: visibleGroups,
                     periods: {...periods, groups: Object.fromEntries(Object.entries(periods.groups || {}).filter(([id]) => isSpoilerAdmin || !testGroup(id) || id === ownGroup))},
                     chartVisibility: {
@@ -1656,6 +1665,11 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
 
         if (path === '/api/admin/logout' && req.method === 'POST') {
             return json({ ok: true })
+        }
+
+        if (path === '/api/admin/rooms' && req.method === 'GET') {
+            if (!(await isWebsiteAdmin(req, env))) return message(403, 'Administrator only.')
+            return json({rooms:await roomItems(env,null,true)})
         }
 
         if (path === '/api/site' && req.method === 'GET') {

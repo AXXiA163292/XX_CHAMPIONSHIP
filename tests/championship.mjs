@@ -1,0 +1,121 @@
+import { registerHooks } from 'node:module'
+import { readFileSync } from 'node:fs'
+import { Script } from 'node:vm'
+import assert from 'node:assert/strict'
+
+// Run with Node 24. Only the Cloudflare runtime, network and storage are stubbed.
+const mocks = {
+    'cloudflare:workers': 'export class DurableObject {constructor(ctx,env){Object.assign(this,{ctx,env})}}',
+    './ranking.ts': 'export const isRankedTier=()=>false,seasonAt=()=>({})',
+    './users.ts': 'export const readUserDirectory=()=>[]',
+    './crypto.ts': 'export const randomId=()=>""',
+    './sheets.ts': 'export const getLiveEdition=()=>"WINTER 2027",pickRankedLevel=()=>null',
+    './google-sheets.ts': `
+        export const ensureChampionshipSheets=()=>{},ensureEditionSheets=()=>{},deleteChampionshipSheetTabs=()=>{},
+        listChampionshipSheetNames=()=>['W27'],readChampionshipSheetRanges=()=>[],
+        readChampionshipSheetTabs=()=>structuredClone(globalThis.tabs),
+        replaceChampionshipSheetTabs=(_,tabs)=>{
+            if(globalThis.offline)throw Error('offline')
+            for(const [code,rows] of Object.entries(tabs))globalThis.tabs[code]=rows.map(r=>r.map(String))
+        }`,
+}
+registerHooks({
+    resolve(name,ctx,next){return mocks[name]?{shortCircuit:true,url:'data:text/javascript,'+encodeURIComponent(mocks[name])}:next(name,ctx)},
+    load(url,ctx,next){
+        if(url.endsWith('/championship.ts'))return {shortCircuit:true,format:'module-typescript',source:readFileSync(new URL(url),'utf8')+'\nexport {editionSheetRows}'}
+        return next(url,ctx)
+    }
+})
+const {Room}=await import('../src/room.ts')
+const {Championship,normalizeChampionshipEdition,editionSheetRows,readChampionshipStore,writeChampionshipStore}=await import('../src/championship.ts')
+const {renderSitePage,DEFAULT_SITE_CONFIG}=await import('../src/frontend.ts')
+const {parseSettings}=await import('../src/forms.ts')
+const html=renderSitePage({base:'https://test',config:DEFAULT_SITE_CONFIG})
+for(const [,script] of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))new Script(script)
+const chart=id=>({id,title:id,url:'https://test.local/levels/'+id,rating:31,difficulty:'MASTER',noteCount:1000})
+const edition=normalizeChampionshipEdition({name:'WINTER 2027',qualification:{A:[{...chart('Q-A1'),alternateUrls:[chart('alt').url],alternateCharts:[chart('alt'),chart('alt2')]}],B:[chart('Q-B1')]},groupStage:{A:[chart('G-A1')]},participants:[{handle:'123',displayName:'Test'}]})
+globalThis.tabs={W27:editionSheetRows(edition).map(r=>r.map(String))}
+globalThis.WebSocketRequestResponsePair=class {}
+globalThis.fetch=async()=>Response.json({item:{title:'Song',rating:31,description:'Combo • 1000'}})
+const env={GOOGLE_SERVICE_ACCOUNT_EMAIL:'fake',GOOGLE_SERVICE_ACCOUNT_KEY:'fake',LOBBY:{get:()=>({upsert(){}}),idFromName:String}}
+class MapStorage extends Map {put(key,value){this.set(key,value)}}
+const writer=new Championship({storage:new MapStorage()},env)
+env.CHAMPIONSHIP={idFromName:String,get:()=>writer}
+const owner={id:'host',name:'AXX!A',handle:'163292'}
+const player={id:'p',name:'Test',handle:'123'}
+const sockets=[]
+async function room(group){
+    let ready
+    const ctx={storage:{get(){},put(){},setAlarm(){},deleteAlarm(){}},getWebSockets:()=>sockets,setWebSocketAutoResponse(){},blockConcurrencyWhile(fn){ready=fn()}}
+    const room=new Room(ctx,env)
+    await ready
+    await room.reserve('invite'+group,{key:'key',hostId:owner.id,hostHandle:owner.handle})
+    const settings=parseSettings(new URLSearchParams({type:'tournament',edition:edition.name,group,scoring:'rankedMatch'}))
+    assert.ok(await room.configure('key',settings,owner))
+    room.st.members=[player]
+    return room
+}
+const q=await room('Q'),group=await room('Group XX!')
+assert.equal(q.st.settings.visibility,'private')
+assert.equal(q.st.settings.scoring,'pp')
+assert.equal(q.st.poolCharts.length,4)
+assert.equal(group.st.settings.group,'XX!')
+const socket=userId=>({deserializeAttachment:()=>({userId}),send(){}})
+sockets.push(socket('p'),socket('last'))
+q.st.members.push({id:'last',handle:'456',name:'Last'})
+assert.equal(q.effectiveLeadId(),'last')
+sockets.pop()
+assert.equal(q.effectiveMasterId(),'p')
+assert.equal(q.view('p').suggestions.length,4)
+async function play(room,index=0,great=0){
+    const send=(type,data)=>room.handle('p',{type,...data})
+    const {address,name}=room.st.poolCharts[index]
+    await send('updateLevel',{level:{address,name}})
+    await send('updateStatus',{status:'preparing'})
+    await send('updateUserStatus',{status:'ready'})
+    if(room.st.status==='preparing')await send('updateStatus',{status:'playing'})
+    assert.equal(room.st.status,'playing')
+    const state=room.st.round.state
+    await send('startGameplay',{state})
+    await send('finishGameplay',{state,result:{grade:'fullCombo',combo:1000,perfect:1000-great,great,good:0,miss:0,totalCount:1000,arcadeScore:0,accuracyScore:0}})
+    assert.equal(room.st.status,'selecting')
+}
+const stale=await readChampionshipStore(env)
+await Promise.all([play(q,1),play(group)])
+const read=async()=> (await readChampionshipStore(env)).editions[0]
+let saved=await read()
+assert.equal(saved.rounds.length,2)
+assert.equal(saved.rounds.find(r=>r.group==='XX!').points,3000)
+assert.equal(saved.participants[0].qualificationScores[0].chartId,'Q-A1')
+const skill=saved.participants[0].skill
+assert.ok(skill>0)
+assert.equal(q.sections('p')[0].scores[0].value,skill.toFixed(2)+' · Song best '+skill.toFixed(1)+'pp')
+await writer.submitRound('W27',[saved.rounds[0]])
+assert.equal((await read()).rounds.length,2)
+await assert.rejects(writeChampionshipStore(env,stale,stale.updatedAt),/CONFLICT/)
+await play(q,0,50)
+assert.equal((await read()).participants[0].skill,skill)
+globalThis.offline=true
+await play(q,3)
+assert.equal(q.st.pendingRounds.length,1)
+globalThis.offline=false
+await q.alarm()
+assert.equal(q.st.pendingRounds.length,0)
+assert.equal((await read()).participants[0].skill,skill+skill*0.6)
+const admin=await readChampionshipStore(env)
+admin.editions[0].rounds=admin.editions[0].rounds.filter(r=>r.group!=='XX!')
+await writeChampionshipStore(env,admin,admin.updatedAt)
+assert.equal((await read()).rounds.length,3)
+console.log('Championship tests passed')
+const {Lobby}=await import('../src/lobby.ts')
+let ready
+const open=new Set()
+const lobby=new Lobby({storage:{get(){},put(){}},blockConcurrencyWhile(fn){ready=fn()}},{
+    ROOM:{idFromName:String,get:name=>({reserve(){open.add(name)},closeForOwner(){open.delete(name)}})}
+})
+await ready
+for(const handle of ['163292','123'])for(const name of ['first','second','third']){
+    await lobby.reserveHostRoom(handle,handle+name,{hostHandle:handle,hostId:handle,key:'key'})
+}
+assert.deepEqual([...open],['163292first','163292second','163292third','123third'])
+console.log('Concurrent hosting exemption passed')

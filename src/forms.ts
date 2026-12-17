@@ -161,7 +161,7 @@ const groupOption = {
     required: false,
     type: 'text' as const,
     def: '',
-    placeholder: 'Group A, upper, middle, lower, XX! or XX!L',
+    placeholder: 'Q (Qualifications), Group A, upper, middle, lower, XX! or XX!L',
     limit: 24,
     shortcuts: [],
 }
@@ -223,6 +223,7 @@ const tournamentVisibilityOption = {
     def: 'locked',
     values: [
         { name: 'public', title: 'Public' },
+        { name: 'private', title: 'Invite link' },
         { name: 'locked', title: 'Locked' },
     ],
 }
@@ -512,7 +513,7 @@ export function parseSettings(
         ? 'public'
         : roomType === 'casualRoom'
             ? (rawVisibility === 'private' ? 'private' : 'public')
-            : (rawVisibility === 'public' ? 'public' : 'locked')
+            : (rawVisibility === 'private' ? 'private' : rawVisibility === 'public' ? 'public' : 'locked')
 
     const random = roomType === 'casualRoom' && (
         p.has('random')
