@@ -54,7 +54,7 @@ with sync_playwright() as pw:
  print('Note inspection passed')
  page.screenshot(path='chart.png')
  p('#sbDetail button[data-d=ap]').click();assert 'APPEND adjusted' in p('#sbDetail').inner_text()
- p('summary').filter(has_text='Lyrics').click();assert p('.sb-lyrics tr').count()>2
+ assert p('#sbDetail details').count()==0;assert p('.sb-lyrics tr').count()>2
  p('#sbDetail>button').click();p('[data-kind=custom]').click()
  p('#sbQuery').fill('Reblossia');p('.sb-card').click()
  p('canvas').wait_for();widths();print('interactive chart passed')
@@ -65,11 +65,17 @@ with sync_playwright() as pw:
  p('.sb-view button').filter(has_text='Mirror').click()
  p('.sb-view button').filter(has_text='Play').click()
  page.wait_for_function("parseFloat(document.querySelector('.sb-view input').value)>0")
+ assert p('#sbDetail summary').all_text_contents()==['Description']
+ page.evaluate("window.pauses=0;document.querySelector('audio').addEventListener('pause',()=>window.pauses++)")
  p('#sbDetail button').filter(has_text='Full chart').click()
  page.wait_for_function('document.querySelector(".sb-sheet canvas")?.width>1 && document.querySelectorAll(".sb-sheet canvas").length>1')
- p('#sbDetail button').filter(has_text='Play').click()
+ assert p('#sbDetail button').filter(has_text='Full chart').get_attribute('aria-pressed')=='true'
  page.wait_for_function("document.querySelector('audio').currentTime>.3 && document.querySelector('.sb-sheet canvas+div+div')?.style.top")
  assert p('#sbDetail button').filter(has_text='Audio').count()==0
+ p('#sbDetail button').filter(has_text='Chart preview').click()
+ page.wait_for_function("document.querySelector('.sb-view input')?.value>0.4")
+ assert page.evaluate("window.pauses===0&&!document.querySelector('audio').paused")
+ assert p('#sbDetail button').filter(has_text='Chart preview').get_attribute('aria-pressed')=='true'
  print('Full chart and audio passed')
  p('[data-page=settings]').click();assert p('#sbOptions select').first.input_value()=='On'
  p('[data-page=home]').click();assert p('#homePage').is_visible()

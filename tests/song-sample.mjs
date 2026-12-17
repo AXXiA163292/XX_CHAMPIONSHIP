@@ -26,6 +26,9 @@ await Promise.all(['official','custom'].map(async kind=>{
   if(kind==='official'){
     assert.ok(detail.msChartSvg)
     if(s.id==='1'){
+      const fallback=await query('&row='+s.row+'&cover=1')
+      console.log('Cover fallback',fallback.status,fallback.headers.get('Content-Type'))
+      assert(fallback.ok)
       const image=await fetch(detail.msChartSvg)
       console.log('Official SVG',image.status)
       if(image.ok)fs.writeFileSync('official.svg',await image.text())
