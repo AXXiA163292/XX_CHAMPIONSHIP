@@ -1432,6 +1432,10 @@ export class Room extends DurableObject<Env> {
             type: this.st.settings.type,
             tier: this.st.settings.tier,
             edition: this.st.edition,
+            group: this.st.settings.group,
+            status: this.st.status,
+            players: this.st.members.filter(member => this.socketsOf(member.id).length > 0).length,
+            round: this.st.round ? this.st.history.length + 1 : null,
             level: this.st.level,
             coverUrl: this.st.levelInfo?.coverUrl ?? null,
         }
