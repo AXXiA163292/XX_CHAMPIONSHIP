@@ -1390,7 +1390,10 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const now = Date.now()
             const editions = await Promise.all(store.editions.filter(edition => edition.active).map(async edition => {
                 const periods = edition.periods || {} as any
-                const groups = edition.groups || []
+                const testGroup = (id: string) => /^(XX!|XX!L)$/i.test(id)
+                const groups = (edition.groups || []).filter(group => !testGroup(group.id))
+                const ownGroup = edition.participants.find(p => p.handle === currentHandle)?.groupId
+                const visibleGroups = edition.groups.filter(g => isSpoilerAdmin || !testGroup(g.id) || g.id === ownGroup)
                 const groupEnds = groups.map(group => {
                     const period = group.period || periods.groups?.[group.id]
                     const end = Date.parse(period?.endsAt || '')
@@ -1414,6 +1417,8 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 const ultimateEdition = (/\bULTIMATE\b/i.test(String(edition.name || '')) && /20\d{2}/.test(String(edition.name || ''))) || String(edition.theme || '').trim().toUpperCase() === 'ULTIMATE'
                 const publicEdition: any = {
                     ...edition,
+                    groups: visibleGroups,
+                    periods: {...periods, groups: Object.fromEntries(Object.entries(periods.groups || {}).filter(([id]) => isSpoilerAdmin || !testGroup(id) || id === ownGroup))},
                     chartVisibility: {
                         qualification: isSpoilerAdmin || qualificationStarted,
                         groupStage: isSpoilerAdmin || groupPhaseEnded,
@@ -1421,6 +1426,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     },
                     participants: edition.participants.map(participant => ({
                         ...participant,
+                        groupId: !isSpoilerAdmin && testGroup(participant.groupId) && participant.handle !== currentHandle ? '' : participant.groupId,
                         displayName: names.get(participant.handle) || participant.handle,
                         skill: isSpoilerAdmin || qualificationEnded ? participant.skill : null,
                         qualificationScores: isSpoilerAdmin ? participant.qualificationScores : qualificationEnded ? [] : participant.handle === currentHandle ? participant.qualificationScores : [],
