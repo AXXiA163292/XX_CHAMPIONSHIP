@@ -437,6 +437,8 @@ border-top:1px solid var(--accent);background:var(--accent);box-shadow:0 -5px 20
 .group-play .championship-result-full-combo{font-size:12px}
 .group-play .round-fields{margin:8px 0}
 @media(max-width:600px){.group-play>.championship-result-performance-summary{grid-template-columns:70px minmax(0,1fr) auto}.group-round-tab{font-size:13px}}
+
+.championship-season-card .championship-results-heading{font-size:22px;line-height:1.2;color:var(--season-ink);margin:20px 0 12px}.championship-season-card .group-results>summary{font-size:18px}.championship-season-card .championship-results-users,.championship-season-card .championship-round-results,.championship-season-card .group-results,.championship-season-card .championship-group,.championship-season-card .championship-phase{border-color:var(--season-border)}.championship-season-card .championship-card-edit-actions{border-top:0!important}.championship-season-card .championship-results-participant-editor,.championship-season-card .qualification-user-results{border-color:var(--season-border)!important}
 </style>
 </head>
 <body>
