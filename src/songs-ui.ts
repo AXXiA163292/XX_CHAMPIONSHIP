@@ -14,7 +14,7 @@ export const songPage = `
 <div class="sb-fields hidden" id="sbFilters">
 <label>Minimum level<input type="text" inputmode="decimal" id="sbMin" placeholder="Any"></label><label>Maximum level<input type="text" inputmode="decimal" id="sbMax" placeholder="Any"></label>
 <label class="hidden">Charter<input type="search" id="sbCharter" placeholder="Name or handle"></label>
-<label>Region<select id="sbRegion"><option value="jp">Japan</option><option value="en">Global</option><option value="tc">Taiwan</option><option value="kr">Korea</option><option value="cn">China</option></select></label>
+<label>Region<select id="sbRegion"><option value="">All servers</option><option value="jp">Japan</option><option value="en">Global</option><option value="tc">Taiwan</option><option value="kr">Korea</option><option value="cn">China</option></select></label>
 <label>Unit<select id="sbUnit"></select></label><label>Type<select id="sbType"></select></label>
 <label>Tier<select id="sbTier"></select></label><label>Chart<select id="sbFlag"></select></label>
 <button id="sbReset">Clear filters</button>
@@ -166,9 +166,18 @@ function message(box,msg,retry){
  if(retry)el.append(btn('Try again',retry))
  box.replaceChildren(el);return el
 }
+function firstRelease(s){
+ let stamp=Infinity,day=''
+ for(const region of ['jp','en','tc','kr','cn']){
+  const value=Number(s['stamp_'+region])
+  if(value>0&&value<stamp&&s['game_'+region]){
+   stamp=value;day=s['game_'+region]
+  }
+ }
+ return {stamp,day}
+}
 function release(s,d){
- const region=$('Region').value
- if(kind==='official')return (d==='ap'&&date(s['apRelease_'+region]))||s['game_'+region]||''
+ if(kind==='official')return s.first.day
  return date(s[d+'PublishedAt'])||date(s.publishedAt)||date(s.releasedAt)||diffs(s).map(x=>date(s[x+'PublishedAt'])).sort().pop()||''
 }
 function filter(){
@@ -181,6 +190,7 @@ function filter(){
  $('Filter').textContent='Filters'+(count?' · '+count:'')
  matches=[]
  for(const s of all){
+  if(!customMode&&$('Region').value&&!s['game_'+$('Region').value])continue
   if(q&&!s.search.includes(q)||$('Unit').value&&s.unit!==$('Unit').value||$('Type').value&&s.type!==$('Type').value)continue
   const ds=diffs(s).filter(d=>{
    const n=+s[d+'PlayLevel']
@@ -195,8 +205,7 @@ function filter(){
   if(sort==='bpm')return (parseFloat(b.s.bpm)||0)-(parseFloat(a.s.bpm)||0)
   if(sort==='high'||sort==='low')return (a.n-b.n)*(sort==='high'?-1:1)
   if(!a.date||!b.date)return Number(!a.date)-Number(!b.date)
-  const key='stamp_'+$('Region').value
-  const order=a.date.localeCompare(b.date)||(diff!=='ap'&&+a.s[key]- +b.s[key])||Number(a.s.id)-Number(b.s.id)
+  const order=(customMode?a.date.localeCompare(b.date):a.s.first.stamp-b.s.first.stamp)||Number(a.s.id)-Number(b.s.id)
   return order*(sort==='new'?-1:1)
  })
  $('Count').textContent=matches.length+' songs'
@@ -234,6 +243,7 @@ async function browse(next){
   const songs=Date.now()-pools[next]?.loaded<300000?pools[next]:await get(url());songs.loaded=Date.now()
   if(token!==view)return
   if(!Array.isArray(songs)||!songs.length)throw Error()
+  if(next==='official')for(const s of songs)s.first=firstRelease(s)
   pools[next]=songs
   for(const s of songs)s.search=fold([s.id,s.displayTitle,s.title_en,s.title_jp,s.romanizedTitle,s.translatedTitle,artist(s),s.unit].join(' '))
   const order=['top+','top','high','appropriate','lower','last place','lowest-']
@@ -395,7 +405,7 @@ function renderSong(parent,s,row,initial){
  for(const d of diffs(s))choices.append(chip(btn(names[d]+' '+level(s,d),()=>choose(d)),d))
  choose(diffs(s).includes(initial)?initial:diffs(s)[0])
  const info=block(parent,'Song information',true)
- facts(info,[['BPM',s.bpm],['Game length',s.gameLength],['Full length',s.fullLength],['Song ID',s.id]])
+ facts(info,[['BPM',s.bpm],['Game length',s.gameLength],['Full length',s.fullLength],['Song ID',s.id],['First release',!custom&&firstRelease(s).day]])
  if(s.intro)info.append(make('p','sb-prose',s.intro))
  data(info,[['Artist',s.displayCreatorArtist],['Composer',s.displayComposer],['Arranger',s.displayArranger],['Lyrics',s.displayLyricist],['Unit',s.unit],['Type',s.type],['Collaboration',s.musicCollaboration||s.musicCollaboration_jp],['Videos',[yes(s.has3dMv)&&'3D',yes(s.has2dMv)&&'2D',yes(s.hasOgMv||s.hasOgmv)&&'Original'].filter(Boolean).join(' · ')],['Exclusive to',s.exclusivity],['Japanese',s.title_jp],['Romaji',s.romanizedTitle],['English',s.title_en||s.translatedTitle],['Korean',s.title_kr],['Chinese',s.title_cn],['Taiwan',s.title_tc],['Published',s.publishedAt],['Released',s.releasedAt]])
  const regions=['jp','en','tc','kr','cn'].map(k=>[k.toUpperCase(),s['game_'+k],date(s['publishedAt_'+k]),date(s['apRelease_'+k])]).filter(r=>r.slice(1).some(Boolean))
