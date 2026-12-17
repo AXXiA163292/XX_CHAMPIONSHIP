@@ -207,7 +207,7 @@ const getRoomTitle = (settings: RoomSettings, edition = '', hostName = '') => {
         const cleanGroup = (settings.group ?? '').trim()
         if (cleanGroup) {
             const bracket = normalizeFinalBracket(cleanGroup)
-            const bracketLabel = bracket === 'lower' ? 'Lower Bracket Final' : isFinalBracketSelector(cleanGroup) ? 'Final' : `Group ${cleanGroup}`
+            const bracketLabel = cleanGroup.toUpperCase() === 'XX!L' ? 'XX! • Lower Bracket' : cleanGroup.toUpperCase() === 'XX!' ? 'XX!' : bracket === 'lower' ? 'Lower Bracket Final' : isFinalBracketSelector(cleanGroup) ? 'Final' : `Group ${cleanGroup}`
             return `XX! Championship ${selectedEdition} • ${bracketLabel}`
         }
 
@@ -1292,10 +1292,16 @@ export class Room extends DurableObject<Env> {
                         ? [...storedEdition.groupStage.A, ...storedEdition.groupStage.B]
                         : [...storedEdition.groupStage.A])
                     const allFinalSuggestions = finalPool
+                    const charterGroup = cleanGroup.toUpperCase()
+                    const charterPool = charterGroup === 'XX!L' ? toSheetCharts(storedEdition.finalsCharts.lower) : charterGroup === 'XX!' ? [...allGroupSuggestions, ...toSheetCharts(upperMiddleCharts)] : null
                     poolCharts = ultimateFinalRoom ? finalPool : finalBracketRoom ? finalPool : cleanGroup ? groupPool : finalPool
                     suggestionCharts = ultimateFinalRoom || finalBracketRoom
                         ? allFinalSuggestions
                         : cleanGroup ? allGroupSuggestions : allFinalSuggestions
+                    if (charterPool) {
+                        poolCharts = charterPool.filter((chart, index, list) => list.findIndex(item => item.address === chart.address && item.name === chart.name) === index)
+                        suggestionCharts = poolCharts
+                    }
                     editionData = {
                         edition: storedEdition.name,
                         groupStage: groupPool,
