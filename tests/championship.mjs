@@ -35,6 +35,8 @@ const groupOption=forms.find(form=>form.type==='tournament').options.find(option
 assert.equal(groupOption.name,'Group/Bracket')
 assert.equal(groupOption.placeholder,'(A-K,X/L,M,U)')
 for(const type of ['tournament','ultimateRoom']){
+    const access=forms.find(f=>f.type===type).options.find(o=>o.query==='visibility')
+    assert.equal(access.values.find(v=>v.name==='private').title,'Private')
     assert.equal(forms.find(f=>f.type===type).options.some(o=>o.query==='scoring'),false)
     const edition=type==='tournament'?'WINTER 2027':'ULTIMATE 2027'
     assert.equal(parseSettings(new URLSearchParams({type,edition,scoring:'rankedMatch'})).scoring,'pp')
@@ -43,6 +45,7 @@ assert.ok(forms.find(f=>f.type==='casualRoom').options.some(o=>o.query==='scorin
 assert.equal(parseSettings('type=rankedRoom&scoring=pp').scoring,'rankedMatch')
 const html=renderSitePage({base:'https://test',config:DEFAULT_SITE_CONFIG})
 for(const [,script] of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))new Script(script)
+assert.ok(!html.includes('/api/championship/revision'))
 const titleCode=html.slice(html.indexOf('function groupRoundTime('),html.indexOf('function renderGroupRounds('))
 const roundTitle=new Script(titleCode+';groupRoundTitle').runInNewContext()
 assert.equal(roundTitle({label:'Round 1',song:'Engelsjagd',difficulty:'master',rating:31,endedAtUTC:'2026-12-17T06:38:31.123Z'}),'Engelsjagd · MASTER Lvl.31 · 17/12/26 06:38:31 UTC')

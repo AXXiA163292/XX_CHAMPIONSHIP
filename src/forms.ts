@@ -218,7 +218,7 @@ const tournamentVisibilityOption = {
     def: 'locked',
     values: [
         { name: 'public', title: 'Public' },
-        { name: 'private', title: 'Invite link' },
+        { name: 'private', title: 'Private' },
         { name: 'locked', title: 'Locked' },
     ],
 }
