@@ -1,0 +1,49 @@
+from playwright.sync_api import sync_playwright
+import gzip,json
+from urllib.parse import urlparse,parse_qs
+data=json.load(open('fixtures.json'))
+from pathlib import Path
+def route(r):
+ u=urlparse(r.request.url)
+ if u.path=='/' and u.hostname=='test.local':return r.fulfill(path='site.html',content_type='text/html')
+ if u.path=='/api/songs':
+  p=parse_qs(u.query)
+  if 'chart' in p:return r.fulfill(body=Path(p['kind'][0]+'.bin').read_bytes())
+  return r.fulfill(json=data[p['kind'][0]+p.get('row',[''])[0]])
+ if u.hostname=='cdn.untitledcharts.com' and r.request.resource_type=='fetch':return r.fulfill(body=Path('custom.bin').read_bytes(),headers={'Access-Control-Allow-Origin':'*'})
+ if u.hostname=='asset3.pjsekai.moe':return r.fulfill(body=Path('official.bin').read_bytes(),headers={'Access-Control-Allow-Origin':'*'})
+ if u.hostname=='test.local':return r.fulfill(json=dict(posts=[],rooms=[],settings={},editions=[],seasons=[]))
+ return r.abort()
+with sync_playwright() as pw:
+ b=pw.chromium.launch(executable_path='/usr/bin/google-chrome')
+ page=b.new_page(viewport={'width':360,'height':800})
+ page.set_default_timeout(6000);page.route('**/*',route);errs=[]
+ page.on('pageerror',lambda e: (print('ERROR',e),errs.append(e)))
+ page.goto('https://test.local/#songs');p=page.locator
+ p('.sb-card').first.wait_for()
+ assert [x.get_attribute('data-page') for x in p('.bottom-tab').all()]==['home','songs','championship','ranked','settings']
+ def widths():
+  for w in [320,360,412,1120]:
+   page.set_viewport_size(dict(width=w,height=800))
+   assert page.evaluate('document.documentElement.scrollWidth')<=w,w
+  page.set_viewport_size(dict(width=360,height=800))
+ widths()
+ page.screenshot(path='list.png')
+ p('#sbQuery').fill('zzzz');p('.sb-empty button').click()
+ p('#sbFilter').click();p('#sbMin').select_option('29');assert p('.sb-card').count()==1
+ p('#sbReset').click();p('#sbFilter').click()
+ p('#sbQuery').fill('Tell');p('.sb-card').click()
+ p('#sbDetail .sb-primary').click();p('canvas').wait_for();widths();print('interactive chart passed')
+ page.screenshot(path='chart.png')
+ p('#sbDetail button[data-d=ap]').click();assert 'APPEND adjusted' in p('#sbDetail').inner_text()
+ p('summary').filter(has_text='Lyrics').click();assert p('.sb-lyrics tr').count()>2
+ p('#sbDetail>button').click();p('[data-kind=custom]').click()
+ p('#sbQuery').fill('Reblossia');p('.sb-card').click()
+ p('#sbDetail .sb-primary').click();p('canvas').wait_for();widths();print('interactive chart passed')
+ p('.sb-view button').filter(has_text='Mirror').click()
+ p('.sb-view button').filter(has_text='Play').click()
+ page.wait_for_function("parseFloat(document.querySelector('.sb-view input').value)>0")
+ p('[data-page=settings]').click();assert p('#sbOptions select').first.input_value()=='On'
+ p('[data-page=home]').click();assert p('#homePage').is_visible()
+ assert not errs
+ print('passed')

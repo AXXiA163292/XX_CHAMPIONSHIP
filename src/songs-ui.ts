@@ -1,0 +1,369 @@
+import { previewScript } from './songs-preview.ts'
+
+export const songPage = `
+<section class="page hidden sb" id="songsPage">
+<div id="sbBrowse">
+<div class="page-heading"><h1>Songs</h1><span id="sbCount" role="status"></span></div>
+<div class="rank-tabs" id="sbTabs"><button class="rank-tab active" data-kind="official">Official Charts</button><button class="rank-tab" data-kind="custom">Custom Charts</button></div>
+<div class="sb-tools">
+<input id="sbQuery" type="search" aria-label="Search songs" placeholder="Search title, artist or charter" autocomplete="off">
+<button id="sbFilter" aria-expanded="false" aria-controls="sbFilters">Filters</button>
+<select aria-label="Sort songs" id="sbSort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="name">Title A–Z</option><option value="high">Highest level</option><option value="low">Lowest level</option><option value="bpm">Highest BPM</option></select>
+</div>
+<div class="sb-diffs" id="sbDiff"></div>
+<div class="sb-fields hidden" id="sbFilters">
+<label>Minimum level<select id="sbMin"></select></label><label>Maximum level<select id="sbMax"></select></label>
+<label>Released from<input type="date" id="sbFrom"></label><label>Released by<input type="date" id="sbTo"></label>
+<label>Region<select id="sbRegion"><option value="jp">Japan</option><option value="en">Global</option><option value="tc">Taiwan</option><option value="kr">Korea</option><option value="cn">China</option></select></label>
+<label>Unit<select id="sbUnit"></select></label><label>Type<select id="sbType"></select></label>
+<label>Tier<select id="sbTier"></select></label><label>Chart<select id="sbFlag"></select></label>
+<button id="sbReset">Clear filters</button>
+</div>
+<div id="sbList"></div><button id="sbMore" class="hidden">Show more</button>
+</div>
+<div id="sbDetail" class="hidden"></div>
+</section>`
+
+export const songSettings = `
+<section class="panel sb" id="sbSettings">
+<div class="panel-heading"><h2>Chart preview</h2></div>
+<div class="sb-fields" id="sbOptions"></div>
+</section>`
+
+export const songStyle = `
+.bottom-nav{grid-template-columns:1fr 1fr 1.48fr 1fr 1fr}
+.bottom-tab{min-width:0;padding:0}
+.sb{font:500 14px/1.45 'Red Hat Display',var(--body);color:var(--ink);overflow-wrap:anywhere}
+.sb button,.sb input,.sb select,.sb-link{border:0;background:var(--surface2);color:var(--ink);font:inherit;font-weight:700;min-width:0;border-radius:8px;min-height:38px;padding:7px 11px;cursor:pointer}
+.sb select,.sb input{width:100%;font-size:13px;text-overflow:ellipsis}
+.sb input{cursor:text}
+.sb .rank-tab{background:transparent;font-size:13px}
+.sb .rank-tab.active,.sb button[aria-expanded=true],.sb button[aria-pressed=true],.sb .sb-primary{background:var(--accent);color:white}
+.sb .rank-tabs{border:0;margin-bottom:12px}
+.sb :focus-visible{outline:2px solid var(--accent-light);outline-offset:2px}
+.sb .page-heading{align-items:center;margin-bottom:14px}
+#sbCount,.sb small,.sb label,.sb-muted{color:var(--muted);font-weight:700;font-size:12px}
+.sb-tools{display:grid;grid-template-columns:1fr auto 155px;gap:6px}
+#sbQuery{background:var(--surface);font-size:15px}
+.sb-fields{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));align-items:end}
+.sb-fields label{min-width:0;display:grid;gap:4px}
+.sb-fields input,.sb-fields select{display:block;max-width:100%;min-width:0;height:39px}
+#sbFilters{background:var(--surface);border-radius:10px;padding:12px;margin-bottom:12px}
+.sb-diffs,.sb-actions{display:flex;flex-wrap:wrap;gap:5px;margin:12px 0}
+.sb-diffs button,.sb-chip{font-size:11px;min-height:29px;font-weight:900;padding:4px 10px;border-radius:6px;flex:auto}
+.sb-diffs button[data-d]{background:color-mix(in srgb,var(--dc) 14%,var(--surface));color:color-mix(in srgb,var(--dc) 68%,var(--ink))}
+.sb-diffs button[data-d][aria-pressed=true],.sb-chip{background:var(--dc);color:white}
+.sb-chip{display:inline-block;flex:none;min-height:0;padding:2px 6px;font-size:11px;white-space:nowrap;line-height:1.55}
+#sbList{display:grid;gap:9px;grid-template-columns:repeat(auto-fill,minmax(min(345px,100%),1fr))}
+.sb button.sb-card{display:flex;padding:0;text-align:left;background:var(--surface);overflow:hidden;gap:12px;align-items:center;transition:background .15s}
+.sb-card:hover,.sb button:hover,.sb-link:hover{filter:brightness(.96)}
+.sb-jacket{height:94px;width:94px;flex:none;object-fit:cover;background:linear-gradient(145deg,var(--accent-light),var(--accent));display:grid;place-items:center;color:white;font-size:32px}
+.sb-copy{display:grid;min-width:0;gap:2px;padding-right:8px;flex:1}
+.sb-copy>span,.sb-copy>strong,.sb-copy>small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb-copy strong{font-size:16px;line-height:1.22;font-weight:900}
+.sb-copy>span{font-size:12px}
+.sb-copy .sb-levels{display:flex;gap:3px;margin-top:3px}
+.sb-levels .sb-chip{padding-inline:4px;min-width:22px;text-align:center}
+.sb-levels .sb-chip.dim{opacity:.36}
+.sb-empty{grid-column:1/-1;text-align:center;padding:30px 0}
+.sb-empty button,#sbMore{display:block;margin:16px auto}
+.sb-block{background:var(--surface);border-radius:12px;margin:12px 0;padding:16px;min-width:0}
+.sb h2,.sb h3,.sb p{margin:0 0 8px}
+.sb h2{line-height:1.15;font-size:clamp(20px,3vw,30px);font-weight:900}
+.sb h3{font-size:16px;font-weight:900}
+.sb-hero{display:flex;align-items:center;gap:16px}
+.sb-hero .sb-jacket{height:clamp(88px,21vw,155px);width:clamp(88px,21vw,155px);border-radius:8px}
+.sb-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin:12px 0}
+.sb-facts div{min-width:0;background:var(--surface2);padding:10px;border-radius:8px}
+.sb-facts b{display:block;font-size:16px}
+.sb .sb-actions>*{font-size:12px;display:inline-flex;align-items:center;justify-content:center;flex:1;text-align:center;min-width:90px}
+.sb audio{width:100%;height:40px;margin-top:8px}
+.sb summary{cursor:pointer;font-size:16px;font-weight:900}
+.sb details[open] summary{margin-bottom:12px}
+.sb-scroll{overflow:auto;max-height:62vh;border-radius:6px}
+.sb table{width:100%;border-collapse:collapse;font-size:13px;text-align:left}
+.sb td,.sb th{padding:9px 10px;vertical-align:top;white-space:pre-line}
+.sb th{background:var(--surface2);position:sticky;top:0;z-index:1}
+.sb tr:nth-child(even){background:color-mix(in srgb,var(--surface2) 45%,transparent)}
+.sb-lyrics td{min-width:147px;white-space:pre-line}
+.sb-prose{white-space:pre-line;line-height:1.6}
+.sb-view{margin:10px 0;background:#121625;color:#fff;border-radius:10px;overflow:hidden}
+.sb-view canvas{display:block;width:100%;height:min(55vh,580px);touch-action:none;cursor:grab}
+.sb-view input{accent-color:#66ead4;cursor:pointer;margin:0}
+.sb-view .sb-actions{padding:0 10px;margin:8px 0}
+.sb-view output{font-variant-numeric:tabular-nums;white-space:nowrap}
+.sb-view:fullscreen{display:flex;flex-direction:column;justify-content:center}
+.sb-view:fullscreen canvas{flex:1;min-height:0}
+.sb-sheet{overflow:auto;max-height:65vh;background:#171c2b}
+.sb-sheet img{display:block;max-width:none;transform-origin:center}
+@media(max-width:600px){
+.sb-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sb-tools{grid-template-columns:1fr auto 108px}
+.sb .sb-tools>*{font-size:12px;padding:7px}
+.sb .sb-tools #sbQuery{font-size:13px}
+.sb-block{padding:12px}
+.sb-diffs{gap:4px}
+.sb-diffs button{padding:5px 4px;font-size:clamp(9px,2.55vw,11px);min-height:34px}
+.sb-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sb-hero{gap:11px}
+.sb-hero h2{font-size:19px}
+.sb-copy strong{font-size:15px}
+.sb-card .sb-jacket{height:90px;width:90px}
+}
+@media(max-width:370px){.sb-card .sb-jacket{height:82px;width:82px}.sb button.sb-card{gap:7px}.sb-levels .sb-chip{font-size:10px;min-width:18px;padding-inline:3px}}
+`
+
+export const songScript = String.raw`
+(()=>{
+'use strict'
+const $=id=>document.getElementById('sb'+id)
+const make=(tag,cls='',str='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=str;return el}
+const btn=(label,action,cls='')=>{const el=make('button',cls,label);el.type='button';el.onclick=action;return el}
+function safe(s){try{const u=new URL(s);return u.protocol==='https:'?u.href:''}catch{return ''}}
+function addLink(box,label,url){if(!safe(url))return;const a=make('a','sb-link',label);a.href=safe(url);a.target='_blank';a.rel='noopener noreferrer';box.append(a)}
+function select(el,choices,value){el.replaceChildren(...choices.map(([key,label])=>new Option(label,key)));if(choices.some(c=>c[0]===value))el.value=value;return el}
+function label(box,title,control){const l=make('label','',title);l.append(control);box.append(l)}
+const colors={ez:'#168854',nm:'#1975c6',hr:'#ac7400',ex:'#d13553',ms:'#8947ce',ap:'#bd3b94',gm:'#48617c'}
+const names={ez:'EASY',nm:'NORMAL',hr:'HARD',ex:'EXPERT',ms:'MASTER',ap:'APPEND',gm:'GIMMICK'}
+const modes=Object.keys(names)
+const yes=v=>/^(true|1|yes)$/i.test(v)
+const diffs=s=>modes.filter(d=>+s[d+'PlayLevel']>0)
+const level=(s,d)=>s[d+'PlayLevel']+(yes(s[d+'IsPlus'])?'+':'')
+const artist=s=>[...new Set([s.displayCreatorArtist,...diffs(s).map(d=>s[d+'Charters'])].filter(Boolean))].join(' · ')||s.unit||s.romanizedTitle||''
+const fold=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]/gu,'')
+function date(v){
+ if(!v)return ''
+ const m=v.match(/^(\d{1,4})[./-](\d{1,2})[./-](\d{1,4})/)
+ if(!m)return ''
+ const [y,mo,d]=m[1].length===4?[m[1],m[2],m[3]]:[m[3],m[2],m[1]]
+ return +y>1970?y+'-'+mo.padStart(2,'0')+'-'+d.padStart(2,'0'):''
+}
+function jacket(s){
+ const empty=make('span','sb-jacket','♫')
+ if(!safe(s.jacketUrl))return empty
+ const im=make('img','sb-jacket');im.alt='';im.loading='lazy';im.onerror=()=>im.replaceWith(empty);im.src=safe(s.jacketUrl);return im
+}
+function chip(el,d){el.style.setProperty('--dc',colors[d]);el.dataset.d=d;return el}
+const pools={},filters=['Query','Sort','Min','Max','From','To','Region','Unit','Type','Tier','Flag']
+let kind='official',diff='',limit=36,matches=[],view=0,stop=()=>{},prior=0,active=false
+function url(row){return '/api/songs?kind='+kind+(row?'&row='+row:'')}
+async function get(path){const r=await fetch(path);if(!r.ok)throw Error('Request failed');return r.json()}
+function message(box,msg,retry){
+ const el=make('div','sb-empty',msg)
+ if(retry)el.append(btn('Try again',retry))
+ box.replaceChildren(el);return el
+}
+function release(s,d){
+ const region=$('Region').value
+ if(kind==='official')return (d==='ap'&&date(s['apRelease_'+region]))||date(s['publishedAt_'+region])
+ return date(s[d+'PublishedAt'])||date(s.publishedAt)||date(s.releasedAt)||diffs(s).map(x=>date(s[x+'PublishedAt'])).sort().pop()||''
+}
+function filter(){
+ const q=fold($('Query').value),sort=$('Sort').value,from=$('From').value,to=$('To').value
+ const flag=$('Flag').value,tier=$('Tier').value,min=+$('Min').value,max=+$('Max').value||Infinity
+ const all=pools[kind]
+ if(!all)return
+ limit=36
+ const count=filters.slice(2).filter(k=>$(k).selectedIndex>0||($(k).type==='date'&&$(k).value)).length
+ $('Filter').textContent='Filters'+(count?' · '+count:'')
+ matches=[]
+ for(const s of all){
+  if(q&&!s.search.includes(q)||$('Unit').value&&s.unit!==$('Unit').value||$('Type').value&&s.type!==$('Type').value)continue
+  const ds=diffs(s).filter(d=>{
+   const n=+s[d+'PlayLevel']
+   if(diff&&diff!==d||n<min||n>max||tier&&tier!==s[d+'Judgment_en'])return false
+   if(flag&&!yes(s[d+flag]))return false
+   const dt=release(s,diff||d)
+   return (!from||dt>=from)&&(!to||dt&&dt<=to)
+  })
+  if(ds.length)matches.push({s,ds,date:release(s,diff||(!s.publishedAt_jp?ds[0]:'')),n:Math.max(...ds.map(d=>+s[d+'PlayLevel']+(yes(s[d+'IsPlus'])?.5:0)))})
+ }
+ matches.sort((a,b)=>{
+  if(sort==='name')return a.s.displayTitle.localeCompare(b.s.displayTitle)
+  if(sort==='bpm')return (parseFloat(b.s.bpm)||0)-(parseFloat(a.s.bpm)||0)
+  if(sort==='high'||sort==='low')return (a.n-b.n)*(sort==='high'?-1:1)
+  if(!a.date||!b.date)return Number(!a.date)-Number(!b.date)
+  return a.date.localeCompare(b.date)*(sort==='new'?-1:1)
+ })
+ $('Count').textContent=matches.length+' songs'
+ $('List').replaceChildren()
+ if(!matches.length)message($('List'),'No songs match your filters.').append(btn('Clear filters',reset))
+ cards(0)
+}
+function cards(start){
+ const fragment=document.createDocumentFragment()
+ for(const {s,ds,date:dt} of matches.slice(start,limit)){
+  const card=btn('',()=>openSong(s,ds.includes('ms')?'ms':ds.at(-1),card),'sb-card')
+  const copy=make('span','sb-copy'),row=make('span','sb-levels')
+  for(const d of diffs(s)){
+   const badge=chip(make('span','sb-chip'+(ds.includes(d)?'':' dim'),level(s,d)),d)
+   badge.title=names[d]+' Lvl.'+level(s,d);badge.setAttribute('aria-label',badge.title);row.append(badge)
+  }
+  copy.append(make('strong','',s.displayTitle),make('span','',artist(s)),make('small','',[dt,s.bpm&&s.bpm+' BPM',s.gameLength,ds.some(d=>yes(s[d+'StaffPick']))&&'★ Staff Pick'].filter(Boolean).join(' · ')),row)
+  card.append(jacket(s),copy);fragment.append(card)
+ }
+ $('List').append(fragment);$('More').classList.toggle('hidden',matches.length<=limit)
+}
+function tabs(){
+ $('Diff').replaceChildren(...['',...modes.filter(d=>kind==='custom'||d!=='gm')].map(d=>{
+  const b=btn(names[d]||'ALL',()=>{diff=d;tabs();filter()})
+  b.setAttribute('aria-pressed',String(diff===d));return d?chip(b,d):b
+ }))
+}
+function reset(){for(const k of filters){const el=$(k);if(el.tagName==='SELECT')el.selectedIndex=0;else el.value=''}diff='';tabs();filter()}
+async function browse(next){
+ const token=++view;kind=next
+ for(const b of $('Tabs').children)b.classList.toggle('active',b.dataset.kind===kind)
+ $('Count').textContent='';$('More').classList.add('hidden');tabs()
+ message($('List'),'Loading songs…')
+ try{
+  const songs=pools[next]||await get(url())
+  if(token!==view)return
+  if(!Array.isArray(songs)||!songs.length)throw Error()
+  pools[next]=songs
+  for(const s of songs)s.search=fold([s.id,s.displayTitle,s.title_en,s.title_jp,s.romanizedTitle,s.translatedTitle,artist(s),s.unit].join(' '))
+  for(const k of ['Unit','Type','Tier']){
+   const values=[...new Set(songs.flatMap(s=>k==='Tier'?diffs(s).map(d=>s[d+'Judgment_en']):[s[k.toLowerCase()]]).filter(Boolean))].sort()
+   select($(k),[['','All'],...values.map(v=>[v,v])]);$(k).parentNode.classList.toggle('hidden',!values.length)
+  }
+  $('Region').parentNode.classList.toggle('hidden',kind==='custom')
+  select($('Flag'),[['','All'],kind==='custom'?['StaffPick','Staff picks']:['IsPlus','Plus levels']])
+  filter()
+ }catch{if(token===view)message($('List'),'Could not load songs.',()=>browse(next))}
+}
+for(const k of ['Min','Max'])select($(k),[['','Any'],...Array.from({length:50},(_,i)=>[String(i+1),String(i+1)])])
+for(const k of filters)$(k).oninput=filter
+$('Reset').onclick=reset
+$('More').onclick=()=>{const start=limit;limit+=36;cards(start)}
+$('Filter').onclick=()=>{$('Filter').setAttribute('aria-expanded',String(!$('Filters').classList.toggle('hidden')))}
+for(const b of $('Tabs').children)b.onclick=()=>{if(b.dataset.kind!==kind){diff='';$('Region').selectedIndex=0;$('Query').value='';browse(b.dataset.kind)}}
+function block(parent,title,expanded=false){
+ const el=make('details','sb-block');el.open=expanded;el.append(make('summary','',title));parent.append(el);return el
+}
+function table(parent,header,rows,cls=''){
+ const clip=make('div','sb-scroll'),t=make('table',cls)
+ if(header){const tr=t.createTHead().insertRow();for(const key of header)tr.append(make('th','',key))}
+ const body=t.createTBody()
+ for(const row of rows){const tr=body.insertRow();for(const v of row)tr.insertCell().textContent=v||'–'}
+ clip.append(t);parent.append(clip)
+}
+function data(parent,entries){
+ const items=entries.filter(a=>a[1])
+ if(items.length)table(parent,null,items)
+}
+function lyrics(parent,s){
+ const langs=[['japanese','Japanese'],['romaji','Romaji'],['english','English'],['korean','Korean'],['romanja','Romanja'],['chinese','Chinese'],['pinyin','Pinyin']]
+ const columns=[]
+ for(const [key,name] of langs){
+  const words=s[key+'Lyrics'];if(!words)continue
+  const lines=words.replace(/^\s*(Official|Unofficial|Fan)\s+English Translation\s*/i,'').trim().split(/\r?\n\s*\r?\n/).map(x=>x.trim())
+  columns.push([name,lines.length===1?lines[0].split(/\r?\n/):lines])
+ }
+ if(!columns.length)return
+ const panel=block(parent,'Lyrics')
+ const switches=make('div','sb-actions'),grid=make('div')
+ panel.append(switches,grid)
+ const shown=new Set(columns.slice(0,3))
+ function paint(){
+  grid.replaceChildren()
+  const enabled=columns.filter(c=>shown.has(c))
+  const length=Math.max(...enabled.map(c=>c[1].length))
+  table(grid,enabled.map(c=>c[0]),Array.from({length},(_,i)=>enabled.map(c=>c[1][i])),'sb-lyrics')
+  Array.from(switches.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(shown.has(columns[i]))))
+ }
+ for(const col of columns)switches.append(btn(col[0],()=>{if(shown.has(col)){if(shown.size>1)shown.delete(col)}else shown.add(col);paint()}))
+ paint()
+}
+function sound(parent,s){
+ const tracks=[]
+ function add(title,src){if(safe(src)&&!tracks.some(t=>t[0]===src))tracks.push([src,title])}
+ add('Full audio',s.audioLink);add('Preview',s.audioPreLink)
+ for(let i=0;i<30;i++){
+  const p='v'+String(i).padStart(2,'0')
+  add([s[p+'version'],s[p+'label'],s[p+'singers']].filter(Boolean).join(' · ')||'Track '+i,s[p+'url'])
+ }
+ if(!tracks.length)return null
+ const el=make('div','sb-block'),menu=select(make('select'),tracks),audio=make('audio')
+ audio.controls=true;audio.preload='none';menu.setAttribute('aria-label','Audio version')
+ menu.onchange=()=>{audio.src=menu.value};menu.onchange()
+ el.append(menu,audio);parent.append(el);return audio
+}
+function facts(parent,entries){
+ const grid=make('div','sb-facts')
+ for(const [title,v] of entries)if(v){const cell=make('div');cell.append(make('small','',title),make('b','',v));grid.append(cell)}
+ if(grid.childElementCount)parent.append(grid)
+}
+let focusCard
+function leave(){
+ ++view;stop();stop=()=>{}
+ $('Detail').replaceChildren();$('Detail').classList.add('hidden');$('Browse').classList.remove('hidden')
+ if(active){window.scrollTo({top:prior,behavior:'instant'});focusCard?.focus({preventScroll:true})}
+}
+async function openSong(s,initial,card){
+ const token=++view,root=$('Detail')
+ if(!$('Browse').classList.contains('hidden'))prior=scrollY
+ focusCard=card
+ $('Browse').classList.add('hidden');root.classList.remove('hidden')
+ const back=btn('‹  Songs',leave)
+ const hero=make('div','sb-block sb-hero'),caption=make('div')
+ caption.append(make('small','',[s.unit,s.type].filter(Boolean).join(' · ')|| (kind==='official'?'Official':'Custom')),make('h2','',s.displayTitle),make('div','',artist(s)))
+ hero.append(jacket(s),caption)
+ const content=make('div')
+ root.replaceChildren(back,hero,content);window.scrollTo({top:0,behavior:'instant'});back.focus({preventScroll:true})
+ message(content,'Loading chart details…')
+ try{
+  const song=await get(url(s.row));if(token!==view)return
+  if(song.displayTitle!==s.displayTitle||s.id&&song.id&&s.id!==song.id){
+   delete pools[kind];message(content,'The song list has changed.',()=>{leave();browse(kind)});return
+  }
+  content.replaceChildren()
+  renderSong(content,song,s.row,initial)
+ }catch(error){if(token===view)message(content,'Could not load chart details.',()=>openSong(s,initial,card))}
+}
+function renderSong(parent,s,row,initial){
+ const custom=kind==='custom',audio=sound(parent,s)
+ const chart=make('section','sb-block'),choices=make('div','sb-diffs'),body=make('div')
+ chart.append(make('h3','','Charts'),choices,body);parent.append(chart)
+ let destroy=()=>{}
+ stop=()=>{destroy();audio?.pause()}
+ function choose(d){
+  destroy();body.replaceChildren()
+  for(const button of choices.children)button.setAttribute('aria-pressed',String(button.dataset.d===d))
+  const val=k=>s[d+k],tier=val('Judgment_en')||val('Judgment')
+  const base=Number(custom?val('Constant'):val('Ranked'))
+  const modified=d==='ap'&&base>0?base*Math.pow(1+((39-base)/13)**2,1/13.06):0
+  body.append(chip(make('span','sb-chip',names[d]+' Lvl.'+level(s,d)),d))
+  if(yes(val('StaffPick')))body.append(make('b','','  ★ Staff Pick'))
+  facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',tier],[custom?'Constant':'39S',Number(val('Constant'))>0?Number(val('Constant')).toFixed(2):''],['Ranked',val('Ranked')&&base.toFixed(2)],['APPEND adjusted',modified&&modified.toFixed(2)]])
+  const player=make('div');body.append(player)
+  destroy=preview(player,s,d,url(row),audio)
+  const links=make('div','sb-actions')
+  addLink(links,custom?'Chart page':'Sonolus',val('LevelLink'))
+  addLink(links,'Sbuga',val('LevelLinkSbuga'))
+  if(!custom&&/^\d+$/.test(s.id))addLink(links,'MoeSekai','https://pjsk.moe/en-us/chart-preview/?musicId='+s.id+'&preview=true&from=%2Fmusic%2F'+s.id)
+  addLink(links,'SUS',val('ChartSus'))
+  if(links.childElementCount)body.append(links)
+  data(body,[['Charters',val('Charters')],['Published',val('PublishedAt')],['Likes',val('Likes')],['Comments',custom&&val('Comments')],['Patterns',val('Elements_en')||val('Elements')],['Analysis',val('Comments_en')||(!custom&&val('Comments'))],['History',val('History_en')||val('History')],['Chart ID',val('LvlId')]])
+  if(val('Description'))block(body,'Description').append(make('div','sb-prose',val('Description')))
+ }
+ for(const d of diffs(s))choices.append(chip(btn(names[d]+' '+level(s,d),()=>choose(d)),d))
+ choose(diffs(s).includes(initial)?initial:diffs(s).at(-1))
+ const info=block(parent,'Song information',true)
+ facts(info,[['BPM',s.bpm],['Game length',s.gameLength],['Full length',s.fullLength],['Song ID',s.id]])
+ if(s.intro)info.append(make('p','sb-prose',s.intro))
+ data(info,[['Artist',s.displayCreatorArtist],['Composer',s.displayComposer],['Arranger',s.displayArranger],['Lyrics',s.displayLyricist],['Unit',s.unit],['Type',s.type],['Collaboration',s.musicCollaboration||s.musicCollaboration_jp],['Videos',[yes(s.has3dMv)&&'3D',yes(s.has2dMv)&&'2D',yes(s.hasOgMv||s.hasOgmv)&&'Original'].filter(Boolean).join(' · ')],['Exclusive to',s.exclusivity],['Japanese',s.title_jp],['Romaji',s.romanizedTitle],['English',s.title_en||s.translatedTitle],['Korean',s.title_kr],['Chinese',s.title_cn],['Taiwan',s.title_tc],['Published',s.publishedAt],['Released',s.releasedAt]])
+ const regions=['jp','en','tc','kr','cn'].map(k=>[k.toUpperCase(),...['publishedAt_','releasedAt_','apRelease_'].map(p=>date(s[p+k]))]).filter(r=>r.slice(1).some(Boolean))
+ if(regions.length)table(block(parent,'Release dates'),['Region','Published','Released','APPEND'],regions)
+ lyrics(parent,s)
+ if(s.trivia)block(parent,'Trivia').append(make('div','sb-prose',s.trivia))
+ const links=make('div','sb-actions');addLink(links,'Sekai Viewer',s.sekaiViewerUrl);addLink(links,'Wiki',s.fandomUrl);parent.append(links)
+}
+${previewScript}
+window.addEventListener('xx-page',e=>{
+ active=e.detail==='songs'
+ if(active){if(!pools[kind])browse(kind)}
+ else if(!$('Detail').classList.contains('hidden'))leave()
+})
+document.addEventListener('keydown',e=>{if(active&&e.key==='Escape'&&!document.fullscreenElement&&!$('Detail').classList.contains('hidden'))leave()})
+})()
+`

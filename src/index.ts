@@ -1,3 +1,4 @@
+import { songRoute } from './songs.ts'
 import {
     SERVER_TITLE,
     STAFF_CHAT_HANDLES,
@@ -1278,6 +1279,8 @@ async function proxyToUnch(
 async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         const url = new URL(req.url)
         const path = url.pathname.replace(/\/+$/, '') || '/'
+
+        if (path === '/api/songs' && req.method === 'GET') return songRoute(url)
 
         if (path === '/api/diagnostics' && req.method === 'GET') {
             const suppliedKey = url.search.match(/[?&]key=([^&]*)/)?.[1]
