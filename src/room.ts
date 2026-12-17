@@ -6,7 +6,6 @@ import {
     EMPTY_ROOM_TTL_MS,
     MAX_ROOM_LIFESPAN_MS,
     RESERVED_ROOM_TTL_MS,
-    SCORING_MODES,
     TOURNAMENT_EMPTY_ROOM_TTL_MS,
     TOURNAMENT_HOST_HANDLE,
 } from './config.ts'
@@ -215,10 +214,10 @@ const getRoomTitle = (settings: RoomSettings, edition = '', hostName = '') => {
         if (cleanGroup) {
             const bracket = normalizeFinalBracket(cleanGroup)
             const bracketLabel = qualifying(settings) ? 'Qualifications' : cleanGroup.toUpperCase() === 'XX!L' ? 'XX! • Lower Bracket' : cleanGroup.toUpperCase() === 'XX!' ? 'XX!' : bracket === 'lower' ? 'Lower Bracket Final' : isFinalBracketSelector(cleanGroup) ? 'Final' : `Group ${cleanGroup}`
-            return `XX! Championship ${selectedEdition} • ${bracketLabel}`
+            return `XX! Championship • ${bracketLabel}`
         }
 
-        return `XX! Championship ${selectedEdition} • Final`
+        return `XX! Championship • Final`
     }
 
     if (settings.type === 'casualRoom') {
@@ -1460,7 +1459,7 @@ export class Room extends DurableObject<Env> {
         if (s.type === 'rankedRoom') return (s.tier || 'master').toUpperCase()
         if (s.type === 'casualRoom') return access
 
-        return `${SCORING_MODES[s.scoring]} · ${access}${s.random ? ' · Random' : ''}${s.autoStart ? ' · Auto Start' : ''}`
+        return `${(this.st.edition || s.edition || getLiveEdition()).trim().toUpperCase()} • ${access}${s.random ? ' • Random' : ''}${s.autoStart ? ' • Auto Start' : ''}`
     }
 
     async fetch(request: Request): Promise<Response> {
