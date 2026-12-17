@@ -30,6 +30,9 @@ jobs:
 
           test -n "$RANKING_ADMIN_KEY"
 
+          response_file=$(mktemp)
+          trap 'rm -f "$response_file"' EXIT
+
           FAILED=0
           FAILED_PARTS=()
 
@@ -37,7 +40,7 @@ jobs:
             local part="$1"
             local tier="${2:-}"
             local url="$WORKER_URL/refresh?part=$part"
-            local label="$part ${tier:-}"
+            local label="$part${tier:+ $tier}"
             local response=""
 
             if [ -n "$tier" ]; then
@@ -49,7 +52,8 @@ jobs:
             echo "Refreshing $label"
             echo "========================================"
 
-            if ! response=$(curl \
+            if ! curl \
+              --output "$response_file" \
               --fail-with-body \
               --silent \
               --show-error \
@@ -58,9 +62,9 @@ jobs:
               --retry-delay 10 \
               --max-time 120 \
               -H "Authorization: Bearer $RANKING_ADMIN_KEY" \
-              "$url"); then
+              "$url"; then
 
-              echo "$response"
+              cat "$response_file"
               echo "FAILED: $label"
 
               FAILED=1
@@ -68,6 +72,7 @@ jobs:
               return 0
             fi
 
+            response=$(cat "$response_file")
             echo "$response"
 
             if ! printf '%s' "$response" | jq -e '.ok == true' >/dev/null; then
@@ -83,6 +88,7 @@ jobs:
 
           call_refresh custom
 
+          call_refresh prepare
           call_refresh official master
           call_refresh official diamond
           call_refresh official platinum
@@ -108,3 +114,4 @@ jobs:
           fi
 
           echo "ALL RANKED ASSETS REFRESHED SUCCESSFULLY"
+
