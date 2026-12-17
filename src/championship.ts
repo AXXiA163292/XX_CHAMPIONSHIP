@@ -125,6 +125,8 @@ export type ChampionshipEdition = {
     code: string
     name: string
     theme: string
+    qualificationStandard?: number | null
+    entryStandard?: number | null
     active: boolean
     createdAt: string
     updatedAt: string
@@ -523,6 +525,8 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
         code,
         name,
         theme: cleanText(raw.theme, 120),
+        qualificationStandard: raw.qualificationStandard == null || String(raw.qualificationStandard).trim() === '' || !Number.isFinite(Number(raw.qualificationStandard)) ? null : Math.max(0, Number(raw.qualificationStandard)),
+        entryStandard: raw.entryStandard == null || String(raw.entryStandard).trim() === '' || !Number.isFinite(Number(raw.entryStandard)) ? null : Math.max(0, Number(raw.entryStandard)),
         active: raw.active !== false,
         createdAt,
         updatedAt,
@@ -853,7 +857,7 @@ function editionSheetRows(edition:ChampionshipEdition):(string|number|boolean)[]
         [edition.name],
         [],
         ['OVERVIEW'],
-        ['Code',edition.code,'Theme',edition.theme,'Active',edition.active,'Created At',edition.createdAt,'Updated At',edition.updatedAt,'Qualification Enabled',edition.qualification.enabled,'Group Stage Enabled',edition.groupStage.enabled],
+        ['Code',edition.code,'Theme',edition.theme,'Active',edition.active,'Created At',edition.createdAt,'Updated At',edition.updatedAt,'Qualification Enabled',edition.qualification.enabled,'Group Stage Enabled',edition.groupStage.enabled,'Qualification Standard',edition.qualificationStandard??'','Entry Standard',edition.entryStandard??''],
         [],
         ['PERIODS'],
         ['Spotlight','Starts At',edition.periods.spotlight.startsAt,'Ends At',edition.periods.spotlight.endsAt],
@@ -937,7 +941,7 @@ function readNewEditionSheet(code:string,rows:string[][]):ChampionshipEdition|nu
     const finals=chartSection('FINALS','finals')
     const edition:any={
         code,name:rows[0][0]||'',theme:overview[3]||'',active:!['false','0','no'].includes((overview[5]||'true').toLowerCase()),
-        createdAt:overview[7]||'',updatedAt:overview[9]||'',
+        createdAt:overview[7]||'',updatedAt:overview[9]||'',qualificationStandard:cellNumber(overview[15]),entryStandard:cellNumber(overview[17]),
         periods:{
             spotlight:getPeriod('Spotlight'),qualification:getPeriod('Qualification'),groupPhase:getPeriod('Group Phase'),
             groups:{},finals:{...getPeriod('Finals'),middleBracket:getPeriod('Middle Bracket'),lowerBracket:getPeriod('Lower Bracket')},
