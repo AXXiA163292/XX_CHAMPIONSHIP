@@ -100,7 +100,7 @@ async function metadata(custom:boolean, row:number) {
 
 // Some score hosts redirect to their CDN. Never follow a redirect outside these asset hosts.
 const chartHosts = new Set(['storage.sekai.best','sonolus.sekai.best','sonolus.sbuga.com',
-    'cdn.sbuga.com','cdn.untitledcharts.com','asset3.pjsekai.moe','asset.pjsekai.moe'])
+    'sbugaisthemostsbuga.sbuga.com','cdn.sbuga.com','cdn.untitledcharts.com','asset3.pjsekai.moe','asset.pjsekai.moe'])
 async function chartFetch(url:URL, remaining=2):Promise<Response|null> {
     if (url.protocol!=='https:' || !chartHosts.has(url.hostname) || url.port || url.username || url.password) return null
     try {
@@ -119,6 +119,7 @@ async function sonolusData(link:string,field:'cover'|'data'='data') {
         const res=await chartFetch(endpoint)
         const level=await res?.json() as {item?:Partial<Record<'cover'|'data',{url?:string}>>}
         const url=level?.item?.[field]?.url
+        if(field==='cover' && url && !chartHosts.has(new URL(url,endpoint).hostname))console.warn('Unsupported cover source',new URL(url,endpoint).hostname)
         return url ? chartFetch(new URL(url,endpoint)) : null
     } catch { return null }
 }
@@ -275,7 +276,7 @@ async function songById(bucket:R2Bucket,custom:boolean,row:number,id:string) {
 }
 
 async function coverFor(song:Fields) {
-    for(const suffix of ['LevelLink','LevelLinkSbuga']){
+    for(const suffix of ['LevelLinkSbuga','LevelLink']){
         const link=['ms','ex','hr','nm','ez','ap'].map(d=>song[d+suffix]).find(Boolean)
         if(!link)continue
         const response=await sonolusData(link,'cover')
