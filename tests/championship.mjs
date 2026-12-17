@@ -33,7 +33,7 @@ const {parseSettings}=await import('../src/forms.ts')
 const html=renderSitePage({base:'https://test',config:DEFAULT_SITE_CONFIG})
 for(const [,script] of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))new Script(script)
 const chart=id=>({id,title:id,url:'https://test.local/levels/'+id,rating:31,difficulty:'MASTER',noteCount:1000})
-const edition=normalizeChampionshipEdition({name:'WINTER 2027',qualification:{A:[{...chart('Q-A1'),alternateUrls:[chart('alt').url],alternateCharts:[chart('alt'),chart('alt2')]}],B:[chart('Q-B1')]},groupStage:{A:[chart('G-A1')]},participants:[{handle:'123',displayName:'Test'}]})
+const edition=normalizeChampionshipEdition({name:'WINTER 2027',qualification:{A:[{...chart('Q-A1'),alternateUrls:[chart('alt').url],alternateCharts:[chart('alt'),chart('alt2')]}],B:[chart('Q-B1')]},groupStage:{A:[chart('G-A1'),chart('G-A2')]},finalsCharts:{upper:[{},chart('F2'),{},chart('F4')]},participants:[{handle:'123',displayName:'Test'}]})
 globalThis.tabs={W27:editionSheetRows(edition).map(r=>r.map(String))}
 globalThis.WebSocketRequestResponsePair=class {}
 globalThis.fetch=async()=>Response.json({item:{title:'Song',rating:31,description:'Combo • 1000'}})
@@ -44,19 +44,19 @@ env.CHAMPIONSHIP={idFromName:String,get:()=>writer}
 const owner={id:'host',name:'AXX!A',handle:'163292'}
 const player={id:'p',name:'Test',handle:'123'}
 const sockets=[]
-async function room(group){
+async function room(group,visibility='public'){
     let ready
     const ctx={storage:{get(){},put(){},setAlarm(){},deleteAlarm(){}},getWebSockets:()=>sockets,setWebSocketAutoResponse(){},blockConcurrencyWhile(fn){ready=fn()}}
     const room=new Room(ctx,env)
     await ready
     await room.reserve('invite'+group,{key:'key',hostId:owner.id,hostHandle:owner.handle})
-    const settings=parseSettings(new URLSearchParams({type:'tournament',edition:edition.name,group,scoring:'rankedMatch'}))
+    const settings=parseSettings(new URLSearchParams({type:'tournament',edition:edition.name,group,visibility,scoring:'rankedMatch'}))
     assert.ok(await room.configure('key',settings,owner))
     room.st.members=[player]
     return room
 }
 const q=await room('Q'),group=await room('Group XX!')
-assert.equal(q.st.settings.visibility,'private')
+assert.equal(q.st.settings.visibility,'public')
 assert.equal(q.st.settings.scoring,'pp')
 assert.equal(q.st.poolCharts.length,4)
 assert.equal(group.st.settings.group,'XX!')
@@ -69,8 +69,10 @@ assert.equal(q.effectiveMasterId(),'p')
 assert.equal(q.view('p').suggestions.length,4)
 async function play(room,index=0,great=0){
     const send=(type,data)=>room.handle('p',{type,...data})
-    const {address,name}=room.st.poolCharts[index]
-    await send('updateLevel',{level:{address,name}})
+    if(index!==null){
+        const {address,name}=room.st.poolCharts[index]
+        await send('updateLevel',{level:{address,name}})
+    }
     await send('updateStatus',{status:'preparing'})
     await send('updateUserStatus',{status:'ready'})
     if(room.st.status==='preparing')await send('updateStatus',{status:'playing'})
@@ -119,3 +121,63 @@ for(const handle of ['163292','123'])for(const name of ['first','second','third'
 }
 assert.deepEqual([...open],['163292first','163292second','163292third','123third'])
 console.log('Concurrent hosting exemption passed')
+
+function checkOptions(room,uid){
+    const {options,optionValues}=room.view(uid)
+    const params=new URLSearchParams(optionValues)
+    const form=options.find(f=>f.type===params.get('type'))
+    assert.ok(form,'Missing form for '+optionValues)
+    for(const [key,value] of params){
+        if(key==='type')continue
+        const option=form.options.find(o=>o.query===key)
+        assert.ok(option?.values.some(v=>v.name===value),'Invalid '+key+'='+value)
+    }
+}
+const confirm=r=>r.handle('p',{type:'updateStatus',status:'preparing'})
+const skip=r=>r.handle('p',{type:'updateUserStatus',status:'skipped'})
+for(const visibility of ['private','locked','public']){
+    const r=await room('Q',visibility)
+    assert.equal(r.st.settings.visibility,visibility)
+    checkOptions(r,'p')
+    sockets.push(socket('host'))
+    r.st.members.push(owner)
+    checkOptions(r,'host')
+    checkOptions(r,'p')
+    sockets.pop()
+    r.st.members.pop()
+    await confirm(r)
+    assert.equal(r.st.level.name,'Q-A1')
+    await skip(r)
+    assert.equal(r.st.level.name,'alt')
+    assert.equal(r.st.history.length,0)
+}
+await confirm(group)
+assert.equal(group.st.level.name,'G-A1')
+await skip(group)
+assert.equal(group.st.level.name,'G-A2')
+const finals=await room('upper')
+await play(finals,null)
+assert.equal(finals.st.level.name,'F2')
+await play(finals,null)
+assert.equal(finals.st.history[1].roundKind,'rewind')
+await confirm(finals)
+await skip(finals)
+assert.equal(finals.st.level.name,'F4')
+assert.equal(finals.st.status,'preparing')
+await skip(finals)
+assert.equal(finals.st.level,null)
+await confirm(finals)
+assert.equal(finals.st.status,'selecting')
+const ultimate=await room('upper')
+ultimate.st.settings.type='ultimateRoom'
+ultimate.st.edition='ULTIMATE 2027'
+await play(ultimate,null)
+assert.equal(ultimate.st.level,null)
+await ultimate.handle('p',{type:'updateLevel',level:ultimate.st.poolCharts[0]})
+assert.equal(ultimate.st.level,null)
+await play(ultimate,null)
+assert.equal(ultimate.st.history[1].level.name,'F4')
+await confirm(ultimate)
+assert.equal(ultimate.st.status,'selecting')
+assert.equal(ultimate.st.level,null)
+console.log('Tournament options, Confirm, replay, Skip and Ultimate passed')

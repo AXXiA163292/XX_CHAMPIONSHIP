@@ -88,6 +88,7 @@ type RoomState = {
     edition: string
     editionOptions: string[]
     divisions: Record<string, string>
+    nextPoolIndex?: number
     poolCharts: SheetChart[]
     reserved: Reservation | null
     configured: boolean
@@ -1064,7 +1065,6 @@ export class Room extends DurableObject<Env> {
             if (settings.group.toUpperCase() === 'Q') {
                 settings.group = 'Q'
                 settings.scoring = 'pp'
-                settings.visibility = 'private'
             }
 
             if (!settings.edition) {
@@ -1367,6 +1367,7 @@ export class Room extends DurableObject<Env> {
             ? cleanDivisions(editionData.divisions)
             : {}
         this.st.ultimateParticipants = ultimateParticipants
+        this.st.nextPoolIndex = 0
         this.st.ultimateRoundIndex = 0
         this.st.poolCharts = poolCharts
         this.st.suggestions = isUltimateTournament(settings, settings.edition) ? [] : suggestionsFromCharts(suggestionCharts.length ? suggestionCharts : poolCharts, host.id)
@@ -1693,7 +1694,7 @@ export class Room extends DurableObject<Env> {
                 if (
                     state.settings.type === 'rankedRoom' ||
                     (state.settings.type === 'casualRoom' && state.settings.random) ||
-                    (isUltimateTournament(state.settings, state.edition) && state.hostHandle !== TOURNAMENT_HOST_HANDLE)
+                    isUltimateTournament(state.settings, state.edition)
                 ) {
                     return this.resync(uid)
                 }
@@ -1703,6 +1704,10 @@ export class Room extends DurableObject<Env> {
                     this.sendAll({ type: 'updateLevelOptions', levelOptions: [] })
                 }
 
+                if (!isOpenType(state.settings.type)) {
+                    const index = state.poolCharts.findIndex(chart => sameLevel(cmd.level,chart))
+                    if (index >= 0) state.nextPoolIndex = index
+                }
                 state.level = {
                     address: cmd.level.address,
                     name: cmd.level.name,
@@ -1748,7 +1753,6 @@ export class Room extends DurableObject<Env> {
 
                 if (
                     !isMaster ||
-                    qualifying(state.settings) ||
                     !parsed ||
                     parsed.type !== state.settings.type ||
                     (!tournamentHost && !isOpenType(parsed.type)) ||
@@ -2042,7 +2046,10 @@ export class Room extends DurableObject<Env> {
                     return this.resync(uid)
                 }
 
-                                state.statuses[uid] = wanted
+                if (isMaster && wanted === 'skipped' && !isOpenType(state.settings.type)) {
+                    return this.skipTournamentLevel(uid)
+                }
+                state.statuses[uid] = wanted
 
                 this.sendAll({
                     type: 'updateUserStatus',
@@ -2308,6 +2315,57 @@ export class Room extends DurableObject<Env> {
         }
     }
 
+    private clearTournamentLevel() {
+        this.st.level = null
+        this.st.levelInfo = null
+        this.st.levelOptions = []
+        this.sendAll({type:'updateLevel',level:null})
+        this.sendAll({type:'updateLevelOptions',levelOptions:[]})
+    }
+
+    private async prepareTournamentLevel(): Promise<boolean> {
+        const state = this.st
+        const ultimate = isUltimateTournament(state.settings,state.edition)
+        // A normal tournament keeps the selection for a possible replay.
+        if (!ultimate && state.level) return true
+        const index = ultimate ? state.ultimateRoundIndex : state.nextPoolIndex ?? 0
+        const pick = state.poolCharts[index]
+        if (!pick) return false
+        const selection = {address:pick.address,name:pick.name}
+        const previous = state.level
+        const info = await fetchLevelInfo(selection, pick.constant, pick.displayTitle)
+        if (state.level !== previous || state.status !== 'selecting') return false
+        state.level = selection
+        state.levelInfo = {
+            title: info?.title ?? pick.displayTitle ?? pick.name,
+            firstTag: pick.difficulty ?? info?.firstTag ?? '',
+            rating: pick.playLevel ?? info?.rating ?? null,
+            constant: pick.constant ?? info?.constant ?? pick.playLevel ?? null,
+            constantSource: pick.constantSource ?? info?.constantSource,
+            noteCount: pick.noteCount ?? info?.noteCount ?? null,
+            judgment: pick.judgment ?? info?.judgment ?? null,
+            difficulty: pick.difficulty ?? info?.difficulty ?? '',
+            coverUrl: pick.coverUrl ?? info?.coverUrl ?? null,
+        }
+        state.levelOptions = []
+        this.sendAll({type:'updateLevel',level:selection})
+        this.sendAll({type:'updateLevelOptions',levelOptions:[]})
+        return true
+    }
+
+    private async skipTournamentLevel(uid: string) {
+        const state = this.st
+        if (isUltimateTournament(state.settings,state.edition)) {
+            state.ultimateRoundIndex++
+        } else {
+            const index = state.poolCharts.findIndex(chart => sameLevel(state.level,chart))
+            if (index >= 0) state.nextPoolIndex = index + 1
+        }
+        await this.changeStatus(uid,'selecting')
+        this.clearTournamentLevel()
+        await this.changeStatus(uid,'preparing')
+    }
+
     private async changeStatus(
         uid: string,
         next: RoomStatus,
@@ -2322,6 +2380,7 @@ export class Room extends DurableObject<Env> {
         }
 
         if (current === 'selecting' && next === 'preparing') {
+            if (!isOpenType(state.settings.type) && !await this.prepareTournamentLevel()) return this.resync(uid)
             if (qualifying(state.settings) && (!this.isPoolSong(state.level) || !state.levelInfo?.constant)) return this.resync(uid)
             if (state.settings.type === 'rankedRoom') {
                 let pick: SheetChart | null = null
@@ -2359,27 +2418,6 @@ export class Room extends DurableObject<Env> {
 
                 this.sendAll({ type: 'updateLevel', level: state.level })
                 this.sendAll({ type: 'updateLevelOptions', levelOptions: [] })
-            } else if (isUltimateTournament(state.settings, state.edition)) {
-                const pick = state.poolCharts[state.ultimateRoundIndex]
-                if (!pick) return this.resync(uid)
-
-                state.level = { address: pick.address, name: pick.name }
-                const info = await fetchLevelInfo(state.level, pick.constant)
-                state.levelInfo = {
-                    title: info?.title ?? pick.displayTitle ?? pick.name,
-                    firstTag: pick.difficulty ?? info?.firstTag ?? '',
-                    rating: pick.playLevel ?? info?.rating ?? null,
-                    constant: pick.constant ?? info?.constant ?? null,
-                    constantSource: pick.constantSource ?? info?.constantSource,
-                    noteCount: pick.noteCount ?? info?.noteCount ?? null,
-                    judgment: pick.judgment ?? info?.judgment ?? null,
-                    difficulty: pick.difficulty ?? info?.difficulty ?? '',
-                    coverUrl: pick.coverUrl ?? info?.coverUrl ?? null,
-                }
-                state.levelOptions = []
-                this.sendAll({ type: 'updateLevel', level: state.level })
-                this.sendAll({ type: 'updateLevelOptions', levelOptions: [] })
-                await this.save()
             } else if (
                 state.settings.type === 'casualRoom' &&
                 state.settings.random
@@ -2567,6 +2605,9 @@ export class Room extends DurableObject<Env> {
                 )
 
                 if (completedIndex === state.ultimateRoundIndex) {
+                    state.ultimateRoundIndex++
+                    this.clearTournamentLevel()
+                    await this.save()
                     const completedChart = state.poolCharts[completedIndex]
                     const slotMatch = completedChart?.id.match(/^F([1-6])$/i)
                     if (completedChart && slotMatch) {
@@ -2606,15 +2647,6 @@ export class Room extends DurableObject<Env> {
                         } catch (error) {
                             console.error('[ULTIMATE PICK SAVE] Could not persist completed song:', error)
                         }
-                    }
-                    state.ultimateRoundIndex++
-
-                    if (state.ultimateRoundIndex < state.poolCharts.length) {
-                        state.level = null
-                        state.levelInfo = null
-                        state.levelOptions = []
-                        this.sendAll({ type: 'updateLevel', level: null })
-                        this.sendAll({ type: 'updateLevelOptions', levelOptions: [] })
                     }
                 }
             }
@@ -2859,11 +2891,6 @@ export class Room extends DurableObject<Env> {
         this.pushScoreboard()
     }
 
-    private hostIsTournament(): boolean {
-        const host = this.st.members.find((m) => m.id === this.st.hostId)
-        return (host?.handle ?? '') === TOURNAMENT_HOST_HANDLE
-    }
-
     private roundBusy(): boolean {
         const s = this.st
 
@@ -2972,12 +2999,12 @@ export class Room extends DurableObject<Env> {
             master,
             lead,
             options: [
-                ...(qualifying(state.settings) ? [] : roomFormsForType(
+                ...roomFormsForType(
                     state.settings.type,
-                    this.hostIsTournament(),
+                    true, // A configured room always needs its form, even after the host leaves.
                     state.editionOptions,
                     state.edition,
-                )),
+                ),
                 ...(isOwner ? [closeRoomForm] : []),
             ],
             optionValues: isOwner && !isMaster
