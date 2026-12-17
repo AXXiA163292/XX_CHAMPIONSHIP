@@ -5,23 +5,23 @@ import assert from 'node:assert/strict'
 globalThis.caches={default:{match:async()=>null,put:async()=>{}}}
 fs.writeFileSync('site.html',renderSitePage({base:'https://test.local',config:DEFAULT_SITE_CONFIG,hasIcon:true,hasSocialCard:true}))
 const result={}
-for(const kind of ['official','custom']){
+await Promise.all(['official','custom'].map(async kind=>{
  const query=async (suffix='')=>songRoute(new URL('https://test.local/api/songs?kind='+kind+suffix))
  const list=await (await query()).json()
  console.log(kind,list.length)
  assert.ok(list.length>2)
  const samples=kind==='official'?[list.find(s=>s.id==='1'),list.find(s=>s.id==='450')]:[list.find(s=>s.displayTitle==='Reblossia'&&s.msPrivacy==='Public'),list.find(s=>s.apPrivacy==='Public')]
  result[kind]=samples
- for(const s of samples){
+ await Promise.all(samples.map(async s=>{
   assert.ok(s)
   const detail=await (await query('&row='+s.row)).json()
   assert.equal(s.displayTitle,detail.displayTitle)
   if(kind==='official')assert.ok(detail.msChartSvg)
   if(kind==='custom')assert.ok(detail.msChartData||detail.apChartData)
   result[kind+s.row]=detail
- }
+ }))
  const d=await query('&row='+samples[0].row+'&chart=ms')
  console.log(kind,'chart response',d.status)
  if(d.ok)fs.writeFileSync(kind+'.bin',Buffer.from(await d.arrayBuffer()))
-}
+}))
 fs.writeFileSync('fixtures.json',JSON.stringify(result))

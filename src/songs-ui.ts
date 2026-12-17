@@ -161,7 +161,7 @@ function release(s,d){
 function filter(){
  const q=fold($('Query').value),sort=$('Sort').value,from=$('From').value,to=$('To').value
  const flag=$('Flag').value,tier=$('Tier').value,min=+$('Min').value,max=+$('Max').value||Infinity
- const all=pools[kind]
+ const all=pools[kind],customMode=kind==='custom'
  if(!all)return
  limit=36
  const count=filters.slice(2).filter(k=>$(k).selectedIndex>0||($(k).type==='date'&&$(k).value)).length
@@ -173,10 +173,10 @@ function filter(){
    const n=+s[d+'PlayLevel']
    if(diff&&diff!==d||n<min||n>max||tier&&tier!==s[d+'Judgment_en'])return false
    if(flag&&!yes(s[d+flag]))return false
-   const dt=release(s,diff||d)
+   const dt=release(s,customMode?d:diff)
    return (!from||dt>=from)&&(!to||dt&&dt<=to)
   })
-  if(ds.length)matches.push({s,ds,date:release(s,diff||(!s.publishedAt_jp?ds[0]:'')),n:Math.max(...ds.map(d=>+s[d+'PlayLevel']+(yes(s[d+'IsPlus'])?.5:0)))})
+  if(ds.length)matches.push({s,ds,date:release(s,customMode?ds[0]:diff),n:Math.max(...ds.map(d=>+s[d+'PlayLevel']+(yes(s[d+'IsPlus'])?.5:0)))})
  }
  matches.sort((a,b)=>{
   if(sort==='name')return a.s.displayTitle.localeCompare(b.s.displayTitle)

@@ -55,14 +55,26 @@ function record(header:string[], row:string[], custom:boolean, detail:boolean) {
     return visible ? item : undefined
 }
 
+const schema = new Map<string,{expires:number, names:string[]}>()
+async function headerFor(sheet:string) {
+    const cached=schema.get(sheet)
+    if (cached && cached.expires>Date.now()) return cached.names
+    const [names]=await csv(sheet,{range:'A1:ZZ2'})
+    if (names?.includes('displayTitle')) schema.set(sheet,{names,expires:Date.now()+300000})
+    return names
+}
+
 async function metadata(custom:boolean, row:number) {
     const sheet = custom ? 'CUSTOM_METADATA_RAW' : 'METADATA_RAW'
-    const [names] = await csv(sheet,{range:'A1:ZZ2'})
+    const [names, values] = await Promise.all([
+        headerFor(sheet),
+        row ? csv(sheet,{range:'A'+row+':ZZ'+row,headers:'0'}).then(data=>data[0]) : undefined,
+    ])
     if (!names.includes('displayTitle')) throw Error('Missing header')
     if (!row) {
-        const columns = names.map((k,i)=>summary.has(k.trim()) ? column(i) : '').filter(Boolean)
+        const columns = names.map((k,i)=>summary.has(k.trim()) ? '`'+column(i)+'`' : '').filter(Boolean)
         const [header,...rows] = await csv(sheet,{tq:'select '+columns.join(',')})
-        if (!header.includes('displayTitle')) throw Error('Missing index')
+        if (!header.includes('displayTitle')) throw Error('Missing index: '+header[0]?.slice(0,100))
         const list = rows.map((r,i)=>{
             const item = record(header,r,custom,false)
             return item && {...item,row:i+2}
@@ -70,7 +82,6 @@ async function metadata(custom:boolean, row:number) {
         if (!list.length) throw Error('Empty index')
         return list
     }
-    const [values] = await csv(sheet,{range:'A'+row+':ZZ'+row,headers:'0'})
     const song = values && record(names, values, custom,true)
     if (!song) return null
     // Older fields in METADATA_RAW may contain a boolean in place of the note count.
@@ -105,8 +116,18 @@ export async function songRoute(url:URL):Promise<Response> {
             const allowed = kind==='custom' ? /^https:\/\/cdn\.untitledcharts\.com\/[a-f0-9/]+$/i
                 : /^https:\/\/asset3\.pjsekai\.moe\/music\/music_score\/[0-9_]+\/(easy|normal|hard|expert|master|append)$/i
             if (!src || !allowed.test(src)) return new Response(null,{status:404})
-            const response = await fetch(src,{redirect:'error',signal:AbortSignal.timeout(15000)})
-            if (!response.ok || !response.body) return new Response(null,{status:502})
+            const candidates = [src]
+            if (kind==='official') {
+                const [,folder,mode] = new URL(src).pathname.split('/').slice(-3)
+                candidates.unshift('https://storage.sekai.best/sekai-jp-assets/music/music_score/'+folder+'_rip/'+mode+'.txt')
+            }
+            let response:Response|null=null
+            for (const candidate of candidates) {
+                response = await fetch(candidate,{redirect:'error',signal:AbortSignal.timeout(12000)}).catch(()=>null)
+                if (response?.ok && !response.headers.get('Content-Type')?.includes('text/html')) break
+                response=null
+            }
+            if (!response?.ok || !response.body) return new Response(null,{status:502})
             result = new Response(response.body,{headers:{'Content-Type':'application/octet-stream','X-Content-Type-Options':'nosniff'}})
         } else result = Response.json(data)
         result.headers.set('Cache-Control','public, max-age=300')
