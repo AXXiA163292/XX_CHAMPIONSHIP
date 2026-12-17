@@ -26,7 +26,6 @@ export const songPage = `
 
 export const songSettings = `
 <section class="panel sb" id="sbSettings">
-<div class="panel-heading"><h2>Chart preview</h2></div>
 <div class="sb-fields" id="sbOptions"></div>
 </section>`
 
