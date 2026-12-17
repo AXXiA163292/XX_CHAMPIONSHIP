@@ -1425,7 +1425,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     ...edition,
                     rounds: isSpoilerAdmin ? edition.rounds : edition.rounds
                         .filter(row => row.group !== 'Q' && (!testGroup(row.group) || ownGroup === row.group))
-                        .map(row => groupPhaseEnded ? row : {...row, song:'', levelUrl:'', chartId:'', difficulty:'', rating:0, constant:0}),
+                        .map(row => groupPhaseEnded ? row : {...row, song:'', jacketUrl:'', levelUrl:'', chartId:'', difficulty:'', rating:0, constant:0}),
                     groups: visibleGroups,
                     periods: {...periods, groups: Object.fromEntries(Object.entries(periods.groups || {}).filter(([id]) => isSpoilerAdmin || !testGroup(id) || id === ownGroup))},
                     chartVisibility: {

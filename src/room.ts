@@ -2681,6 +2681,7 @@ export class Room extends DurableObject<Env> {
             return [{
                 id,group:s.settings.group,endedAtUTC,label:round.roundLabel || '',kind:round.roundKind || '',
                 mode:s.settings.scoring, chartId:chart?.id || '', song:round.levelTitle || chart?.displayTitle || round.level?.name || '',
+                jacketUrl:s.levelInfo?.coverUrl || chart?.coverUrl || '',
                 levelUrl:chart?.url || '',difficulty:round.difficulty || '',rating:round.levelRating || 0,
                 constant:round.levelConstant || 0,noteCount:round.noteCount || result.totalCount,
                 handle:member.handle,player:member.name,grade:result.disqualified ? 'X' : result.grade,

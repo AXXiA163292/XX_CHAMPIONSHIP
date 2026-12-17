@@ -423,7 +423,16 @@ border-top:1px solid var(--accent);background:var(--accent);box-shadow:0 -5px 20
 .championship-url-slot button:hover{filter:brightness(.94);}
 
 .performance-song-title,.performance-detail-title,.championship-song-title,.champ-song-modal-info h2,.championship-result-performance-title,.qualification-result-song-info strong{font-family:'Space Grotesk',sans-serif;font-weight:700}
-.round-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.round-fields input{width:100%;min-width:0}</style>
+.round-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.round-fields input{width:100%;min-width:0}.group-results>summary{font-size:16px;font-weight:800}
+.group-round{margin-top:10px}
+.group-round>.championship-result-performance-summary{grid-template-columns:84px minmax(0,1fr)}
+.group-round .championship-result-performance-title{font-size:16px;line-height:1.35}
+.group-play{border-top:1px solid var(--line);padding-top:10px}
+.group-play-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.group-play-head>strong:first-child{overflow-wrap:anywhere;flex:1}
+.group-play-head .championship-result-performance-pp{padding:0}
+@media(max-width:600px){.group-round>.championship-result-performance-summary{grid-template-columns:70px minmax(0,1fr)}.group-round .championship-result-performance-title{font-size:14px}}
+</style>
 </head>
 <body>
 <header class="topbar" id="topbar" data-user-watermark="">
@@ -1506,15 +1515,49 @@ if(String(state.handle||'')==='163292'){var editActions=make('div','championship
 });updateChampionshipCountdowns();
 }
 var resultSnapshot=null, pendingPP=new Set(), failedPP=new Set();
+function championshipJudgments(score,perfect,hasCombo){
+    var stats=make('div','performance-judgments championship-result-performance-judgments');[['Perfect',perfect,false],['Great',Number(score.great||0),false],['Good',Number(score.good||0),false],['Miss',Number(score.miss||0),false],['Combo',hasCombo?Number(score.combo||0):'—',true]].forEach(function(item){var stat=make('div','judgment-stat'+(item[2]?' is-combo':''));stat.append(make('span','',item[0]),make('strong','',item[1]===null?'—':item[1]));stats.appendChild(stat);});
+    return stats;
+}
+function groupRoundTitle(r){
+    var date=new Date(r.endedAtUTC),stamp='';
+    if(Number.isFinite(date.getTime())){
+        var iso=date.toISOString();
+        stamp=iso.slice(8,10)+'/'+iso.slice(5,7)+'/'+iso.slice(2,4)+' '+iso.slice(11,19)+' UTC';
+    }
+    var difficulty=[String(r.difficulty||'').toUpperCase(),r.rating?'Lvl.'+r.rating:''].filter(Boolean).join(' ');
+    return [r.song||r.label||r.kind,difficulty,stamp].filter(Boolean).join(' · ');
+}
 function renderGroupRounds(ed,root,editing){
-    var groups=new Map();
-    (ed.rounds||[]).filter(r=>r.group!=='Q').sort((a,b)=>a.endedAtUTC.localeCompare(b.endedAtUTC)).forEach(function(r){
-        var key=r.group+' · '+(r.mode==='pp'?'PP':'Ranked Match');
-        if(!groups.has(key))groups.set(key,[]);
-        groups.get(key).push(r);
+    var groups=new Map(),playsForEdition=(ed.rounds||[]).filter(r=>r.group!=='Q').sort((a,b)=>a.endedAtUTC.localeCompare(b.endedAtUTC));
+    playsForEdition.forEach(function(r){
+        if(!groups.has(r.group))groups.set(r.group,[]);
+        groups.get(r.group).push(r);
     });
     if(!groups.size)return;
-    if(root.id!=='group'&&!root.classList.contains('championship-phase-section'))root.appendChild(make('h3','championship-results-heading','Group Phase'));
+    if(!root.classList.contains('championship-phase-section'))root.appendChild(make('h3','championship-results-heading','Group Phase'));
+    function compare(a,b){return b.points-a.points||b.perfect-a.perfect||b.combo-a.combo;}
+    function paintRanking(target,rows){
+        target.textContent='';
+        // Legacy Ranked Match points and PP use different units.
+        ['pp','rankedMatch'].forEach(function(mode){
+            var totals=new Map();
+            rows.filter(r=>r.mode===mode).forEach(function(r){
+                if(!totals.has(r.handle))totals.set(r.handle,{name:r.player||r.handle,points:0,perfect:0,combo:0});
+                var t=totals.get(r.handle);
+                t.points+=r.points;
+                if(r.points>0){t.perfect+=r.perfect;t.combo+=r.combo;}
+            });
+            Array.from(totals.values()).sort(compare).forEach(function(t,i){
+                var row=make('div','championship-skill-row');
+                row.append(make('strong','championship-skill-rank','#'+(i+1)),make('span','championship-skill-user',t.name),make('strong','championship-skill-value',mode==='pp'?Math.ceil(t.points)+'pp':t.points+' pts'));
+                target.appendChild(row);
+            });
+        });
+    }
+    var overall=make('div','championship-skill-ranking');
+    paintRanking(overall,playsForEdition);
+    root.appendChild(overall);
     function reset(parent,rows,label){
         if(!editing)return;
         var button=make('button','button small danger',label);
@@ -1528,33 +1571,31 @@ function renderGroupRounds(ed,root,editing){
         parent.appendChild(button);
     }
     groups.forEach(function(rows,key){
-        var box=make('details','championship-results-user'),totals=new Map(),rounds=new Map(),pp=rows[0].mode==='pp';
-        function format(n){return pp?n.toFixed(1)+'pp':String(n);}
+        var box=make('details','championship-results-user group-results'),rounds=new Map();
         rows.forEach(function(r){
             if(!rounds.has(r.id))rounds.set(r.id,[]);
             rounds.get(r.id).push(r);
-            if(!totals.has(r.handle))totals.set(r.handle,{name:r.player||r.handle,points:0,perfect:0,combo:0});
-            var t=totals.get(r.handle);
-            t.points+=r.points;
-            if(r.points>0){t.perfect+=r.perfect;t.combo+=r.combo;}
         });
-        box.appendChild(make('summary','','Group '+key+' · '+rounds.size+(rounds.size===1?' round':' rounds')));
+        box.appendChild(make('summary','','Group '+key));
         var standings=make('div','championship-skill-ranking');
-        function paintStandings(){
-            standings.textContent='';
-            Array.from(totals.values()).sort((a,b)=>b.points-a.points||b.perfect-a.perfect||b.combo-a.combo).forEach(function(t,i){
-                var row=make('div','championship-skill-row');
-                row.append(make('strong','championship-skill-rank',String(i+1)),make('span','championship-skill-user',t.name),make('strong','championship-skill-value',pp?Math.ceil(t.points)+'pp':format(t.points)));
-                standings.appendChild(row);
-            });
-        }
-        paintStandings();box.appendChild(standings);
+        paintRanking(standings,rows);box.appendChild(standings);
         rounds.forEach(function(plays){
-            var r=plays[0],detail=make('details','championship-results-user');
-            detail.appendChild(make('summary','',[r.label||r.kind,r.song,r.difficulty,r.rating?'Lvl.'+r.rating:'',r.endedAtUTC.slice(0,19).replace('T',' ')+' UTC'].filter(Boolean).join(' · ')));
-            plays.sort((a,b)=>b.points-a.points||b.perfect-a.perfect||b.combo-a.combo).forEach(function(play){
-                var line=make('div','admin-entry');
-                line.appendChild(make('strong','',play.player+' · '+play.handle));
+            var r=plays[0],detail=make('details','championship-result-performance group-round');
+            var summary=make('summary','championship-result-performance-summary'),img=make('img','championship-result-performance-jacket');
+            var color=({easy:'#58a85a',normal:'#4b9bd8',hard:'#e6b83f',expert:'#e45b58',master:'#9b62c9',append:'#c05ca8'})[String(r.difficulty||'').toLowerCase()];
+            detail.style.borderLeftColor=color||'#888';
+            img.alt='';img.loading='lazy';
+            img.onerror=function(){img.onerror=null;img.src=UNKNOWN_JACKET;};
+            img.src=r.jacketUrl||championshipJacketForUrl(r.levelUrl)||UNKNOWN_JACKET;
+            var info=make('div','championship-result-performance-info');
+            info.appendChild(make('strong','championship-result-performance-title',groupRoundTitle(r)));
+            summary.append(img,info);detail.appendChild(summary);
+            plays.sort(compare).forEach(function(play){
+                var pp=play.mode==='pp',line=make('div','championship-result-performance-details group-play');
+                var head=make('div','group-play-head'),grade=({allPerfect:'ALL PERFECT',fullCombo:'FULL COMBO',pass:'PASS',fail:'FAIL',X:'X'})[play.grade]||play.grade;
+                head.appendChild(make('strong','',play.player||play.handle));
+                if(!editing)head.append(make('span','championship-result-full-combo',grade),make('strong','championship-result-performance-pp',pp?play.points.toFixed(1)+'pp':play.points+' pts'));
+                line.appendChild(head);
                 if(editing){
                     var grid=make('div','round-fields');
                     ['perfect','great','good','miss','combo','points'].forEach(function(field){
@@ -1562,11 +1603,10 @@ function renderGroupRounds(ed,root,editing){
                         input.type='number';input.min='0';input.step=field==='points'&&pp?'any':'1';input.value=String(play[field]);
                         input.onchange=function(){
                             if(!input.checkValidity()||!input.value){input.value=String(play[field]);return;}
-                            var t=totals.get(play.handle);
-                            if(play.points>0){t.perfect-=play.perfect;t.combo-=play.combo;}
-                            t.points-=play.points;play[field]=Number(input.value);t.points+=play.points;
-                            if(play.points>0){t.perfect+=play.perfect;t.combo+=play.combo;}
-                            paintStandings();markChampResultsDirty(ed);
+                            play[field]=Number(input.value);
+                            paintRanking(standings,rows);
+                            paintRanking(overall,playsForEdition);
+                            markChampResultsDirty(ed);
                         };
                         label.appendChild(input);grid.appendChild(label);
                     });
@@ -1575,7 +1615,7 @@ function renderGroupRounds(ed,root,editing){
                     grade.value=play.grade;grade.onchange=function(){play.grade=grade.value;markChampResultsDirty(ed);};
                     line.append(grid,grade);reset(line,[play],'Reset player');
                 }else{
-                    line.append(make('div','',format(play.points)+' · '+play.grade+' · '+play.combo+'x'),make('div','muted','Perfect '+play.perfect+' · Great '+play.great+' · Good '+play.good+' · Miss '+play.miss));
+                    line.appendChild(championshipJudgments(play,play.perfect,true));
                 }
                 detail.appendChild(line);
             });
@@ -1584,7 +1624,7 @@ function renderGroupRounds(ed,root,editing){
         reset(box,rows,'Reset group');root.appendChild(box);
     });
 }
-function qualificationSkill(participant){if(!state.admin&&!(participant.qualificationScores||[]).length)return Number(participant.skill)||0;var performances=(participant.qualificationScores||[]).map(function(x){return Number(x.pp);}).filter(function(x){return Number.isFinite(x)&&x>=0;}).sort(function(x,y){return y-x;}).slice(0,6);return performances.reduce(function(total,value,index){return total+Math.pow(0.6,index)*value;},0);}\nfunction renderPublicChampResults(){var root=$('championshipResultsContent');if(!root)return;root.textContent='';var editions=state.admin?(champStoreLoaded?champStore.editions:[]):state.championships;if(state.admin&&!champStoreLoaded){root.appendChild(make('div','empty-state','Loading data results from Championship storage...'));return;}editions.filter(function(ed){return championshipYearOf(ed)===state.championshipYear;}).forEach(function(ed){var period=ed.periods&&ed.periods.qualification||{},end=Date.parse(period.endsAt||''),start=Date.parse(period.startsAt||''),over=Number.isFinite(end)&&Date.now()>=end,started=Number.isFinite(start)&&Date.now()>=start,users=ed.participants||[],charts=[...(ed.qualification&&ed.qualification.A||[]),...(ed.qualification&&ed.qualification.B||[])],card=make('section','panel championship-season-card');card.classList.add('championship-season-'+championshipSeasonKey(ed.name,ed.theme));card.appendChild(make('h2','championship-season-title',ed.name));var editActions=null;if(state.admin){editActions=make('div','championship-card-edit-actions');if(champResultsEditCode===ed.code){var dirtyStatus=make('span','status',champResultsDirtyCode===ed.code?'Unsaved changes':'');dirtyStatus.setAttribute('data-champ-results-dirty',ed.code);var cancelResults=make('button','button small championship-results-edit-cancel','Cancel'),saveResults=make('button','button primary small','Save');cancelResults.type=saveResults.type='button';cancelResults.addEventListener('click',function(){if(resultSnapshot){Object.assign(ed,JSON.parse(resultSnapshot.edition));champDraftRevision=resultSnapshot.revision;}resultSnapshot=null;champResultsEditCode='';champResultsDirtyCode='';renderChampionship();renderPublicChampResults();});saveResults.addEventListener('click',function(){saveResults.disabled=true;cancelResults.disabled=true;Promise.all(Array.from(pendingPP)).then(function(){if(failedPP.size||pendingPP.size)throw new Error('Check pending PP calculations before saving.');return saveChampStore('Results saved.');}).then(function(){resultSnapshot=null;champResultsEditCode='';champResultsDirtyCode='';renderChampionship();renderPublicChampResults();}).catch(function(err){dirtyStatus.textContent=err.message||'Save failed';saveResults.disabled=false;cancelResults.disabled=false;});});editActions.append(dirtyStatus,cancelResults,saveResults);}else{var editButton=make('button','button small championship-results-edit-button','Edit');editButton.type='button';editButton.addEventListener('click',function(){if(champResultsEditCode)return;resultSnapshot={edition:JSON.stringify(ed),revision:champDraftRevision};failedPP.clear();champResultsEditCode=ed.code;champResultsDirtyCode='';renderPublicChampResults();});editActions.appendChild(editButton);}}renderGroupRounds(ed,card,state.admin&&champResultsEditCode===ed.code);if(!users.length){if(state.admin){var emptyResults=make('div','championship-results-users');emptyResults.appendChild(make('h3','championship-results-heading','Qualification results'));if(champResultsEditCode===ed.code)renderChampResults(ed,emptyResults);else emptyResults.appendChild(make('div','empty-state','No results recorded yet.'));card.appendChild(emptyResults);}if(editActions)card.appendChild(editActions);root.appendChild(card);return;}if(!started&&!state.admin){card.appendChild(make('div','empty-state','Qualification results will appear when the round starts.'));if(editActions)card.appendChild(editActions);root.appendChild(card);return;}if(state.admin||over){var sorted=users.slice().sort((a,b)=>qualificationSkill(b)-qualificationSkill(a)),ranking=make('div','championship-skill-ranking');ranking.appendChild(make('h3','championship-results-heading','SK!LL'));sorted.forEach(function(p,i){var row=make('div','championship-skill-row'),groupCell=make('span','championship-skill-group');if(state.admin&&champResultsEditCode===ed.code){var groupSelect=make('select','championship-group-picker');groupSelect.appendChild(make('option','',''));(ed.groups||[]).forEach(function(g){var option=make('option','',String(g.id||'').replace(/^group\\s*/i,'').toUpperCase());option.value=g.id;groupSelect.appendChild(option);});groupSelect.value=p.groupId||'';groupSelect.addEventListener('change',function(){p.groupId=this.value;markChampResultsDirty(ed);});groupCell.appendChild(groupSelect);}else{var assignedGroup=(ed.groups||[]).find(function(g){return String(g.id)===String(p.groupId||'');});groupCell.textContent=assignedGroup?String(assignedGroup.id||'').replace(/^group\\s*/i,'').toUpperCase():'';}var participantName=make('span','championship-skill-user',(p.displayName||p.handle)),skillValue=make('strong','championship-skill-value',qualificationSkill(p)>0?Math.round(qualificationSkill(p)).toString():'—');row.append(make('strong','championship-skill-rank','#'+(i+1)),participantName,skillValue);if(state.admin&&champResultsEditCode===ed.code)row.appendChild(groupCell);ranking.appendChild(row);});card.appendChild(ranking);}if(!over&&!state.admin){var own=users.find(p=>String(p.handle)===String(state.handle));if(own){card.appendChild(make('h3','championship-results-heading','Your qualification performances'));card.appendChild(renderQualificationPerformanceCard(own,charts));}else card.appendChild(make('div','empty-state','Your participant entry has not been added yet.'));}var groupEnd=Math.max(0,...(ed.groups||[]).map(g=>Date.parse(championshipGroupPeriod(ed,g).endsAt||'')).filter(Number.isFinite)),groupOver=groupEnd>0&&Date.now()>=groupEnd+30*60*1000,finalEnds=[ed.periods&&ed.periods.finals&&ed.periods.finals.endsAt,ed.periods&&ed.periods.finals&&ed.periods.finals.middleBracket&&ed.periods.finals.middleBracket.endsAt,ed.periods&&ed.periods.finals&&ed.periods.finals.lowerBracket&&ed.periods.finals.lowerBracket.endsAt].map(function(value){return Date.parse(value||'');}).filter(Number.isFinite),finalEnd=finalEnds.length?Math.max.apply(null,finalEnds):NaN,finalOver=Number.isFinite(finalEnd)&&Date.now()>=finalEnd;[['group','Group Stage',groupOver],['finals',isUltimateChampionship(ed)?'Final': 'Finals',finalOver]].forEach(function(phase){if(phase[0]==='group'&&(isUltimateChampionship(ed)))return;if(!phase[2]&&!state.admin)return;var records=[];users.forEach(function(p){(p.results||[]).filter(r=>r.phase===phase[0]).forEach(function(r){records.push({participant:p,result:r});});});if(!records.length)return;var section=make('section','championship-round-results');section.appendChild(make('h3','championship-results-heading',phase[1]+' Results'));records.forEach(function(entry){var row=make('div','championship-round-result');row.append(make('strong','',entry.result.label||'Untitled song'),make('span','',(entry.participant.displayName||entry.participant.handle)+' · '+entry.result.value+(entry.result.note?' · '+entry.result.note:'')));section.appendChild(row);});card.appendChild(section);});if(state.admin){var all=make('div','championship-results-users');all.appendChild(make('h3','championship-results-heading','Qualification results'));if(champResultsEditCode===ed.code)renderChampResults(ed,all);else users.forEach(function(p){var details=make('details','championship-results-user');details.appendChild(make('summary','',(p.displayName||p.handle)+' · '+p.handle));details.appendChild(renderQualificationPerformanceCard(p,charts));all.appendChild(details);});card.appendChild(all);}if(editActions)card.appendChild(editActions);root.appendChild(card);});if(!(state.championships||[]).length)root.appendChild(make('div','empty-state','No active Championship editions have been published yet.'));}function renderQualificationPerformanceCard(p,charts){var box=make('div','championship-performance-list'),visibleCharts=(charts||[]).filter(function(song){var title=String(song&&song.title||'').trim();return title&&title.toLowerCase()!=='untitled song';}),shown=0,diffColors={easy:'#58a85a',normal:'#4b9bd8',hard:'#e6b83f',expert:'#e45b58',master:'#9b62c9',append:'#c05ca8'};visibleCharts.forEach(function(song){var score=(p.qualificationScores||[]).find(x=>x.chartId===song.id);if(!score)return;var fields=['great','good','miss','combo'],hasResult=fields.some(function(key){return score[key]!==null&&score[key]!==undefined&&score[key]!=='';});if(!hasResult)return;var difficulty=String(score.difficulty||song.difficulty||'').toLowerCase(),color=diffColors[difficulty]||'#888',noteCount=Number(score.noteCount||song.noteCount),hasCombo=score.combo!==null&&score.combo!==undefined&&score.combo!=='',perfect=noteCount>0?Math.max(0,noteCount-Number(score.great||0)-Number(score.good||0)-Number(score.miss||0)):null,isFullCombo=hasCombo&&noteCount>0&&Number(score.combo)>=noteCount,card=make('details','championship-result-performance'),summary=make('summary','championship-result-performance-summary'),img=make('img','championship-result-performance-jacket'),info=make('div','championship-result-performance-info'),footer=make('div','championship-result-performance-details');card.style.borderLeftColor=color;img.alt='';img.loading='lazy';img.src=song.jacketUrl||'https://static.wikia.nocookie.net/projectsekai/images/d/d5/Unknownalbumart.png/revision/latest?cb=20260205100138';info.append(make('strong','championship-result-performance-title',song.title));if(isFullCombo)info.append(make('span','championship-result-full-combo','FULL COMBO'));var ppValue=make('strong','championship-result-performance-pp',(Number(score.pp)||0).toFixed(1)+'pp');summary.append(img,info,ppValue);var stats=make('div','performance-judgments championship-result-performance-judgments');[['Perfect',perfect,false],['Great',Number(score.great||0),false],['Good',Number(score.good||0),false],['Miss',Number(score.miss||0),false],['Combo',hasCombo?Number(score.combo||0):'—',true]].forEach(function(item){var stat=make('div','judgment-stat'+(item[2]?' is-combo':''));stat.append(make('span','',item[0]),make('strong','',item[1]===null?'—':item[1]));stats.appendChild(stat);});footer.appendChild(stats);card.append(summary,footer);box.appendChild(card);shown++;});if(!shown)box.appendChild(make('div','empty-state','No results recorded yet.'));return box;}var championshipLoadVersion=0;
+function qualificationSkill(participant){if(!state.admin&&!(participant.qualificationScores||[]).length)return Number(participant.skill)||0;var performances=(participant.qualificationScores||[]).map(function(x){return Number(x.pp);}).filter(function(x){return Number.isFinite(x)&&x>=0;}).sort(function(x,y){return y-x;}).slice(0,6);return performances.reduce(function(total,value,index){return total+Math.pow(0.6,index)*value;},0);}\nfunction renderPublicChampResults(){var root=$('championshipResultsContent');if(!root)return;root.textContent='';var editions=state.admin?(champStoreLoaded?champStore.editions:[]):state.championships;if(state.admin&&!champStoreLoaded){root.appendChild(make('div','empty-state','Loading data results from Championship storage...'));return;}editions.filter(function(ed){return championshipYearOf(ed)===state.championshipYear;}).forEach(function(ed){var period=ed.periods&&ed.periods.qualification||{},end=Date.parse(period.endsAt||''),start=Date.parse(period.startsAt||''),over=Number.isFinite(end)&&Date.now()>=end,started=Number.isFinite(start)&&Date.now()>=start,users=ed.participants||[],charts=[...(ed.qualification&&ed.qualification.A||[]),...(ed.qualification&&ed.qualification.B||[])],card=make('section','panel championship-season-card');card.classList.add('championship-season-'+championshipSeasonKey(ed.name,ed.theme));card.appendChild(make('h2','championship-season-title',ed.name));var editActions=null;if(state.admin){editActions=make('div','championship-card-edit-actions');if(champResultsEditCode===ed.code){var dirtyStatus=make('span','status',champResultsDirtyCode===ed.code?'Unsaved changes':'');dirtyStatus.setAttribute('data-champ-results-dirty',ed.code);var cancelResults=make('button','button small championship-results-edit-cancel','Cancel'),saveResults=make('button','button primary small','Save');cancelResults.type=saveResults.type='button';cancelResults.addEventListener('click',function(){if(resultSnapshot){Object.assign(ed,JSON.parse(resultSnapshot.edition));champDraftRevision=resultSnapshot.revision;}resultSnapshot=null;champResultsEditCode='';champResultsDirtyCode='';renderChampionship();renderPublicChampResults();});saveResults.addEventListener('click',function(){saveResults.disabled=true;cancelResults.disabled=true;Promise.all(Array.from(pendingPP)).then(function(){if(failedPP.size||pendingPP.size)throw new Error('Check pending PP calculations before saving.');return saveChampStore('Results saved.');}).then(function(){resultSnapshot=null;champResultsEditCode='';champResultsDirtyCode='';renderChampionship();renderPublicChampResults();}).catch(function(err){dirtyStatus.textContent=err.message||'Save failed';saveResults.disabled=false;cancelResults.disabled=false;});});editActions.append(dirtyStatus,cancelResults,saveResults);}else{var editButton=make('button','button small championship-results-edit-button','Edit');editButton.type='button';editButton.addEventListener('click',function(){if(champResultsEditCode)return;resultSnapshot={edition:JSON.stringify(ed),revision:champDraftRevision};failedPP.clear();champResultsEditCode=ed.code;champResultsDirtyCode='';renderPublicChampResults();});editActions.appendChild(editButton);}}renderGroupRounds(ed,card,state.admin&&champResultsEditCode===ed.code);if(!users.length){if(state.admin){var emptyResults=make('div','championship-results-users');emptyResults.appendChild(make('h3','championship-results-heading','Qualification results'));if(champResultsEditCode===ed.code)renderChampResults(ed,emptyResults);else emptyResults.appendChild(make('div','empty-state','No results recorded yet.'));card.appendChild(emptyResults);}if(editActions)card.appendChild(editActions);root.appendChild(card);return;}if(!started&&!state.admin){card.appendChild(make('div','empty-state','Qualification results will appear when the round starts.'));if(editActions)card.appendChild(editActions);root.appendChild(card);return;}if(state.admin||over){var sorted=users.slice().sort((a,b)=>qualificationSkill(b)-qualificationSkill(a)),ranking=make('div','championship-skill-ranking');ranking.appendChild(make('h3','championship-results-heading','SK!LL'));sorted.forEach(function(p,i){var row=make('div','championship-skill-row'),groupCell=make('span','championship-skill-group');if(state.admin&&champResultsEditCode===ed.code){var groupSelect=make('select','championship-group-picker');groupSelect.appendChild(make('option','',''));(ed.groups||[]).forEach(function(g){var option=make('option','',String(g.id||'').replace(/^group\\s*/i,'').toUpperCase());option.value=g.id;groupSelect.appendChild(option);});groupSelect.value=p.groupId||'';groupSelect.addEventListener('change',function(){p.groupId=this.value;markChampResultsDirty(ed);});groupCell.appendChild(groupSelect);}else{var assignedGroup=(ed.groups||[]).find(function(g){return String(g.id)===String(p.groupId||'');});groupCell.textContent=assignedGroup?String(assignedGroup.id||'').replace(/^group\\s*/i,'').toUpperCase():'';}var participantName=make('span','championship-skill-user',(p.displayName||p.handle)),skillValue=make('strong','championship-skill-value',qualificationSkill(p)>0?Math.round(qualificationSkill(p)).toString():'—');row.append(make('strong','championship-skill-rank','#'+(i+1)),participantName,skillValue);if(state.admin&&champResultsEditCode===ed.code)row.appendChild(groupCell);ranking.appendChild(row);});card.appendChild(ranking);}if(!over&&!state.admin){var own=users.find(p=>String(p.handle)===String(state.handle));if(own){card.appendChild(make('h3','championship-results-heading','Your qualification performances'));card.appendChild(renderQualificationPerformanceCard(own,charts));}else card.appendChild(make('div','empty-state','Your participant entry has not been added yet.'));}var groupEnd=Math.max(0,...(ed.groups||[]).map(g=>Date.parse(championshipGroupPeriod(ed,g).endsAt||'')).filter(Number.isFinite)),groupOver=groupEnd>0&&Date.now()>=groupEnd+30*60*1000,finalEnds=[ed.periods&&ed.periods.finals&&ed.periods.finals.endsAt,ed.periods&&ed.periods.finals&&ed.periods.finals.middleBracket&&ed.periods.finals.middleBracket.endsAt,ed.periods&&ed.periods.finals&&ed.periods.finals.lowerBracket&&ed.periods.finals.lowerBracket.endsAt].map(function(value){return Date.parse(value||'');}).filter(Number.isFinite),finalEnd=finalEnds.length?Math.max.apply(null,finalEnds):NaN,finalOver=Number.isFinite(finalEnd)&&Date.now()>=finalEnd;[['group','Group Stage',groupOver],['finals',isUltimateChampionship(ed)?'Final': 'Finals',finalOver]].forEach(function(phase){if(phase[0]==='group'&&(isUltimateChampionship(ed)))return;if(!phase[2]&&!state.admin)return;var records=[];users.forEach(function(p){(p.results||[]).filter(r=>r.phase===phase[0]).forEach(function(r){records.push({participant:p,result:r});});});if(!records.length)return;var section=make('section','championship-round-results');section.appendChild(make('h3','championship-results-heading',phase[1]+' Results'));records.forEach(function(entry){var row=make('div','championship-round-result');row.append(make('strong','',entry.result.label||'Untitled song'),make('span','',(entry.participant.displayName||entry.participant.handle)+' · '+entry.result.value+(entry.result.note?' · '+entry.result.note:'')));section.appendChild(row);});card.appendChild(section);});if(state.admin){var all=make('div','championship-results-users');all.appendChild(make('h3','championship-results-heading','Qualification results'));if(champResultsEditCode===ed.code)renderChampResults(ed,all);else users.forEach(function(p){var details=make('details','championship-results-user');details.appendChild(make('summary','',(p.displayName||p.handle)+' · '+p.handle));details.appendChild(renderQualificationPerformanceCard(p,charts));all.appendChild(details);});card.appendChild(all);}if(editActions)card.appendChild(editActions);root.appendChild(card);});if(!(state.championships||[]).length)root.appendChild(make('div','empty-state','No active Championship editions have been published yet.'));}function renderQualificationPerformanceCard(p,charts){var box=make('div','championship-performance-list'),visibleCharts=(charts||[]).filter(function(song){var title=String(song&&song.title||'').trim();return title&&title.toLowerCase()!=='untitled song';}),shown=0,diffColors={easy:'#58a85a',normal:'#4b9bd8',hard:'#e6b83f',expert:'#e45b58',master:'#9b62c9',append:'#c05ca8'};visibleCharts.forEach(function(song){var score=(p.qualificationScores||[]).find(x=>x.chartId===song.id);if(!score)return;var fields=['great','good','miss','combo'],hasResult=fields.some(function(key){return score[key]!==null&&score[key]!==undefined&&score[key]!=='';});if(!hasResult)return;var difficulty=String(score.difficulty||song.difficulty||'').toLowerCase(),color=diffColors[difficulty]||'#888',noteCount=Number(score.noteCount||song.noteCount),hasCombo=score.combo!==null&&score.combo!==undefined&&score.combo!=='',perfect=noteCount>0?Math.max(0,noteCount-Number(score.great||0)-Number(score.good||0)-Number(score.miss||0)):null,isFullCombo=hasCombo&&noteCount>0&&Number(score.combo)>=noteCount,card=make('details','championship-result-performance'),summary=make('summary','championship-result-performance-summary'),img=make('img','championship-result-performance-jacket'),info=make('div','championship-result-performance-info'),footer=make('div','championship-result-performance-details');card.style.borderLeftColor=color;img.alt='';img.loading='lazy';img.src=song.jacketUrl||'https://static.wikia.nocookie.net/projectsekai/images/d/d5/Unknownalbumart.png/revision/latest?cb=20260205100138';info.append(make('strong','championship-result-performance-title',song.title));if(isFullCombo)info.append(make('span','championship-result-full-combo','FULL COMBO'));var ppValue=make('strong','championship-result-performance-pp',(Number(score.pp)||0).toFixed(1)+'pp');summary.append(img,info,ppValue);var stats=championshipJudgments(score,perfect,hasCombo);footer.appendChild(stats);card.append(summary,footer);box.appendChild(card);shown++;});if(!shown)box.appendChild(make('div','empty-state','No results recorded yet.'));return box;}var championshipLoadVersion=0;
 var resultsRevision='',checkingResults=false;
 setInterval(async function(){
     if(checkingResults||document.hidden||state.page!=='championship'||champEditSessionOpen())return;

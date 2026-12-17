@@ -4,13 +4,15 @@ import { ensureChampionshipSheets, ensureEditionSheets, readChampionshipSheetTab
 
 const textColumns = ['id','group','endedAtUTC','label','kind','mode','chartId','song','difficulty','handle','player','grade','levelUrl'] as const
 const numberColumns = ['rating','constant','noteCount','perfect','great','good','miss','combo','points'] as const
-const columns = [...textColumns,...numberColumns]
-export type ChampionshipPlay = Record<typeof textColumns[number],string> & Record<typeof numberColumns[number],number>
+// Keep existing round columns in place for sheets created before jacket snapshots.
+const columns = [...textColumns,...numberColumns,'jacketUrl'] as const
+export type ChampionshipPlay = { jacketUrl: string } & Record<typeof textColumns[number],string> & Record<typeof numberColumns[number],number>
 
 function cleanPlay(value: unknown): ChampionshipPlay[] {
     if (!value || typeof value !== 'object') return []
     const row = value as Record<string,unknown>
     const play = {} as ChampionshipPlay
+    play.jacketUrl = cleanText(row.jacketUrl,2048)
     for (const key of textColumns) play[key] = cleanText(row[key], key === 'levelUrl' ? 2048 : 256)
     for (const key of numberColumns) {
         const n = Number(row[key])
@@ -880,7 +882,7 @@ function editionSheetRows(edition:ChampionshipEdition):(string|number|boolean)[]
     for(const participant of edition.participants)rows.push([participant.handle,participant.displayName,participant.groupId,participant.skill??'',participant.finalsBracket])
     rows.push([],['RESULTS'],[...SECTION_HEADERS.results])
     for(const participant of edition.participants)for(const result of participant.results)rows.push([participant.handle,result.id,result.phase,result.label,result.value,result.note,result.updatedAt])
-    rows.push([],['ROUND DETAILS'],columns)
+    rows.push([],['ROUND DETAILS'],[...columns])
     for(const play of edition.rounds) rows.push(columns.map(key=>play[key]))
     rows.push([],['QUALIFICATION SCORES'],[...SECTION_HEADERS.scores])
     for(const participant of edition.participants)for(const score of participant.qualificationScores)rows.push([participant.handle,score.chartId,score.difficulty||'',score.noteCount??'',score.pp,score.great,score.good,score.miss,score.combo])
