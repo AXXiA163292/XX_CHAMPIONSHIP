@@ -154,10 +154,10 @@ function preview(parent,s,d,path,audio){
   zoom.setAttribute('aria-label','Chart zoom')
   function scale(){img.style.width=Math.max(wrap.clientWidth,img.naturalWidth||0)*Number(zoom.value)/100+'px'}
   img.onload=scale;zoom.onchange=()=>{change('zoom',zoom.value);scale()}
-  img.onerror=()=>{if(images[++index])img.src=images[index];else message(wrap,'Chart image unavailable.',image)}
+  img.onerror=()=>{if(images[++index])img.src=images[index];else live(true)}
   img.src=images[0];wrap.append(img);tools.append(zoom);addLink(tools,'Original image',images[0]);screen.append(tools,wrap)
  }
- async function live(){
+ async function live(overview=false){
   clear()
   const current=generation,abort=new AbortController()
   cleanup=()=>abort.abort()
@@ -173,24 +173,99 @@ function preview(parent,s,d,path,audio){
     parsed=timeline(data,s.bpm)
    }
    if(current!==generation)return
-   screen.replaceChildren();cleanup=player(screen,parsed,audio)
+   screen.replaceChildren();cleanup=overview===true?overviewChart(screen,parsed):player(screen,parsed,audio)
   }catch{
    if(current!==generation)return
    message(screen,'Interactive preview unavailable for this chart.',live)
-   if(images.length)screen.append(btn('View full chart',image))
+   if(images.length&&!overview)screen.append(btn('View full chart',image))
   }
  }
- if(source)menu.append(btn('Chart preview',live,'sb-primary'))
- if(images.length)menu.append(btn('Full chart',image))
+ if(source)menu.append(btn('Chart preview',()=>live(false),'sb-primary'))
+ if(images.length||source)menu.append(btn('Full chart',()=>images.length&&prefs.mirror!=='On'?image():live(true)))
  if(!source&&!images.length)parent.append(make('p','sb-muted','No chart data available.'))
  else if(!source)image()
  return clear
 }
+// Tile a complete chart in time order. Reuse the same drawing routine and lane geometry.
+function overviewChart(parent,chart){
+ const tools=make('div','sb-actions'),wrap=make('div','sb-sheet')
+ const zoom=select(make('select'),settings[1][2].map(z=>[z,z+'%']),prefs.zoom)
+ zoom.setAttribute('aria-label','Chart zoom')
+ const mirror=btn('Mirror',()=>{change('mirror',prefs.mirror==='On'?'Off':'On');render()})
+ tools.append(zoom,mirror);parent.append(tools,wrap)
+ wrap.style.display='flex';wrap.style.gap='4px'
+ let observer
+ function render(){
+  observer?.disconnect();wrap.replaceChildren()
+  mirror.setAttribute('aria-pressed',String(prefs.mirror==='On'))
+  const seconds=12,w=Number(zoom.value)*1.7,h=Number(zoom.value)*7
+  observer=new IntersectionObserver(entries=>{
+   for(const e of entries){
+    const c=e.target
+    if(e.isIntersecting)paint(c,chart,Number(c.dataset.start),seconds,true)
+    else {c.width=1;c.height=1}
+   }
+  },{root:wrap,rootMargin:'200px'})
+  for(let start=0;start<chart.duration;start+=seconds){
+   const col=make('div'),c=make('canvas')
+   c.style.cssText='display:block;width:'+w+'px;height:'+h+'px'
+   c.dataset.start=start
+   const marker=make('div','',Math.floor(start/60)+':'+String(start%60).padStart(2,'0'))
+   marker.style.cssText='text-align:center;color:white;position:sticky;bottom:0;background:#252d43'
+   col.append(c,marker);wrap.append(col);observer.observe(c)
+  }
+ }
+ zoom.onchange=()=>{change('zoom',zoom.value);render()};render()
+ return ()=>observer.disconnect()
+}
+function paint(canvas,chart,time,seconds,overview){
+  const {notes,links,ticks}=chart,ctx=canvas.getContext('2d')
+  const w=canvas.clientWidth,h=canvas.clientHeight,ratio=Math.min(overview?1.5:2,devicePixelRatio||1)
+  if(!w||!h)return
+  const width=Math.min(w*.93,h*.95),lane=width/12,base=overview?h-14:h*.91,scale=overview?(h-28)/seconds:h/seconds
+  const flip=prefs.mirror==='On'?-1:1,thick=({Thin:5,Standard:9,Thick:14})[prefs.width]
+  const x=n=>w/2+flip*n.lane*lane,y=n=>base-(n.time-time)*scale
+  if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)){canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio)}
+  ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h)
+  ctx.fillStyle='#212842';ctx.fillRect((w-width)/2,0,width,h)
+  ctx.font='10px sans-serif'
+  if(prefs.grid==='On'){
+   for(let i=0;i<=12;i++){ctx.fillStyle=i%3?'#ffffff10':'#ffffff32';ctx.fillRect((w-width)/2+i*lane,0,1,h)}
+   ticks.forEach((v,i)=>{const a=base-(v-time)*scale;if(a<0||a>h)return
+    ctx.fillStyle=i%4?'#ffffff14':'#ffffff42';ctx.fillRect((w-width)/2,a,width,1)
+    if(!(i%4)){ctx.fillStyle='#bbbfde';ctx.fillText(String(i/4+1),(w-width)/2+3,a-3)}
+   })
+  }
+  if(!overview){ctx.fillStyle='#abe9ff';ctx.fillRect((w-width)/2,base,width,2)}
+  for(const [a,b] of links){
+   if(y(a)<0||y(b)>h)continue
+   ctx.beginPath()
+   for(const side of [-1,1])for(let i=0;i<=14;i++){
+    const u=side<0?i/14:1-i/14
+    const f=a.connectorEase===2?u*u:a.connectorEase===3?1-(1-u)**2:a.connectorEase===4?u*u*(3-2*u):u
+    ctx.lineTo(x(a)+(x(b)-x(a))*f+side*(a.size+(b.size-a.size)*f)*lane,y(a)+(y(b)-y(a))*u)
+   }
+   ctx.fillStyle=/critical/i.test(a.type)?'#ffd04b80':/guide/i.test(a.type)?'#b686ff77':'#55f6c37a';ctx.fill()
+  }
+  for(const n of notes){
+   const cy=y(n);if(cy>h+20)continue;if(cy< -30)break
+   const cx=x(n),flick=/flick/i.test(n.type),trace=/trace|tick/i.test(n.type)
+   const size=Math.max(3,n.size*lane-1),height=trace?thick*.48:thick
+   ctx.fillStyle=/critical/i.test(n.type)?'#ffcd43':flick?'#ff558d':/slide|hold|head|tail|tick/i.test(n.type)?'#39e9ab':trace?'#a1edff':'#58baff'
+   ctx.beginPath();ctx.roundRect(cx-size,cy-height/2,size*2,height,3);ctx.fill()
+   ctx.fillStyle='#ffffffca';ctx.fillRect(cx-size+2,cy-height/3,size*2-4,2)
+   if(flick){
+    const dir=Number(n.direction)||0,dx=flip*([0,-1,1][dir%3]||0)*10
+    ctx.strokeStyle='#ffecf6';ctx.lineWidth=3;ctx.beginPath()
+    ctx.moveTo(cx-7,cy-10);ctx.lineTo(cx+dx,cy-(dir>=3?5:19));ctx.lineTo(cx+7,cy-10);ctx.stroke()
+   }
+  }
+}
 function player(parent,chart,audio){
- const view=make('div','sb-view'),canvas=make('canvas'),ctx=canvas.getContext('2d')
+ const view=make('div','sb-view'),canvas=make('canvas')
  const tools=make('div','sb-actions'),seek=make('input'),out=make('output')
  let time=0,playing=false,frame=0,last=0,drag=null,sync=false
- const {notes,links,ticks,duration}=chart
+ const {duration}=chart
  Object.assign(seek,{type:'range',min:0,max:duration,step:0.01,value:0})
  seek.setAttribute('aria-label','Chart position')
  canvas.setAttribute('aria-label','Chart preview. Drag vertically to seek.')
@@ -237,47 +312,8 @@ function player(parent,chart,audio){
  canvas.onpointermove=e=>{if(drag)jump(drag[1]+(e.clientY-drag[0])*Number(span.value)/canvas.clientHeight)}
  canvas.onlostpointercapture=()=>drag=null
  function draw(){
-  const w=canvas.clientWidth,h=canvas.clientHeight,ratio=Math.min(2,devicePixelRatio||1)
-  if(!w||!h)return
-  const width=Math.min(w*.93,h*.95),lane=width/12,base=h*.91,scale=h/Number(span.value)
-  const flip=prefs.mirror==='On'?-1:1,thick=({Thin:5,Standard:9,Thick:14})[prefs.width]
-  const x=n=>w/2+flip*n.lane*lane,y=n=>base-(n.time-time)*scale
-  if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)){canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio)}
-  ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h)
-  ctx.fillStyle='#212842';ctx.fillRect((w-width)/2,0,width,h)
-  ctx.font='10px sans-serif'
-  if(prefs.grid==='On'){
-   for(let i=0;i<=12;i++){ctx.fillStyle=i%3?'#ffffff10':'#ffffff32';ctx.fillRect((w-width)/2+i*lane,0,1,h)}
-   ticks.forEach((v,i)=>{const a=base-(v-time)*scale;if(a<0||a>h)return
-    ctx.fillStyle=i%4?'#ffffff14':'#ffffff42';ctx.fillRect((w-width)/2,a,width,1)
-    if(!(i%4)){ctx.fillStyle='#bbbfde';ctx.fillText(String(i/4+1),(w-width)/2+3,a-3)}
-   })
-  }
-  ctx.fillStyle='#abe9ff';ctx.fillRect((w-width)/2,base,width,2)
-  for(const [a,b] of links){
-   if(y(a)<0||y(b)>h)continue
-   ctx.beginPath()
-   for(const side of [-1,1])for(let i=0;i<=14;i++){
-    const u=side<0?i/14:1-i/14
-    const f=a.connectorEase===2?u*u:a.connectorEase===3?1-(1-u)**2:a.connectorEase===4?u*u*(3-2*u):u
-    ctx.lineTo(x(a)+(x(b)-x(a))*f+side*(a.size+(b.size-a.size)*f)*lane,y(a)+(y(b)-y(a))*u)
-   }
-   ctx.fillStyle=/critical/i.test(a.type)?'#ffd04b80':/guide/i.test(a.type)?'#b686ff77':'#55f6c37a';ctx.fill()
-  }
-  for(const n of notes){
-   const cy=y(n);if(cy>h+20)continue;if(cy< -30)break
-   const cx=x(n),flick=/flick/i.test(n.type),trace=/trace|tick/i.test(n.type)
-   const size=Math.max(3,n.size*lane-1),height=trace?thick*.48:thick
-   ctx.fillStyle=/critical/i.test(n.type)?'#ffcd43':flick?'#ff558d':/slide|hold|head|tail|tick/i.test(n.type)?'#39e9ab':trace?'#a1edff':'#58baff'
-   ctx.beginPath();ctx.roundRect(cx-size,cy-height/2,size*2,height,3);ctx.fill()
-   ctx.fillStyle='#ffffffca';ctx.fillRect(cx-size+2,cy-height/3,size*2-4,2)
-   if(flick){
-    const dir=Number(n.direction)||0,dx=flip*([0,-1,1][dir%3]||0)*10
-    ctx.strokeStyle='#ffecf6';ctx.lineWidth=3;ctx.beginPath()
-    ctx.moveTo(cx-7,cy-10);ctx.lineTo(cx+dx,cy-(dir>=3?5:19));ctx.lineTo(cx+7,cy-10);ctx.stroke()
-   }
-  }
-  mirror.setAttribute('aria-pressed',String(flip===-1))
+  paint(canvas,chart,time,Number(span.value),false)
+  mirror.setAttribute('aria-pressed',String(prefs.mirror==='On'))
   seek.value=time;out.textContent=stamp(time)+' / '+stamp(duration)
  }
  const resize=new ResizeObserver(draw);resize.observe(canvas);draw()

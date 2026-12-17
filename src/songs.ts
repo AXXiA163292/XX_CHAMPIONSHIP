@@ -18,9 +18,10 @@ function column(n: number) {
 // Select a small index in Sheets. Load notes, translations and audio for one song at a time.
 async function csv(sheet: string, options: Fields) {
     const params = new URLSearchParams({sheet, tqx:'out:csv', headers:'1', ...options})
-    const res = await fetch('https://docs.google.com/spreadsheets/d/'+CUSTOM_SHEET_ID+'/gviz/tq?'+params, {
+    const request = () => fetch('https://docs.google.com/spreadsheets/d/'+CUSTOM_SHEET_ID+'/gviz/tq?'+params, {
         signal: AbortSignal.timeout(25000), cf:{cacheEverything:true,cacheTtl:300},
     })
+    const res = await request().catch(request)
     if (!res.ok) throw Error('Sheet '+res.status)
     const source = (await res.text()).replace(/^\uFEFF/,'')
     if (!source || /^\s*(<|google\.visualization)/.test(source)) throw Error('Unexpected sheet format')
@@ -146,13 +147,14 @@ export async function songRoute(url:URL):Promise<Response> {
                 const [,folder,mode] = new URL(src).pathname.split('/').slice(-3)
                 candidates.unshift('https://storage.sekai.best/sekai-jp-assets/music/music_score/'+folder+'_rip/'+mode+'.txt')
             }
-            let response:Response|null=null
+            let response:Response|null=kind==='official'?await sonolusData(data[chart+'LevelLink']):null
             for (const candidate of candidates) {
+                if (response) break
                 response = await chartFetch(new URL(candidate))
                 if (response) break
             }
             if (!response && kind==='official') {
-                response = await sonolusData(data[chart+'LevelLinkSbuga']) ?? await sonolusData(data[chart+'LevelLink'])
+                response = await sonolusData(data[chart+'LevelLinkSbuga'])
             }
             if (!response?.ok || !response.body) return new Response(null,{status:502})
             result = new Response(response.body,{headers:{'Content-Type':'application/octet-stream','X-Content-Type-Options':'nosniff'}})

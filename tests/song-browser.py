@@ -49,6 +49,9 @@ with sync_playwright() as pw:
  p('.sb-view button').filter(has_text='Mirror').click()
  p('.sb-view button').filter(has_text='Play').click()
  page.wait_for_function("parseFloat(document.querySelector('.sb-view input').value)>0")
+ p('#sbDetail button').filter(has_text='Full chart').click()
+ page.wait_for_function('document.querySelector(".sb-sheet canvas")?.width>1 && document.querySelectorAll(".sb-sheet canvas").length>1')
+ print('Full chart passed')
  p('[data-page=settings]').click();assert p('#sbOptions select').first.input_value()=='On'
  p('[data-page=home]').click();assert p('#homePage').is_visible()
  assert not errs
