@@ -97,6 +97,31 @@ async function metadata(custom:boolean, row:number) {
     return song
 }
 
+// Some score hosts redirect to their CDN. Never follow a redirect outside these asset hosts.
+const chartHosts = new Set(['storage.sekai.best','sonolus.sekai.best','sonolus.sbuga.com',
+    'cdn.sbuga.com','cdn.untitledcharts.com','asset3.pjsekai.moe','asset.pjsekai.moe'])
+async function chartFetch(url:URL, remaining=2):Promise<Response|null> {
+    if (url.protocol!=='https:' || !chartHosts.has(url.hostname) || url.port || url.username || url.password) return null
+    try {
+        const response=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(9000)})
+        const target=response.headers.get('Location')
+        if (target && remaining && response.status>=300 && response.status<400)
+            return chartFetch(new URL(target,url),remaining-1)
+        if (!response.ok || response.headers.get('Content-Type')?.includes('text/html')) return null
+        return response
+    } catch { return null }
+}
+async function sonolusData(link:string) {
+    if (!/^https:\/\/sonolus\.(?:sekai\.best|sbuga\.com)\/levels\/[\w-]+\/?$/.test(link)) return null
+    try {
+        const endpoint=new URL(link.replace('/levels/','/sonolus/levels/'))
+        const res=await chartFetch(endpoint)
+        const level=await res?.json() as {item?:{data?:{url?:string}}}
+        const url=level?.item?.data?.url
+        return url ? chartFetch(new URL(url,endpoint)) : null
+    } catch { return null }
+}
+
 export async function songRoute(url:URL):Promise<Response> {
     const kind = url.searchParams.get('kind')
     const row = Number(url.searchParams.get('row') || 0)
@@ -123,9 +148,11 @@ export async function songRoute(url:URL):Promise<Response> {
             }
             let response:Response|null=null
             for (const candidate of candidates) {
-                response = await fetch(candidate,{redirect:'error',signal:AbortSignal.timeout(12000)}).catch(()=>null)
-                if (response?.ok && !response.headers.get('Content-Type')?.includes('text/html')) break
-                response=null
+                response = await chartFetch(new URL(candidate))
+                if (response) break
+            }
+            if (!response && kind==='official') {
+                response = await sonolusData(data[chart+'LevelLinkSbuga']) ?? await sonolusData(data[chart+'LevelLink'])
             }
             if (!response?.ok || !response.body) return new Response(null,{status:502})
             result = new Response(response.body,{headers:{'Content-Type':'application/octet-stream','X-Content-Type-Options':'nosniff'}})

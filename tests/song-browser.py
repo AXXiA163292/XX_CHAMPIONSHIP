@@ -11,6 +11,7 @@ def route(r):
   if 'chart' in p:return r.fulfill(body=Path(p['kind'][0]+'.bin').read_bytes())
   return r.fulfill(json=data[p['kind'][0]+p.get('row',[''])[0]])
  if u.hostname=='cdn.untitledcharts.com' and r.request.resource_type=='fetch':return r.fulfill(body=Path('custom.bin').read_bytes(),headers={'Access-Control-Allow-Origin':'*'})
+ if u.path.endswith('.svg') and Path('official.svg').exists():return r.fulfill(path='official.svg',content_type='image/svg+xml')
  if u.hostname=='asset3.pjsekai.moe':return r.fulfill(body=Path('official.bin').read_bytes(),headers={'Access-Control-Allow-Origin':'*'})
  if u.hostname=='test.local':return r.fulfill(json=dict(posts=[],rooms=[],settings={},editions=[],seasons=[]))
  return r.abort()
@@ -18,6 +19,7 @@ with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path='/usr/bin/google-chrome')
  page=b.new_page(viewport={'width':360,'height':800})
  page.set_default_timeout(6000);page.route('**/*',route);errs=[]
+ page.on('console',lambda msg:print(msg.text[:120]) if msg.type=='warning' else None)
  page.on('pageerror',lambda e: (print('ERROR',e),errs.append(e)))
  page.goto('https://test.local/#songs');p=page.locator
  p('.sb-card').first.wait_for()
@@ -33,7 +35,11 @@ with sync_playwright() as pw:
  p('#sbFilter').click();p('#sbMin').select_option('29');assert p('.sb-card').count()==1
  p('#sbReset').click();p('#sbFilter').click()
  p('#sbQuery').fill('Tell');p('.sb-card').click()
- p('#sbDetail .sb-primary').click();p('canvas').wait_for();widths();print('interactive chart passed')
+ if Path('official.svg').exists():
+  p('#sbDetail button').filter(has_text='Full chart').click()
+  page.wait_for_function('document.querySelector(".sb-sheet img")?.naturalWidth>0');print('Official image passed')
+ if Path('official.bin').exists():
+  p('#sbDetail .sb-primary').click();p('canvas').wait_for();widths();print('official interactive chart passed')
  page.screenshot(path='chart.png')
  p('#sbDetail button[data-d=ap]').click();assert 'APPEND adjusted' in p('#sbDetail').inner_text()
  p('summary').filter(has_text='Lyrics').click();assert p('.sb-lyrics tr').count()>2

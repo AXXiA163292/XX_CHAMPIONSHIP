@@ -4,6 +4,13 @@ import fs from 'node:fs'
 import assert from 'node:assert/strict'
 globalThis.caches={default:{match:async()=>null,put:async()=>{}}}
 fs.writeFileSync('site.html',renderSitePage({base:'https://test.local',config:DEFAULT_SITE_CONFIG,hasIcon:true,hasSocialCard:true}))
+const realFetch=fetch
+globalThis.fetch=async (url,options)=>{
+ const res=await realFetch(url,options)
+ const host=new URL(url).hostname
+ if(host!=='docs.google.com')console.log(host,res.status,res.headers.get('Content-Type'),res.headers.has('location')?new URL(res.headers.get('location'),url).hostname:'')
+ return res
+}
 const result={}
 await Promise.all(['official','custom'].map(async kind=>{
  const query=async (suffix='')=>songRoute(new URL('https://test.local/api/songs?kind='+kind+suffix))
@@ -16,7 +23,14 @@ await Promise.all(['official','custom'].map(async kind=>{
   assert.ok(s)
   const detail=await (await query('&row='+s.row)).json()
   assert.equal(s.displayTitle,detail.displayTitle)
-  if(kind==='official')assert.ok(detail.msChartSvg)
+  if(kind==='official'){
+    assert.ok(detail.msChartSvg)
+    if(s.id==='1'){
+      const image=await fetch(detail.msChartSvg)
+      console.log('Official SVG',image.status)
+      if(image.ok)fs.writeFileSync('official.svg',await image.text())
+    }
+  }
   if(kind==='custom')assert.ok(detail.msChartData||detail.apChartData)
   result[kind+s.row]=detail
  }))

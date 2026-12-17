@@ -134,7 +134,9 @@ async function decodeChart(res,custom){
  const stream=new Blob([bytes]).stream()
  const decoded=bytes[0]===31&&bytes[1]===139?stream.pipeThrough(new DecompressionStream('gzip')):stream
  const raw=await new Response(decoded).text()
- return custom?sonolus(JSON.parse(raw)):sus(raw)
+ const data=custom||raw.trimStart().startsWith('{')?sonolus(JSON.parse(raw)):sus(raw)
+ if(!data.notes.length)throw Error('Missing notes')
+ return data
 }
 function preview(parent,s,d,path,audio){
  const custom=kind==='custom',source=safe(s[d+(custom?'ChartData':'ChartSus')])
