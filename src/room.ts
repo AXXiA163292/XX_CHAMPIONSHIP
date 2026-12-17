@@ -1690,7 +1690,7 @@ export class Room extends DurableObject<Env> {
                 if (
                     !isLead ||
                     state.status !== 'selecting' ||
-                    !isSil(cmd.level) || (qualifying(state.settings) && !this.isPoolSong(cmd.level))
+                    !isSil(cmd.level)
                 ) {
                     return this.resync(uid)
                 }
@@ -1708,7 +1708,7 @@ export class Room extends DurableObject<Env> {
                     this.sendAll({ type: 'updateLevelOptions', levelOptions: [] })
                 }
 
-                if (!isOpenType(state.settings.type)) {
+                if (!isOpenType(state.settings.type) && !qualifying(state.settings)) {
                     const index = state.poolCharts.findIndex(chart => sameLevel(cmd.level,chart))
                     if (index >= 0) state.nextPoolIndex = index
                 }
@@ -2386,7 +2386,7 @@ export class Room extends DurableObject<Env> {
 
         if (current === 'selecting' && next === 'preparing') {
             if (!isOpenType(state.settings.type) && !await this.prepareTournamentLevel()) return this.resync(uid)
-            if (qualifying(state.settings) && (!this.isPoolSong(state.level) || !state.levelInfo?.constant)) return this.resync(uid)
+            if (qualifying(state.settings) && !state.levelInfo?.constant) return this.resync(uid)
             if (state.settings.type === 'rankedRoom') {
                 let pick: SheetChart | null = null
 
@@ -3032,7 +3032,7 @@ export class Room extends DurableObject<Env> {
                 ? 'type=closeRoom'
                 : serializeSettings(state.settings),
             level: isLead ||
-                isOpenType(state.settings.type) ||
+                isOpenType(state.settings.type) || qualifying(state.settings) ||
                 state.status !== 'selecting'
                 ? state.level
                 : null,
