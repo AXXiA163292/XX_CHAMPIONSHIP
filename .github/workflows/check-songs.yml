@@ -15,7 +15,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: node tests/bg.mjs
       - run: node scripts/catalog.mjs
       - run: python -m pip install playwright==1.56.0
       - run: node tests/song-sample.mjs

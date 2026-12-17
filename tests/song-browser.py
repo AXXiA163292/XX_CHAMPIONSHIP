@@ -39,19 +39,29 @@ with sync_playwright() as pw:
  page.screenshot(path='list.png')
  assert 'GIMMICK' not in p('#sbDiff').inner_text()
  p('#sbQuery').fill('zzzz');p('.sb-empty button').click()
- p('#sbFilter').click();p('#sbMin').select_option('29');assert p('.sb-card').count()==1
+ p('#sbFilter').click();p('#sbMin').fill('29');assert p('.sb-card').count()==1
  p('#sbReset').click();p('#sbFilter').click()
  p('#sbQuery').fill('Tell');p('.sb-card').click()
  assert p('#sbDetail button[data-d]').first.get_attribute('data-d')=='ap'
  p('#sbDetail button[data-d=ms]').click()
  if Path('official.bin').exists():
-  p('#sbDetail .sb-primary').click();p('canvas').wait_for();widths();print('official interactive chart passed')
+  p('canvas').wait_for();widths();print('official interactive chart passed')
+ page.evaluate('''() => {const a=document.querySelector('.sb-view input'); a.value=10;a.dispatchEvent(new Event('input'))}''')
+ point=page.evaluate("document.querySelector('canvas').targets.find(([x,y])=>y>20 && y<350)")
+ assert point
+ page.locator('canvas').click(position={'x':point[0],'y':point[1]})
+ assert 'Combo' in p('.sb-view output').first.inner_text()
+ print('Note inspection passed')
  page.screenshot(path='chart.png')
  p('#sbDetail button[data-d=ap]').click();assert 'APPEND adjusted' in p('#sbDetail').inner_text()
  p('summary').filter(has_text='Lyrics').click();assert p('.sb-lyrics tr').count()>2
  p('#sbDetail>button').click();p('[data-kind=custom]').click()
  p('#sbQuery').fill('Reblossia');p('.sb-card').click()
- p('#sbDetail .sb-primary').click();p('canvas').wait_for();widths();print('interactive chart passed')
+ p('canvas').wait_for();widths();print('interactive chart passed')
+ with page.expect_download() as download:
+  p('#sbDetail button').filter(has_text='Preview png').click()
+ assert download.value.path().read_bytes()[:4]==bytes([137,80,78,71])
+ print('Custom PNG passed')
  p('.sb-view button').filter(has_text='Mirror').click()
  p('.sb-view button').filter(has_text='Play').click()
  page.wait_for_function("parseFloat(document.querySelector('.sb-view input').value)>0")

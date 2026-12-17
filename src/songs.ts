@@ -28,7 +28,7 @@ async function csv(sheet: string, options: Fields) {
     return parseCSV(source)
 }
 
-function record(header:string[], row:string[], custom:boolean, detail:boolean) {
+function record(header:string[], row:string[], custom:boolean, detail:boolean, includeEmpty=false) {
     const item:Fields = Object.create(null)
     for (let i=0;i<header.length;i++) {
         const name = header[i]?.trim(), value = row[i]?.trim()
@@ -53,7 +53,7 @@ function record(header:string[], row:string[], custom:boolean, detail:boolean) {
             item[d+'Ranked'] = String(judgmentConstant(level,item[d+'Judgment_en']||item[d+'Judgment']||'',d,plus) ?? level+(plus?0.5:0))
         }
     }
-    return visible ? item : undefined
+    return visible || includeEmpty ? item : undefined
 }
 
 const schema = new Map<string,{expires:number, names:string[]}>()
@@ -125,7 +125,7 @@ async function sonolusData(link:string) {
 
 // One atomic R2 object. First 64 KiB holds little-endian byte offsets and lengths.
 // Node builds the snapshot off the Worker, which reads just the requested range.
-const catalogKey='songs/official-v1.bin'
+const catalogKey=(custom:boolean)=>custom?'songs/custom-v1.bin':'songs/official-v1.bin'
 const directorySize=65536
 const regions=['jp','en','tc','kr','cn']
 export async function buildCatalog(){
@@ -159,7 +159,7 @@ export async function buildCatalog(){
     }
     const [names,...rows]=await csv('METADATA_RAW',{})
     const index=[],chunks:Uint8Array[]=[]
-    const header=new Uint8Array(directorySize),view=new DataView(header.buffer),encoder=new TextEncoder()
+    const encoder=new TextEncoder()
     for(const [i,row] of rows.entries()){
         const item=record(names,row,false,false)
         if(!item)continue
@@ -168,7 +168,62 @@ export async function buildCatalog(){
         index.push({...item,...dates.get(item.id),row:i+2})
         chunks[i+2]=encoder.encode(JSON.stringify({...detail,...dates.get(item.id),...notes.get(item.id)}))
     }
-    const summaryBytes=encoder.encode(JSON.stringify(index))
+    return pack(index,chunks)
+}
+
+// Merge source charts before indexing. A missing difficulty in the source is
+// often specified by the charter in the description or custom tags.
+export async function buildCustomCatalog(){
+    const [names,...raw]=await csv('CUSTOM_METADATA_RAW',{})
+    const [columns,...source]=await csv('custom',{})
+    const groups=new Map<string,Fields>()
+    for(const row of raw){
+        const id=row[names.indexOf('id')]?.trim()
+        if(!id||id==='-')continue
+        const base=record(names,row,true,true,true)
+        if(base)groups.set(id,{...groups.get(id),...base})
+    }
+    const codes:Record<string,string>={easy:'ez',normal:'nm',hard:'hr',expert:'ex',master:'ms',append:'ap'}
+    const filled=new Set<string>()
+    for(const row of source){
+        const get=(k:string)=>row[columns.indexOf(k)]?.trim()||''
+        const id=get('id'),privacy=get('privacy'),desc=get('description')
+        const item=groups.get(id)
+        if(!item||!/^(-|public)$/i.test(privacy)||!get('serverId')||get('serverId')==='-'||
+            /^\s*\[?archived/i.test(desc)||/custom tags:.*\barchive(?:d)?\b/i.test(desc))continue
+        const mode=[get('difficultyOverride'),get('difficulty'),desc.match(/(?:^|\n)\s*Difficulty\s*[•:]\s*(\w+)/i)?.[1],
+            desc.match(/Custom Tags:\s*(\w+)/i)?.[1]].find(x=>x&&x!=='-')
+        const d=codes[mode?.toLowerCase()||'']
+        if(!d||!(Number(get('playLevel'))>0)||!get('levelData').startsWith('https://')||filled.has(id+d))continue
+        if(item[d+'LevelLink']&&item[d+'LevelLink']!==get('input'))continue
+        filled.add(id+d)
+        const fields:Fields={LevelLink:'input',PlayLevel:'playLevel',ChartData:'levelData',Charters:'charter',
+            Description:'description',StaffPick:'staffPick',Likes:'likes',Comments:'comments',PublishedAt:'publishedAt',
+            TotalNoteCount:'TotalNoteCount',Judgment_en:'Judgement_en',Constant:'Constant',Elements_en:'Elements_en'}
+        for(const [key,col] of Object.entries(fields)){
+            const val=get(col)
+            if(val&&val!=='-'&&!val.startsWith('#'))item[d+key]=val
+        }
+        item[d+'Privacy']='Public'
+        const combo=desc.match(/combo\s*[•:]\s*(\d+)/i)?.[1]
+        if(combo)item[d+'TotalNoteCount']=combo
+        for(const key of ['jacketUrl','audioLink','audioPreLink'])if(get(key).startsWith('https://'))item[key] ||= get(key)
+        item.displayCreatorArtist ||= get('artist')
+    }
+    const index=[],chunks:Uint8Array[]=[],encoder=new TextEncoder()
+    for(const item of groups.values()){
+        if(!modes.some(d=>Number(item[d+'PlayLevel'])>0))continue
+        const row:number=index.length+2
+        if(row>=directorySize/8)throw Error('Custom catalog full')
+        index.push({...Object.fromEntries(Object.entries(item).filter(([k])=>summary.has(k))),row})
+        chunks[row]=encoder.encode(JSON.stringify(item))
+    }
+    return pack(index,chunks)
+}
+
+function pack(index:unknown[],chunks:Uint8Array[]){
+    const header=new Uint8Array(directorySize),view=new DataView(header.buffer)
+    const summaryBytes=new TextEncoder().encode(JSON.stringify(index))
     view.setUint32(0,summaryBytes.length,true)
     let size=directorySize+summaryBytes.length
     chunks.forEach((chunk,row)=>{
@@ -186,19 +241,20 @@ export async function buildCatalog(){
 export async function storeCatalog(req:Request,bucket:R2Bucket){
     const size=Number(req.headers.get('Content-Length'))
     if(!req.body||size<directorySize||size>90000000)return new Response(null,{status:400})
-    await bucket.put(catalogKey,req.body)
-    return Response.json({catalog:true})
+    const custom=new URL(req.url).searchParams.get('kind')==='custom'
+    await bucket.put(catalogKey(custom),req.body)
+    return Response.json({catalog:true,custom})
 }
 
-async function snapshot(bucket:R2Bucket,row:number){
+async function snapshot(bucket:R2Bucket,row:number,custom:boolean){
     if(row>=directorySize/8)return null
-    const pointer=await bucket.get(catalogKey,{range:{offset:row*8,length:8}})
+    const pointer=await bucket.get(catalogKey(custom),{range:{offset:row*8,length:8}})
     if(!pointer)return null
     const view=new DataView(await pointer.arrayBuffer())
     const offset=row?view.getUint32(0,true):directorySize
     const length=view.getUint32(row?4:0,true)
     if(!length)return null
-    const result=await bucket.get(catalogKey,{range:{offset,length},onlyIf:{etagMatches:pointer.etag}})
+    const result=await bucket.get(catalogKey(custom),{range:{offset,length},onlyIf:{etagMatches:pointer.etag}})
     return result&&'body' in result?result:null
 }
 
@@ -208,12 +264,12 @@ export async function songRoute(url:URL,bucket?:R2Bucket):Promise<Response> {
     const chart = url.searchParams.get('chart') || ''
     if ((kind!=='official' && kind!=='custom') || !Number.isInteger(row) || row<0 || row===1 || row>10000 ||
         (chart && (!row || !modes.includes(chart)))) return new Response(null,{status:400})
-    const key = new Request(url.origin+'/api/songs?v=2&kind='+kind+'&row='+row+'&chart='+chart)
+    const key = new Request(url.origin+'/api/songs?v=3&kind='+kind+'&row='+row+'&chart='+chart)
     const cache = caches.default
     try {
         const hit = await cache.match(key)
         if (hit) return hit
-        const stored=kind==='official'&&bucket?await snapshot(bucket,row).catch(()=>null):null
+        const stored=bucket?await snapshot(bucket,row,kind==='custom').catch(()=>null):null
         if(stored&&!chart){
             const response=new Response(stored.body,{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=300'}})
             await cache.put(key,response.clone()).catch(()=>{})

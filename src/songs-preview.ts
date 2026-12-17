@@ -32,7 +32,9 @@ function sonolus(data){
   if(e.name!=null)refs.set(e.name,n)
   entities.push(n)
   if(n['#BPM']>0)bpms.push([n.beat,n['#BPM']])
-  if(!Number.isFinite(n.beat)||!Number.isFinite(n.lane)||!(n.size>0))continue
+  if(!Number.isFinite(n.beat))continue
+  if(/HiddenTick/i.test(n.type)){n.hidden=true;notes.push(n);continue}
+  if(!Number.isFinite(n.lane)||!(n.size>0))continue
   if(!/note|tap|tick|flick|trace|head|tail|anchor|slide|hold|damage/i.test(n.type))continue
   n.hidden=/hidden|anchor|invisible|transient/i.test(n.type)
   notes.push(n)
@@ -42,6 +44,22 @@ function sonolus(data){
   const a=refs.get(e.head)??e,b=refs.get(e.tail??e.next)
   if(!b||!(a.size>0&&b.size>0&&b.beat>a.beat)||seen.has(a))continue
   links.push([a,b]);seen.add(a)
+ }
+ const groups=new Map()
+ for(const e of entities)if(e.type==='#TIMESCALE_CHANGE'){
+  const group=e['#TIMESCALE_GROUP']
+  if(!groups.has(group))groups.set(group,[])
+  groups.get(group).push(e)
+ }
+ for(const events of groups.values())events.sort((a,b)=>a.beat-b.beat)
+ for(const n of notes){
+  n.speed=1
+  const events=groups.get(n['#TIMESCALE_GROUP'])||[]
+  for(let i=0;i<events.length&&events[i].beat<=n.beat;i++){
+   const e=events[i],next=events[i+1]
+   n.speed=e['#TIMESCALE']??1
+   if(next&&next.beat>n.beat&&e['#TIMESCALE_EASE']===1)n.speed+=(next['#TIMESCALE']-n.speed)*(n.beat-e.beat)/(next.beat-e.beat)
+  }
  }
  return {notes,links,bpms}
 }
@@ -121,7 +139,17 @@ function timeline(data,defaultBpm){
    t=clock(b);beat=b;bpm=v
   }
   while(grid<=n.beat&&grid<30000)ticks.push(clock(grid++))
-  n.time=clock(n.beat)
+  n.time=clock(n.beat);n.bpm=bpm;n.speed??=1
+ }
+ notes.sort((a,b)=>a.beat-b.beat)
+ let combo=0
+ for(let i=0;i<notes.length;){
+  let j=i
+  while(j<notes.length&&Math.abs(notes[j].beat-notes[i].beat)<.00001){
+   if(!/anchor|guide|fake|damage|invisible/i.test(notes[j].type))combo++
+   j++
+  }
+  while(i<j)notes[i++].combo=combo
  }
  const duration=points.at(-1).time+1
  if(!Number.isFinite(duration)||duration<0||duration>7200)throw Error('Invalid timeline')
@@ -137,6 +165,48 @@ async function decodeChart(res,custom){
  const data=custom||raw.trimStart().startsWith('{')?sonolus(JSON.parse(raw)):sus(raw)
  if(!data.notes.length)throw Error('Missing notes')
  return data
+}
+function inspectNote(canvas,event,box){
+ const rect=canvas.getBoundingClientRect()
+ const x=event.clientX-rect.left,y=event.clientY-rect.top
+ let selected,score=Infinity
+ for(const [cx,cy,width,n] of canvas.targets||[]){
+  const dx=Math.abs(cx-x),dy=Math.abs(cy-y)
+  const distance=dy+Math.max(0,dx-width)+dx*.025
+  if(dx<=width+6&&dy<15&&distance<score){selected=n;score=distance}
+ }
+ if(!selected)return false
+ const ms=Math.round(selected.time*1000)
+ const stamp=Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'.'+String(ms%1000).padStart(3,'0')
+ box.hidden=false
+ box.textContent=stamp+'  ·  '+Number(selected.bpm.toFixed(3))+' BPM  ·  '+Number(selected.speed.toFixed(3))+'×  ·  Combo '+selected.combo
+ return true
+}
+function noteBox(){
+ const box=make('output')
+ box.style.cssText='padding:8px 10px;text-align:center;background:var(--surface2);color:var(--ink);font-weight:800;font-size:12px;border-radius:6px;line-height:2;font-variant-numeric:tabular-nums'
+ box.hidden=true
+ return box
+}
+function exportChart(chart,title){
+ const count=Math.ceil(chart.duration/12)
+ const width=Math.min(210,Math.floor(8000/count)),height=880
+ if(width<32)throw Error('Chart too long')
+ const out=make('canvas'),tile=make('canvas')
+ out.width=count*width;out.height=height+35
+ const ctx=out.getContext('2d')
+ ctx.fillStyle='#111627';ctx.fillRect(0,0,out.width,out.height)
+ ctx.fillStyle='#fff';ctx.font='bold 14px sans-serif';ctx.textAlign='center'
+ for(let i=0;i<count;i++){
+  paint(tile,chart,i*12,12,true,[width,height])
+  ctx.drawImage(tile,i*width,0)
+  ctx.fillText(Math.floor(i/5)+':'+String(i*12%60).padStart(2,'0'),(i+.5)*width,height+22)
+ }
+ out.toBlob(blob=>{
+  if(!blob)return
+  const link=make('a');link.href=URL.createObjectURL(blob);link.download=title+'.png';link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),60000)
+ },'image/png')
 }
 function preview(parent,s,d,path,audio){
  const custom=kind==='custom',source=safe(s[d+(custom?'ChartData':'ChartSus')])
@@ -155,7 +225,7 @@ function preview(parent,s,d,path,audio){
   function scale(){img.style.width=Math.max(wrap.clientWidth,img.naturalWidth||0)*Number(zoom.value)/100+'px'}
   img.onload=scale;zoom.onchange=()=>{change('zoom',zoom.value);scale()}
   img.onerror=()=>{if(images[++index])img.src=images[index];else message(wrap,'Chart unavailable.')}
-  img.src=images[0];wrap.append(img);tools.append(zoom);addLink(tools,'Original image',images[0]);screen.append(tools,wrap)
+  img.src=images[0];wrap.append(img);tools.append(zoom);screen.append(tools,wrap)
  }
  async function live(overview=false){
   clear()
@@ -166,11 +236,11 @@ function preview(parent,s,d,path,audio){
    if(!parsed){
     const read=async u=>decodeChart(await fetch(u,{signal:AbortSignal.any([abort.signal,AbortSignal.timeout(14000)])}),custom)
     let data
-    try{data=await read(source)}catch(err){
+    try{data=await read(custom?source:path+'&chart='+d)}catch(err){
      if(abort.signal.aborted) return
-     data=await read(path+'&chart='+d)
+     data=await read(custom?path+'&chart='+d:source)
     }
-    parsed=timeline(data,s.bpm)
+    parsed=timeline(data,s.bpm);png.disabled=false
    }
    if(current!==generation)return
    screen.replaceChildren();cleanup=overview===true?overviewChart(screen,parsed,audio):player(screen,parsed,audio)
@@ -182,9 +252,15 @@ function preview(parent,s,d,path,audio){
  }
  if(source)menu.append(btn('Chart preview',()=>live(false),'sb-primary'))
  if(images.length||source)menu.append(btn('Full chart',()=>source?live(true):image()))
- if(images.length&&source)addLink(menu,'Original image',images[0])
+ const png=btn('Preview png',()=>{
+  if(parsed)exportChart(parsed,s.displayTitle+' '+names[d])
+  else if(images.length)window.open(safe(s[d+'ChartPng'])||images[0],'_blank','noopener')
+ })
+ png.disabled=!images.length
+ if(images.length||source)menu.append(png)
  if(!source&&!images.length)parent.append(make('p','sb-muted','No chart data available.'))
  else if(!source)image()
+ else live(false)
  return clear
 }
 // Tile a complete chart in time order. Reuse the same drawing routine and lane geometry.
@@ -193,7 +269,7 @@ function overviewChart(parent,chart,audio){
  const zoom=select(make('select'),settings[1][2].map(z=>[z,z+'%']),prefs.zoom)
  zoom.setAttribute('aria-label','Chart zoom')
  const mirror=btn('Mirror',()=>{change('mirror',prefs.mirror==='On'?'Off':'On');render()})
- tools.append(zoom,mirror);parent.append(tools,wrap)
+ const info=noteBox();tools.append(zoom,mirror);parent.append(tools,info,wrap)
  wrap.style.display='flex';wrap.style.gap='4px'
  let observer,clock
  const line=make('div')
@@ -226,7 +302,7 @@ function overviewChart(parent,chart,audio){
    c.style.cssText='display:block;width:'+w+'px;height:'+h+'px'
    col.style.position='relative'
    c.dataset.start=start
-   c.onclick=e=>clock.jump(start+12*Math.min(1,Math.max(0,(h-14-e.offsetY)/(h-28))))
+   c.onclick=e=>inspectNote(c,e,info)?clock.pause():clock.jump(start+12*Math.min(1,Math.max(0,(h-14-e.offsetY)/(h-28))))
    const marker=make('div','',Math.floor(start/60)+':'+String(start%60).padStart(2,'0'))
    marker.style.cssText='text-align:center;color:white;position:sticky;bottom:0;background:#252d43'
    col.append(c,marker);wrap.append(col);observer.observe(c)
@@ -239,9 +315,10 @@ function overviewChart(parent,chart,audio){
  wrap.scrollTop=wrap.scrollHeight
  return ()=>{clock.close();observer.disconnect()}
 }
-function paint(canvas,chart,time,seconds,overview){
+function paint(canvas,chart,time,seconds,overview,exportSize){
+  canvas.targets=[]
   const {notes,links,ticks}=chart,ctx=canvas.getContext('2d')
-  const w=canvas.clientWidth,h=canvas.clientHeight,ratio=Math.min(overview?1.5:2,devicePixelRatio||1)
+  const w=exportSize?.[0]||canvas.clientWidth,h=exportSize?.[1]||canvas.clientHeight,ratio=exportSize?1:Math.min(overview?1.5:2,devicePixelRatio||1)
   if(!w||!h)return
   const width=Math.min(w*.93,h*.95),lane=width/12,base=overview?h-14:h*.91,scale=overview?(h-28)/seconds:h/seconds
   const flip=prefs.mirror==='On'?-1:1,thick=({Thin:5,Standard:12,Thick:16})[prefs.width]
@@ -272,20 +349,29 @@ function paint(canvas,chart,time,seconds,overview){
    const cy=y(n);if(cy>h+20)continue;if(cy< -30)break
    const cx=x(n),flick=/flick/i.test(n.type),trace=/trace|tick/i.test(n.type)
    const size=Math.max(3,n.size*lane-1),height=trace?thick*.48:thick
+   if(!exportSize)canvas.targets.push([cx,cy,size,n])
    const critical=/critical/i.test(n.type)
    const color=critical?'#ffbf18':flick?'#ff4385':/slide|hold|head|tail|tick/i.test(n.type)?'#16d998':trace?'#94deff':'#319dff'
-   const finish=ctx.createLinearGradient(0,cy-height/2,0,cy+height/2)
-   finish.addColorStop(0,'#fff');finish.addColorStop(.24,color);finish.addColorStop(.75,color);finish.addColorStop(1,'#ffffff')
-   ctx.fillStyle=finish
-   ctx.beginPath();ctx.roundRect(cx-size,cy-height/2,size*2,height,3);ctx.fill()
-   ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.stroke()
-   ctx.fillStyle='#ffffffea';ctx.fillRect(cx-size*.65,cy-height*.13,size*1.3,height*.26)
-   if(!trace){for(const side of [-1,1])ctx.fillRect(cx+side*(size-4)-1,cy-height*.32,2,height*.64)}
-   if(flick){
-    const dir=Number(n.direction)||0,dx=flip*([0,-1,1][dir%3]||0)*10
-    ctx.strokeStyle=critical?'#ffdd55':'#ff739e';ctx.lineWidth=4;ctx.beginPath()
-    ctx.moveTo(cx-7,cy-10);ctx.lineTo(cx+dx,cy-(dir>=3?5:19));ctx.lineTo(cx+7,cy-10);ctx.stroke()
+   const half=height*.55,edge=Math.min(size*.45,half*.8)
+   ctx.save();ctx.translate(cx,cy)
+   const finish=ctx.createLinearGradient(0,-half,0,half)
+   finish.addColorStop(0,'#fff');finish.addColorStop(.15,color);finish.addColorStop(.7,color);finish.addColorStop(1,'#111831')
+   ctx.beginPath();ctx.moveTo(-size+edge,-half);ctx.lineTo(size-edge,-half)
+   ctx.lineTo(size,0);ctx.lineTo(size-edge,half);ctx.lineTo(edge-size,half);ctx.lineTo(-size,0);ctx.closePath()
+   ctx.strokeStyle='#090e26';ctx.lineWidth=3;ctx.stroke()
+   ctx.fillStyle=finish;ctx.fill();ctx.strokeStyle='#f6ffff';ctx.lineWidth=1;ctx.stroke()
+   ctx.fillStyle='#ffffffed';ctx.fillRect(edge-size,-half*.34,(size-edge)*2,half*.62)
+   if(trace){
+    ctx.rotate(Math.PI/4);ctx.fillStyle=color;ctx.fillRect(-4,-4,8,8);ctx.strokeRect(-4,-4,8,8);ctx.rotate(-Math.PI/4)
    }
+   if(flick){
+    const dir=Number(n.direction)||0
+    ctx.rotate((dir>=3?Math.PI:0)+flip*([0,-1,1][dir%3]||0)*.62)
+    const a=Math.min(13,size*.83)
+    ctx.beginPath();ctx.moveTo(-a,-8);ctx.lineTo(0,-21);ctx.lineTo(a,-8);ctx.lineTo(0,-13);ctx.closePath()
+    ctx.fillStyle=color;ctx.fill();ctx.lineWidth=1.6;ctx.stroke()
+   }
+   ctx.restore()
   }
 }
 let sfxContext
@@ -393,15 +479,16 @@ function player(parent,chart,audio){
  span.setAttribute('aria-label','Seconds on screen');span.onchange=()=>{change('window',span.value);clock.update()}
  tools.append(mirror,span)
  if(view.requestFullscreen)tools.append(btn('Fullscreen',()=>document.fullscreenElement?document.exitFullscreen():view.requestFullscreen().catch(()=>{})))
- view.append(canvas,tools);parent.append(view)
+ const info=noteBox();view.append(canvas,info,tools);parent.append(view)
  const clock=transport(tools,chart,audio,t=>{
   paint(canvas,chart,t,Number(span.value),false)
   mirror.setAttribute('aria-pressed',String(prefs.mirror==='On'))
  })
  tools.before(clock.seek)
  let drag
- canvas.onpointerdown=e=>{clock.pause();drag=[e.clientY,clock.position()];canvas.setPointerCapture(e.pointerId)}
- canvas.onpointermove=e=>{if(drag)clock.jump(drag[1]+(e.clientY-drag[0])*Number(span.value)/canvas.clientHeight)}
+ canvas.onpointerdown=e=>{clock.pause();drag=[e.clientY,clock.position(),e.clientX];canvas.setPointerCapture(e.pointerId)}
+ canvas.onpointermove=e=>{if(drag&&Math.abs(e.clientY-drag[0])>4)clock.jump(drag[1]+(e.clientY-drag[0])*Number(span.value)/canvas.clientHeight)}
+ canvas.onpointerup=e=>{if(drag&&Math.hypot(e.clientX-drag[2],e.clientY-drag[0])<6)inspectNote(canvas,e,info)}
  canvas.onlostpointercapture=()=>drag=null
  const resize=new ResizeObserver(clock.update);resize.observe(canvas)
  return ()=>{clock.close();resize.disconnect()}
