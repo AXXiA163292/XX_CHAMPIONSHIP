@@ -1,3 +1,4 @@
+import { songPage, songSettings, songStyle, songScript } from './songs-ui.ts'
 import {
     SERVER_DESCRIPTION,
     SERVER_TITLE,
@@ -439,7 +440,8 @@ border-top:1px solid var(--accent);background:var(--accent);box-shadow:0 -5px 20
 @media(max-width:600px){.group-play>.championship-result-performance-summary{grid-template-columns:70px minmax(0,1fr) auto}.group-round-tab{font-size:13px}}
 
 .championship-season-card .championship-results-heading{font-size:22px;line-height:1.2;color:var(--season-ink);margin:20px 0 12px}.championship-season-card .group-results>summary{font-size:18px}.championship-season-card .championship-results-users,.championship-season-card .championship-round-results,.championship-season-card .group-results,.championship-season-card .championship-group,.championship-season-card .championship-phase{border-color:var(--season-border)}.championship-season-card .championship-card-edit-actions{border-top:0!important}.championship-season-card .championship-results-participant-editor,.championship-season-card .qualification-user-results{border-color:var(--season-border)!important}
-.championship-standard-row{display:flex;align-items:center;gap:8px;margin:6px 0;color:var(--season-ink);font-weight:700}.championship-standard-row input{width:110px;margin-left:auto}.championship-standards{margin:12px 0}.group-reset-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}.group-reset-actions:empty{display:none}.championship-qualification-stats{display:grid;gap:4px;margin:8px 0;color:var(--season-ink);font-size:12px}.championship-results-card>:last-child{border-bottom:0!important}.championship-results-card>.championship-card-edit-actions{border:0!important}.championship-results-card>:has(+.championship-card-edit-actions){border-bottom:0!important}</style>
+.championship-standard-row{display:flex;align-items:center;gap:8px;margin:6px 0;color:var(--season-ink);font-weight:700}.championship-standard-row input{width:110px;margin-left:auto}.championship-standards{margin:12px 0}.group-reset-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}.group-reset-actions:empty{display:none}.championship-qualification-stats{display:grid;gap:4px;margin:8px 0;color:var(--season-ink);font-size:12px}.championship-results-card>:last-child{border-bottom:0!important}.championship-results-card>.championship-card-edit-actions{border:0!important}.championship-results-card>:has(+.championship-card-edit-actions){border-bottom:0!important}${songStyle}
+</style>
 </head>
 <body>
 <header class="topbar" id="topbar" data-user-watermark="">
@@ -467,6 +469,7 @@ border-top:1px solid var(--accent);background:var(--accent);box-shadow:0 -5px 20
 <div class="post-list" id="postList"><div class="empty-state"><strong>Loading updates</strong></div></div>
 <section class="join-section"><div><h2>XX! Community</h2><p>Join the community and play through Sonolus.</p></div><div class="join-actions"><a class="button brand-link-icon discord" id="discordButton" href="${escapeHtml(config.discordUrl)}" target="_blank" rel="noopener" aria-label="Discord" title="Discord"><img src="https://cdn.simpleicons.org/discord/FFFFFF" alt=""></a><a class="button brand-link-icon sonolus" href="${escapeHtml(sonolusUrl)}" target="_blank" rel="noopener" aria-label="Sonolus" title="Sonolus"><img src="https://sonolus.com/icon.png" alt=""></a></div></section>
 </section>
+${songPage}
 <section class="page hidden" id="rankedPage">
 <div class="page-heading"><div class="ranked-header-row"><div><h1>Ranked Match</h1><p>Season rankings and ranked performances.</p></div><select id="rankSeason" class="season-inline-select" aria-label="Ranked season"><option value="">Loading...</option></select></div></div>
 <div class="rank-tabs" id="rankTabs"><button class="rank-tab active" type="button" data-rank-tab="leaderboard">Standings</button><button class="rank-tab" type="button" data-rank-tab="performances">Top performances</button><button class="rank-tab" type="button" data-rank-tab="calculator">PP calculator</button></div>
@@ -490,6 +493,7 @@ border-top:1px solid var(--accent);background:var(--accent);box-shadow:0 -5px 20
 <section class="page hidden" id="settingsPage">
 <div class="page-heading"><div><h1>Settings</h1><p>Account and display preferences.</p></div></div>
 <section class="panel"><div class="panel-heading"><div><h2>Appearance</h2><p>Choose the website theme and color.</p></div></div><div class="theme-select-row"><div class="field theme-select-field"><label for="themeSelect">Theme</label><select id="themeSelect" class="theme-select"><option value="light">Light</option><option value="dark">Dark</option><option value="system" selected>System</option></select></div><div class="field theme-select-field"><label for="colorSelect">Color</label><select id="colorSelect" class="theme-select"><option value="default" selected>Default</option><option value="seasonal">Seasonal</option><option value="WINTER">Winter</option><option value="SPRING">Spring</option><option value="FALL">Fall</option><option value="SUMMER">Summer</option><option value="ULTIMATE">Ultimate</option></select></div></div></section>
+${songSettings}
 <section class="panel" id="playerLoginPanel">
 <div class="panel-heading"><div><h2>Player login</h2><p>Enter your handle to load your ranked profile.</p></div></div>
 <form id="playerLoginForm"><div class="settings-grid"><div class="field"><label for="playerHandle">Sonolus handle</label><input id="playerHandle" type="text" inputmode="numeric" autocomplete="username" maxlength="24" placeholder="Player handle" required></div><div class="field hidden" id="adminPasswordField"><label for="adminPassword">Administrator password</label><input id="adminPassword" type="password" autocomplete="current-password"></div></div>
@@ -507,8 +511,9 @@ border-top:1px solid var(--accent);background:var(--accent);box-shadow:0 -5px 20
 </main>
 <nav class="bottom-nav" aria-label="Main navigation">
 <button class="bottom-tab active" type="button" data-page="home"><span class="tab-icon">⌂</span><span>Home</span></button>
-<button class="bottom-tab" type="button" data-page="ranked"><span class="tab-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg></span><span>Ranked</span></button>
+<button class="bottom-tab" type="button" data-page="songs"><span class="tab-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M8 5v11.2A4 3 0 1 0 10 19V9l10-2v7.2a4 3 0 1 0 2 2.8V2z"/></svg></span><span>Songs</span></button>
 <button class="bottom-tab" type="button" data-page="championship"><span class="tab-icon">✦</span><span>Championship</span></button>
+<button class="bottom-tab" type="button" data-page="ranked"><span class="tab-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg></span><span>Ranked</span></button>
 <button class="bottom-tab" type="button" data-page="settings"><span class="tab-icon">⚙</span><span>Settings</span></button>
 </nav>
 <dialog class="dialog championship-song-dialog" id="champSongDialog"><div class="dialog-inner"><div class="dialog-top"><span class="dialog-category"></span><button class="dialog-close" id="champSongDialogClose" type="button">×</button></div><div class="dialog-content"><img class="champ-song-modal-jacket" id="champSongDialogJacket" alt=""><div class="champ-song-modal-info"><h2 id="champSongDialogTitle"></h2><div id="champSongDialogArtist"></div><div id="champSongDialogAuthor"></div></div><div class="champ-song-difficulty-buttons" id="champSongDialogDifficulty"></div></div></div></dialog><dialog class="dialog" id="loginDialog"><div class="dialog-inner"><div class="dialog-top"><span class="dialog-category">Player login</span><button class="dialog-close" id="loginDialogClose" type="button">×</button></div><div class="dialog-content"><form id="headerLoginForm"><div class="field"><label for="headerHandle">Sonolus handle</label><input id="headerHandle" type="text" inputmode="numeric" maxlength="24" required></div><div class="field hidden" id="headerPasswordField" style="margin-top:13px"><label for="headerPassword">Administrator password</label><input id="headerPassword" type="password" autocomplete="current-password"></div><div class="form-actions"><button class="button primary" id="headerLoginSubmit" type="submit">Log in</button><span class="status" id="headerLoginStatus" role="status"></span></div></form></div></div></dialog>
@@ -520,6 +525,7 @@ border-top:1px solid var(--accent);background:var(--accent);box-shadow:0 -5px 20
 <div class="field full"><label for="postEditorDescription">Description</label><textarea id="postEditorDescription" maxlength="2000" required></textarea></div>
 <div class="field full"><label for="postEditorImage">Image</label><input id="postEditorImage" type="file" accept="image/png,image/jpeg,image/webp"><img class="image-preview" id="postEditorPreview" alt="Image preview"></div>
 </div><div class="form-actions"><button class="button primary" id="postEditorSave" type="submit">Publish post</button><button class="button hidden" id="postImageRemove" type="button">Remove image</button><button class="button" id="postEditorCancel" type="button">Cancel</button><span class="status" id="postEditorStatus" role="status"></span></div></form></div></div></dialog>
+<script>${songScript}</script>
 <script>
 (function(){
 'use strict';
@@ -651,10 +657,12 @@ $('themeSelect').addEventListener('change',function(){applyTheme(this.value,stat
 if(window.matchMedia)window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',function(){if(state.theme==='system')applyTheme('system',state.color);});
 
 var champAdminWindow=$('adminChampionshipWindow');if(champAdminWindow){champAdminWindow.classList.remove('admin-window','hidden');$('championshipAdminMount').appendChild(champAdminWindow);}var createEditionButton=$('champEditionNew');if(createEditionButton){createEditionButton.textContent='Add edition';createEditionButton.className='button primary';champAdminWindow.appendChild(createEditionButton);createEditionButton.addEventListener('click',createChampionshipEdition);}function createChampionshipEdition(){if(!state.admin){setStatus($('championshipAdminStatus'),'Administrator access required.','error');return;}var season=prompt('Edition type: WINTER, SPRING, SUMMER, FALL or ULTIMATE');if(!season)return;season=season.trim().toUpperCase();if(!['WINTER','SPRING','SUMMER','FALL','ULTIMATE'].includes(season)){setStatus($('championshipAdminStatus'),'Choose Winter, Spring, Summer, Fall or Ultimate.','error');return;}var year=prompt('Edition year, for example 2027');if(!year||!/^20\\d{2}$/.test(year.trim())){setStatus($('championshipAdminStatus'),'Enter a year from 2000 to 2099.','error');return;}year=year.trim();champCardEditCode='';champCardEditSnapshot=null;var name=season+' '+year,match=name.match(/^(WINTER|SPRING|SUMMER|FALL|ULTIMATE)\\s+(20\\d{2})$/i),prefix=match?({WINTER:'W',SPRING:'P',SUMMER:'S',FALL:'F',ULTIMATE:'U'}[match[1].toUpperCase()]+year.slice(-2)):('X'+year.slice(-2)),code=prefix;if(champStore.editions.some(function(ed){return ed.code===code;})){var suffix=1;while(champStore.editions.some(function(ed){return ed.code===prefix+'-'+suffix;}))suffix++;code=prefix+'-'+suffix;}var previousCode=$('champEditionSelect').value,created=blankEdition(code,name);champStore.editions.push(created);markChampionshipDraftDirty();syncEditionSelect();$('champEditionSelect').value=code;fillEditionFields();setStatus($('championshipAdminStatus'),'Saving '+name+'...','info');saveChampStore('Edition created.').then(function(){syncEditionSelect();$('champEditionSelect').value=code;fillEditionFields();state.championshipYear=championshipYearOf(created);renderChampionship();renderPublicChampResults();renderChampResults();setStatus($('championshipAdminStatus'),name+' created and saved.','success');}).catch(function(error){champStore.editions=champStore.editions.filter(function(ed){return ed!==created;});syncEditionSelect();$('champEditionSelect').value=previousCode;fillEditionFields();setStatus($('championshipAdminStatus'),error.message||'Could not create edition.','error');});}function setPage(page){
-if(!['home','ranked','championship','settings'].includes(page))page='home';
+if(!['home','songs','championship','ranked','settings'].includes(page))page='home';
 if(page==='championship'&&state.page===page)return;
 state.page=page;
 $('homePage').classList.toggle('hidden',page!=='home');
+$('songsPage').classList.toggle('hidden',page!=='songs');
+window.dispatchEvent(new CustomEvent('xx-page',{detail:page}));
 $('rankedPage').classList.toggle('hidden',page!=='ranked');
 $('championshipPage').classList.toggle('hidden',page!=='championship');
 $('settingsPage').classList.toggle('hidden',page!=='settings');$('adminPanel').classList.toggle('hidden',!state.admin||page!=='settings');$('championshipManagement').classList.add('hidden');$('championshipAddEditionOpen').classList.toggle('hidden',String(state.handle||'')!=='163292'||page!=='championship');
@@ -2077,7 +2085,7 @@ updateHeader();
 });
 safeRun('init-page',function(){
 var initialPage=String(location.hash||'').replace('#','');
-if(['home','ranked','championship','settings'].indexOf(initialPage)===-1)initialPage='home';
+if(['home','songs','championship','ranked','settings'].indexOf(initialPage)===-1)initialPage='home';
 setPage(initialPage);
 });
 safeRun('init-posts',loadPosts);

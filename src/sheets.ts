@@ -1,7 +1,7 @@
 import type { CustomSongsMode, RankedVocalType } from './forms.ts'
 import type { Env, LevelItem } from './types.ts'
 
-const CUSTOM_SHEET_ID = '1Fpp_sJbGjuKxUAcWhZOM1YqHJJrUHTWE56lO4dthhak'
+export const CUSTOM_SHEET_ID = '1Fpp_sJbGjuKxUAcWhZOM1YqHJJrUHTWE56lO4dthhak'
 const METADATA_TAB = 'METADATA_RAW'
 
 const R2_LEVEL_LIST_KEY = 'server/level-list/index.json'
@@ -86,7 +86,7 @@ type StoredSnapshot<T> = {
 export const stripTrailingSlash = (value: string) =>
     value.trim().replace(/\/+$/, '')
 
-function parseCSV(input: string): string[][] {
+export function parseCSV(input: string): string[][] {
     const rows: string[][] = []
     let row: string[] = []
     let value = ''
@@ -841,7 +841,7 @@ const canonicalMusicId = (value: string) => {
         : id.toLowerCase()
 }
 
-function judgmentConstant(level: number, judgment: string, diff: OfficialDiff, isPlus: boolean): number | null {
+export function judgmentConstant(level: number, judgment: string, diff: OfficialDiff, isPlus: boolean): number | null {
     const aliases: Record<string, string> = {appro: 'appropriate', low: 'lower', lp: 'last place'}
     const raw = normalizeId(judgment).toLowerCase()
     const key = aliases[raw] ?? raw
