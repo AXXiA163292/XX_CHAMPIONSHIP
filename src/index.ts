@@ -1301,6 +1301,13 @@ async function discordWebsiteSession(req:Request,env:WorkerEnv){
     const user=directory.users.find(u=>u.handle===session.handle&&(session.discordId ? u.discordId===session.discordId : !u.discordId&&u.handle!==TOURNAMENT_HOST_HANDLE))
     return user||null
 }
+async function effectiveWebsiteUser(req:Request,env:WorkerEnv){
+    const actor=await discordWebsiteSession(req,env)
+    if(!actor||actor.handle!==TOURNAMENT_HOST_HANDLE)return actor
+    const sub=await verifyToken<{kind:string;handle:string;actor:string;exp:number}>(env.SESSION_SECRET,discordCookie(req,'xx_admin_sub'))
+    if(!sub||sub.kind!=='admin-sub'||sub.actor!==actor.handle)return actor
+    return (await readUserDirectory(env)).users.find(u=>u.handle===sub.handle)||actor
+}
 type PersonalAccount = {customAvatar?:boolean;displayName?:string;discordAvatar?:string;settings?:Record<string,unknown>;favorites?:string[];songTiers?:Record<string,string>}
 async function readPersonalAccount(env:WorkerEnv,handle:string):Promise<PersonalAccount>{
     const object=await env.COMMUNITY_BUCKET?.get('personal/'+handle+'/profile.json')
@@ -1308,7 +1315,7 @@ async function readPersonalAccount(env:WorkerEnv,handle:string):Promise<Personal
 }
 async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:URL):Promise<Response|null>{
     if(path!=='/api/user/account'&&path!=='/api/user/avatar'&&path!=='/api/user/scores'&&path!=='/api/user/sorter'&&path!=='/api/user/rating-comparison')return null
-    const user=await discordWebsiteSession(req,env)
+    const user=await effectiveWebsiteUser(req,env)
     if(!user)return message(401,'Not authenticated.')
     if(!env.COMMUNITY_BUCKET)return message(503,'Personal storage unavailable.')
     if(path==='/api/user/rating-comparison'){
@@ -1571,14 +1578,23 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
         const token=await signToken(env.SESSION_SECRET,{kind:'discord-website',handle:user.handle,discordId:user.discordId,exp:Date.now()+DISCORD_SESSION_SECONDS*1000} satisfies DiscordWebsiteSession)
         return redirect('/?auth=success',[clear,discordSetCookie('xx_discord_session',token,DISCORD_SESSION_SECONDS)])
     }
+    if(path==='/api/auth/sub'&&req.method==='POST'){
+        if(!await websiteAdminSession(req,env))return message(403,'Admin required.')
+        const body=await req.json().catch(()=>null) as {handle?:string}|null
+        const handle=body?.handle||''
+        if(handle&&!(await readUserDirectory(env)).users.some(u=>u.handle===handle))return message(404,'User not found.')
+        const token=handle?await signToken(env.SESSION_SECRET,{kind:'admin-sub',actor:TOURNAMENT_HOST_HANDLE,handle,exp:Date.now()+3600000}):''
+        return new Response(JSON.stringify({ok:true}),{headers:{'Content-Type':'application/json','Cache-Control':'no-store','Set-Cookie':discordSetCookie('xx_admin_sub',token,handle?3600:0)}})
+    }
     if(path==='/api/auth/session'&&req.method==='GET'){
         const user=await discordWebsiteSession(req,env)
         if(!user)return message(401,'Not authenticated.')
-        return json({handle:user.handle,name:user.displayName,admin:user.handle===TOURNAMENT_HOST_HANDLE})
+        const effective=await effectiveWebsiteUser(req,env)||user
+        return json({handle:effective.handle,name:effective.displayName,admin:user.handle===TOURNAMENT_HOST_HANDLE,sub:effective.handle!==user.handle})
     }
     if(path==='/api/auth/logout'&&req.method==='POST'){
         if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
-        return new Response(JSON.stringify({ok:true}),{headers:{'Content-Type':'application/json','Cache-Control':'no-store','Set-Cookie':discordSetCookie('xx_discord_session','',0)}})
+        const headers=new Headers({'Content-Type':'application/json','Cache-Control':'no-store'});headers.append('Set-Cookie',discordSetCookie('xx_discord_session','',0));headers.append('Set-Cookie',discordSetCookie('xx_admin_sub','',0));return new Response(JSON.stringify({ok:true}),{headers})
     }
     return null
 }
