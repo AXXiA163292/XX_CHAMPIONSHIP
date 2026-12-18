@@ -1,3 +1,4 @@
+import { patternData, keywordText, patternText } from './song-patterns.ts'
 import { isSongTitleField } from './song-search.ts'
 import { CUSTOM_SHEET_ID, parseCSV, judgmentConstant } from './sheets.ts'
 
@@ -37,7 +38,7 @@ function record(header:string[], row:string[], custom:boolean, detail:boolean, i
     for (let i=0;i<header.length;i++) {
         const name = header[i]?.trim(), value = row[i]?.trim()
         if (!name || !value || /^(?:-|N\/A|#(?:N\/A|REF!|VALUE!|ERROR!|DIV\/0!))$/i.test(value)) continue
-        if (!summaryField(name) && !(detail && /^(?:(?:ez|nm|hr|ex|ms|ap)(?:LvlId|TotalNoteCount|Constant|LevelLinkSbuga|LevelLink|ChartSvg|ChartPng|ChartSus|ChartData|Description|Likes|Comments|History|Judgment|Elements|Comments_en|History_en|Elements_en|Patterns|Patterns_en|PatternNotes|PatternNotes_en)|(?:romaji|japanese|english|korean|romanja|pinyin|chinese)Lyrics|display(?:Composer|Lyricist|Arranger)|(?:musicVocalIds|v\d+(?:url|label|version|singers|unit|musicVocalType))|audioLink|audioPreLink|intro|trivia|fullLength|exclusivity|title_(?:kr|cn|tc)|fandomUrl|sekaiViewerUrl|musicCollaboration(?:_jp)?|has(?:Og|3d|2d)Mv|hasOgmv|releasedAt_\w+)$/.test(name))) continue
+        if (!summaryField(name) && !(detail && /^(?:(?:ez|nm|hr|ex|ms|ap)(?:LvlId|TotalNoteCount|Constant|LevelLinkSbuga|LevelLink|ChartSvg|ChartPng|ChartSus|ChartData|Description|Likes|Comments|History|Judgment|Elements|Comments_en|History_en|Elements_en|Patterns|Patterns_en|PatternNotes|PatternNotes_en)|(?:[a-zA-Z][a-zA-Z_-]*Lyrics|Lyrics(?:_[a-zA-Z_-]+)?)|display(?:Composer|Lyricist|Arranger)|(?:musicVocalIds|v\d+(?:url|label|version|singers|unit|musicVocalType))|audioLink|audioPreLink|intro|trivia|fullLength|exclusivity|title_(?:kr|cn|tc)|fandomUrl|sekaiViewerUrl|musicCollaboration(?:_jp)?|has(?:Og|3d|2d)Mv|hasOgmv|releasedAt_\w+)$/.test(name))) continue
         item[name] = value
     }
     if (!item.displayTitle) return
@@ -268,12 +269,12 @@ async function patternCatalog(){
     for(const row of rows){
         if(!row[0])continue
         const fields:Fields={}
-        if(row[1])fields.patternNotes=row[1]
+        if(row[1])fields.patternNotes=patternText(row[1]);const notesEn=header.findIndex(h=>/^patternnotes_en$/i.test(h));if(notesEn>=0&&row[notesEn])fields.patternNotes_en=row[notesEn]
         for(const d of modes){
             const entries=[]
             for(let i=2;i<header.length;i++){
                 if(header[i]!==d+'PatternUrl')continue
-                const image=row[i]?.trim(),explanation=row[i+1]?.trim()
+                const image=row[i]?.trim(),translation=header[i+2]?.toLowerCase().includes('explanation_en')?row[i+2]?.trim():'';const explanation=translation||patternText(row[i+1]?.trim())
                 if(image||explanation)entries.push({image,explanation})
             }
             if(entries.length)fields[d+'Patterns']=JSON.stringify(entries)
@@ -551,6 +552,19 @@ async function songById(bucket:R2Bucket,custom:boolean,row:number,id:string) {
 }
 
 async function coverFor(song:Fields) {
+    const direct=song.jacketUrl
+    const n=/^\d+$/.test(song.id)?String(song.id).padStart(3,'0'):''
+    const file='jacket_s_'+n
+    const candidates=[direct,...(n?['https://storage.sekai.best/sekai-jp-assets/music/jacket/'+file+'_rip/'+file+'.webp','https://storage.sekai.best/sekai-jp-assets/music/jacket/'+file+'_rip/'+file+'.png','https://asset3.pjsekai.moe/music/jacket/'+file+'/'+file+'.png','https://sbugaisthemostsbuga.sbuga.com/pjsk_data/jp/music/jacket/'+file+'/'+file+'.png']:[])].filter(x=>x&&/^https:\/\//i.test(x)&&!/unknownalbumart/i.test(x))
+    const image=async(response:Response|null)=>{
+        if(!response)return null
+        const bytes=await response.arrayBuffer()
+        const sig=new Uint8Array(bytes,0,Math.min(12,bytes.byteLength))
+        const type=sig[0]===137&&sig[1]===80?'png':sig[0]===255&&sig[1]===216?'jpeg':sig[0]===82&&sig[8]===87?'webp':null
+        return type?new Response(bytes,{headers:{'Content-Type':'image/'+type,'X-Content-Type-Options':'nosniff','Cache-Control':'public,max-age=86400'}}):null
+    }
+    try{return await Promise.any(candidates.map(async target=>{const result=await image(await chartFetch(new URL(target)));if(!result)throw Error('Missing cover');return result}))}catch{/* Fall back to the game level. */}
+
     for(const suffix of ['LevelLinkSbuga','LevelLink']){
         const link=['ms','ex','hr','nm','ez','ap'].map(d=>song[d+suffix]).find(Boolean)
         if(!link)continue
@@ -565,6 +579,31 @@ async function coverFor(song:Fields) {
     return new Response(null,{status:404})
 }
 
+// Search detail records in the existing snapshot. Never return lyrics in search results.
+export async function searchPatterns(data:ArrayBuffer,custom:boolean,visible:(id:string)=>boolean,query:string,lyrics:boolean,difficulty:string,offset:number){
+    const view=new DataView(data), decoder=new TextDecoder()
+    if(data.byteLength<directorySize)throw Error('Invalid catalog')
+    const indexLength=view.getUint32(0,true)
+    if(indexLength>data.byteLength-directorySize)throw Error('Invalid catalog index')
+    const index=JSON.parse(decoder.decode(new Uint8Array(data,directorySize,indexLength))) as CatalogEntry[]
+    const matches=[]
+    const q=keywordText(query)
+    for(const item of index){
+        if(!Number.isInteger(item.row)||item.row<2||item.row>=directorySize/8)continue
+        const start=view.getUint32(item.row*8,true),length=view.getUint32(item.row*8+4,true)
+        if(!length||start<directorySize+indexLength||start+length>data.byteLength)continue
+        const raw=JSON.parse(decoder.decode(new Uint8Array(data,start,length))) as Fields
+        const s=custom?rankedCustomOnly(raw):raw
+        if(!s||!visible(s.id))continue
+        const lyricMatch=Boolean(q&&lyrics&&Object.entries(s).some(([k,v])=>/lyrics/i.test(k)&&!/lyricist|url|link/i.test(k)&&keywordText(v).includes(q)))
+        const available=modes.filter(d=>Number(s[d+'PlayLevel'])>0&&(!difficulty||d===difficulty))
+        const cards=available.map(d=>({d,...patternData(s,d)}))
+        const matching=cards.filter(p=>(p.notes||p.entries.length)&&(!q||lyricMatch||[keywordText([s.displayTitle,p.notes,...p.entries.flatMap(e=>[e.title,e.explanation])].join(' ')),keywordText(s[p.d+'Patterns']),keywordText(s[p.d+'PatternNotes'])].some(text=>text.includes(q))))
+        if(lyricMatch&&!matching.length&&cards.length){const chart=cards.find(x=>x.d==='ms')||cards.find(x=>x.d==='ex')||cards[0];matching.push(chart)}
+        for(const p of matching)matches.push({id:s.id,row:item.row,displayTitle:s.displayTitle,jacketUrl:s.jacketUrl,d:p.d,level:s[p.d+'PlayLevel'],notes:p.notes,entries:p.entries,lyricsMatch:lyricMatch})
+    }
+    return {total:matches.length,results:matches.slice(offset,offset+24)}
+}
 export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(id:string)=>boolean):Promise<Response> {
     const kind = url.searchParams.get('kind')
     const row = Number(url.searchParams.get('row') || 0)
@@ -583,10 +622,17 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
     if(watch&&(!chart||!id||cover||watch!=='manifest'&&!watchFields.includes(watch as WatchField)))return new Response(null,{status:400})
     if ((kind!=='official' && kind!=='custom') || !Number.isInteger(row) || row<0 || row===1 || row>10000 ||
         (chart && (!row || !modes.includes(chart)))) return new Response(null,{status:400})
-    const key = new Request(url.origin+'/api/songs?v=9&sorterVocals='+Number(sorterVocals)+'&vocalId='+encodeURIComponent(vocalId)+'&audioPreview='+Number(audioPreview)+'&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
+    const key = new Request(url.origin+'/api/songs?v=10&sorterVocals='+Number(sorterVocals)+'&vocalId='+encodeURIComponent(vocalId)+'&audioPreview='+Number(audioPreview)+'&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
     const cache = caches.default
     const visible=(id:string)=>kind!=='custom'||!/^[WPSFU]\d{2}/i.test(id)||championshipVisible?.(id)===true
     try {
+        if(url.searchParams.get('patterns')==='1'){
+            const q=url.searchParams.get('query')||'',d=url.searchParams.get('difficulty')||'',offset=Number(url.searchParams.get('offset')||0)
+            if(!bucket||row||id||cover||chart||watch||preview||audioPreview||sorterVocals||q.length>160||d&&!modes.includes(d)||!Number.isInteger(offset)||offset<0)return new Response(null,{status:400})
+            const payload=await bucket.get(catalogKey(kind==='custom'))
+            if(!payload)return new Response(null,{status:503})
+            return Response.json(await searchPatterns(await payload.arrayBuffer(),kind==='custom',visible,q,url.searchParams.get('lyrics')==='1',d,offset),{headers:{'Cache-Control':'no-store'}})
+        }
         const hit = kind==='custom'||watch||preview?null:await cache.match(key)
         if (hit) return hit
         const stored=bucket&&!id?await snapshot(bucket,row,kind==='custom'):null

@@ -152,6 +152,7 @@ html[data-theme="dark"] .sb-data-heading{color:var(--dl)}
 .sb-data-copy strong,.sb-data-copy small{display:block}
 .sb-patterns[hidden]{display:none}
 .sb-patterns{border-top:3px solid var(--dc)}
+.sb-pattern-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.sb-pattern-tools input[type=search]{flex:1;min-width:120px}.sb-pattern-tools label{display:flex;align-items:center;gap:5px;font-size:12px}.sb-pattern-result{display:flex;align-items:center;gap:10px}.sb-pattern-result>img{width:64px;height:64px;object-fit:cover;border-radius:8px}.sb-pattern-result>div{flex:1;min-width:0;display:grid;justify-items:start;gap:4px}.sb-pattern-result>button{flex-shrink:0}.sb-pattern-more{width:100%;margin-top:8px}
 .sb-pattern-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
 .sb-pattern-heading h3{margin:0}
 .sb-pattern-note{background:var(--surface2);border-radius:8px;padding:10px;margin-bottom:10px}
@@ -252,14 +253,9 @@ const unknown='https://static.wikia.nocookie.net/projectsekai/images/d/d5/Unknow
 function jacket(s){
  const slot=make('span','sb-jacket')
  slot.style.backgroundImage='url("'+unknown+'")'
- const backup=kind==='official'?url(s.row,s.id)+'&cover=1':''
- if(safe(s.jacketUrl)||backup){
-  const im=make('img');im.alt='';im.loading='lazy';im.style.cssText='width:100%;height:100%;object-fit:cover;opacity:0'
-  im.onload=()=>{im.style.opacity='1';slot.style.backgroundImage='none'}
-  im.referrerPolicy='no-referrer'
-  im.onerror=()=>{if(backup&&im.getAttribute('src')!==backup)im.src=backup;else im.remove()}
-  im.src=safe(s.jacketUrl)||backup;slot.append(im)
- }
+ const im=make('img');im.alt='';im.loading='lazy';im.style.cssText='width:100%;height:100%;object-fit:cover;opacity:0'
+ im.onload=()=>{im.style.opacity='1';slot.style.backgroundImage='none'}
+ window.xxSongCover.set(im,s,kind,unknown);slot.append(im)
  return slot
 }
 function chip(el,d){el.style.setProperty('--dc',colors[d]);el.style.setProperty('--dl',lightColors[d]);el.dataset.d=d;return el}
@@ -517,10 +513,10 @@ function songBanner(s,d){
  const show=src=>{
   if(token!==bannerVersion||!safe(src))return
   const probe=new Image()
-  probe.onload=()=>{if(token===bannerVersion){im.src=probe.src;im.classList.remove('jacket-back')}}
+  probe.onload=()=>{if(token===bannerVersion){im.onerror=null;im.src=probe.src;im.classList.remove('jacket-back')}}
   probe.src=safe(src)
  }
- if(safe(s.jacketUrl)){im.src=safe(s.jacketUrl);im.classList.add('jacket-back')}
+ window.xxSongCover.set(im,s,kind,unknown);im.classList.add('jacket-back')
  if(kind==='official'){
   const file=s.jacketUrl?.match(/\/(jacket_s_\d+)\./)?.[1]||'jacket_s_'+String(s.id).padStart(3,'0')
   if(/^jacket_s_\d+$/.test(file))show('https://sbugaisthemostsbuga.sbuga.com/pjsk_data/jp/music/jacket/'+file+'/'+file+'_v3.png')
@@ -563,11 +559,9 @@ async function openSong(s,initial,card,restore=false){
   renderSong(content,song,s.row,initial)
  }catch(error){if(token===view)message(content,'Could not load chart details.',()=>openSong(s,initial,card,true))}
 }
-function renderPatterns(section,s,d){
+function renderPatterns(section,s,d,provided){
  section.replaceChildren();section.hidden=true
- const notes=s[d+'PatternNotes_en']||s[d+'PatternNotes']||s.patternNotes||''
- let entries=[]
- try{const parsed=JSON.parse(s[d+'Patterns_en']||s[d+'Patterns']||'[]');if(Array.isArray(parsed))entries=parsed.filter(p=>p&&typeof p==='object'&&(safe(p.image)||typeof p.explanation==='string'||typeof p.title==='string'))}catch{}
+ const {notes,entries}=provided||window.xxPatterns.patternData(s,d)
  if(!notes&&!entries.length)return
  section.hidden=false;section.style.setProperty('--dc',colors[d])
  const heading=make('div','sb-pattern-heading')
@@ -624,7 +618,8 @@ function renderSong(parent,s,row,initial){
  const regions=['jp','en','tc','kr','cn'].map(k=>[k.toUpperCase(),s['game_'+k],date(s['apRelease_'+k])]).filter(r=>r.slice(1).some(Boolean))
  if(regions.length){const append=regions.some(r=>r[2]);table(info,append?['Region','Release','APPEND']:['Region','Release'],append?regions:regions.map(r=>r.slice(0,2)),'sb-region-table')}
  lyrics(parent,s)
- if(s.trivia){const list=make('ul','sb-prose');list.style.cssText='list-style:disc;padding-left:1.4em;margin:0';for(const entry of new Set(s.trivia.split('|').map(t=>t.trim()).filter(Boolean))){const li=make('li','',entry);li.style.marginBottom='0.5em';list.append(li)}block(parent,'Trivia').append(list)}
+ if(s.trivia){const list=make('ul','sb-prose');list.style.cssText='list-style:disc;padding-left:1.4em;margin:0';for(const entry of window.xxPatterns.triviaTree(s.trivia)){const li=make('li','',entry.text);li.style.marginBottom='0.5em';if(entry.children.length){const nested=make('ul');nested.style.cssText='list-style:circle;padding-left:1.4em';for(const child of entry.children)nested.append(make('li','',child.text));li.append(nested)}list.append(li)}block(parent,'Trivia').append(list)}
+
  parent.append(patterns)
  const links=make('div','sb-actions');addLink(links,'Sekai Viewer',s.sekaiViewerUrl);addLink(links,'Fandom',s.fandomUrl);parent.append(links)
 }
@@ -639,23 +634,55 @@ function openData(element){
  songRoute('#data/'+source+'/filters/'+encodeURIComponent(element))
  renderData()
 }
+function renderPatternBrowser(source,controls,results,token){
+ const query=make('input'),difficulty=make('select'),lyrics=make('input'),label=make('label'),bar=make('div','sb-pattern-tools')
+ query.type='search';query.placeholder='Search patterns';query.maxLength=160;query.setAttribute('aria-label','Pattern keyword')
+ select(difficulty,[['','All difficulties'],...['ap','ms','ex','hr','nm','ez'].map(d=>[d,names[d]])],'')
+ lyrics.type='checkbox';label.append(lyrics,document.createTextNode('Search lyrics too'));bar.append(query,difficulty,label);controls.append(bar)
+ let generation=0,timer,offset=0
+ async function load(append=false){
+  const turn=++generation
+  if(!append){offset=0;results.textContent='Loading patterns…'}
+  const params=new URLSearchParams({kind:source,patterns:'1',query:query.value.trim(),difficulty:difficulty.value,lyrics:lyrics.checked?'1':'0',offset:String(offset)})
+  try{
+   const data=await get('/api/songs?'+params)
+   if(turn!==generation||token!==dataVersion)return
+   if(!append)results.replaceChildren(make('h3','',data.total+' matching charts'))
+   results.querySelector('.sb-pattern-more')?.remove()
+   for(const hit of data.results){
+    const card=make('article','sb-block'),top=make('div','sb-pattern-result'),img=make('img'),copy=make('div')
+    img.alt='';img.loading='lazy';window.xxSongCover.set(img,hit,source,unknown)
+    const open=()=>{history.pushState({},'','#songs/'+source+'/'+encodeURIComponent(hit.id)+'?difficulty='+hit.d+'&preview=2d');window.dispatchEvent(new PopStateEvent('popstate'))}
+    copy.append(make('strong','',hit.displayTitle),chip(make('span','sb-chip',names[hit.d]+' '+hit.level),hit.d))
+    if(hit.lyricsMatch)copy.append(make('small','','Lyrics match'))
+    top.append(img,copy,btn('2D preview',open));card.append(top)
+    const content=make('section','sb-patterns');renderPatterns(content,{[hit.d+'PlayLevel']:hit.level},hit.d,{notes:hit.notes,entries:hit.entries});content.querySelector('.sb-pattern-heading')?.remove();card.append(content);results.append(card)
+   }
+   offset+=data.results.length
+   if(offset<data.total)results.append(btn('Load more',()=>load(true),'sb-pattern-more'))
+  }catch{if(turn===generation&&token===dataVersion)results.textContent='Could not load patterns. Try again.'}
+ }
+ query.oninput=()=>{clearTimeout(timer);generation++;timer=setTimeout(()=>load(),300)}
+ difficulty.onchange=lyrics.onchange=()=>{clearTimeout(timer);load()};load()
+}
 async function renderData(){
  const root=document.getElementById('dataPage'),token=++dataVersion
  if(!root)return
- const parts=location.hash.split('/'),source=parts[1]==='custom'?'custom':'official',tab=parts[2]==='filters'?'filters':'rankings'
+ const parts=location.hash.split('/'),source=parts[1]==='custom'?'custom':'official',tab=parts[2]==='patterns'?'patterns':'rankings',filterOpen=parts[2]==='filters'
  let selected='';try{selected=decodeURIComponent(parts.slice(3).join('/'))}catch{}
  const navigate=(s,t)=>{songRoute('#data/'+s+'/'+t);renderData()}
  const heading=make('div','page-heading');heading.append(make('h1','','Data'));root.replaceChildren(heading)
  const switcher=make('div','sb-data-source'),tabs=make('div','rank-tabs')
  for(const [key,title] of [['official','Official'],['custom','Custom']])switcher.append(btn(title,()=>navigate(key,tab),'rank-tab'+(source===key?' active':'')))
- for(const [key,title] of [['rankings','Tiers'],['filters','Filters']])tabs.append(btn(title,()=>navigate(source,key),'rank-tab'+(tab===key?' active':'')))
+ for(const [key,title] of [['rankings','Tiers'],['patterns','Patterns']])tabs.append(btn(title,()=>navigate(source,key),'rank-tab'+(tab===key?' active':'')))
  const controls=make('div','sb-block'),results=make('div','sb-block')
  root.append(switcher,tabs,controls,results);results.textContent='Loading charts…'
+ if(tab==='patterns'){renderPatternBrowser(source,controls,results,token);return}
  try{
   if(!dataCatalog[source]){const loaded=await get('/api/songs?v=5&kind='+source);if(!Array.isArray(loaded))throw Error('Invalid catalog');dataCatalog[source]=loaded}
   if(token!==dataVersion)return
   const charts=dataCatalog[source].flatMap(s=>diffs(s).filter(d=>dataModes.includes(d)).map(d=>({s,d,n:Number(s[d+'PlayLevel'])+(yes(s[d+'IsPlus'])?.5:0),tier:s[d+'Judgment_en']||s[d+'Judgment']||'',elements:dataElements(s,d)})))
-  let mode=tab==='rankings'?'ap':''
+  let mode=filterOpen?'':'ap'
   const picker=make('div','sb-diffs'),levels=make('select'),element=make('select'),tier=make('select')
   controls.append(picker)
   function choices(){
@@ -667,23 +694,23 @@ async function renderData(){
   }
   function drawPicker(){
    picker.replaceChildren()
-   for(const d of (tab==='filters'?['',...dataModes]:dataModes)){
+   for(const d of (filterOpen?['',...dataModes]:dataModes)){
     const b=btn(names[d]||'ALL',()=>{mode=d;selected='';drawPicker();choices();paint()})
     if(d)chip(b,d);b.setAttribute('aria-pressed',String(mode===d));picker.append(b)
    }
   }
-  if(tab==='filters')controls.append(levels,tier,element)
+  const toggle=btn('Filters',()=>navigate(source,filterOpen?'rankings':'filters'));toggle.setAttribute('aria-pressed',String(filterOpen));controls.prepend(toggle);if(filterOpen)controls.append(levels,tier,element)
   const order=['top+','top','high','appropriate','lower','last place','lowest-','unclear']
   const rank=t=>{const i=order.indexOf(String(t).trim().replace(/\*$/,'').toLowerCase());return i<0?order.length:i}
   function paint(){
-   const list=charts.filter(x=>(!mode||x.d===mode)&&(tab!=='filters'||((!levels.value||x.n===Number(levels.value))&&(!tier.value||x.tier===tier.value)&&(!element.value||x.elements.includes(element.value))))).sort((a,b)=>b.n-a.n||dataModes.indexOf(a.d)-dataModes.indexOf(b.d)||rank(a.tier)-rank(b.tier)||String(a.s.displayTitle||'').localeCompare(String(b.s.displayTitle||'')))
+   const list=charts.filter(x=>(!mode||x.d===mode)&&(!filterOpen||((!levels.value||x.n===Number(levels.value))&&(!tier.value||x.tier===tier.value)&&(!element.value||x.elements.includes(element.value))))).sort((a,b)=>b.n-a.n||dataModes.indexOf(a.d)-dataModes.indexOf(b.d)||rank(a.tier)-rank(b.tier)||String(a.s.displayTitle||'').localeCompare(String(b.s.displayTitle||'')))
    results.replaceChildren(make('h3','',list.length+' charts'))
    let grid=null,group=''
    for(const x of list){
      const key=x.d+':'+x.n
      if(key!==group){group=key;const heading=chip(make('h3','sb-data-heading',level(x.s,x.d)),x.d);grid=make('div','sb-data-grid');results.append(heading,grid)}
      const row=btn('',()=>{history.pushState({},'','#songs/'+source+'/'+encodeURIComponent(x.s.id)+'?difficulty='+x.d);window.dispatchEvent(new PopStateEvent('popstate'))},'sb-data-card')
-     const cover=make('img');cover.loading='lazy';cover.alt='';cover.src=safe(x.s.jacketUrl)||(source==='official'?'/api/songs?v=5&kind=official&row='+x.s.row+'&id='+encodeURIComponent(x.s.id)+'&cover=1':unknown);cover.onerror=()=>{cover.onerror=null;cover.src=unknown}
+     const cover=make('img');cover.loading='lazy';cover.alt='';window.xxSongCover.set(cover,x.s,source,unknown)
      const copy=make('span','sb-data-copy'),individual=x.elements.some(e=>/individual differences?/i.test(e)),judgement=String(x.tier||'').replace(/\*$/,'')
      const palette={'lowest-':['#eeeeee','#222222'],'last place':['#ffffd9','#222222'],'lower':['#e6fbe8','#222222'],'appropriate':['#e3fbfc','#222222'],'high':['#fce8f1','#222222'],'top':['#c9b8f5','#222222'],'top+':['#8265d8','#ffeb66'],'unclear':['#bdbdbd','#222222']}
      const tint=palette[judgement.toLowerCase()];if(tint){row.style.setProperty('--tier-bg',tint[0]);row.style.setProperty('--tier-ink',tint[1])}

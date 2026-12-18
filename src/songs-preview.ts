@@ -187,7 +187,7 @@ function preview(parent,s,d,path,audio){
   if(images.length)img.src=images[0];else failed()
 
  }
- if(preferredPreview==='preview')showFlat();else showWatch()
+ if(new URLSearchParams(location.hash.split('?')[1]||'').get('preview')==='2d'||preferredPreview==='preview')showFlat();else showWatch()
  return clear
 }
 `
