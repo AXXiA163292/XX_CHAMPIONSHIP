@@ -382,7 +382,7 @@ async function openSong(s,initial,card){
  $('Browse').classList.add('hidden');root.classList.remove('hidden')
  const back=btn('‹  Songs',leave)
  const hero=make('div','sb-block sb-hero'),caption=make('div')
- caption.append(make('small','',[s.unit,s.type].filter(Boolean).join(' · ')|| (kind==='official'?'Official':'Custom')),make('h2','',s.displayTitle),make('div','',artist(s)))
+ caption.append(make('h2','',s.displayTitle),make('div','',artist(s)))
  hero.append(jacket(s),caption)
  const content=make('div')
  root.replaceChildren(back,hero,content);window.scrollTo({top:0,behavior:'instant'});back.focus({preventScroll:true})
