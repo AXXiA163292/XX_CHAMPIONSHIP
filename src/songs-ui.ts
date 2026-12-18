@@ -439,8 +439,8 @@ ${previewScript}
 const sourceMenu=select(make('select'),[['sbuga','Sbuga'],['sekai','Sekai Best']],sonolusSource());label($('Options'),'Sonolus source',sourceMenu);sourceMenu.onchange=()=>{try{localStorage.setItem('xx.sonolus.source',sourceMenu.value)}catch{}}
 window.addEventListener('xx-page',e=>{
  active=e.detail==='songs'
- if(active){const link=location.hash.split('/');const next=link[0]==='#songs'&&['official','custom'].includes(link[1])?link[1]:kind;if(link[2]||!pools[next]||Date.now()-pools[next].loaded>300000)browse(next)}
- else if(!$('Detail').classList.contains('hidden'))leave()
+ if(active){const link=location.hash.split('/');const next=link[0]==='#songs'&&['official','custom'].includes(link[1])?link[1]:kind;if(!pools[next])browse(next)}
+ else {for(const audio of $('Detail').querySelectorAll('audio,video'))audio.pause()}
 })
 document.addEventListener('keydown',e=>{if(active&&e.key==='Escape'&&!document.fullscreenElement&&!$('Detail').classList.contains('hidden'))leave()})
 })()
