@@ -470,7 +470,7 @@ border-top:1px solid var(--accent);background:var(--accent);box-shadow:0 -5px 20
 <section class="join-section"><div><h2>XX! Community</h2><p>Join the community and play through Sonolus.</p></div><div class="join-actions"><a class="button brand-link-icon discord" id="discordButton" href="${escapeHtml(config.discordUrl)}" target="_blank" rel="noopener" aria-label="Discord" title="Discord"><img src="https://cdn.simpleicons.org/discord/FFFFFF" alt=""></a><a class="button brand-link-icon sonolus" href="${escapeHtml(sonolusUrl)}" target="_blank" rel="noopener" aria-label="Sonolus" title="Sonolus"><img src="https://sonolus.com/icon.png" alt=""></a></div></section>
 </section>
 ${songPage}
-<section id="dataPage" class="sb hidden"></section>
+<section id="dataPage" class="page sb hidden"></section>
 <section class="page hidden" id="rankedPage">
 <div class="page-heading"><div class="ranked-header-row"><div><h1>Ranked Match</h1><p>Season rankings and ranked performances.</p></div><select id="rankSeason" class="season-inline-select" aria-label="Ranked season"><option value="">Loading...</option></select></div></div>
 <div class="rank-tabs" id="rankTabs"><button class="rank-tab active" type="button" data-rank-tab="leaderboard">Standings</button><button class="rank-tab" type="button" data-rank-tab="performances">Top performances</button><button class="rank-tab" type="button" data-rank-tab="calculator">PP calculator</button></div>
@@ -514,7 +514,7 @@ ${songSettings}
 <button class="bottom-tab active" type="button" data-page="home"><span class="tab-icon">⌂</span><span>Home</span></button>
 <button class="bottom-tab" type="button" data-page="songs"><span class="tab-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M8 5v11.2A4 3 0 1 0 10 19V9l10-2v7.2a4 3 0 1 0 2 2.8V2z"/></svg></span><span>Songs</span></button>
 <button class="bottom-tab" type="button" data-page="data"><span class="tab-icon">▥</span><span>Data</span></button>
-<button class="bottom-tab" type="button" data-page="championship"><span class="tab-icon">✦</span><span>Championship</span></button>
+<button class="bottom-tab" type="button" data-page="championship"><span class="tab-icon">✦</span><span>XX!</span></button>
 <button class="bottom-tab" type="button" data-page="ranked"><span class="tab-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg></span><span>Ranked</span></button>
 <button class="bottom-tab" type="button" data-page="settings"><span class="tab-icon">⚙</span><span>Settings</span></button>
 </nav>
