@@ -222,7 +222,7 @@ export async function buildCustomCatalog(){
         const get=(k:string)=>row[columns.indexOf(k)]?.trim()||''
         const id=get('id'),privacy=get('privacy'),desc=get('description')
         const item=groups.get(id)
-        if(!(get('ranked').toLowerCase()==='true'||(/^60/.test(id)&&privacy.toLowerCase()==='public')||/^[a-z]/i.test(id)))continue
+        if(!(get('ranked').toLowerCase()==='true'||(/^60/.test(id)&&privacy.toLowerCase()==='public')||(/^[a-z]/i.test(id)&&privacy.toLowerCase()==='public')||/^[WPSFU]\d{2}/i.test(id)))continue
         if(!item||!/^(-|public)$/i.test(privacy)||!get('serverId')||get('serverId')==='-'||
             /^\s*\[?archived/i.test(desc)||/custom tags:.*\barchive(?:d)?\b/i.test(desc))continue
         const mode=[get('difficultyOverride'),get('difficulty'),desc.match(/(?:^|\n)\s*Difficulty\s*[•:]\s*(\w+)/i)?.[1],
@@ -324,7 +324,7 @@ async function coverFor(song:Fields) {
     return new Response(null,{status:404})
 }
 
-export async function songRoute(url:URL,bucket?:R2Bucket):Promise<Response> {
+export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(id:string)=>boolean):Promise<Response> {
     const kind = url.searchParams.get('kind')
     const row = Number(url.searchParams.get('row') || 0)
     const id=url.searchParams.get('id')||''
@@ -335,11 +335,12 @@ export async function songRoute(url:URL,bucket?:R2Bucket):Promise<Response> {
         (chart && (!row || !modes.includes(chart)))) return new Response(null,{status:400})
     const key = new Request(url.origin+'/api/songs?v=6&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
     const cache = caches.default
+    const visible=(id:string)=>kind!=='custom'||!/^[WPSFU]\d{2}/i.test(id)||championshipVisible?.(id)===true
     try {
-        const hit = await cache.match(key)
+        const hit = kind==='custom'?null:await cache.match(key)
         if (hit) return hit
         const stored=bucket&&!id?await snapshot(bucket,row,kind==='custom'):null
-        if(stored&&!chart&&!cover){
+        if(stored&&!chart&&!cover&&kind!=='custom'){
             const response=new Response(stored.body,{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=300'}})
             await cache.put(key,response.clone()).catch(()=>{})
             return response
@@ -347,6 +348,10 @@ export async function songRoute(url:URL,bucket?:R2Bucket):Promise<Response> {
         if(bucket&&row&&!stored&&!id)return new Response(null,{status:404})
         const data = bucket&&id ? await songById(bucket,kind==='custom',row,id) : stored ? await stored.json<Fields>() : await metadata(kind==='custom',row)
         if (!data) return new Response(null,{status:404})
+        if(kind==='custom'){
+            if(Array.isArray(data))return Response.json(data.filter(item=>visible(item.id)),{headers:{'Cache-Control':'no-store'}})
+            if(!visible(data.id))return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}})
+        }
         let result:Response
         if (cover && !Array.isArray(data))result=await coverFor(data)
         else if (chart && !Array.isArray(data)) {
@@ -372,6 +377,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket):Promise<Response> {
             result = new Response(response.body,{headers:{'Content-Type':'application/octet-stream','X-Content-Type-Options':'nosniff'}})
         } else result = Response.json(data)
         if(!result.ok)return result
+        if(kind==='custom'){result.headers.set('Cache-Control','no-store');return result}
         if(!cover)result.headers.set('Cache-Control','public, max-age=300')
         await cache.put(key,result.clone()).catch(()=>{})
         return result
