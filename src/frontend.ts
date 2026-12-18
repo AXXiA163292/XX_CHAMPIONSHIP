@@ -475,7 +475,11 @@ border-top:1px solid var(--accent);background:var(--accent);box-shadow:0 -5px 20
 .favorite-editing .favorite-card-remove{position:static;grid-column:4;grid-row:1;background:transparent;color:inherit}
 .favorite-editing .favorite-card-controls{grid-column:3;grid-row:1}
 .favorite-editing .favorite-card-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
-.favorite-editing .home-favorite-version{display:none}
+.favorite-editing .home-favorite-version:empty{display:none}
+.favorite-editing .home-favorite-version{font-size:10px}
+.favorite-editing .favorite-version-select{display:block;width:100%;max-width:180px;min-width:0;font-size:10px;padding:2px 3px;border:1px solid currentColor;border-radius:4px;background:var(--surface);color:var(--ink)}
+#favoriteUnit{background:var(--surface2);color:var(--accent);border:0;border-radius:6px;font-weight:800;text-overflow:ellipsis}
+.favorite-toolbar{grid-template-columns:repeat(4,minmax(0,1fr));align-items:center}
 .favorite-drag-handle{grid-column:5;grid-row:1;touch-action:none;cursor:grab;background:transparent;color:inherit;border:0;padding:0;min-height:40px;font-size:20px}
 .favorite-song-card.favorite-drop-before{outline:2px solid currentColor;outline-offset:-2px;border-top:4px solid currentColor}
 .favorite-song-card.favorite-drop-after{outline:2px solid currentColor;outline-offset:-2px;border-bottom:4px solid currentColor}
@@ -896,7 +900,7 @@ function favoriteCard(entry,item,tier,editing,ranked,assignments){
  window.xxSongCover.set(img,song,key.split(':')[0],UNKNOWN_JACKET);img.alt='';img.loading='lazy';img.draggable=false;jacket.append(img,rank);
  if(sorterTiers.includes(tier))card.dataset.tier=tier;
  favoriteBindJacket(jacket,key);link.href=favoriteSongLink(key);link.title=song.displayTitle||'';link.onclick=e=>favoriteOpenInfo(e,link);link.append(title);
- var version=make('div','home-favorite-version');link.append(version);if(item&&!editing)favoriteVersionText(key,item,version);card.append(jacket,link);
+ var version=make('div','home-favorite-version');link.append(version);if(item&&!editing)favoriteVersionText(key,item,version);card.append(jacket,link);if(editing&&item){var info=make('div','favorite-card-info');link.style.padding='0';info.append(link);card.append(info);var picker=make('button','favorite-version-select','Version');picker.type='button';picker.onclick=async()=>{try{var tracks=await sorterGetTracks(item);if(!picker.isConnected)return;if(tracks.length<2){picker.remove();return;}var select=make('select','favorite-version-select');select.setAttribute('aria-label','Audio version');tracks.forEach(t=>select.append(new Option(t.label||t.id,t.id)));select.value=tracks[sorterTrackIndex(key,tracks)].id;select.onchange=()=>{var track=tracks.find(t=>t.id===select.value);localStorage.setItem(sorterPreferenceKey(key),track.id);localStorage.setItem(sorterPreferenceKey(key)+'.cacheLabel',track.label||'');schedulePersonalSettingsSync();if(favoritePlayingKey===key){var full=favoritePlayingMode==='full';sorterStop();favoritePlay(key,full);}};picker.replaceWith(select);select.focus();}catch(e){setStatus($('personalStatus'),e.message,'error');}};if(item.kind==='official'&&(!item.versionTracks||item.versionTracks.length>1))info.append(picker);}
  if(editing){
   card.dataset.favoriteRankKey=key;var grip=make('button','favorite-drag-handle','☰');grip.type='button';grip.setAttribute('aria-label','Drag to reorder '+song.displayTitle);favoriteBindDrag(grip,key,tier);card.append(grip);
   var remove=make('button','favorite-card-remove','×');remove.type='button';remove.setAttribute('aria-label','Remove '+song.displayTitle+' from favorites');remove.onclick=()=>favoriteSetTier(key,'');card.append(remove);
