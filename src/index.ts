@@ -249,22 +249,10 @@ async function websiteAdminSession(
     req: Request,
     env: WorkerEnv,
 ): Promise<WebsiteAdminSession | null> {
-    const authorization = req.headers.get('Authorization') ?? ''
-    const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : ''
-
-    if (!token) return null
-
-    const session = await verifyToken<WebsiteAdminSession>(env.SESSION_SECRET, token)
-
-    if (
-        !session ||
-        session.kind !== 'website-admin' ||
-        session.handle !== TOURNAMENT_HOST_HANDLE
-    ) {
-        return null
-    }
-
-    return session
+    const user=await discordWebsiteSession(req,env)
+    if(!user||user.handle!==TOURNAMENT_HOST_HANDLE)return null
+    if(!['GET','HEAD'].includes(req.method)&&req.headers.get('Origin')!==new URL(req.url).origin)return null
+    return {kind:'website-admin',handle:user.handle,exp:Date.now()+60000}
 }
 
 async function isWebsiteAdmin(req: Request, env: WorkerEnv): Promise<boolean> {
@@ -1298,7 +1286,7 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
     }
     const callback='https://xx.axxia163292.workers.dev/auth/discord/callback'
     if(path==='/auth/discord/login'&&req.method==='GET'){
-        if(!env.DISCORD_CLIENT_ID||!env.DISCORD_CLIENT_SECRET)return message(503,'Discord authentication unavailable.')
+        if(!env.DISCORD_CLIENT_ID||!env.DISCORD_CLIENT_SECRET||!env.DISCORD_GUILD_ID)return message(503,'Discord authentication unavailable: missing Worker configuration.')
         const state=crypto.randomUUID()+crypto.randomUUID()
         const signed=await signToken(env.SESSION_SECRET,{kind:'discord-state',state,exp:Date.now()+600000})
         const params=new URLSearchParams({client_id:env.DISCORD_CLIENT_ID,response_type:'code',redirect_uri:callback,scope:'identify guilds.members.read',state})
@@ -1322,7 +1310,8 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
         const directory=await readUserDirectory(env)
         const user=directory.users.find(u=>u.discordId===profile.id)
         if(!user)return fail('unregistered')
-        if(env.DISCORD_GUILD_ID){
+        if(!env.DISCORD_GUILD_ID)return fail('configuration')
+        {
             const member=await fetch('https://discord.com/api/v10/users/@me/guilds/'+encodeURIComponent(env.DISCORD_GUILD_ID)+'/member',{headers:{Authorization:'Bearer '+tokens.access_token}})
             if(!member.ok)return fail(member.status===404?'unregistered':'failed')
         }
@@ -1725,37 +1714,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             return json(result)
         }
 
-        if (path === '/api/admin/login' && req.method === 'POST') {
-            if (!env.RANKING_ADMIN_KEY) {
-                return message(503, 'Admin authentication is unavailable.')
-            }
-
-            let body: any
-
-            try {
-                body = await req.json()
-            } catch {
-                return message(400, 'Invalid login data.')
-            }
-
-            const handle = String(body?.handle ?? '').trim()
-            const password = String(body?.password ?? '')
-
-            if (
-                handle !== TOURNAMENT_HOST_HANDLE ||
-                password !== env.RANKING_ADMIN_KEY
-            ) {
-                return message(403, 'Invalid handle or password.')
-            }
-
-            const token = await signToken(env.SESSION_SECRET, {
-                kind: 'website-admin',
-                handle,
-                exp: Date.now() + 12 * 60 * 60 * 1000,
-            } satisfies WebsiteAdminSession)
-
-            return json({ ok: true, token, handle })
-        }
+        if (path === '/api/admin/login' && req.method === 'POST') return message(410,'Sign in with Discord.')
 
         if (path === '/api/admin/session' && req.method === 'GET') {
             const session = await websiteAdminSession(req, env)
