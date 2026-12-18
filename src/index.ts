@@ -1278,17 +1278,34 @@ async function discordWebsiteSession(req:Request,env:WorkerEnv){
     const user=directory.users.find(u=>u.handle===session.handle&&u.discordId===session.discordId)
     return user||null
 }
-type PersonalAccount = {displayName?:string;discordAvatar?:string;settings?:Record<string,unknown>;favorites?:string[]}
+type PersonalAccount = {customAvatar?:boolean;displayName?:string;discordAvatar?:string;settings?:Record<string,unknown>;favorites?:string[]}
 async function readPersonalAccount(env:WorkerEnv,handle:string):Promise<PersonalAccount>{
     const object=await env.COMMUNITY_BUCKET?.get('personal/'+handle+'/profile.json')
     return object?await object.json<PersonalAccount>():{}
 }
 async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:URL):Promise<Response|null>{
-    if(path!=='/api/user/account')return null
+    if(path!=='/api/user/account'&&path!=='/api/user/avatar')return null
     const user=await discordWebsiteSession(req,env)
     if(!user)return message(401,'Not authenticated.')
     if(!env.COMMUNITY_BUCKET)return message(503,'Personal storage unavailable.')
     const account=await readPersonalAccount(env,user.handle)
+    if(path==='/api/user/avatar'){
+        const key='personal/'+user.handle+'/avatar.png'
+        if(req.method==='GET'){
+            const object=await env.COMMUNITY_BUCKET.get(key)
+            return object?new Response(object.body,{headers:{'Content-Type':'image/png','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}}):message(404,'No custom avatar.')
+        }
+        if(req.method!=='PUT'||req.headers.get('Origin')!==url.origin)return message(403,'Invalid request.')
+        if(Number(req.headers.get('Content-Length')||0)>524288)return message(413,'Avatar too large.')
+        const bytes=await req.arrayBuffer()
+        if(bytes.byteLength<33||bytes.byteLength>524288)return message(400,'Invalid avatar size.')
+        const view=new DataView(bytes)
+        if(view.getUint32(0)!==0x89504e47||view.getUint32(4)!==0x0d0a1a0a||view.getUint32(12)!==0x49484452||view.getUint32(16)!==256||view.getUint32(20)!==256)return message(400,'Avatar must be a 256 × 256 PNG.')
+        await env.COMMUNITY_BUCKET.put(key,bytes,{httpMetadata:{contentType:'image/png'}})
+        account.customAvatar=true
+        await env.COMMUNITY_BUCKET.put('personal/'+user.handle+'/profile.json',JSON.stringify(account))
+        return json({ok:true})
+    }
     if(req.method==='GET')return json({...account,handle:user.handle,displayName:account.displayName||user.displayName})
     if(req.method!=='PATCH')return message(405,'Method not allowed.')
     if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
