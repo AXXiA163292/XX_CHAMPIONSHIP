@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import {searchPatterns} from '../src/songs.ts'
 import {patternData,triviaTree,songPatternBrowserScript} from '../src/song-patterns.ts'
+import {songScript} from '../src/songs-ui.ts'
 import {songCoverScript} from '../src/song-cover.ts'
 function snapshot(rows){
  const index=Buffer.from(JSON.stringify(rows.map((s,i)=>({id:s.id,row:i+2})))),header=Buffer.alloc(65536)
@@ -23,11 +24,16 @@ const multi=[{id:'5',displayTitle:'Example',msPlayLevel:'31',msPatternNotes:'Unr
 const onlyPattern=await searchPatterns(snapshot(multi),false,()=>true,'rain',false,'',0)
 assert.equal(onlyPattern.results[0].entries.length,1);assert.equal(onlyPattern.results[0].notes,'');assert.equal(onlyPattern.results[0].entries[0].explanation,'Rain effect')
 const onlyLyrics=await searchPatterns(snapshot(multi),false,()=>true,'third',true,'',0)
-assert.equal(onlyLyrics.results[0].entries.length,0);assert.equal(onlyLyrics.results[0].notes,'');assert.deepEqual(onlyLyrics.results[0].lyricLocations,[{language:'english',line:3}]);assert.ok(!JSON.stringify(onlyLyrics).includes('Third line'))
+assert.equal(onlyLyrics.results[0].entries.length,0);assert.equal(onlyLyrics.results[0].notes,'');assert.deepEqual(onlyLyrics.results[0].lyricLocations,[{language:'english',line:3,occurrences:1}]);assert.ok(!JSON.stringify(onlyLyrics).includes('Third line'))
+const repeats=[{id:'6',displayTitle:'Repeated',msPlayLevel:'31',englishLyrics:'Rain near rain'}]
+const repeated=await searchPatterns(snapshot(repeats),false,()=>true,'rain',true,'',0)
+assert.deepEqual(repeated.results[0].lyricLocations,[{language:'english',line:1,occurrences:2}])
+assert.ok(!JSON.stringify(repeated).includes('Rain near rain'))
 assert.equal((await searchPatterns(snapshot(rows),true,()=>true,'',false,'',0)).total,0)
 assert.deepEqual(triviaTree('First note. Second note.|Second note.|Third note.'),[{text:'First note.',children:[{text:'Second note.'}]},{text:'Third note.',children:[]}])
 const context=vm.createContext({window:{}});vm.runInContext(songPatternBrowserScript,context);vm.runInContext(songCoverScript,context)
 assert.equal(context.window.xxPatterns.patternData(rows[0],'ms').entries[0].explanation,'Rain notes')
 const img={};context.window.xxSongCover.set(img,{id:'123',row:4,jacketUrl:'https://example.test/cover.png'},'official','unknown');assert.equal(img.src,'https://example.test/cover.png');img.onerror();assert.match(img.src,/id=123&cover=1/);img.onerror();assert.equal(img.src,'unknown')
 assert.equal(patternData({msPatterns:'[{"explanation":"「そして最終的に お宝 になって」→お宝を表すキラキラロングノーツ"}]'},'ms').entries[0].explanation,'Sparkling hold notes symbolize the treasure mentioned in this line.')
+assert.ok(!songScript.includes("btn('Load more'"));assert.ok(songScript.includes('jacketLink.href'));assert.ok(songScript.includes('previewSlot.append(patternPreviewPanel'))
 console.log('Pattern search, multilingual lyric matching without lyrics disclosure, nested trivia and cover fallback: PASS')

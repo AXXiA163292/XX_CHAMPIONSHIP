@@ -153,7 +153,7 @@ html[data-theme="dark"] .sb-data-heading{color:var(--dl)}
 .sb-data-copy strong,.sb-data-copy small{display:block}
 .sb-patterns[hidden]{display:none}
 .sb-patterns{border-top:3px solid var(--dc)}
-.sb-pattern-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.sb-pattern-tools input[type=search]{flex:1;min-width:120px}.sb-pattern-tools label{display:flex;align-items:center;gap:4px;font-size:10px;color:var(--muted);justify-content:flex-end}.sb-pattern-tools .sb-lyrics-search-option input{width:12px;height:12px;min-height:0;margin:0;accent-color:var(--accent)}.sb-pattern-result{display:flex;align-items:center;gap:10px}.sb-pattern-result>img{width:64px;height:64px;object-fit:cover;border-radius:8px}.sb-pattern-result>div{flex:1;min-width:0;display:grid;justify-items:start;gap:4px}.sb-pattern-result>button{flex-shrink:0}.sb-lyric-matches{font-size:11px;color:var(--muted);padding:6px 0;display:grid;gap:3px;overflow-wrap:anywhere}.sb-lyric-chart{margin-top:5px;height:clamp(240px,48vw,480px)}.sb-pattern-more{width:100%;margin-top:8px}
+.sb-pattern-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.sb-pattern-tools input[type=search]{flex:1;min-width:120px}.sb-pattern-tools label{display:flex;align-items:center;gap:4px;font-size:10px;color:var(--muted);justify-content:flex-end}.sb-pattern-tools .sb-lyrics-search-option input{width:12px;height:12px;min-height:0;margin:0;accent-color:var(--accent)}.sb-pattern-result{display:flex;align-items:center;gap:10px}.sb-pattern-jacket-link{display:block;width:64px;height:64px;flex-shrink:0;overflow:hidden;border-radius:8px}.sb-pattern-jacket-link img{width:100%;height:100%;object-fit:cover}.sb-pattern-jacket-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.sb-pattern-result>div{flex:1;min-width:0;display:grid;justify-items:start;gap:4px}.sb-pattern-result>button{flex-shrink:0}.sb-lyric-matches{font-size:11px;color:var(--muted);padding:6px 0;display:grid;gap:3px;overflow-wrap:anywhere}.sb-lyric-chart{margin-top:5px;height:clamp(240px,48vw,480px)}.sb-pattern-sentinel{height:1px}.sb-pattern-preview-slot[hidden]{display:none}.sb-lyric-match-line{line-height:1.55}.sb-lyric-match-line small{font-size:10px;color:var(--muted)}.sb-lyric-highlight{background:var(--accent);color:var(--surface);padding:1px 3px;border-radius:3px;font-weight:800}
 .sb-pattern-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
 .sb-pattern-heading h3{margin:0}
 .sb-pattern-note{background:var(--surface2);border-radius:8px;padding:10px;margin-bottom:10px}
@@ -637,52 +637,75 @@ function openData(element){
  songRoute('#data/'+source+'/filters/'+encodeURIComponent(element))
  renderData()
 }
+let dataPatternObserver=null
+function patternPreviewImages(source,hit){
+ const difficulty={ez:'easy',nm:'normal',hr:'hard',ex:'expert',ms:'master',ap:'append'}[hit.d]
+ return source==='custom'?['/api/songs?kind=custom&row='+encodeURIComponent(hit.row)+'&id='+encodeURIComponent(hit.id)+'&chart='+hit.d+'&preview=1']:[...new Set([safe(hit.previewImage),...(/^\d+$/.test(hit.id)&&difficulty?['jp','en','tw','kr','cn'].map(r=>'https://sbugaisthemostsbuga.sbuga.com/pjsk_data/'+r+'/music/music_score/'+String(hit.id).padStart(4,'0')+'_01/'+difficulty+'.png'):[])].filter(Boolean))]
+}
+function patternPreviewPanel(source,hit){
+ const wrap=make('div','sb-sheet sb-preview-box sb-lyric-chart'),previewImage=make('img'),loading=make('div','sb-sheet-loading','Loading chart…')
+ const images=patternPreviewImages(source,hit);let index=0
+ previewImage.alt='Full 2D chart · '+hit.displayTitle;previewImage.loading='lazy';previewImage.hidden=true
+ previewImage.onload=()=>{loading.remove();previewImage.hidden=false}
+ previewImage.onerror=()=>{if(++index<images.length)previewImage.src=images[index];else{previewImage.remove();loading.textContent='Chart image unavailable';}}
+ wrap.append(loading,previewImage);if(images.length)previewImage.src=images[0];else loading.textContent='Chart image unavailable';return wrap
+}
 function renderPatternBrowser(source,controls,results,token){
  const query=make('input'),difficulty=make('select'),lyrics=make('input'),label=make('label'),bar=make('div','sb-pattern-tools')
  query.type='search';query.placeholder='Search patterns';query.maxLength=160;query.setAttribute('aria-label','Pattern keyword')
  select(difficulty,[['','All difficulties'],...['ap','ms','ex','hr','nm','ez'].map(d=>[d,names[d]])],'')
  lyrics.type='checkbox';label.className='sb-lyrics-search-option';label.append(lyrics,document.createTextNode('Lyrics'));label.title='Include lyrics in pattern search';lyrics.setAttribute('aria-label','Search lyrics too');bar.append(query,difficulty,label);controls.append(bar)
- let generation=0,timer,offset=0
+ let generation=0,timer,offset=0,loading=false,observer=null
+ const stopWatching=()=>{observer?.disconnect();if(dataPatternObserver===observer)dataPatternObserver=null;observer=null}
+ function watchNext(){
+  if(token!==dataVersion)return
+  const sentinel=make('div','sb-pattern-sentinel');sentinel.setAttribute('aria-hidden','true');results.append(sentinel)
+  observer=new IntersectionObserver(entries=>{if(token!==dataVersion){stopWatching();return}if(!loading&&entries.some(e=>e.isIntersecting)){stopWatching();load(true)}},{rootMargin:'500px 0px'});dataPatternObserver=observer
+  observer.observe(sentinel)
+ }
  async function load(append=false){
-  const turn=++generation
+  if(append&&loading)return
+  const turn=++generation;loading=true;stopWatching()
   if(!append){offset=0;results.textContent='Loading patterns…'}
-  const params=new URLSearchParams({kind:source,patterns:'1',query:query.value.trim(),difficulty:difficulty.value,lyrics:lyrics.checked?'1':'0',offset:String(offset)})
+  const searched=query.value.trim(),params=new URLSearchParams({kind:source,patterns:'1',query:searched,difficulty:difficulty.value,lyrics:lyrics.checked?'1':'0',offset:String(offset)})
   try{
    const data=await get('/api/songs?'+params)
    if(turn!==generation||token!==dataVersion)return
    if(!append)results.replaceChildren(make('h3','',data.total+' results'))
-   results.querySelector('.sb-pattern-more')?.remove()
+   results.querySelector('.sb-pattern-sentinel')?.remove()
    for(const hit of data.results){
-    const card=make('article','sb-block'),top=make('div','sb-pattern-result'),img=make('img'),copy=make('div')
+    const card=make('article','sb-block'),top=make('div','sb-pattern-result'),img=make('img'),copy=make('div'),jacketLink=make('a','sb-pattern-jacket-link')
     img.alt='';img.loading='lazy';window.xxSongCover.set(img,hit,source,unknown)
-    const open=()=>{history.pushState({},'','#songs/'+source+'/'+encodeURIComponent(hit.id)+'?difficulty='+hit.d+'&preview=2d');window.dispatchEvent(new PopStateEvent('popstate'))}
+    jacketLink.href='#songs/'+source+'/'+encodeURIComponent(hit.id)+'?difficulty='+hit.d;jacketLink.setAttribute('aria-label','Open '+hit.displayTitle+' song information');jacketLink.append(img)
+    jacketLink.onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();history.pushState({},'',jacketLink.getAttribute('href'));window.dispatchEvent(new PopStateEvent('popstate'))}
     copy.append(make('strong','',hit.displayTitle),chip(make('span','sb-chip',names[hit.d]+' '+hit.level),hit.d))
     if(hit.lyricsMatch)copy.append(make('small','','Lyrics match'))
-    top.append(img,copy,btn('2D preview',open));card.append(top)
+    const previewSlot=make('div','sb-pattern-preview-slot');previewSlot.hidden=true
+    const previewButton=btn('2D preview',()=>{const show=previewSlot.hidden;previewSlot.hidden=!show;previewButton.textContent=show?'Hide 2D':'2D preview';previewButton.setAttribute('aria-expanded',String(show));if(show&&!previewSlot.childElementCount)previewSlot.append(patternPreviewPanel(source,hit))})
+    previewButton.setAttribute('aria-expanded','false');top.append(jacketLink,copy,previewButton);card.append(top)
     if(hit.lyricsMatch){
      const locations=make('div','sb-lyric-matches')
-     for(const match of hit.lyricLocations||[]){const language=String(match.language||'Original');locations.append(make('div','',language.charAt(0).toUpperCase()+language.slice(1)+' · Line '+match.line+' · '+query.value.trim()))}
+     for(const match of hit.lyricLocations||[]){
+      const language=String(match.language||'Original'),line=make('div','sb-lyric-match-line')
+      line.append(make('small','',language.charAt(0).toUpperCase()+language.slice(1)+' · Line '+match.line),document.createTextNode(' … '))
+      for(let i=0;i<Math.max(1,Math.min(20,Number(match.occurrences)||1));i++){if(i)line.append(document.createTextNode(' … '));line.append(make('mark','sb-lyric-highlight',searched))}
+      line.append(document.createTextNode(' …'));locations.append(line)
+     }
      if(locations.childElementCount)card.append(locations)
-     const wrap=make('div','sb-sheet sb-preview-box sb-lyric-chart'),previewImage=make('img'),loading=make('div','sb-sheet-loading','Loading chart…')
-     const difficulty={ez:'easy',nm:'normal',hr:'hard',ex:'expert',ms:'master',ap:'append'}[hit.d]
-     const images=source==='custom'?['/api/songs?kind=custom&row='+encodeURIComponent(hit.row)+'&id='+encodeURIComponent(hit.id)+'&chart='+hit.d+'&preview=1']:[...new Set([safe(hit.previewImage),...(/^\d+$/.test(hit.id)&&difficulty?['jp','en','tw','kr','cn'].map(r=>'https://sbugaisthemostsbuga.sbuga.com/pjsk_data/'+r+'/music/music_score/'+String(hit.id).padStart(4,'0')+'_01/'+difficulty+'.png'):[])].filter(Boolean))]
-     let index=0;previewImage.alt='Full 2D chart · '+hit.displayTitle;previewImage.loading='lazy';previewImage.hidden=true
-     previewImage.onload=()=>{loading.remove();previewImage.hidden=false}
-     previewImage.onerror=()=>{if(++index<images.length)previewImage.src=images[index];else{previewImage.remove();loading.textContent='Chart image unavailable';}}
-     wrap.append(loading,previewImage);card.append(wrap);if(images.length)previewImage.src=images[0];else loading.textContent='Chart image unavailable'
     }else{
      const content=make('section','sb-patterns');renderPatterns(content,{[hit.d+'PlayLevel']:hit.level},hit.d,{notes:hit.notes,entries:hit.entries});content.querySelector('.sb-pattern-heading')?.remove();card.append(content)
     }
-    results.append(card)
+    card.append(previewSlot);results.append(card)
    }
-   offset+=data.results.length
-   if(offset<data.total)results.append(btn('Load more',()=>load(true),'sb-pattern-more'))
-  }catch{if(turn===generation&&token===dataVersion)results.textContent='Could not load patterns. Try again.'}
+   offset+=data.results.length;loading=false
+   if(offset<data.total&&data.results.length)watchNext()
+  }catch{if(turn===generation&&token===dataVersion){loading=false;results.querySelector('.sb-pattern-sentinel')?.remove();if(!append)results.replaceChildren();const retry=make('div','sb-pattern-retry');message(retry,'Could not load patterns.',()=>{retry.remove();load(append)});results.append(retry)}}
  }
- query.oninput=()=>{clearTimeout(timer);generation++;timer=setTimeout(()=>load(),300)}
+ query.oninput=()=>{clearTimeout(timer);generation++;stopWatching();timer=setTimeout(()=>load(),300)}
  difficulty.onchange=lyrics.onchange=()=>{clearTimeout(timer);load()};load()
 }
 async function renderData(){
+ dataPatternObserver?.disconnect();dataPatternObserver=null
  const root=document.getElementById('dataPage'),token=++dataVersion
  if(!root)return
  const parts=location.hash.split('/'),source=parts[1]==='custom'?'custom':'official',tab=parts[2]==='patterns'?'patterns':'rankings',filterOpen=parts[2]==='filters'
@@ -741,7 +764,7 @@ async function renderData(){
 ${previewScript}
 const sourceMenu=select(make('select'),[['sbuga','Sbuga'],['sekai','Sekai Best']],sonolusSource());label($('Options'),'Sonolus source',sourceMenu);sourceMenu.onchange=()=>{try{localStorage.setItem('xx.sonolus.source',sourceMenu.value)}catch{}}
 window.addEventListener('xx-page',e=>{
- if(e.detail==='data')renderData();else ++dataVersion
+ if(e.detail==='data')renderData();else{++dataVersion;dataPatternObserver?.disconnect();dataPatternObserver=null}
  active=e.detail==='songs'
  if(active){
   const link=location.hash.split('/'),next=['official','custom'].includes(link[1])?link[1]:'official'

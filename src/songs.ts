@@ -597,16 +597,22 @@ export async function searchPatterns(data:ArrayBuffer,custom:boolean,visible:(id
         if(!s||!visible(s.id))continue
         // A lyric match identifies the language and line number. The query came from the user;
         // the search response does not return the source lyric text.
-        const lyricLocations:{language:string;line:number}[]=[]
+        const lyricLocations:{language:string;line:number;occurrences:number}[]=[]
         if(q&&lyrics)for(const [k,v] of Object.entries(s)){
             if(!/lyrics/i.test(k)||/lyricist|url|link/i.test(k))continue
             const language=k.replace(/lyrics/ig,'').replace(/[_-]+/g,' ').trim()||'Original'
             const lines=String(v).split(/\r?\n/)
-            for(const [i,line] of lines.entries())if(keywordText(line).includes(q)&&lyricLocations.length<40)lyricLocations.push({language,line:i+1})
+            for(const [i,line] of lines.entries()){
+                const normalized=keywordText(line)
+                if(!normalized.includes(q)||lyricLocations.length>=40)continue
+                let occurrences=0,position=0
+                while(occurrences<20&&(position=normalized.indexOf(q,position))>=0){occurrences++;position+=q.length}
+                lyricLocations.push({language,line:i+1,occurrences})
+            }
         }
         const available=modes.filter(d=>Number(s[d+'PlayLevel'])>0&&(!difficulty||d===difficulty))
         const cards=available.map(d=>({d,...patternData(s,d)}))
-        const common=(d:string)=>({id:s.id,row:item.row,displayTitle:s.displayTitle,jacketUrl:s.jacketUrl,d,level:s[d+'PlayLevel']})
+        const common=(d:string)=>({id:s.id,row:item.row,displayTitle:s.displayTitle,jacketUrl:s.jacketUrl,d,level:s[d+'PlayLevel'],previewImage:s[d+'ChartPng']||''})
         for(const p of cards){
             const notes=!q||keywordText(p.notes).includes(q)?p.notes:''
             const entries=!q?p.entries:p.entries.filter(e=>keywordText([e.title,e.explanation].join(' ')).includes(q))
@@ -614,7 +620,7 @@ export async function searchPatterns(data:ArrayBuffer,custom:boolean,visible:(id
         }
         if(lyricLocations.length&&cards.length){
             const chart=cards.find(x=>x.d==='ms')||cards.find(x=>x.d==='ex')||cards[0]
-            matches.push({...common(chart.d),notes:'',entries:[],lyricsMatch:true,lyricLocations,previewImage:s[chart.d+'ChartPng']||''})
+            matches.push({...common(chart.d),notes:'',entries:[],lyricsMatch:true,lyricLocations})
         }
     }
     return {total:matches.length,results:matches.slice(offset,offset+24)}
