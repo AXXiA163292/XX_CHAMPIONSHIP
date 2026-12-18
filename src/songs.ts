@@ -259,7 +259,31 @@ async function serveWatch(song:Fields,d:string,custom:boolean,url:URL,field:stri
 const catalogKey=(custom:boolean)=>custom?'songs/custom-v1.bin':'songs/official-v1.bin'
 const directorySize=65536
 const regions=['jp','en','tc','kr','cn']
+
+async function patternCatalog(){
+    const [header,...rows]=await csv('patterns_raw',{range:'A1:ET1000'})
+    const map=new Map<string,Fields>()
+    const key=(s:string)=>String(s||'').normalize('NFKC').trim().toLowerCase()
+    for(const row of rows){
+        if(!row[0])continue
+        const fields:Fields={}
+        if(row[1])fields.patternNotes=row[1]
+        for(const d of modes){
+            const entries=[]
+            for(let i=2;i<header.length;i++){
+                if(header[i]!==d+'PatternUrl')continue
+                const image=row[i]?.trim(),explanation=row[i+1]?.trim()
+                if(image||explanation)entries.push({image,explanation})
+            }
+            if(entries.length)fields[d+'Patterns']=JSON.stringify(entries)
+        }
+        map.set(key(row[0]),fields)
+    }
+    return (song:Fields)=>[song.displayTitle,song.title_jp,song.title_en,song.romanizedTitle,song.translatedTitle].map(x=>map.get(key(x))).find(Boolean)||{}
+}
+
 export async function buildCatalog(){
+    const patterns=await patternCatalog().catch(error=>{console.warn('Optional patterns unavailable',error);return (_song:Fields)=>({})})
     const dates=new Map<string,Fields>()
     for(const region of regions){
         const [header,...rows]=await csv(region+'_musics',{tq:'select A,N'})
@@ -298,7 +322,7 @@ export async function buildCatalog(){
         if(i+2>=directorySize/8)throw Error('Catalog directory full')
         const detail=record(names,row,false,true)
         index.push({...item,...dates.get(item.id),id:item.id,row:i+2})
-        chunks[i+2]=encoder.encode(JSON.stringify({...detail,...dates.get(item.id),...notes.get(item.id)}))
+        chunks[i+2]=encoder.encode(JSON.stringify({...detail,...dates.get(item.id),...notes.get(item.id),...patterns(detail||item)}))
     }
     // Fandom entries without an assigned game ID are upcoming songs.
     const [fandomHeader,...fandomRows]=await csv('fandom',{})
