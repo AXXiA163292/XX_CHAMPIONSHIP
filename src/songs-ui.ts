@@ -103,12 +103,7 @@ html[data-theme="dark"] .sb-diffs button[data-d],html[data-theme="dark"] .sb-dif
 .sb-watch-tools:empty{display:none}
 .sb-watch:fullscreen{display:flex;flex-direction:column;justify-content:center;border-radius:0}
 .sb-watch:fullscreen .sb-watch-stage{flex:1;height:auto}
-.sb-flat-columns{display:flex;align-items:flex-start;gap:3px;padding:4px;width:max-content}
-.sb-flat-column{display:grid;flex:none;color:#d3dbea;text-align:center;font-size:11px;gap:4px}
-.sb-flat-column canvas{display:block}
-.sb-flat-info{display:block;margin:8px 0;font-size:12px;color:var(--muted)}
-.sb-flat-info[hidden]{display:none}
-.sb-sheet img{display:block;max-width:none;transform-origin:center}
+.sb-sheet img{display:block;max-width:none;transform-origin:center}.sb-sheet img[hidden]{display:none}.sb-sheet .sb-muted{padding:10px}
 @media(max-width:600px){
 .sb-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
 .sb-tools{grid-template-columns:1fr auto 108px}

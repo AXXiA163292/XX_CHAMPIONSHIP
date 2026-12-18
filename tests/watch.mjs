@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { songRoute } from '../src/songs.ts'
+import { songRoute, previewJobs, storePreview } from '../src/songs.ts'
 
 const savedFetch = globalThis.fetch
 const cached = new Map()
@@ -55,3 +55,45 @@ try {
     assert.equal((await songRoute(request('custom','60001'),publicSong,()=>true)).status,200)
     console.log('Watch manifests, resource proxy, provider fallback and championship visibility passed')
 }finally{globalThis.fetch=savedFetch}
+
+const custom={id:'W27001',displayTitle:'Original test chart',msPlayLevel:'32',msChartData:'https://cdn.untitledcharts.com/abc/def'}
+const header=new Uint8Array(65536)
+const index=new TextEncoder().encode(JSON.stringify([{id:custom.id,row:2}]))
+const detail=new TextEncoder().encode(JSON.stringify(custom))
+const view=new DataView(header.buffer)
+view.setUint32(0,index.length,true)
+view.setUint32(16,header.length+index.length,true)
+view.setUint32(20,detail.length,true)
+const catalog=new Uint8Array(header.length+index.length+detail.length)
+catalog.set(header);catalog.set(index,header.length);catalog.set(detail,header.length+index.length)
+const objects=new Map()
+const r2={
+    get:async (key,opts)=>{
+        if(key==='songs/custom-v1.bin'){
+            if(!opts)return {arrayBuffer:async()=>catalog.buffer}
+            const {offset,length}=opts.range
+            const range=catalog.slice(offset,offset+length)
+            return {etag:'catalog',body:range,arrayBuffer:async()=>range.buffer,json:async()=>JSON.parse(new TextDecoder().decode(range))}
+        }
+        const bytes=objects.get(key)
+        return bytes?{body:bytes}:null
+    },
+    list:async()=>({objects:[...objects.keys()].map(key=>({key})),truncated:false}),
+    put:async (key,bytes)=>{objects.set(key,bytes)}
+}
+const endpoint=new URL('https://xx.example/api/songs?kind=custom&row=2&id=W27001&chart=ms&preview=1')
+const listing=await (await previewJobs(r2)).json()
+assert.equal(listing.jobs.length,1)
+assert.equal(listing.jobs[0].source,custom.msChartData)
+assert.equal((await songRoute(endpoint,r2,()=>true)).status,404)
+const key=listing.jobs[0].key
+const png=new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1])
+const upload=new Request('https://xx.example/refresh?part=chart-preview&key='+key,{method:'POST',headers:{'Content-Length':String(png.length)},body:png})
+assert.equal((await storePreview(upload,r2)).status,200)
+assert.equal((await (await previewJobs(r2)).json()).jobs.length,0)
+const image=await songRoute(endpoint,r2,()=>true)
+assert.equal(image.status,200)
+assert.equal(image.headers.get('Content-Type'),'image/png')
+assert.deepEqual(new Uint8Array(await image.arrayBuffer()),png)
+assert.equal((await songRoute(endpoint,r2,()=>false)).status,404)
+console.log('Sbuga image job, upload, read and championship visibility passed')

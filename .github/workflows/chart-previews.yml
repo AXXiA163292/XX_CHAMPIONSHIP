@@ -1,0 +1,27 @@
+name: Generate Sbuga custom chart previews
+on:
+  schedule:
+    - cron: '47 */2 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['src/songs.ts', 'scripts/chart-previews.py', '.github/workflows/chart-previews.yml']
+permissions:
+  contents: read
+concurrency: custom-chart-previews
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'https://github.com/Sbotga/pjsekai-scores/archive/ac25d68610c1ff439c9644897a115279e0ca6d41.zip' 'rg-converters==3.2.2' 'requests==2.34.2'
+      - run: python scripts/chart-previews.py --self-test
+      - run: python scripts/chart-previews.py
+        env:
+          RANKING_ADMIN_KEY: ${{ secrets.RANKING_ADMIN_KEY }}

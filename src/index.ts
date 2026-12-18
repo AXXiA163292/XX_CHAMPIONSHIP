@@ -1,4 +1,4 @@
-import { songRoute, storeCatalog } from './songs.ts'
+import { songRoute, storeCatalog, previewJobs, storePreview } from './songs.ts'
 import {
     SERVER_TITLE,
     STAFF_CHAT_HANDLES,
@@ -2106,6 +2106,11 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const part = url.searchParams.get('part')
 
             if (part === 'catalog' && req.method === 'POST') return storeCatalog(req,env.SONOLUS_ASSETS_BUCKET)
+            if(part==='chart-preview'){
+                if(req.method==='GET')return previewJobs(env.SONOLUS_ASSETS_BUCKET)
+                if(req.method==='POST')return storePreview(req,env.SONOLUS_ASSETS_BUCKET)
+                return new Response(null,{status:405})
+            }
             if (part === 'prepare') {
                 const summary = await refreshDailyAssets(env, {
                     type: 'prepare',

@@ -377,6 +377,71 @@ export async function storeCatalog(req:Request,bucket:R2Bucket){
     return Response.json({catalog:true,custom})
 }
 
+
+const previewPrefix='songs/preview/sbuga-v1/'
+const previewMaxBytes=20_000_000
+const previewSource=/^https:\/\/cdn\.untitledcharts\.com\/[a-f0-9/]+$/i
+type PreviewJob={key:string,source:string,title:string,difficulty:string,level:string,id:string}
+async function previewJob(song:Fields,d:string):Promise<PreviewJob|null>{
+    const source=song[d+'ChartData'],level=song[d+'PlayLevel']
+    if(!source||!previewSource.test(source)||!(Number(level)>0))return null
+    const difficulty=['easy','normal','hard','expert','master','append'][modes.indexOf(d)]
+    if(!difficulty)return null
+    const title=song.displayTitle||song.id
+    const data=new TextEncoder().encode(JSON.stringify([source,song.id,d,title,level]))
+    const hash=await crypto.subtle.digest('SHA-256',data)
+    const key=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
+    return {key,source,title,difficulty,level,id:song.id}
+}
+
+// This endpoint is called only after the existing refresh administrator check.
+// Pre-render catalog entries privately; public reads still check championship visibility.
+export async function previewJobs(bucket:R2Bucket):Promise<Response>{
+    const payload=await bucket.get(catalogKey(true))
+    if(!payload)return Response.json({error:'Custom catalog unavailable'},{status:503})
+    const data=await payload.arrayBuffer(),view=new DataView(data)
+    if(data.byteLength<directorySize)return Response.json({error:'Invalid catalog'},{status:502})
+    const indexLength=view.getUint32(0,true)
+    if(indexLength>data.byteLength-directorySize)return Response.json({error:'Invalid catalog index'},{status:502})
+    const decoder=new TextDecoder()
+    const index=JSON.parse(decoder.decode(new Uint8Array(data,directorySize,indexLength))) as CatalogEntry[]
+    const existing=new Set<string>()
+    let cursor:string|undefined
+    do{
+        const page=await bucket.list({prefix:previewPrefix,cursor,limit:1000})
+        for(const object of page.objects)existing.add(object.key.slice(previewPrefix.length))
+        cursor=page.truncated?page.cursor:undefined
+    }while(cursor)
+    const jobs:PreviewJob[]=[]
+    for(const entry of index){
+        if(!Number.isInteger(entry.row)||entry.row<2||entry.row>=directorySize/8)continue
+        const start=view.getUint32(entry.row*8,true),length=view.getUint32(entry.row*8+4,true)
+        if(!length||start<directorySize+indexLength||start+length>data.byteLength)continue
+        const song=JSON.parse(decoder.decode(new Uint8Array(data,start,length))) as Fields
+        for(const d of modes){
+            const job=await previewJob(song,d)
+            if(job&&!existing.has(job.key)){jobs.push(job);existing.add(job.key)}
+        }
+    }
+    return Response.json({version:1,jobs},{headers:{'Cache-Control':'no-store'}})
+}
+export async function storePreview(req:Request,bucket:R2Bucket):Promise<Response>{
+    const key=new URL(req.url).searchParams.get('key')||''
+    const length=Number(req.headers.get('Content-Length'))
+    if(!/^[a-f0-9]{64}$/.test(key)||!Number.isInteger(length)||length<24||length>previewMaxBytes||!req.body)return new Response(null,{status:400})
+    const bytes=await req.arrayBuffer()
+    const sig=new Uint8Array(bytes,0,Math.min(16,bytes.byteLength))
+    if(bytes.byteLength!==length||!([137,80,78,71,13,10,26,10].every((v,i)=>sig[i]===v))||String.fromCharCode(...sig.slice(12,16))!=='IHDR')return new Response(null,{status:400})
+    await bucket.put(previewPrefix+key,bytes,{httpMetadata:{contentType:'image/png'}})
+    return Response.json({ok:true})
+}
+async function customPreview(song:Fields,d:string,bucket?:R2Bucket):Promise<Response>{
+    const job=await previewJob(song,d)
+    const result=job&&bucket?await bucket.get(previewPrefix+job.key):null
+    if(!result)return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}})
+    return new Response(result.body,{headers:{'Content-Type':'image/png','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})
+}
+
 async function snapshot(bucket:R2Bucket,row:number,custom:boolean,etag?:string){
     if(row>=directorySize/8)return null
     const pointer=await bucket.get(catalogKey(custom),{range:{offset:row*8,length:8}})
@@ -428,6 +493,8 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
     if(id.length>128||id&&!row||cover&&(kind!=='official'||!row))return new Response(null,{status:400})
     const chart = url.searchParams.get('chart') || ''
     const watch = url.searchParams.get('watch') || ''
+    const preview = url.searchParams.get('preview') || ''
+    if(preview&&(preview!=='1'||kind!=='custom'||!chart||!id||watch||cover))return new Response(null,{status:400})
     if(watch&&(!chart||!id||cover||watch!=='manifest'&&!watchFields.includes(watch as WatchField)))return new Response(null,{status:400})
     if ((kind!=='official' && kind!=='custom') || !Number.isInteger(row) || row<0 || row===1 || row>10000 ||
         (chart && (!row || !modes.includes(chart)))) return new Response(null,{status:400})
@@ -450,6 +517,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
             if(Array.isArray(data))return Response.json(data.filter(item=>visible(item.id)),{headers:{'Cache-Control':'no-store'}})
             if(!visible(data.id))return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}})
         }
+        if(preview&&!Array.isArray(data))return customPreview(data,chart,bucket)
         if(watch&&!Array.isArray(data))return serveWatch(data,chart,kind==='custom',url,watch)
         let result:Response
         if (cover && !Array.isArray(data))result=await coverFor(data)
