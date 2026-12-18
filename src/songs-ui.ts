@@ -54,8 +54,10 @@ export const songStyle = `
 #sbFilters{background:var(--surface);border-radius:10px;padding:12px;margin-bottom:12px}
 .sb-diffs,.sb-actions{display:flex;flex-wrap:wrap;gap:5px;margin:12px 0}
 .sb-diffs button,.sb-chip{font-size:11px;min-height:29px;font-weight:900;padding:4px 10px;border-radius:6px;flex:auto}
-.sb-diffs button[data-d]{background:color-mix(in srgb,var(--dc) 14%,var(--surface));color:color-mix(in srgb,var(--dc) 68%,var(--ink))}
-.sb-diffs button[data-d][aria-pressed=true],.sb-chip{background:var(--dc);color:#292638}
+.sb-diffs button[data-d]{background:var(--dc);color:#fff}
+.sb-diffs button[data-d][aria-pressed=true],.sb-chip{background:var(--dc);color:#fff}
+.sb-diffs button[data-d][aria-pressed=true]{box-shadow:inset 0 0 0 2px currentColor}
+@media(prefers-color-scheme:dark){.sb-diffs button[data-d],.sb-diffs button[data-d][aria-pressed=true],.sb-chip{background:var(--surface2);color:var(--dc)}}
 .sb-chip{display:inline-block;flex:none;min-height:0;padding:2px 6px;font-size:11px;white-space:nowrap;line-height:1.55}
 #sbList{display:grid;gap:9px;grid-template-columns:repeat(auto-fill,minmax(min(345px,100%),1fr))}
 .sb button.sb-card{display:flex;padding:0;text-align:left;background:var(--surface);overflow:hidden;gap:12px;align-items:center;transition:background .15s}
