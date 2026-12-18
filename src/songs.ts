@@ -178,9 +178,10 @@ export async function buildCatalog(){
     for(const entry of index)for(const k of ['displayTitle','title_jp','title_en','romanizedTitle','translatedTitle'])if(entry[k])seen.add(titleKey(entry[k]))
     for(const source of fandomRows){
         const get=(k:string)=>{const v=source[fandomHeader.indexOf(k)]?.trim()||'';return v==='-'?'':v}
-        if(get('id').toUpperCase()!=='TBA')continue
+        if(!/^(TBA|TBD)$/i.test(get('id')))continue
         const title=get('fandomTitle')||get('romanizedTitle')
-        if(!title||seen.has(titleKey(title)))continue
+        const remix=/remix/i.test(get('url')+' '+title+' '+get('type'))
+        if(!title||(!remix&&seen.has(titleKey(title))))continue
         const slug=get('url').split('/wiki/')[1]||title
         const item:Fields={id:'tba-'+slug.slice(0,120),displayTitle:title,fandomUrl:get('url'),romanizedTitle:get('romanizedTitle'),translatedTitle:get('translatedTitle'),unit:get('unit'),type:get('type'),bpm:get('bpm'),intro:get('intro'),trivia:get('trivia'),fullLength:get('fullLength'),gameLength:get('gameLength')}
         const artist=item.intro.match(/(?:song|track) by (.+?)\s*\./i)?.[1]
@@ -191,7 +192,8 @@ export async function buildCatalog(){
             const ap=get('apRelease_'+region)
             if(ap)item['apRelease_'+region]=ap
         }
-        const row=chunks.length
+        if(index.some(entry=>entry.id===item.id))continue
+        const row=Math.max(2,chunks.length)
         if(row>=directorySize/8)throw Error('Catalog directory full')
         index.push({...item,row})
         chunks[row]=encoder.encode(JSON.stringify(item))
