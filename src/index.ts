@@ -1498,7 +1498,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
     if(req.method==='GET'){
         const sorter=await env.COMMUNITY_BUCKET.get('personal/'+user.handle+'/sorter.json')
         if(sorter){const state=await sorter.json<{ranked?:string[];tierAssignments?:Record<string,string>}>();if(Array.isArray(state.ranked))account.favorites=recoverFavoriteRanks(state);if(state.tierAssignments&&typeof state.tierAssignments==='object'&&!Array.isArray(state.tierAssignments))account.songTiers=state.tierAssignments}
-        return json({...account,handle:user.handle,displayName:account.displayName||user.displayName,rankedMatch:user.rankedMatch})
+        return json({...account,handle:user.handle,displayName:account.displayName||user.displayName,rankedMatch:user.rankedMatch,discordLinked:Boolean(user.discordId)})
     }
     if(req.method!=='PATCH')return message(405,'Method not allowed.')
     if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
@@ -1520,7 +1520,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
         if(object){const state=await object.json<Record<string,unknown>>();state.ranked=account.favorites;state.current=null;state.lo=0;state.hi=0;delete state.undo;await env.COMMUNITY_BUCKET.put(key,JSON.stringify(state))}
     }
     await env.COMMUNITY_BUCKET.put('personal/'+user.handle+'/profile.json',JSON.stringify(account),{httpMetadata:{contentType:'application/json'}})
-    return json({...account,handle:user.handle,displayName:account.displayName||user.displayName,rankedMatch:user.rankedMatch})
+    return json({...account,handle:user.handle,displayName:account.displayName||user.displayName,rankedMatch:user.rankedMatch,discordLinked:Boolean(user.discordId)})
 }
 async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):Promise<Response|null>{
     const redirect=(location:string,cookies:string[]=[])=>{
