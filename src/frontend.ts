@@ -458,8 +458,8 @@ border-top:1px solid var(--accent);background:var(--accent);box-shadow:0 -5px 20
 <div class="hero-banner"><img src="${escapeHtml(bannerUrl)}" alt="XX! banner" onerror="this.parentElement.parentElement.style.display='none'"></div>
 </section>
 <main class="shell">
-<section class="page" id="homePage"><div class="page-heading"><h1>Home</h1></div><section class="panel"><h2 id="personalHomeName">Welcome to XX!</h2><p id="personalHomeSummary">Sign in to view your account.</p><div id="personalHomeDetails"></div><div class="form-actions"><button class="button" type="button" id="personalHomeProfile">User</button><button class="button" type="button" id="personalHomeRanked">Ranked</button><button class="button" type="button" id="personalHomeChamp">XX!</button></div></section></section>
-<section class="page hidden" id="userPage"><div class="page-heading"><h1>User</h1></div><section class="panel" id="personalGuest"><button class="button primary" id="personalLogin">Sign in with Discord</button></section><div id="personalContent" class="hidden"><section class="panel"><div class="form-actions"><img id="personalAvatar" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:50%" hidden><div><h2 id="personalName"></h2><p id="personalHandle"></p></div></div><div class="field"><label for="personalAvatarInput">Profile picture</label><input id="personalAvatarInput" type="file" accept="image/png,image/jpeg,image/webp"></div><form id="personalNameForm"><div class="field"><label for="personalNameInput">Display Name</label><input id="personalNameInput" maxlength="48" required></div><button class="button primary" type="submit">Save</button></form><span id="personalStatus" class="status"></span></section><section class="panel"><h2>Song Ranking</h2><div class="form-actions"><button class="button primary" id="songSorterOpen">Song Sorter</button></div><div id="songSorter" class="hidden"><div class="form-actions"><select id="sorterKind"><option value="all">All</option><option value="official">Official</option><option value="custom">Custom</option></select><button class="button" id="sorterStart">Start / Resume</button><button class="button" id="sorterClose">Save & exit</button></div><p id="sorterProgress"></p><div id="sorterPair" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px"></div><div class="form-actions"><button class="button" id="sorterEqual">Both equally</button><button class="button" id="sorterUndo">Undo</button></div></div><div class="form-actions"><select id="personalFavoriteKind"><option value="all">All</option><option value="official">Official</option><option value="custom">Custom</option></select><select id="personalFavoriteSort"><option value="manual">Manual order</option><option value="title">Title A–Z</option></select></div><div id="personalFavorites"></div></section></div></section>
+<section class="page" id="homePage"><div class="page-heading"><h1>Home</h1></div><section class="panel"><h2 id="personalHomeName" class="hidden">Welcome to XX!</h2><p id="personalHomeSummary">Sign in to view your account.</p><div id="userPage"><section class="panel" id="personalGuest"><button class="button primary" id="personalLogin">Sign in with Discord</button></section><div id="personalContent" class="hidden"><section class="panel"><div class="form-actions"><img id="personalAvatar" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:50%" hidden><div><h2 id="personalName"></h2><p id="personalHandle"></p></div></div><button class="button small" type="button" id="personalEditOpen">Edit profile</button><span id="personalStatus" class="status"></span></section><section class="panel"><h2>Song Ranking</h2><div class="form-actions"><button class="button primary" id="songSorterOpen">Song Sorter</button></div><div id="songSorter" class="hidden"><div class="form-actions"><select id="sorterKind"><option value="all">All</option><option value="official">Official</option><option value="custom">Custom</option></select><button class="button" id="sorterStart">Start / Resume</button><button class="button" id="sorterClose">Save & exit</button></div><p id="sorterProgress"></p><div id="sorterPair" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px"></div><div class="form-actions"><button class="button" id="sorterEqual">Both equally</button><button class="button" id="sorterUndo">Undo</button></div></div><div class="form-actions"><select id="personalFavoriteKind"><option value="all">All</option><option value="official">Official</option><option value="custom">Custom</option></select><select id="personalFavoriteSort"><option value="manual">Manual order</option><option value="title">Title A–Z</option></select></div><div id="personalFavorites"></div></section></div></div><div id="personalHomeDetails"></div><div class="form-actions"><button class="button" type="button" id="personalHomeRanked">Ranked</button><button class="button" type="button" id="personalHomeChamp">XX!</button></div></section></section>
+
 <section class="page hidden" id="newsPage">
 <div class="page-heading"><div><h1>Latest updates</h1><p id="postTotal">Community updates</p></div><button class="button primary hidden" id="createPostOpen" type="button">＋ Create post</button></div>
 <div class="filters" id="postFilters">
@@ -493,7 +493,7 @@ ${songPage}
 <section class="panel player-summary hidden" id="myPlayerPanel"><div id="myPlayerContent"></div></section>
 </section>
 <section class="page hidden" id="championshipPage"><div class="page-heading championship-page-heading"><div><h1>Championship</h1></div><div class="championship-heading-actions"><button class="button primary hidden" id="championshipAddEditionOpen" type="button">Add edition</button><select id="championshipYearSelect" class="championship-year-select" aria-label="Championship year"></select></div></div><div class="championship-tabs"><button class="rank-tab active" type="button" data-champ-tab="overview">Overview</button><button class="rank-tab" type="button" data-champ-tab="results">Results</button></div><div id="championshipOverviewTab"><div id="championshipContent"><div class="empty-state">Loading data...</div></div></div><div id="championshipResultsTab" class="hidden"><div id="championshipResultsContent"><div class="empty-state">Loading results...</div></div></div><section class="panel hidden" id="championshipManagement"><div class="panel-heading"><div><h2>Championship Management</h2><p>Manage editions, set lists, song pools, groups and participants.</p></div></div><div id="championshipAdminMount"></div><div class="championship-management-save"><span class="status" id="championshipAdminSaveStatus" role="status"></span><button class="button primary" id="championshipSaveAll" type="button">Save</button></div></section></section>
-<section class="page hidden" id="settingsPage">
+<section class="page hidden" id="settingsPage"><section class="panel hidden" id="personalEditPanel"><h2>Edit profile</h2><div class="field"><label for="personalAvatarInput">Profile picture</label><input id="personalAvatarInput" type="file" accept="image/png,image/jpeg,image/webp"></div><form id="personalNameForm"><div class="field"><label for="personalNameInput">Display Name</label><input id="personalNameInput" maxlength="48" required></div><button class="button primary" type="submit">Save</button></form></section>
 <div class="page-heading"><div><h1>Settings</h1><p>Account and display preferences.</p></div></div>
 <section class="panel"><div class="panel-heading"><div><h2>Appearance</h2><p>Choose the website theme and color.</p></div></div><div class="theme-select-row"><div class="field theme-select-field"><label for="themeSelect">Theme</label><select id="themeSelect" class="theme-select"><option value="light">Light</option><option value="dark">Dark</option><option value="system" selected>System</option></select></div><div class="field theme-select-field"><label for="colorSelect">Color</label><select id="colorSelect" class="theme-select"><option value="default" selected>Default</option><option value="seasonal">Seasonal</option><option value="WINTER">Winter</option><option value="SPRING">Spring</option><option value="FALL">Fall</option><option value="SUMMER">Summer</option><option value="ULTIMATE">Ultimate</option></select></div></div></section>
 ${songSettings}
@@ -515,7 +515,7 @@ ${songSettings}
 <button class="bottom-tab active" type="button" data-page="home"><span class="tab-icon">⌂</span><span>Home</span></button><button class="bottom-tab" type="button" data-page="news"><span class="tab-icon">▤</span><span>News</span></button>
 <button class="bottom-tab" type="button" data-page="songs"><span class="tab-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M8 5v11.2A4 3 0 1 0 10 19V9l10-2v7.2a4 3 0 1 0 2 2.8V2z"/></svg></span><span>Songs</span></button>
 <button class="bottom-tab" type="button" data-page="data"><span class="tab-icon">▥</span><span>Data</span></button>
-<button class="bottom-tab" type="button" data-page="championship"><span class="tab-icon">✦</span><span>XX!</span></button><button class="bottom-tab" type="button" data-page="user"><span class="tab-icon">♙</span><span>User</span></button>
+<button class="bottom-tab" type="button" data-page="championship"><span class="tab-icon">✦</span><span>XX!</span></button>
 <button class="bottom-tab" type="button" data-page="ranked"><span class="tab-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg></span><span>Ranked</span></button>
 <button class="bottom-tab" type="button" data-page="settings"><span class="tab-icon">⚙</span><span>Settings</span></button>
 </nav>
@@ -662,7 +662,7 @@ var champAdminWindow=$('adminChampionshipWindow');if(champAdminWindow){champAdmi
 window.addEventListener('xx-route',()=>{if(currentPage)pageHashes[currentPage]=location.hash;});
 function pushPageRoute(hash){if(location.hash!==hash){history.pushState({},'',hash);window.dispatchEvent(new Event('xx-route'));}}
 function setPage(page,fromHistory=false){
-if(!['home','news','songs','data','championship','user','ranked','settings'].includes(page))page='home';
+if(!['home','news','songs','data','championship','ranked','settings'].includes(page))page='home';
 if(currentPage===page){if(fromHistory){pageHashes[page]=location.hash;applySubroute(page);window.dispatchEvent(new CustomEvent('xx-page',{detail:page}));}return;}
 var previous=currentPage;
 if(previous){pagePositions[previous]=window.scrollY;if(!fromHistory)pageHashes[previous]=location.hash;}
@@ -675,7 +675,7 @@ pageHashes[page]=hash;
 state.page=page;
 $('homePage').classList.toggle('hidden',page!=='home');
 $('newsPage').classList.toggle('hidden',page!=='news');
-$('userPage').classList.toggle('hidden',page!=='user');
+
 $('songsPage').classList.toggle('hidden',page!=='songs');
 $('dataPage').classList.toggle('hidden',page!=='data');
 window.dispatchEvent(new CustomEvent('xx-page',{detail:page}));
@@ -805,6 +805,7 @@ function schedulePersonalSettingsSync(){if(!personalAccount||!state.handle)retur
 window.addEventListener('storage',schedulePersonalSettingsSync);
 function renderPersonalAccount(){
 var a=personalAccount;
+$('personalEditPanel').classList.toggle('hidden',!a);
 $('personalGuest').classList.toggle('hidden',!!a);
 $('personalContent').classList.toggle('hidden',!a);
 if(!a)return;
@@ -854,7 +855,7 @@ $('sorterUndo').onclick=async function(){if(sorterBusy||!sorterState||!sorterSta
 $('personalFavoriteKind').onchange=renderPersonalAccount;
 $('personalFavoriteSort').onchange=renderPersonalAccount;
 $('personalLogin').onclick=()=>location.assign('/auth/discord/login');
-$('personalHomeProfile').onclick=()=>setPage('user');
+$('personalEditOpen').onclick=function(){setPage('settings');$('personalEditPanel').scrollIntoView({block:'start'});};
 $('personalHomeRanked').onclick=()=>setPage('ranked');
 $('personalHomeChamp').onclick=()=>setPage('championship');
 $('personalNameForm').onsubmit=function(e){e.preventDefault();patchPersonalAccount({displayName:$('personalNameInput').value}).then(a=>{setPlayer(a.handle,a.displayName,state.playerData);setStatus($('personalStatus'),'Saved.','success');}).catch(e=>setStatus($('personalStatus'),e.message,'error'));};
@@ -2114,7 +2115,7 @@ updateHeader();
 });
 safeRun('init-page',function(){
 var initialPage=String(location.hash||'').replace('#','').split('/')[0];
-if(['home','news','songs','data','championship','user','ranked','settings'].indexOf(initialPage)===-1)initialPage='home';
+if(['home','news','songs','data','championship','ranked','settings'].indexOf(initialPage)===-1)initialPage='home';
 setPage(initialPage,true);
 });
 safeRun('init-posts',loadPosts);
