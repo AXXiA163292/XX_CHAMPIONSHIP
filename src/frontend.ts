@@ -797,6 +797,10 @@ $('headerLoginForm').addEventListener('submit',startDiscordLogin);
 $('playerLoginForm').addEventListener('submit',startDiscordLogin);
 $('playerLogout').addEventListener('click',()=>{api('/api/auth/logout',{method:'POST'}).then(()=>{state.adminToken='';state.admin=false;clearPlayer();location.reload();}).catch(err=>setStatus($('logoutStatus'),err.message,'error'));});
 var personalAccount=null;
+var personalSettingsTimer=0,personalSettingsSnapshot='';
+function personalDeviceSettings(){var result={};for(var i=0;i<localStorage.length;i++){var key=localStorage.key(i);if(/^(xx[._]|sonolus[._])/.test(key)&&!/token|session|password|player_handle|player_name|cache/i.test(key))result[key]=localStorage.getItem(key);}return result;}
+function restorePersonalDeviceSettings(settings){if(!settings)return;Object.keys(settings).forEach(function(key){if(/^(xx[._]|sonolus[._])/.test(key)&&!/token|session|password|player_handle|player_name|cache/i.test(key)&&typeof settings[key]==='string')localStorage.setItem(key,settings[key]);});}
+setInterval(function(){if(!personalAccount||!state.handle)return;var device=personalDeviceSettings(),snapshot=JSON.stringify(device);if(snapshot===personalSettingsSnapshot)return;personalSettingsSnapshot=snapshot;patchPersonalAccount({settings:{device:device}}).catch(function(){personalSettingsSnapshot='';});},2500);
 function renderPersonalAccount(){
 var a=personalAccount;
 $('personalGuest').classList.toggle('hidden',!!a);
@@ -810,8 +814,10 @@ if(a.customAvatar)$('personalAvatar').src='/api/user/avatar?v='+Date.now();else 
 $('personalHomeName').textContent=a.displayName;
 $('personalHomeSummary').textContent=(a.favorites||[]).length+' favorite songs';
 var list=$('personalFavorites');list.textContent='';
-(a.favorites||[]).forEach(function(song){list.appendChild(make('div','',song));});
+(a.favorites||[]).forEach(function(song,index){var row=make('div','form-actions');row.appendChild(make('span','',song));[['↑',-1],['↓',1],['Remove',0]].forEach(function(action){var b=make('button','button small',action[0]);b.type='button';b.onclick=function(){var items=(personalAccount.favorites||[]).slice();if(action[1]===0)items.splice(index,1);else{var target=index+action[1];if(target<0||target>=items.length)return;var temp=items[target];items[target]=items[index];items[index]=temp;}patchPersonalAccount({favorites:items}).catch(e=>setStatus($('personalStatus'),e.message,'error'));};row.appendChild(b);});list.appendChild(row);});
 }
+window.xxToggleFavorite=function(key){if(!personalAccount){openLoginDialog();return Promise.resolve(false);}var items=(personalAccount.favorites||[]).slice(),index=items.indexOf(key);if(index>=0)items.splice(index,1);else items.push(key);return patchPersonalAccount({favorites:items}).then(()=>index<0);};
+window.xxIsFavorite=function(key){return !!personalAccount&&(personalAccount.favorites||[]).includes(key);};
 function patchPersonalAccount(body){return api('/api/user/account',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(a=>{personalAccount=a;renderPersonalAccount();return a;});}
 $('personalAvatarInput').onchange=async function(){
 var file=this.files&&this.files[0];if(!file)return;
@@ -838,7 +844,7 @@ $('personalNameForm').onsubmit=function(e){e.preventDefault();patchPersonalAccou
 function syncPersonalTheme(){if(personalAccount)patchPersonalAccount({settings:{theme:state.theme,color:state.color}}).catch(e=>console.error(e));}
 $('themeSelect').addEventListener('change',syncPersonalTheme);
 $('colorSelect').addEventListener('change',syncPersonalTheme);
-function loadPersonalAccount(){return api('/api/user/account').then(a=>{personalAccount=a;renderPersonalAccount();setPlayer(a.handle,a.displayName,state.playerData);if(a.settings)applyTheme(a.settings.theme||state.theme,a.settings.color||state.color);}).catch(e=>console.error(e));}
+function loadPersonalAccount(){return api('/api/user/account').then(a=>{personalAccount=a;renderPersonalAccount();setPlayer(a.handle,a.displayName,state.playerData);if(a.settings){restorePersonalDeviceSettings(a.settings.device);applyTheme(a.settings.theme||state.theme,a.settings.color||state.color);}personalSettingsSnapshot=JSON.stringify(personalDeviceSettings());}).catch(e=>console.error(e));}
 function checkAdminSession(){
 return api('/api/auth/session').then(data=>{
 state.admin=!!data.admin;
