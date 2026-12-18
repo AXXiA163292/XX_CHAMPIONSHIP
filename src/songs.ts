@@ -26,7 +26,7 @@ async function csv(sheet: string, options: Fields) {
     const res = await request().catch(request)
     if (!res.ok) throw Error('Sheet '+res.status)
     const source = (await res.text()).replace(/^\uFEFF/,'')
-    if (!source || /^\s*(<|google\.visualization)/.test(source)) throw Error('Unexpected sheet format')
+    if (!source || /^\s*(<|google\.visualization)/.test(source)) throw Error('Unexpected sheet format for '+sheet+' (HTTP '+res.status+', '+(res.headers.get('content-type')||'unknown')+')')
     return parseCSV(source)
 }
 
@@ -160,7 +160,7 @@ export async function buildCatalog(){
         current[d+'TotalNoteCount']=count
         notes.set(id,current)
     }
-    const [names,...rows]=await csv('METADATA_RAW',{})
+    const [names,...rows]=await csv('METADATA_RAW',{range:'A1:ZZ2000'})
     const index:(Fields & {row:number})[]=[],chunks:Uint8Array[]=[]
     const encoder=new TextEncoder()
     for(const [i,row] of rows.entries()){
