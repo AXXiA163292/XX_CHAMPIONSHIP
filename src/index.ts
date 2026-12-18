@@ -1282,7 +1282,23 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         const path = url.pathname.replace(/\/+$/, '') || '/'
 
         if (path.startsWith('/api/preview/v1/') && req.method === 'GET') return previewAsset(path.slice('/api/preview/v1/'.length))
-        if (path === '/api/songs' && req.method === 'GET') return songRoute(url,env.SONOLUS_ASSETS_BUCKET)
+        if (path === '/api/songs' && req.method === 'GET') {
+            const released = new Set<string>()
+            if(url.searchParams.get('kind')==='custom') {
+                try {
+                    const store=await readChampionshipStore(env)
+                    for(const ed of store.editions){
+                        const match=ed.name.match(/\b(WINTER|SPRING|SUMMER|FALL|ULTIMATE)\s+(20\d{2})\b/i)
+                        if(!match)continue
+                        const prefix=({WINTER:'W',SPRING:'P',SUMMER:'S',FALL:'F',ULTIMATE:'U'} as Record<string,string>)[match[1].toUpperCase()]
+                        const finals=ed.periods.finals
+                        const end=Date.parse((prefix==='U'?finals.endsAt:finals.lowerBracket?.endsAt)||'')
+                        if(Number.isFinite(end)&&Date.now()>=end+30*60_000)released.add(prefix+match[2].slice(-2))
+                    }
+                } catch { /* Fail closed for championship charts. */ }
+            }
+            return songRoute(url,env.SONOLUS_ASSETS_BUCKET,id=>released.has(id.slice(0,3).toUpperCase()))
+        }
 
         if (path === '/api/diagnostics' && req.method === 'GET') {
             const suppliedKey = url.search.match(/[?&]key=([^&]*)/)?.[1]
