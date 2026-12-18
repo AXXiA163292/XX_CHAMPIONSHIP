@@ -42,3 +42,19 @@ console.log('Collapsible tier-colored player, continued playback and accessible 
 c.musicStart([keys[0]]);await tick();assert.equal(c.musicCollapsed,true);assert.equal(c.musicPlayer.paused,false)
 c.musicStart(keys);await tick();assert.equal(c.musicCollapsed,false);c.musicClose();
 console.log('Single tracks open reduced and multi-song playlists open expanded: PASS')
+
+// Auxiliary panel expansion must not be included in the playback bar height.
+const barSizes=new Map(),pageSizes=new Map();
+el('musicNowPlaying').style.setProperty=(k,v)=>barSizes.set(k,v);
+el('html').style.setProperty=(k,v)=>pageSizes.set(k,v);
+el('musicExpandedContent').getBoundingClientRect=()=>({height:108});
+el('musicQueuePanel').getBoundingClientRect=()=>({height:360});
+el('musicLyricsPanel').getBoundingClientRect=()=>({height:480});
+c.musicStart(keys);await tick();assert.equal(barSizes.get('--music-expanded-height'),'109px');assert.equal(pageSizes.get('--music-player-height'),'109px');
+c.musicSetPanel('queue');assert.equal(el('musicQueuePanel').inert,false);assert.equal(el('musicLyricsPanel').inert,true);assert.equal(barSizes.get('--music-expanded-height'),'109px');
+c.musicSetPanel('lyrics');assert.equal(el('musicQueuePanel').inert,true);assert.equal(el('musicLyricsPanel').inert,false);assert.equal(barSizes.get('--music-expanded-height'),'109px');assert.equal(pageSizes.get('--music-player-height'),'109px');
+c.musicSetPanel('lyrics');assert.equal(el('musicLyricsPanel').inert,true);assert.equal(barSizes.get('--music-expanded-height'),'109px');c.musicClose();
+assert.ok(html.indexOf('id="musicQueuePanel"')<html.indexOf('id="musicExpandedContent"'));assert.ok(html.indexOf('id="musicLyricsPanel"')<html.indexOf('id="musicExpandedContent"'));
+assert.match(html,/\.music-panel\{position:absolute;left:0;right:0;bottom:100%;display:grid;grid-template-rows:1fr/);
+assert.match(html,/\.music-panel\.hidden\{display:grid!important;grid-template-rows:0fr/);
+console.log('Queue and lyrics animate above a stationary playback bar: PASS')
