@@ -570,7 +570,7 @@ function renderSong(parent,s,row,initial){
   chartIconLink(links,'Download SUS',val('ChartSus'),true)
   if(links.childElementCount)heading.append(links)
   body.append(heading)
-  facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',tier],[custom?'Constant':'39S',Number(String(val('Constant')||'').replace(',','.'))>0?Number(String(val('Constant')).replace(',','.')).toFixed(2):''],['XX!',val('Ranked')&&(modified||base).toFixed(2)]])
+  facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',tier],[custom?'Constant':'39S',Number(String(val('Constant')||'').replace(',','.'))>0?Number(String(val('Constant')).replace(',','.')).toFixed(1):''],['XX!',val('Ranked')&&(modified||base).toFixed(modified?2:1)]])
   data(body,[['Charters',val('Charters')],['Published',val('PublishedAt')],['Likes',val('Likes')],['Comments',custom&&val('Comments')],['Elements',val('Elements_en')||val('Elements')],['Comments',val('Comments_en')||(!custom&&val('Comments'))],['History',val('History_en')||val('History')]])
   const player=make('div');body.append(player)
   destroy=preview(player,s,d,url(row,s.id),audio)
