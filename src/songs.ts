@@ -161,7 +161,7 @@ export async function buildCatalog(){
         notes.set(id,current)
     }
     const [names,...rows]=await csv('METADATA_RAW',{})
-    const index=[],chunks:Uint8Array[]=[]
+    const index:(Fields & {row:number})[]=[],chunks:Uint8Array[]=[]
     const encoder=new TextEncoder()
     for(const [i,row] of rows.entries()){
         const item=record(names,row,false,false)
