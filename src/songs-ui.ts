@@ -122,6 +122,16 @@ html[data-theme="dark"] .sb-chart-difficulty{color:var(--dl)}
 .sb .sb-sonolus{background:#777984;color:#fff}
 .sb-lyrics td{min-width:147px;white-space:pre-line}
 .sb-prose{white-space:pre-line;line-height:1.6}
+.sb-patterns[hidden]{display:none}
+.sb-patterns{border-top:3px solid var(--dc)}
+.sb-pattern-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.sb-pattern-heading h3{margin:0}
+.sb-pattern-note{background:var(--surface2);border-radius:8px;padding:10px;margin-bottom:10px}
+.sb-pattern-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px}
+.sb-pattern-card{background:var(--surface2);border-radius:10px;overflow:hidden;margin:0}
+.sb-pattern-card img{display:block;width:100%;max-height:420px;object-fit:contain}
+.sb-pattern-card figcaption{padding:10px}
+.sb-pattern-card strong{display:block;margin-bottom:4px}
 .sb-preview-box{position:relative;height:clamp(280px,48vw,560px);box-sizing:border-box;background:#10141e;color:#eef3ff;border-radius:10px;overflow:hidden}
 .sb-watch{display:flex;flex-direction:column;padding:0;--sonolus-preview-background:#10141e;--sonolus-preview-accent:#65dccc;--sonolus-preview-button-background:#273345;--sonolus-preview-border:transparent;--sonolus-preview-radius:7px;--sonolus-preview-controls-padding:0;--sonolus-preview-font:12px 'Red Hat Display',sans-serif}
 .sb-watch-viewport{position:relative;flex:1;min-height:0;overflow:hidden}
@@ -518,14 +528,37 @@ async function openSong(s,initial,card,restore=false){
   renderSong(content,song,s.row,initial)
  }catch(error){if(token===view)message(content,'Could not load chart details.',()=>openSong(s,initial,card,true))}
 }
+function renderPatterns(section,s,d){
+ section.replaceChildren();section.hidden=true
+ const notes=s[d+'PatternNotes_en']||s[d+'PatternNotes']||''
+ let entries=[]
+ try{const parsed=JSON.parse(s[d+'Patterns_en']||s[d+'Patterns']||'[]');if(Array.isArray(parsed))entries=parsed.filter(p=>p&&typeof p==='object'&&(safe(p.image)||typeof p.explanation==='string'||typeof p.title==='string'))}catch{}
+ if(!notes&&!entries.length)return
+ section.hidden=false;section.style.setProperty('--dc',colors[d])
+ const heading=make('div','sb-pattern-heading')
+ heading.append(make('h3','','Patterns'),chip(make('span','sb-chip',names[d]+' '+level(s,d)),d));section.append(heading)
+ if(notes)section.append(make('div','sb-pattern-note sb-prose',notes))
+ const grid=make('div','sb-pattern-grid')
+ for(const entry of entries){
+  const card=make('figure','sb-pattern-card'),src=safe(entry.image)
+  if(src){const img=make('img');img.src=src;img.alt=typeof entry.title==='string'?entry.title:'Chart pattern';img.loading='lazy';img.onerror=()=>img.remove();card.append(img)}
+  const caption=make('figcaption','sb-prose')
+  if(typeof entry.title==='string')caption.append(make('strong','',entry.title))
+  if(typeof entry.explanation==='string')caption.append(make('div','',entry.explanation))
+  if(caption.childElementCount)card.append(caption)
+  grid.append(card)
+ }
+ if(grid.childElementCount)section.append(grid)
+}
 function renderSong(parent,s,row,initial){
  const custom=kind==='custom',audio=sound(parent,s)
  const chart=make('section','sb-block'),choices=make('div','sb-diffs'),body=make('div')
  chart.append(make('h3','','Charts'),choices,body);parent.append(chart)
+ const patterns=make('section','sb-block sb-patterns');patterns.hidden=true
  let destroy=()=>{}
  stop=()=>{destroy();audio?.pause()}
  function choose(d){
-  destroy();body.replaceChildren();if(custom)songBanner(s,d)
+  destroy();body.replaceChildren();renderPatterns(patterns,s,d);if(custom)songBanner(s,d)
   for(const button of choices.children)button.setAttribute('aria-pressed',String(button.dataset.d===d))
   const val=k=>s[d+k],tier=val('Judgment_en')||val('Judgment')
   const base=Number(custom?val('Constant'):val('Ranked'))
@@ -556,6 +589,7 @@ function renderSong(parent,s,row,initial){
  if(regions.length){const append=regions.some(r=>r[2]);table(info,append?['Region','Release','APPEND']:['Region','Release'],append?regions:regions.map(r=>r.slice(0,2)),'sb-region-table')}
  lyrics(parent,s)
  if(s.trivia){const list=make('ul','sb-prose');list.style.cssText='list-style:disc;padding-left:1.4em;margin:0';for(const entry of new Set(s.trivia.split('|').map(t=>t.trim()).filter(Boolean))){const li=make('li','',entry);li.style.marginBottom='0.5em';list.append(li)}block(parent,'Trivia').append(list)}
+ parent.append(patterns)
  const links=make('div','sb-actions');addLink(links,'Sekai Viewer',s.sekaiViewerUrl);addLink(links,'Fandom',s.fandomUrl);parent.append(links)
 }
 ${previewScript}
