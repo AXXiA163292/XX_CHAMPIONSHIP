@@ -1,4 +1,3 @@
-import { previewAsset } from './preview-assets.ts'
 import { songRoute, storeCatalog } from './songs.ts'
 import {
     SERVER_TITLE,
@@ -36,6 +35,7 @@ import { readUserDirectory, writeUserDirectory, normalizeUserDirectory } from '.
 import { CHAMPIONSHIP_SPREADSHEET_ID, googleSheetsRequest } from './google-sheets.ts'
 import { calculatePP } from './pp.ts'
 type WorkerEnv = Env & {
+    WATCH_ASSETS?: Fetcher
     COMMUNITY_BUCKET?: R2Bucket
     SONOLUS_ASSETS_BUCKET?: R2Bucket
 }
@@ -1281,7 +1281,18 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         const url = new URL(req.url)
         const path = url.pathname.replace(/\/+$/, '') || '/'
 
-        if (path.startsWith('/api/preview/v1/') && req.method === 'GET') return previewAsset(path.slice('/api/preview/v1/'.length))
+        if (path.startsWith('/watch-runtime/') && ['GET','HEAD'].includes(req.method)) {
+            if(!env.WATCH_ASSETS)return new Response('Watch runtime unavailable',{status:503})
+            const asset=new URL(req.url)
+            asset.pathname=path.slice('/watch-runtime'.length)
+            const response=await env.WATCH_ASSETS.fetch(new Request(asset,req))
+            if(!response.ok)return response
+            const headers=new Headers(response.headers)
+            if(asset.pathname.endsWith('.wasm'))headers.set('Content-Type','application/wasm')
+            if(asset.pathname.endsWith('.js'))headers.set('Content-Type','text/javascript; charset=utf-8')
+            headers.set('X-Content-Type-Options','nosniff')
+            return new Response(response.body,{status:response.status,headers})
+        }
         if (path === '/api/songs' && req.method === 'GET') {
             const released = new Set<string>()
             if(url.searchParams.get('kind')==='custom') {

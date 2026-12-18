@@ -95,14 +95,19 @@ html[data-theme="dark"] .sb-diffs button[data-d],html[data-theme="dark"] .sb-dif
 .sb .sb-sonolus{background:#777984;color:#fff}
 .sb-lyrics td{min-width:147px;white-space:pre-line}
 .sb-prose{white-space:pre-line;line-height:1.6}
-.sb-view{margin:10px 0;background:#121625;color:#fff;border-radius:10px;overflow:hidden}
-.sb-view canvas{display:block;width:100%;height:min(55vh,580px);touch-action:none;cursor:grab}
-.sb-view input{accent-color:#66ead4;cursor:pointer;margin:0}
-.sb-view .sb-actions{padding:0 10px;margin:8px 0}
-.sb-view output{font-variant-numeric:tabular-nums;white-space:nowrap}
-.sb-view:fullscreen{display:flex;flex-direction:column;justify-content:center}
-.sb-view:fullscreen canvas{flex:1;min-height:0}
-.sb-sheet{overflow:auto;max-height:65vh;background:#171c2b}
+.sb-sheet{overflow:auto;max-height:65vh;background:#111722;border-radius:8px}
+.sb-watch{background:#10141e;color:#eef3ff;border-radius:10px;overflow:hidden;padding:0;--sonolus-preview-background:#10141e;--sonolus-preview-accent:#65dccc;--sonolus-preview-button-background:#273345;--sonolus-preview-border:transparent;--sonolus-preview-radius:7px;--sonolus-preview-controls-padding:8px;--sonolus-preview-font:12px 'Red Hat Display',sans-serif}
+.sb-watch-stage{height:clamp(280px,48vw,560px);min-height:0}
+.sb-watch-status{padding:10px;text-align:center;font-size:12px;color:#bdc8db}
+.sb-watch-tools{display:flex;justify-content:flex-end;padding:6px}
+.sb-watch-tools:empty{display:none}
+.sb-watch:fullscreen{display:flex;flex-direction:column;justify-content:center;border-radius:0}
+.sb-watch:fullscreen .sb-watch-stage{flex:1;height:auto}
+.sb-flat-columns{display:flex;align-items:flex-start;gap:3px;padding:4px;width:max-content}
+.sb-flat-column{display:grid;flex:none;color:#d3dbea;text-align:center;font-size:11px;gap:4px}
+.sb-flat-column canvas{display:block}
+.sb-flat-info{display:block;margin:8px 0;font-size:12px;color:var(--muted)}
+.sb-flat-info[hidden]{display:none}
 .sb-sheet img{display:block;max-width:none;transform-origin:center}
 @media(max-width:600px){
 .sb-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -375,6 +380,7 @@ function leave(){
  if(active){window.scrollTo({top:prior,behavior:'instant'});focusCard?.focus({preventScroll:true})}
 }
 async function openSong(s,initial,card){
+ stop();stop=()=>{}
  const token=++view,root=$('Detail')
  if(s.id)history.replaceState(null,'','#songs/'+kind+'/'+encodeURIComponent(s.id))
  if(!$('Browse').classList.contains('hidden'))prior=scrollY
@@ -440,7 +446,7 @@ const sourceMenu=select(make('select'),[['sbuga','Sbuga'],['sekai','Sekai Best']
 window.addEventListener('xx-page',e=>{
  active=e.detail==='songs'
  if(active){const link=location.hash.split('/');const next=link[0]==='#songs'&&['official','custom'].includes(link[1])?link[1]:kind;if(!pools[next])browse(next)}
- else {for(const audio of $('Detail').querySelectorAll('audio,video'))audio.pause()}
+ else {pauseWatchPlayers();for(const audio of $('Detail').querySelectorAll('audio,video'))audio.pause()}
 })
 document.addEventListener('keydown',e=>{if(active&&e.key==='Escape'&&!document.fullscreenElement&&!$('Detail').classList.contains('hidden'))leave()})
 })()

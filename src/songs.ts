@@ -1,6 +1,7 @@
 import { CUSTOM_SHEET_ID, parseCSV, judgmentConstant } from './sheets.ts'
 
 type Fields = Record<string, string>
+type CatalogEntry = {id:string,row:number,[key:string]:string|number}
 const modes = ['ez','nm','hr','ex','ms','ap']
 const summary = new Set([
     'id','displayTitle','title_en','title_jp','romanizedTitle','translatedTitle','jacketUrl',
@@ -78,10 +79,10 @@ async function metadata(custom:boolean, row:number) {
         const columns = names.map((k,i)=>summaryField(k.trim()) ? '`'+column(i)+'`' : '').filter(Boolean)
         const [header,...rows] = await csv(sheet,{tq:'select '+columns.join(',')})
         if (!header.includes('displayTitle')) throw Error('Missing index: '+header[0]?.slice(0,100))
-        const list = rows.map((r,i)=>{
+        const list:CatalogEntry[] = rows.flatMap((r,i)=>{
             const item = record(header,r,custom,false)
-            return item && {...item,row:i+2}
-        }).filter(Boolean)
+            return item ? [{...item,id:item.id,row:i+2}] : []
+        })
         if (!list.length) throw Error('Empty index')
         return list
     }
@@ -102,14 +103,14 @@ async function metadata(custom:boolean, row:number) {
 
 // Some score hosts redirect to their CDN. Never follow a redirect outside these asset hosts.
 const chartHosts = new Set(['storage.sekai.best','sonolus.sekai.best','sonolus.sbuga.com',
-    'sbugaisthemostsbuga.sbuga.com','cdn.sbuga.com','cdn.untitledcharts.com','asset3.pjsekai.moe','asset.pjsekai.moe'])
-async function chartFetch(url:URL, remaining=2):Promise<Response|null> {
+    'sbugaisthemostsbuga.sbuga.com','sbugasbugasbuga.sbuga.com','cdn.sbuga.com','untitledcharts.com','cdn.untitledcharts.com','cdn.sonolus.com','asset3.pjsekai.moe','asset.pjsekai.moe'])
+async function chartFetch(url:URL, remaining=2, range?:string):Promise<Response|null> {
     if (url.protocol!=='https:' || !chartHosts.has(url.hostname) || url.port || url.username || url.password) return null
     try {
-        const response=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(9000)})
+        const response=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(9000),headers:range?{Range:range}:undefined})
         const target=response.headers.get('Location')
         if (target && remaining && response.status>=300 && response.status<400)
-            return chartFetch(new URL(target,url),remaining-1)
+            return chartFetch(new URL(target,url),remaining-1,range)
         if (!response.ok || response.headers.get('Content-Type')?.includes('text/html')) return null
         return response
     } catch { return null }
@@ -124,6 +125,101 @@ async function sonolusData(link:string,field:'cover'|'data'='data') {
         if(field==='cover' && url && !chartHosts.has(new URL(url,endpoint).hostname))console.warn('Unsupported cover source',new URL(url,endpoint).hostname)
         return url ? chartFetch(new URL(url,endpoint)) : null
     } catch { return null }
+}
+
+
+// Resolve the selected level as a complete Sonolus resource set. Never mix a
+// chart from one server with an engine from a different server.
+type WatchResource = {url?:string}
+type WatchItem = Record<string,unknown> & {
+    engine?: WatchItem
+    useDefault?:boolean
+    item?:WatchItem
+}
+const watchFields=['watch','configuration','rom','level','bgm','skinData','skinTexture','particleData','particleTexture','effectData','effectAudio','backgroundImage','backgroundData','backgroundConfiguration'] as const
+type WatchField=typeof watchFields[number]
+type WatchFiles=Partial<Record<WatchField,string>>
+function resourceUrl(raw:unknown,base:URL){
+    try{
+        const value=(raw as WatchResource|undefined)?.url
+        if(!value)return undefined
+        const url=new URL(value,base)
+        if(url.protocol==='https:'&&chartHosts.has(url.hostname)&&!url.username&&!url.password&&!url.port)return url.href
+    }catch{}
+    return undefined
+}
+function watchFiles(item:WatchItem,base:URL):WatchFiles|null{
+    const engine=item.engine
+    if(!engine)return null
+    const pick=(key:string)=>{
+        const use=item['use'+key] as WatchItem|undefined
+        return use?.useDefault===false?use.item:engine[key.toLowerCase()] as WatchItem|undefined
+    }
+    const skin=pick('Skin'),particle=pick('Particle'),effect=pick('Effect'),background=pick('Background')
+    const get=(v:unknown)=>resourceUrl(v,base)
+    const files:WatchFiles={
+        watch:get(engine.watchData),configuration:get(engine.configuration),rom:get(engine.rom),
+        level:get(item.data),bgm:get(item.bgm),skinData:get(skin?.data),skinTexture:get(skin?.texture),
+        particleData:get(particle?.data),particleTexture:get(particle?.texture),
+        effectData:get(effect?.data),effectAudio:get(effect?.audio),
+        backgroundImage:get(background?.image),backgroundData:get(background?.data),backgroundConfiguration:get(background?.configuration)
+    }
+    return files.level&&files.watch&&files.configuration&&files.skinData&&files.skinTexture?files:null
+}
+async function resolveWatch(song:Fields,d:string,custom:boolean,server:string,origin:string):Promise<WatchFiles|null>{
+    const links=custom?[song[d+'LevelLink']]:server==='sekai'?[song[d+'LevelLink'],song[d+'LevelLinkSbuga']]:[song[d+'LevelLinkSbuga'],song[d+'LevelLink']]
+    let silent:WatchFiles|null=null
+    for(const link of new Set(links)){
+        if(!link)continue
+        try{
+            const endpoint=new URL(link.replace(/^sonolus:\/\//,'https://'))
+            if(endpoint.protocol!=='https:'||endpoint.username||endpoint.password||endpoint.port||
+                !['untitledcharts.com','sonolus.sekai.best','sonolus.sbuga.com'].includes(endpoint.hostname)||
+                !/^\/(?:sonolus\/)?levels\/[\w-]+\/?$/.test(endpoint.pathname))continue
+            endpoint.pathname=endpoint.pathname.replace(/^\/levels\//,'/sonolus/levels/').replace(/\/$/,'')
+            endpoint.search='';endpoint.hash=''
+            const key=new Request(origin+'/api/internal/watch-manifest?level='+encodeURIComponent(endpoint.href))
+            const cached=await caches.default.match(key)
+            if(cached){const files=await cached.json<WatchFiles>();if(files.bgm)return files;silent??=files;continue}
+            const response=await chartFetch(endpoint)
+            if(!response)continue
+            const payload=await response.json<{item?:WatchItem}>()
+            if(!payload.item)continue
+            const files=watchFiles(payload.item,endpoint)
+            if(!files)continue
+            // Validate song audio before choosing a provider; a broken BGM must
+            // not prevent the entire preview from opening.
+            if(files.bgm){
+                const audio=await chartFetch(new URL(files.bgm),2,'bytes=0-0')
+                if(audio)await audio.body?.cancel().catch(()=>{})
+                else delete files.bgm
+            }
+            await caches.default.put(key,Response.json(files,{headers:{'Cache-Control':'public,max-age=600'}})).catch(()=>{})
+            if(files.bgm)return files
+            silent??=files
+        }catch{}
+    }
+    return silent
+}
+export function watchSource(files:WatchFiles,request:URL){
+    const src=(field:WatchField)=>{if(!files[field])return undefined;const url=new URL(request);url.searchParams.set('watch',field);return url.pathname+url.search}
+    const atlas=(data:WatchField,texture:WatchField)=>src(data)&&src(texture)?{data:src(data),texture:src(texture)}:undefined
+    return {
+        watch:src('watch'),configuration:src('configuration'),rom:src('rom'),level:src('level'),bgm:src('bgm'),
+        skin:atlas('skinData','skinTexture'),particle:atlas('particleData','particleTexture'),
+        effect:src('effectData')&&src('effectAudio')?{data:src('effectData'),audio:src('effectAudio')}:undefined,
+        background:src('backgroundImage')?{image:src('backgroundImage'),data:src('backgroundData'),configuration:src('backgroundConfiguration')}:undefined
+    }
+}
+async function serveWatch(song:Fields,d:string,custom:boolean,url:URL,field:string){
+    const files=await resolveWatch(song,d,custom,url.searchParams.get('server')||'',url.origin)
+    if(!files)return Response.json({error:'No compatible Sonolus Watch resources for this chart.'},{status:404})
+    if(field==='manifest')return Response.json(watchSource(files,url),{headers:{'Cache-Control':'no-store'}})
+    const target=files[field as WatchField]
+    if(!target)return new Response(null,{status:404})
+    const response=await chartFetch(new URL(target))
+    if(!response?.body)return new Response(null,{status:502})
+    return new Response(response.body,{headers:{'Content-Type':'application/octet-stream','X-Content-Type-Options':'nosniff','Cache-Control':custom?'no-store':'public,max-age=600'}})
 }
 
 // One atomic R2 object. First 64 KiB holds little-endian byte offsets and lengths.
@@ -162,21 +258,21 @@ export async function buildCatalog(){
     }
     // Explicitly include the difficulty columns at the far right of METADATA_RAW.
     const [names,...rows]=await csv('METADATA_RAW',{range:'A1:RH1000'})
-    const index:(Fields & {row:number})[]=[],chunks:Uint8Array[]=[]
+    const index:CatalogEntry[]=[],chunks:Uint8Array[]=[]
     const encoder=new TextEncoder()
     for(const [i,row] of rows.entries()){
         const item=record(names,row,false,false)
         if(!item)continue
         if(i+2>=directorySize/8)throw Error('Catalog directory full')
         const detail=record(names,row,false,true)
-        index.push({...item,...dates.get(item.id),row:i+2})
+        index.push({...item,...dates.get(item.id),id:item.id,row:i+2})
         chunks[i+2]=encoder.encode(JSON.stringify({...detail,...dates.get(item.id),...notes.get(item.id)}))
     }
     // Fandom entries without an assigned game ID are upcoming songs.
     const [fandomHeader,...fandomRows]=await csv('fandom',{})
     const titleKey=(v:string)=>v.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
     const seen=new Set<string>()
-    for(const entry of index)for(const k of ['displayTitle','title_jp','title_en','romanizedTitle','translatedTitle'])if(entry[k])seen.add(titleKey(entry[k]))
+    for(const entry of index)for(const k of ['displayTitle','title_jp','title_en','romanizedTitle','translatedTitle'])if(entry[k])seen.add(titleKey(String(entry[k])))
     for(const source of fandomRows){
         const get=(k:string)=>{const v=source[fandomHeader.indexOf(k)]?.trim()||'';return v==='-'?'':v}
         if(!/^(TBA|TBD)$/i.test(get('id')))continue
@@ -196,7 +292,7 @@ export async function buildCatalog(){
         if(index.some(entry=>entry.id===item.id))continue
         const row=Math.max(2,chunks.length)
         if(row>=directorySize/8)throw Error('Catalog directory full')
-        index.push({...item,row})
+        index.push({...item,id:item.id,row})
         chunks[row]=encoder.encode(JSON.stringify(item))
         seen.add(titleKey(title))
     }
@@ -331,13 +427,15 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
     const cover=url.searchParams.get('cover')==='1'
     if(id.length>128||id&&!row||cover&&(kind!=='official'||!row))return new Response(null,{status:400})
     const chart = url.searchParams.get('chart') || ''
+    const watch = url.searchParams.get('watch') || ''
+    if(watch&&(!chart||!id||cover||watch!=='manifest'&&!watchFields.includes(watch as WatchField)))return new Response(null,{status:400})
     if ((kind!=='official' && kind!=='custom') || !Number.isInteger(row) || row<0 || row===1 || row>10000 ||
         (chart && (!row || !modes.includes(chart)))) return new Response(null,{status:400})
     const key = new Request(url.origin+'/api/songs?v=6&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
     const cache = caches.default
     const visible=(id:string)=>kind!=='custom'||!/^[WPSFU]\d{2}/i.test(id)||championshipVisible?.(id)===true
     try {
-        const hit = kind==='custom'?null:await cache.match(key)
+        const hit = kind==='custom'||watch?null:await cache.match(key)
         if (hit) return hit
         const stored=bucket&&!id?await snapshot(bucket,row,kind==='custom'):null
         if(stored&&!chart&&!cover&&kind!=='custom'){
@@ -352,15 +450,15 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
             if(Array.isArray(data))return Response.json(data.filter(item=>visible(item.id)),{headers:{'Cache-Control':'no-store'}})
             if(!visible(data.id))return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}})
         }
+        if(watch&&!Array.isArray(data))return serveWatch(data,chart,kind==='custom',url,watch)
         let result:Response
         if (cover && !Array.isArray(data))result=await coverFor(data)
         else if (chart && !Array.isArray(data)) {
             const src = data[chart+(kind==='custom'?'ChartData':'ChartSus')]
             const allowed = kind==='custom' ? /^https:\/\/cdn\.untitledcharts\.com\/[a-f0-9/]+$/i
                 : /^https:\/\/asset3\.pjsekai\.moe\/music\/music_score\/[0-9_]+\/(easy|normal|hard|expert|master|append)$/i
-            if (!src || !allowed.test(src)) return new Response(null,{status:404})
-            const candidates = [src]
-            if (kind==='official') {
+            const candidates = src&&allowed.test(src)?[src]:[]
+            if (kind==='official'&&candidates.length) {
                 const [,folder,mode] = new URL(src).pathname.split('/').slice(-3)
                 candidates.unshift('https://storage.sekai.best/sekai-jp-assets/music/music_score/'+folder+'_rip/'+mode+'.txt')
             }
