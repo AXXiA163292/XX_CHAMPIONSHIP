@@ -34,5 +34,15 @@ console.log('Partial favorites ranking, resume tier assignment and removal: PASS
 let progressRoot={tierVersion:1,kind:'all',ranked:[],tierAssignments:{'official:1':'S','official:2':'S','official:3':'A','official:4':'A','official:5':'A'},sessions:{}}
 let progress=ctx.sorterNewSession(progressRoot,'all',Object.keys(progressRoot.tierAssignments));progressRoot.sessions.all=progress;ctx.sorterAdvance(progressRoot,progress);assert.equal(progress.tier,'S');const first=progress.merges.S.left[0],second=progress.merges.S.right[0];ctx.sorterMergeChoice(progressRoot,progress,0);assert.equal(progress.phase,'merge');assert.deepEqual(Array.from(progressRoot.ranked),[first,second]);
 const {recoverFavoriteRanks}=await import('../src/favorite-ranking.ts');assert.deepEqual(recoverFavoriteRanks({...progressRoot,ranked:[]}),[first,second]);assert.deepEqual(recoverFavoriteRanks({...progressRoot,ranked:[second,first]}),[second,first]);
-assert.ok(ctx.sorterSetRank(progressRoot,second,-1));assert.deepEqual(Array.from(progressRoot.ranked),[second,first]);assert.ok(ctx.sorterSetRank(progressRoot,'official:5',0,3));assert.deepEqual(Array.from(progressRoot.ranked),[second,first,'official:5']);while(progress.phase==='merge')ctx.sorterMergeChoice(progressRoot,progress,0);assert.equal(progressRoot.ranked.length,5);assert.deepEqual(Array.from(progressRoot.ranked.slice(0,2)),[second,first]);
-console.log('Live rank positions, old-save recovery and manual reorder/placement: PASS')
+assert.ok(ctx.sorterSetRank(progressRoot,second,-1));assert.deepEqual(Array.from(progressRoot.ranked),[second,first]);assert.equal(ctx.sorterSetRank(progressRoot,'official:5',0,3),false);assert.equal(ctx.sorterSetRank(progressRoot,first,1),false);assert.deepEqual(Array.from(progressRoot.ranked),[second,first]);while(progress.phase==='merge')ctx.sorterMergeChoice(progressRoot,progress,0);assert.equal(progressRoot.ranked.length,5);assert.deepEqual(Array.from(progressRoot.ranked.slice(0,2)),[second,first]);
+console.log('Live rank positions, old-save recovery and adjacent reorder: PASS')
+
+// Swiping must not interrupt playback or persist a preference for a single vocal.
+let stops=0,labels=[],plays=[],preferences=[],trackList=[{id:'one',label:'SEKAI',src:'one'}];
+const playback=vm.createContext({sorterCatalog:new Map([['official:1',{}]]),sorterAudioVersion:0,sorterAudio:null,sorterHeard:new Set(),sorterGetTracks:async()=>trackList,sorterTrackIndex:()=>0,sorterPreferenceKey:k=>k,localStorage:{setItem:(k,v)=>preferences.push([k,v])},sorterUpdateBadge:(k,t)=>labels.push(t),setStatus:()=>{},$:()=>null,Audio:class{constructor(src){this.src=src;}async play(){plays.push(this.src)}pause(){}}});
+playback.sorterStop=()=>{stops++;playback.sorterAudioVersion++};
+vm.runInContext(script.slice(script.indexOf('async function sorterPlay'),script.indexOf('function sorterCard')),playback);
+await playback.sorterPlay('official:1',1);assert.equal(stops,0);assert.equal(plays.length,0);assert.equal(preferences.length,0);
+await playback.sorterPlay('official:1');assert.equal(stops,1);assert.equal(labels.at(-1),null);
+trackList=[...trackList,{id:'two',label:'Virtual Singer',src:'two'}];await playback.sorterPlay('official:1',1);assert.equal(stops,2);assert.equal(plays.at(-1),'two');assert.equal(labels.at(-1).id,'two');
+console.log('Single-vocal swipe no-op, hidden version label, multiple-vocal switch: PASS')
