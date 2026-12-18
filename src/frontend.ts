@@ -800,7 +800,9 @@ var personalAccount=null;
 var personalSettingsTimer=0,personalSettingsSnapshot='';
 function personalDeviceSettings(){var result={};for(var i=0;i<localStorage.length;i++){var key=localStorage.key(i);if(/^(xx[._]|sonolus[._])/.test(key)&&!/token|session|password|player_handle|player_name|cache/i.test(key))result[key]=localStorage.getItem(key);}return result;}
 function restorePersonalDeviceSettings(settings){if(!settings)return;Object.keys(settings).forEach(function(key){if(/^(xx[._]|sonolus[._])/.test(key)&&!/token|session|password|player_handle|player_name|cache/i.test(key)&&typeof settings[key]==='string')localStorage.setItem(key,settings[key]);});}
-setInterval(function(){if(!personalAccount||!state.handle)return;var device=personalDeviceSettings(),snapshot=JSON.stringify(device);if(snapshot===personalSettingsSnapshot)return;personalSettingsSnapshot=snapshot;patchPersonalAccount({settings:{device:device}}).catch(function(){personalSettingsSnapshot='';});},2500);
+function schedulePersonalSettingsSync(){if(!personalAccount||!state.handle)return;clearTimeout(personalSettingsTimer);personalSettingsTimer=setTimeout(function(){if(!personalAccount||!state.handle)return;var device=personalDeviceSettings(),snapshot=JSON.stringify(device);if(snapshot===personalSettingsSnapshot)return;personalSettingsSnapshot=snapshot;patchPersonalAccount({settings:{device:device}}).catch(function(){personalSettingsSnapshot='';});},400);}
+['setItem','removeItem','clear'].forEach(function(method){var original=Storage.prototype[method];Storage.prototype[method]=function(){var result=original.apply(this,arguments);if(this===localStorage)schedulePersonalSettingsSync();return result;};});
+window.addEventListener('storage',schedulePersonalSettingsSync);
 function renderPersonalAccount(){
 var a=personalAccount;
 $('personalGuest').classList.toggle('hidden',!!a);
@@ -841,10 +843,10 @@ $('personalHomeProfile').onclick=()=>setPage('user');
 $('personalHomeRanked').onclick=()=>setPage('ranked');
 $('personalHomeChamp').onclick=()=>setPage('championship');
 $('personalNameForm').onsubmit=function(e){e.preventDefault();patchPersonalAccount({displayName:$('personalNameInput').value}).then(a=>{setPlayer(a.handle,a.displayName,state.playerData);setStatus($('personalStatus'),'Saved.','success');}).catch(e=>setStatus($('personalStatus'),e.message,'error'));};
-function syncPersonalTheme(){if(personalAccount)patchPersonalAccount({settings:{theme:state.theme,color:state.color}}).catch(e=>console.error(e));}
+function syncPersonalTheme(){schedulePersonalSettingsSync();}
 $('themeSelect').addEventListener('change',syncPersonalTheme);
 $('colorSelect').addEventListener('change',syncPersonalTheme);
-function loadPersonalAccount(){return api('/api/user/account').then(a=>{personalAccount=a;renderPersonalAccount();setPlayer(a.handle,a.displayName,state.playerData);if(a.settings){restorePersonalDeviceSettings(a.settings.device);applyTheme(a.settings.theme||state.theme,a.settings.color||state.color);}personalSettingsSnapshot=JSON.stringify(personalDeviceSettings());}).catch(e=>console.error(e));}
+function loadPersonalAccount(){return api('/api/user/account').then(a=>{personalAccount=a;renderPersonalAccount();setPlayer(a.handle,a.displayName,state.playerData);if(a.settings){restorePersonalDeviceSettings(a.settings.device);applyTheme((a.settings.device||{}).xx_theme||a.settings.theme||state.theme,(a.settings.device||{}).xx_color||a.settings.color||state.color);}personalSettingsSnapshot=JSON.stringify(personalDeviceSettings());}).catch(e=>console.error(e));}
 function checkAdminSession(){
 return api('/api/auth/session').then(data=>{
 state.admin=!!data.admin;
