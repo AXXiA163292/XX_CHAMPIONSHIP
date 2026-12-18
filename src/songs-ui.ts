@@ -356,7 +356,7 @@ function tabs(){
   b.setAttribute('aria-pressed',String(diff===d));b.disabled=gallery&&!d;return d?chip(b,d):b
  }))
 }
-$('Gallery').onclick=()=>{gallery=!gallery;if(gallery)diff='ap';tabs();filter()};window.xxRefreshGalleryProgress=()=>{for(const card of $('List').children)card.xxUpdateProgress?.()};
+$('Gallery').onclick=()=>{gallery=!gallery;if(gallery){$('Sort').value='high';if(!diff)diff='ap'}tabs();filter()};window.xxRefreshGalleryProgress=()=>{for(const card of $('List').children)card.xxUpdateProgress?.()};
 function reset(){for(const k of filters){const el=$(k);if(el.tagName==='SELECT')el.selectedIndex=0;else el.value=''}diff='';tabs();filter()}
 async function browse(next){
  const token=++view;kind=next
