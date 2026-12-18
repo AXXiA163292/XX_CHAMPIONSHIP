@@ -10,7 +10,7 @@ globalThis.caches = {default:{
 const file = path=>({url:'/sonolus/repository/'+path})
 function level(host){
     return {item:{
-        data:file('level'),bgm:file('bgm'),
+        data:file('level'),bgm:file('bgm'),preview:file('preview'),
         engine:{name:host==='sonolus.sekai.best'?'next-sekai':'next-rush',watchData:file('watch'),configuration:file('config'),rom:file('rom'),
             skin:{data:file('skin'),texture:file('texture')},
             particle:{data:file('particle'),texture:file('particles')},
@@ -62,6 +62,16 @@ try {
     const rejected=new URL(source.skin.data,url);rejected.searchParams.set('skin','https://invalid.example')
     assert.equal((await songRoute(rejected,official)).status,200)
     assert.ok(fetched.at(-1).endsWith('/customSkin'))
+    const vocalSong=bucket({id:'124',msLevelLinkSbuga:'https://sonolus.sbuga.com/levels/music-124-999-master'})
+    const audio=new URL('https://xx.example/api/songs?kind=official&id=124&row=2&vocalId=123&audioPreview=1')
+    assert.equal((await songRoute(audio,vocalSong)).status,200)
+    assert.ok(fetched.some(x=>x.endsWith('/music-124-123-master')))
+    assert.ok(fetched.at(-1).endsWith('/preview'))
+    audio.searchParams.delete('audioPreview');audio.searchParams.set('audioFull','1')
+    assert.equal((await songRoute(audio,vocalSong)).status,200)
+    assert.ok(fetched.at(-1).endsWith('/bgm'))
+    audio.searchParams.set('audioPreview','1')
+    assert.equal((await songRoute(audio,vocalSong)).status,400)
     const privateSong=bucket({id:'W27001',msPlayLevel:'32',msRankedEligible:'true',msLevelLink:'https://untitledcharts.com/levels/example'})
     assert.equal((await songRoute(request('custom','W27001'),privateSong,()=>false)).status,404)
     const publicSong=bucket({id:'60001',msPlayLevel:'32',msRankedEligible:'true',msLevelLink:'https://untitledcharts.com/levels/example'})

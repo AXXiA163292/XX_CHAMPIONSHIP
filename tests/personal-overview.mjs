@@ -3,3 +3,22 @@ import vm from 'node:vm';
 import {renderSitePage,DEFAULT_SITE_CONFIG} from '../src/frontend.ts';
 import {songSearchScript} from '../src/song-search.ts';
 const html=renderSitePage({base:'https://test.invalid',config:DEFAULT_SITE_CONFIG,hasSocialCard:false,hasIcon:false});const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);for(const script of scripts)new vm.Script(script);const script=scripts.find(s=>s.includes('function favoriteOverviewRows'));const context=vm.createContext({window:{},sorterCatalog:new Map()});vm.runInContext(songSearchScript,context);vm.runInContext(script.slice(script.indexOf('function sorterIdentity'),script.indexOf('var sorterTiers='))+script.slice(script.indexOf('function favoriteHasChart'),script.indexOf('function favoriteVersionText'))+script.slice(script.indexOf('function scoreLevel'),script.indexOf('function personalScoreSearch')),context);assert.equal(context.favoriteHasChart({msPlayLevel:'31'}),true);assert.equal(context.favoriteHasChart({MASTERPlayLevel:'31'}),false);let keys=['official:1:Z','official:2:A','custom:3:C'];for(const key of keys)context.sorterCatalog.set(key,{song:{displayTitle:key.split(':')[2]}});let overview=context.favoriteOverviewRows(keys,['custom:3:old-title','official:1:Z','custom:removed:Not eligible'],'all');assert.deepEqual(JSON.parse(JSON.stringify(overview)),[{key:keys[2],position:1},{key:keys[0],position:2},{key:keys[1],position:null}]);assert.equal(context.favoriteOverviewRows(keys,['custom:3:C'],'official')[0].position,null);let scores=[{displayTitle:'Low',msPlayLevel:'28'},{displayTitle:'Highest append',msPlayLevel:'30',apPlayLevel:'35'},{displayTitle:'Master plus',msPlayLevel:'30',msIsPlus:'true'}];assert.deepEqual(Array.from(context.scorePickerRows(scores,'','').map(r=>r.song.displayTitle)),['Highest append','Master plus','Low']);assert.deepEqual(Array.from(context.scorePickerRows(scores,'','ms').map(r=>r.song.displayTitle)),['Master plus','Highest append','Low']);assert.ok(!script.includes('sorter-version-buttons'));assert.ok(html.includes('id="ppResultGrade"'));assert.ok(html.includes('class="personal-score-tools"'));console.log('Ranking overview includes unranked rows, actual ranked numbers, difficulty ordering and rendered UI: PASS');
+
+// A hold plays full audio once, a tap plays the preview, and a scroll plays neither.
+let time=0,calls=[],jacket={}
+const gesture=vm.createContext({Date:{now:()=>time},favoritePlay:(key,full)=>calls.push([key,full])})
+vm.runInContext(script.slice(script.indexOf('function favoriteBindJacket'),script.indexOf('function favoriteCard')),gesture)
+gesture.favoriteBindJacket(jacket,'official:1')
+const pointer={button:0,pointerId:1,clientX:0,clientY:0}
+jacket.onpointerdown(pointer);time=100;jacket.onpointerup(pointer);jacket.onclick();assert.deepEqual(calls,[['official:1',false]])
+jacket.onpointerdown(pointer);time=700;jacket.onpointerup(pointer);jacket.onclick();assert.deepEqual(calls,[['official:1',false],['official:1',true]])
+jacket.onpointerdown(pointer);jacket.onpointermove({...pointer,clientY:40});jacket.onpointercancel();jacket.onclick();assert.equal(calls.length,2)
+assert.ok(html.includes('#personalFavorites:not(.favorite-editing){grid-template-columns:repeat(4,minmax(0,1fr))'))
+assert.ok(script.includes("link.href=favoriteSongLink(key)"))
+const audio=vm.createContext({URL})
+vm.runInContext(script.slice(script.indexOf('function sorterVersionType'),script.indexOf('function sorterDefault'))+script.slice(script.indexOf('function favoriteAudioUrl'),script.indexOf('async function favoritePlay')),audio)
+const voice={id:'vocal:123',type:'sekai',label:'SEKAI · Test',src:'/api/songs?audioPreview=1&vocalId=123'}
+const item={kind:'official',song:{id:1,row:2},audioDetail:{v01url:'https://example.test/full.mp3',v01version:'SEKAI full',v01label:'Test',v02url:'https://example.test/menu.mp3',v02version:'SEKAI full menu',v02label:'Test'}}
+assert.deepEqual(Array.from(audio.favoriteFullSources(item,voice)),['https://example.test/full.mp3','/api/songs?audioFull=1&vocalId=123'])
+assert.deepEqual(Array.from(audio.favoriteFullSources({...item,audioDetail:{}},voice)),['/api/songs?audioFull=1&vocalId=123'])
+console.log('Four-column cards, tap/hold gestures and selected-vocal audio sources: PASS')

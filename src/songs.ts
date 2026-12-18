@@ -117,12 +117,12 @@ async function chartFetch(url:URL, remaining=2, range?:string):Promise<Response|
         return response
     } catch { return null }
 }
-async function sonolusData(link:string,field:'cover'|'data'|'preview'='data') {
+async function sonolusData(link:string,field:'cover'|'data'|'preview'|'bgm'='data') {
     if (!/^https:\/\/sonolus\.(?:sekai\.best|sbuga\.com)\/levels\/[\w-]+\/?$/.test(link)) return null
     try {
         const endpoint=new URL(link.replace('/levels/','/sonolus/levels/'))
         const res=await chartFetch(endpoint)
-        const level=await res?.json() as {item?:Partial<Record<'cover'|'data'|'preview',{url?:string}>>}
+        const level=await res?.json() as {item?:Partial<Record<'cover'|'data'|'preview'|'bgm',{url?:string}>>}
         const url=level?.item?.[field]?.url
         if(field==='cover' && url && !chartHosts.has(new URL(url,endpoint).hostname))console.warn('Unsupported cover source',new URL(url,endpoint).hostname)
         return url ? chartFetch(new URL(url,endpoint)) : null
@@ -633,23 +633,25 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
     if(id.length>128||id&&!row||cover&&(kind!=='official'||!row))return new Response(null,{status:400})
     const chart = url.searchParams.get('chart') || ''
     const audioPreview=url.searchParams.get('audioPreview')==='1'
+    const audioFull=url.searchParams.get('audioFull')==='1'
+    if(audioPreview&&audioFull)return new Response(null,{status:400})
     const sorterVocals=url.searchParams.get('sorterVocals')==='1'
     const vocalId=url.searchParams.get('vocalId')||''
-    if(vocalId&&(!audioPreview||!/^\d{1,9}$/.test(vocalId)))return new Response(null,{status:400})
-    if((audioPreview||sorterVocals)&&(kind!=='official'||!id||!row||cover||chart))return new Response(null,{status:400})
+    if(vocalId&&(!audioPreview&&!audioFull||!/^\d{1,9}$/.test(vocalId)))return new Response(null,{status:400})
+    if((audioPreview||audioFull||sorterVocals)&&(kind!=='official'||!id||!row||cover||chart))return new Response(null,{status:400})
     const watch = url.searchParams.get('watch') || ''
     const preview = url.searchParams.get('preview') || ''
     if(preview&&(preview!=='1'||kind!=='custom'||!chart||!id||watch||cover))return new Response(null,{status:400})
     if(watch&&(!chart||!id||cover||watch!=='manifest'&&!watchFields.includes(watch as WatchField)))return new Response(null,{status:400})
     if ((kind!=='official' && kind!=='custom') || !Number.isInteger(row) || row<0 || row===1 || row>10000 ||
         (chart && (!row || !modes.includes(chart)))) return new Response(null,{status:400})
-    const key = new Request(url.origin+'/api/songs?v=11&sorterVocals='+Number(sorterVocals)+'&vocalId='+encodeURIComponent(vocalId)+'&audioPreview='+Number(audioPreview)+'&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
+    const key = new Request(url.origin+'/api/songs?v=11'+(audioFull?'&audioFull=1':'')+'&sorterVocals='+Number(sorterVocals)+'&vocalId='+encodeURIComponent(vocalId)+'&audioPreview='+Number(audioPreview)+'&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
     const cache = caches.default
     const visible=(id:string)=>kind!=='custom'||!/^[WPSFU]\d{2}/i.test(id)||championshipVisible?.(id)===true
     try {
         if(url.searchParams.get('patterns')==='1'){
             const q=url.searchParams.get('query')||'',d=url.searchParams.get('difficulty')||'',offset=Number(url.searchParams.get('offset')||0)
-            if(!bucket||row||id||cover||chart||watch||preview||audioPreview||sorterVocals||q.length>160||d&&!modes.includes(d)||!Number.isInteger(offset)||offset<0)return new Response(null,{status:400})
+            if(!bucket||row||id||cover||chart||watch||preview||audioPreview||audioFull||sorterVocals||q.length>160||d&&!modes.includes(d)||!Number.isInteger(offset)||offset<0)return new Response(null,{status:400})
             const payload=await bucket.get(catalogKey(kind==='custom'))
             if(!payload)return new Response(null,{status:503})
             return Response.json(await searchPatterns(await payload.arrayBuffer(),kind==='custom',visible,q,url.searchParams.get('lyrics')==='1',d,offset),{headers:{'Cache-Control':'no-store'}})
@@ -657,7 +659,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
         const hit = kind==='custom'||watch||preview?null:await cache.match(key)
         if (hit) return hit
         const stored=bucket&&!id?await snapshot(bucket,row,kind==='custom'):null
-        if(stored&&!row&&!chart&&!cover&&!audioPreview&&kind!=='custom'){
+        if(stored&&!row&&!chart&&!cover&&!audioPreview&&!audioFull&&kind!=='custom'){
             const response=new Response(stored.body,{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=300'}})
             await cache.put(key,response.clone()).catch(()=>{})
             return response
@@ -675,11 +677,11 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
             if(!ranked||!visible(ranked.id)||chart&&!ranked[chart+'RankedEligible'])return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}})
             data=ranked
         }
-        if(audioPreview&&!Array.isArray(data)){
+        if((audioPreview||audioFull)&&!Array.isArray(data)){
             for(const mode of ['ms','ex','ap','hr','nm','ez']){
                 let link=data[mode+'LevelLinkSbuga'];if(!link)continue
                 if(vocalId){const match=link.match(/^(https:\/\/sonolus\.sbuga\.com\/levels\/[\w-]+-\d+)-\d+(-(easy|normal|hard|expert|master|append)\/?$)/i);if(!match)continue;link=match[1]+'-'+vocalId+match[2]}
-                const audio=await sonolusData(link,'preview')
+                const audio=await sonolusData(link,audioFull?'bgm':'preview')
                 if(audio?.body){const result=new Response(audio.body,{headers:{'Content-Type':'audio/mpeg','Cache-Control':'public, max-age=86400'}});await cache.put(key,result.clone()).catch(()=>{});return result}
             }
             return new Response(null,{status:404})
