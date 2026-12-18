@@ -655,13 +655,20 @@ function applyTheme(theme,color){if(!['light','dark','system'].includes(theme))t
 $('themeSelect').addEventListener('change',function(){applyTheme(this.value,state.color);});$('colorSelect').addEventListener('change',function(){applyTheme(state.theme,this.value);});
 if(window.matchMedia)window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',function(){if(state.theme==='system')applyTheme('system',state.color);});
 
-var champAdminWindow=$('adminChampionshipWindow');if(champAdminWindow){champAdminWindow.classList.remove('admin-window','hidden');$('championshipAdminMount').appendChild(champAdminWindow);}var createEditionButton=$('champEditionNew');if(createEditionButton){createEditionButton.textContent='Add edition';createEditionButton.className='button primary';champAdminWindow.appendChild(createEditionButton);createEditionButton.addEventListener('click',createChampionshipEdition);}function createChampionshipEdition(){if(!state.admin){setStatus($('championshipAdminStatus'),'Administrator access required.','error');return;}var season=prompt('Edition type: WINTER, SPRING, SUMMER, FALL or ULTIMATE');if(!season)return;season=season.trim().toUpperCase();if(!['WINTER','SPRING','SUMMER','FALL','ULTIMATE'].includes(season)){setStatus($('championshipAdminStatus'),'Choose Winter, Spring, Summer, Fall or Ultimate.','error');return;}var year=prompt('Edition year, for example 2027');if(!year||!/^20\\d{2}$/.test(year.trim())){setStatus($('championshipAdminStatus'),'Enter a year from 2000 to 2099.','error');return;}year=year.trim();champCardEditCode='';champCardEditSnapshot=null;var name=season+' '+year,match=name.match(/^(WINTER|SPRING|SUMMER|FALL|ULTIMATE)\\s+(20\\d{2})$/i),prefix=match?({WINTER:'W',SPRING:'P',SUMMER:'S',FALL:'F',ULTIMATE:'U'}[match[1].toUpperCase()]+year.slice(-2)):('X'+year.slice(-2)),code=prefix;if(champStore.editions.some(function(ed){return ed.code===code;})){var suffix=1;while(champStore.editions.some(function(ed){return ed.code===prefix+'-'+suffix;}))suffix++;code=prefix+'-'+suffix;}var previousCode=$('champEditionSelect').value,created=blankEdition(code,name);champStore.editions.push(created);markChampionshipDraftDirty();syncEditionSelect();$('champEditionSelect').value=code;fillEditionFields();setStatus($('championshipAdminStatus'),'Saving '+name+'...','info');saveChampStore('Edition created.').then(function(){syncEditionSelect();$('champEditionSelect').value=code;fillEditionFields();state.championshipYear=championshipYearOf(created);renderChampionship();renderPublicChampResults();renderChampResults();setStatus($('championshipAdminStatus'),name+' created and saved.','success');}).catch(function(error){champStore.editions=champStore.editions.filter(function(ed){return ed!==created;});syncEditionSelect();$('champEditionSelect').value=previousCode;fillEditionFields();setStatus($('championshipAdminStatus'),error.message||'Could not create edition.','error');});}var pagePositions={},pageHashes={},visitedPages={},currentPage='';function setPage(page){
+var champAdminWindow=$('adminChampionshipWindow');if(champAdminWindow){champAdminWindow.classList.remove('admin-window','hidden');$('championshipAdminMount').appendChild(champAdminWindow);}var createEditionButton=$('champEditionNew');if(createEditionButton){createEditionButton.textContent='Add edition';createEditionButton.className='button primary';champAdminWindow.appendChild(createEditionButton);createEditionButton.addEventListener('click',createChampionshipEdition);}function createChampionshipEdition(){if(!state.admin){setStatus($('championshipAdminStatus'),'Administrator access required.','error');return;}var season=prompt('Edition type: WINTER, SPRING, SUMMER, FALL or ULTIMATE');if(!season)return;season=season.trim().toUpperCase();if(!['WINTER','SPRING','SUMMER','FALL','ULTIMATE'].includes(season)){setStatus($('championshipAdminStatus'),'Choose Winter, Spring, Summer, Fall or Ultimate.','error');return;}var year=prompt('Edition year, for example 2027');if(!year||!/^20\\d{2}$/.test(year.trim())){setStatus($('championshipAdminStatus'),'Enter a year from 2000 to 2099.','error');return;}year=year.trim();champCardEditCode='';champCardEditSnapshot=null;var name=season+' '+year,match=name.match(/^(WINTER|SPRING|SUMMER|FALL|ULTIMATE)\\s+(20\\d{2})$/i),prefix=match?({WINTER:'W',SPRING:'P',SUMMER:'S',FALL:'F',ULTIMATE:'U'}[match[1].toUpperCase()]+year.slice(-2)):('X'+year.slice(-2)),code=prefix;if(champStore.editions.some(function(ed){return ed.code===code;})){var suffix=1;while(champStore.editions.some(function(ed){return ed.code===prefix+'-'+suffix;}))suffix++;code=prefix+'-'+suffix;}var previousCode=$('champEditionSelect').value,created=blankEdition(code,name);champStore.editions.push(created);markChampionshipDraftDirty();syncEditionSelect();$('champEditionSelect').value=code;fillEditionFields();setStatus($('championshipAdminStatus'),'Saving '+name+'...','info');saveChampStore('Edition created.').then(function(){syncEditionSelect();$('champEditionSelect').value=code;fillEditionFields();state.championshipYear=championshipYearOf(created);renderChampionship();renderPublicChampResults();renderChampResults();setStatus($('championshipAdminStatus'),name+' created and saved.','success');}).catch(function(error){champStore.editions=champStore.editions.filter(function(ed){return ed!==created;});syncEditionSelect();$('champEditionSelect').value=previousCode;fillEditionFields();setStatus($('championshipAdminStatus'),error.message||'Could not create edition.','error');});}var pagePositions={},pageHashes={},visitedPages={},currentPage='';history.scrollRestoration='manual';
+window.addEventListener('xx-route',()=>{if(currentPage)pageHashes[currentPage]=location.hash;});
+function pushPageRoute(hash){if(location.hash!==hash){history.pushState({},'',hash);window.dispatchEvent(new Event('xx-route'));}}
+function setPage(page,fromHistory=false){
 if(!['home','songs','championship','ranked','settings'].includes(page))page='home';
-if(currentPage===page)return;
-if(currentPage){pagePositions[currentPage]=window.scrollY;pageHashes[currentPage]=location.hash;}
+if(currentPage===page){if(fromHistory){pageHashes[page]=location.hash;applySubroute(page);window.dispatchEvent(new CustomEvent('xx-page',{detail:page}));}return;}
+var previous=currentPage;
+if(previous){pagePositions[previous]=window.scrollY;if(!fromHistory)pageHashes[previous]=location.hash;}
 var firstVisit=!visitedPages[page];visitedPages[page]=true;currentPage=page;
-if(pageHashes[page])history.replaceState(null,'',pageHashes[page]);
-else if(!location.hash.startsWith('#'+page+'/'))history.replaceState(null,'','#'+page);
+var hash=fromHistory?location.hash:(pageHashes[page]||'#'+page);
+if(!hash||hash.split('/')[0]!=='#'+page)hash='#'+page;
+if(!previous||fromHistory){if(location.hash!==hash)history.replaceState(history.state||{},'',hash);}
+else if(location.hash!==hash)history.pushState({},'',hash);
+pageHashes[page]=hash;
 state.page=page;
 $('homePage').classList.toggle('hidden',page!=='home');
 $('songsPage').classList.toggle('hidden',page!=='songs');
@@ -676,12 +683,39 @@ if(state.handle)loadPlayerProfile();
 }
 if(page==='championship'&&firstVisit)openChampionshipTab();
 if(page==='settings'&&state.admin&&firstVisit)loadAdminDashboard();
-if(page!=='songs'||!location.hash.startsWith('#songs/'))history.replaceState(null,'','#'+page);
+applySubroute(page);
 window.scrollTo({top:pagePositions[page]||0,behavior:'instant'});
 }
 document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>{
 setPage(b.getAttribute('data-page'));
 }));
+function applySubroute(page){
+ var sub=location.hash.split('/')[1];
+ if(page==='ranked'){var tab=['leaderboard','performances','calculator'].includes(sub)?sub:'leaderboard';if(state.rankTab!==tab)setRankTab(tab);}
+ if(page==='championship'){var tab=sub==='results'?'results':'overview';var button=document.querySelector('[data-champ-tab="'+tab+'"]');if(button&&!button.classList.contains('active'))setChampTab(tab);}
+}
+// Native dialogs also get history entries, so Android Back closes a popup first.
+var dialogs=Array.from(document.querySelectorAll('dialog[id]')),restoringDialogs=false;
+for(const dialog of dialogs){
+ const nativeShow=dialog.showModal.bind(dialog);
+ dialog.showModal=function(){
+  var wasOpen=this.open;nativeShow();
+  if(!wasOpen&&!restoringDialogs){var stack=Array.isArray(history.state?.xxDialogs)?history.state.xxDialogs:[];history.pushState({...history.state,xxDialogs:[...stack,this.id]},'',location.href);}
+ };
+ dialog.addEventListener('close',function(){
+  var stack=history.state?.xxDialogs||[];
+  if(!restoringDialogs&&stack[stack.length-1]===this.id&&!this.open)history.back();
+ });
+}
+window.addEventListener('popstate',()=>{
+ var wanted=history.state?.xxDialogs||[];
+ restoringDialogs=true;
+ for(const d of dialogs.slice().reverse())if(d.open&&!wanted.includes(d.id))d.close();
+ for(const id of wanted){var d=document.getElementById(id);if(d&&!d.open)d.showModal();}
+ restoringDialogs=false;
+ var page=location.hash.slice(1).split('/')[0];setPage(page,true);
+});
+
 
 function buildWatermarkText(label){
 var base=String(label||'').trim();
@@ -1411,7 +1445,7 @@ if(tab!=='calculator')loadRanking();
 }
 $('rankTabs').addEventListener('click',e=>{
 var b=e.target.closest('[data-rank-tab]');
-if(b)setRankTab(b.getAttribute('data-rank-tab'));
+if(b){var tab=b.getAttribute('data-rank-tab');if(tab!==state.rankTab){pushPageRoute('#ranked/'+tab);setRankTab(tab);}}
 });
 
 
@@ -1841,7 +1875,7 @@ function renderChampResults(edOverride,rootOverride){var ed=edOverride||resultsE
 function preserveChampionshipResolvedMetadata(targetEditions,publicEditions){var cached=new Map();function collect(value){if(!value||typeof value!=='object')return;if(Array.isArray(value)){value.forEach(collect);return;}if(value.id&&value.url)cached.set(String(value.id)+'|'+String(value.url),value);Object.keys(value).forEach(function(key){collect(value[key]);});}function apply(value){if(!value||typeof value!=='object')return;if(Array.isArray(value)){value.forEach(apply);return;}if(value.id&&value.url){var source=cached.get(String(value.id)+'|'+String(value.url));if(source)['title','artists','author','difficulty','rating','description','noteCount','jacketUrl','previewUrl','alternateCharts'].forEach(function(key){if((value[key]===undefined||value[key]===null||value[key]==='')&&source[key]!==undefined)value[key]=source[key];});}Object.keys(value).forEach(function(key){apply(value[key]);});}collect(publicEditions||[]);apply(targetEditions||[]);return targetEditions;}
 function champEditSessionOpen(){return hasUnsavedChampionshipChanges()||!!champCardEditCode||!!champResultsEditCode;}function loadChampionshipAdmin(){if(!state.admin||!state.adminToken)return Promise.reject(new Error('Administrator login required.'));if(champEditSessionOpen()){setStatus($('championshipAdminStatus'),'Unsaved edits kept. Save them before reloading data data.','error');return Promise.resolve(champStore);}var requestVersion=++champAdminLoadVersion;return champSaveQueue.catch(function(){}).then(function(){if(champEditSessionOpen())return champStore;return api('/api/admin/championship');}).then(function(data){if(requestVersion!==champAdminLoadVersion||champEditSessionOpen())return champStore;if(!data||!Array.isArray(data.editions))throw new Error('The Championship store returned an invalid editions list.');champStore=data;champSavedRevision=champDraftRevision;champStoreLoaded=true;syncEditionSelect();syncChampResultsEdition();state.championships=champStore.editions;renderPublicChampResults();setStatus($('championshipAdminStatus'),'Editions loaded from Championship storage.','success');return data;}).catch(err=>{setStatus($('championshipAdminStatus'),err.message||'Could not load editions from Championship storage.','error');throw err;});}$('championshipAddEditionOpen').addEventListener('click',function(){var button=this;checkAdminSession().then(function(ok){if(!ok){openLoginDialog();setStatus($('headerLoginStatus'),'Administrator login required to add an edition.','error',0);return;}return loadChampionshipAdmin().then(function(){createChampionshipEdition();}).catch(function(err){if(!state.admin){openLoginDialog();setStatus($('headerLoginStatus'),'Administrator session expired. Log in again.','error',0);}else setStatus($('championshipAdminStatus'),err.message||'Could not load editions.','error',0);});}).catch(function(err){openLoginDialog();setStatus($('headerLoginStatus'),err.message||'Administrator login required.','error',0);});});
 $('champEditionWorkspace').addEventListener('click',function(e){var heading=e.target.closest('.admin-editor-block.collapsible > h4');if(!heading||!this.contains(heading))return;e.preventDefault();e.stopPropagation();heading.parentElement.classList.toggle('editing');});
-$('champEditionSelect').addEventListener('change',function(){syncParticipantEditionSelect();fillEditionFields();syncUserSelects();renderChampParticipants();renderChampResults();document.querySelectorAll('#champEditionWorkspace .admin-editor-block.editing').forEach(x=>x.classList.remove('editing'));});$('champParticipantEdition').addEventListener('change',function(){syncUserSelects();renderChampParticipants();renderChampResults();});document.querySelectorAll('[data-champ-tab]').forEach(function(button){button.addEventListener('click',function(){if(this.classList.contains('active'))return;var tab=this.dataset.champTab;document.querySelectorAll('[data-champ-tab]').forEach(x=>x.classList.toggle('active',x===this));$('championshipOverviewTab').classList.toggle('hidden',tab!=='overview');$('championshipResultsTab').classList.toggle('hidden',tab!=='results');openChampionshipTab();});});$('champParticipantUser').addEventListener('change',function(){var ed=participantEdition(),p=ed&&(ed.participants||[]).find(x=>x.handle===this.value);$('champParticipantGroup').value=p?p.groupId||'':'';$('champParticipantBracket').value=p?p.finalsBracket||'':'';});
+$('champEditionSelect').addEventListener('change',function(){syncParticipantEditionSelect();fillEditionFields();syncUserSelects();renderChampParticipants();renderChampResults();document.querySelectorAll('#champEditionWorkspace .admin-editor-block.editing').forEach(x=>x.classList.remove('editing'));});$('champParticipantEdition').addEventListener('change',function(){syncUserSelects();renderChampParticipants();renderChampResults();});function setChampTab(tab){document.querySelectorAll('[data-champ-tab]').forEach(x=>x.classList.toggle('active',x.dataset.champTab===tab));$('championshipOverviewTab').classList.toggle('hidden',tab!=='overview');$('championshipResultsTab').classList.toggle('hidden',tab!=='results');openChampionshipTab();}document.querySelectorAll('[data-champ-tab]').forEach(function(button){button.addEventListener('click',function(){if(this.classList.contains('active'))return;var tab=this.dataset.champTab;pushPageRoute('#championship/'+tab);setChampTab(tab);});});$('champParticipantUser').addEventListener('change',function(){var ed=participantEdition(),p=ed&&(ed.participants||[]).find(x=>x.handle===this.value);$('champParticipantGroup').value=p?p.groupId||'':'';$('champParticipantBracket').value=p?p.finalsBracket||'':'';});
 $('champEditionName').addEventListener('change',function(){var ed=selectedEdition();if(ed&&this.value.trim()){ed.name=this.value.trim();markChampionshipDraftDirty();}fillEditionFields();});$('champEditionTheme').addEventListener('change',function(){var ed=selectedEdition();if(ed){ed.theme=this.value.trim();markChampionshipDraftDirty();}fillEditionFields();});['champSpotStart','champSpotEnd','champQualStart','champQualEnd','champGroupPhaseStart','champFinalDate'].forEach(function(id){$(id).addEventListener('change',function(){applyChampPanelDate(id);markChampionshipDraftDirty();});});$('championshipSaveAll').addEventListener('click',function(){saveChampionshipAll();});
 
 $('champGroupAdd').addEventListener('click',function(){var ed=selectedEdition(),id=$('champGroupId').value.trim().toUpperCase();if(!ed||!/^(?:[A-Z]|XX!L?)$/.test(id)){setStatus($('championshipAdminStatus'),'Enter a group letter.','error');return;}ed.groups=ed.groups||[];if(ed.groups.some(g=>g.id===id)){setStatus($('championshipAdminStatus'),'Group letter already exists.','error');return;}var startsAt=nextChampionshipGroupStart(ed);if(!startsAt){setStatus($('championshipAdminStatus'),'Set the Qualification end date before adding the first group.','error');return;}if(!startsAt){setStatus($('championshipAdminStatus'),'Could not determine the group date.','error');return;}var period={startsAt:startsAt,endsAt:startsAt};ed.groups.push({id:id,name:'Group '+id,set:'A',period:period});ed.periods.groups=ed.periods.groups||{};ed.periods.groups[id]=period;$('champGroupId').value='';$('champGroupDate').value='';syncUserSelects();renderChampGroups();markChampionshipDraftDirty();});
@@ -2083,7 +2117,7 @@ updateHeader();
 safeRun('init-page',function(){
 var initialPage=String(location.hash||'').replace('#','').split('/')[0];
 if(['home','songs','championship','ranked','settings'].indexOf(initialPage)===-1)initialPage='home';
-setPage(initialPage);
+setPage(initialPage,true);
 });
 safeRun('init-posts',loadPosts);
 safeRun('init-admin',function(){

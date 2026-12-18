@@ -83,6 +83,7 @@ const r2={
 }
 const endpoint=new URL('https://xx.example/api/songs?kind=custom&row=2&id=W27001&chart=ms&preview=1')
 const listing=await (await previewJobs(r2)).json()
+assert.equal(listing.version,2)
 assert.equal(listing.jobs.length,1)
 assert.equal(listing.jobs[0].source,custom.msChartData)
 assert.equal((await songRoute(endpoint,r2,()=>true)).status,404)
@@ -96,4 +97,4 @@ assert.equal(image.status,200)
 assert.equal(image.headers.get('Content-Type'),'image/png')
 assert.deepEqual(new Uint8Array(await image.arrayBuffer()),png)
 assert.equal((await songRoute(endpoint,r2,()=>false)).status,404)
-console.log('Sbuga image job, upload, read and championship visibility passed')
+console.log('XX! bot image job, upload, read and championship visibility passed')

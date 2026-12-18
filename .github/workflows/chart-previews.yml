@@ -1,4 +1,4 @@
-name: Generate Sbuga custom chart previews
+name: Generate XX! custom chart previews
 on:
   schedule:
     - cron: '47 */2 * * *'

@@ -378,20 +378,21 @@ export async function storeCatalog(req:Request,bucket:R2Bucket){
 }
 
 
-const previewPrefix='songs/preview/sbuga-v1/'
+const previewPrefix='songs/preview/xx-bot-v2/'
 const previewMaxBytes=20_000_000
-const previewSource=/^https:\/\/cdn\.untitledcharts\.com\/[a-f0-9/]+$/i
-type PreviewJob={key:string,source:string,title:string,difficulty:string,level:string,id:string}
+const previewSource=/^https:\/\/cdn\.untitledcharts\.com\/[a-z0-9_./%+=-]+$/i
+type PreviewJob={key:string,source:string,title:string,difficulty:string,level:string,id:string,jacket?:string}
 async function previewJob(song:Fields,d:string):Promise<PreviewJob|null>{
     const source=song[d+'ChartData'],level=song[d+'PlayLevel']
     if(!source||!previewSource.test(source)||!(Number(level)>0))return null
     const difficulty=['easy','normal','hard','expert','master','append'][modes.indexOf(d)]
     if(!difficulty)return null
     const title=song.displayTitle||song.id
-    const data=new TextEncoder().encode(JSON.stringify([source,song.id,d,title,level]))
+    const jacket=previewSource.test(song.jacketUrl||'')?song.jacketUrl:undefined
+    const data=new TextEncoder().encode(JSON.stringify([source,song.id,d,title,level,jacket]))
     const hash=await crypto.subtle.digest('SHA-256',data)
     const key=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
-    return {key,source,title,difficulty,level,id:song.id}
+    return {key,source,title,difficulty,level,id:song.id,jacket}
 }
 
 // This endpoint is called only after the existing refresh administrator check.
@@ -423,7 +424,7 @@ export async function previewJobs(bucket:R2Bucket):Promise<Response>{
             if(job&&!existing.has(job.key)){jobs.push(job);existing.add(job.key)}
         }
     }
-    return Response.json({version:1,jobs},{headers:{'Cache-Control':'no-store'}})
+    return Response.json({version:2,jobs},{headers:{'Cache-Control':'no-store'}})
 }
 export async function storePreview(req:Request,bucket:R2Bucket):Promise<Response>{
     const key=new URL(req.url).searchParams.get('key')||''
