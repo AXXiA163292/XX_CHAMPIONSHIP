@@ -548,7 +548,7 @@ async function openSong(s,initial,card,restore=false){
  const back=btn('‹  Songs',leave)
  const hero=make('div','sb-block sb-hero'),caption=make('div')
  caption.append(make('h2','',s.displayTitle),make('div','',artist(s)))
- hero.append(jacket(s),caption)
+ const cover=jacket(s);cover.setAttribute('role','button');cover.tabIndex=0;cover.style.cursor='pointer';cover.setAttribute('aria-label','Play song preview');hero.append(cover,caption)
  const content=make('div')
  root.replaceChildren(back,hero,content);window.scrollTo({top:0,behavior:'instant'});back.focus({preventScroll:true})
  message(content,'Loading chart details…')
@@ -559,6 +559,9 @@ async function openSong(s,initial,card,restore=false){
   }
   content.replaceChildren()
   renderSong(content,song,s.row,initial)
+  const previewSrc=safe(song.audioPreLink)||safe(song.v00url)
+  const previewAudio=previewSrc?new Audio(previewSrc):content.querySelector('audio')
+  if(previewAudio){previewAudio.preload='none';const previousStop=stop;stop=()=>{previewAudio.pause();previousStop()};cover.onclick=()=>{if(!previewAudio.paused){previewAudio.pause();return;}for(const audio of content.querySelectorAll('audio,video'))if(audio!==previewAudio)audio.pause();previewAudio.play().catch(()=>{});};cover.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();cover.click()}};const update=()=>cover.setAttribute('aria-pressed',String(!previewAudio.paused));for(const event of ['play','pause','ended'])previewAudio.addEventListener(event,update);update();}else{cover.removeAttribute('role');cover.removeAttribute('tabindex');cover.style.cursor='';cover.removeAttribute('aria-label');}
  }catch(error){if(token===view)message(content,'Could not load chart details.',()=>openSong(s,initial,card,true))}
 }
 function renderPatterns(section,s,d,provided){
