@@ -91,7 +91,7 @@ html[data-theme="dark"] .sb-diffs button[data-d],html[data-theme="dark"] .sb-dif
 .sb td,.sb th{padding:9px 10px;vertical-align:top;white-space:pre-line}
 .sb th{background:var(--surface2);position:sticky;top:0;z-index:1}
 .sb tr:nth-child(even){background:color-mix(in srgb,var(--surface2) 45%,transparent)}
-.sb table:not(.sb-lyrics) td:first-child{white-space:nowrap;overflow-wrap:normal;width:1%}
+.sb table:not(.sb-lyrics) td:first-child,.sb table:not(.sb-lyrics) th:first-child{white-space:nowrap;overflow-wrap:normal;width:112px;min-width:112px;box-sizing:border-box}
 .sb .sb-sonolus{background:#777984;color:#fff}
 .sb-lyrics td{min-width:147px;white-space:pre-line}
 .sb-prose{white-space:pre-line;line-height:1.6}
