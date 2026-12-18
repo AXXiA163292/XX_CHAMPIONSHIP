@@ -217,10 +217,12 @@ export async function buildCustomCatalog(){
     }
     const codes:Record<string,string>={easy:'ez',normal:'nm',hard:'hr',expert:'ex',master:'ms',append:'ap'}
     const filled=new Set<string>()
+    const eligible=new Set<string>()
     for(const row of source){
         const get=(k:string)=>row[columns.indexOf(k)]?.trim()||''
         const id=get('id'),privacy=get('privacy'),desc=get('description')
         const item=groups.get(id)
+        if(!(get('ranked').toLowerCase()==='true'||(/^60/.test(id)&&privacy.toLowerCase()==='public')||/^[a-z]/i.test(id)))continue
         if(!item||!/^(-|public)$/i.test(privacy)||!get('serverId')||get('serverId')==='-'||
             /^\s*\[?archived/i.test(desc)||/custom tags:.*\barchive(?:d)?\b/i.test(desc))continue
         const mode=[get('difficultyOverride'),get('difficulty'),desc.match(/(?:^|\n)\s*Difficulty\s*[•:]\s*(\w+)/i)?.[1],
@@ -229,6 +231,7 @@ export async function buildCustomCatalog(){
         if(!d||!(Number(get('playLevel'))>0)||!get('levelData').startsWith('https://')||filled.has(id+d))continue
         if(item[d+'LevelLink']&&item[d+'LevelLink']!==get('input'))continue
         filled.add(id+d)
+        eligible.add(id)
         const fields:Fields={LevelLink:'input',PlayLevel:'playLevel',ChartData:'levelData',Charters:'charter',
             Description:'description',StaffPick:'staffPick',Likes:'likes',Comments:'comments',PublishedAt:'publishedAt',
             TotalNoteCount:'TotalNoteCount',Judgment_en:'Judgement_en',Constant:'Constant',Elements_en:'Elements_en'}
@@ -244,7 +247,7 @@ export async function buildCustomCatalog(){
     }
     const index=[],chunks:Uint8Array[]=[],encoder=new TextEncoder()
     for(const item of groups.values()){
-        if(!modes.some(d=>Number(item[d+'PlayLevel'])>0))continue
+        if(!eligible.has(item.id)||!modes.some(d=>Number(item[d+'PlayLevel'])>0))continue
         const row:number=index.length+2
         if(row>=directorySize/8)throw Error('Custom catalog full')
         index.push({...Object.fromEntries(Object.entries(item).filter(([k])=>summaryField(k))),row})
