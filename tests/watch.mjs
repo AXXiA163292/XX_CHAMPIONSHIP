@@ -106,10 +106,10 @@ const optionSource=previewScript.slice(0,previewScript.indexOf('function preview
 const options=new Function('localStorage',optionSource+'\nreturn {watchOptions,watchPrefs}')({getItem:()=>null})
 assert.equal(options.watchOptions()['#NOTE_SPEED'],10.5)
 assert.equal(options.watchOptions()['Auto Judgment Display'],0)
-assert.equal(options.watchOptions()['Custom Tag'],1)
+assert.equal(options.watchOptions()['Custom Tag'],0)
 options.watchPrefs.judgment=1
 assert.equal(options.watchOptions()['Auto Judgment Display'],1)
-assert.equal(options.watchOptions()['Custom Tag'],0)
+assert.equal(options.watchOptions()['Custom Tag'],1)
 const singersSource=songScript.slice(songScript.indexOf('const singerCharacters='),songScript.indexOf('function sound('))
 const singerTest=new Function(singersSource+'\nreturn {singerCharacters,singerIconBase,singerNames}')()
 assert.equal(singerTest.singerCharacters.indexOf('Kusanagi Nene')+1,15)

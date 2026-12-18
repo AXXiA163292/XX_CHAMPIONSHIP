@@ -88,16 +88,18 @@ html[data-theme="dark"] .sb-diffs button[data-d],html[data-theme="dark"] .sb-dif
 .sb-vocalist{display:inline-flex;align-items:center;min-height:34px;font-size:12px;font-weight:700;background:var(--surface2);border-radius:18px;padding:0 10px}
 .sb-vocalist.character{padding:0;min-height:0;border-radius:50%;overflow:hidden}
 .sb-vocalist img{width:38px;height:38px;object-fit:cover;border-radius:50%;display:block}
-.sb-chart-heading{display:flex;align-items:center;gap:7px;min-height:36px}
-.sb-chart-links{margin-left:auto;display:flex;align-items:center;gap:5px}
+.sb-chart-heading{display:flex;align-items:center;gap:7px;min-height:34px;flex-wrap:wrap}
+.sb-chart-difficulty{display:inline-flex;align-items:center;height:34px;flex:none;font-size:18px;font-weight:900;line-height:1;white-space:nowrap;color:color-mix(in srgb,var(--dc) 54%,#181820)}
+html[data-theme="dark"] .sb-chart-difficulty{color:var(--dl)}
+.sb-chart-heading> b{font-size:11px;white-space:nowrap}
+.sb-chart-links{margin-left:auto;display:flex;align-items:center;gap:5px;flex:none}
 .sb .sb-chart-link{display:grid;place-items:center;width:34px;height:34px;min-height:0;color:var(--ink);background:var(--surface2);border-radius:8px;padding:0;text-decoration:none}
-.sb-chart-link span{width:18px;height:18px;position:relative;display:block}
+.sb-chart-link .sb-download-icon{width:18px;height:18px;position:relative;display:block}
+.sb .sb-chart-play{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:auto;padding:0 10px 0 7px;font-size:13px;font-weight:800;white-space:nowrap}
+.sb-chart-play img{width:22px;height:22px;object-fit:contain;border-radius:4px;display:block}
 .sb-download-icon:before{content:'';position:absolute;top:1px;left:8px;width:2px;height:10px;border-radius:1px;background:currentColor}
 .sb-download-icon:after{content:'';position:absolute;left:5px;top:5px;width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);border-radius:1px}
 .sb-download-icon{background:linear-gradient(currentColor,currentColor) center bottom/16px 2px no-repeat}
-.sb-open-icon:before{content:'';position:absolute;left:1px;bottom:1px;width:11px;height:11px;border:2px solid currentColor;border-top-color:transparent;border-right-color:transparent;border-radius:2px}
-.sb-open-icon:after{content:'';position:absolute;right:1px;top:1px;width:9px;height:9px;border-top:2px solid currentColor;border-right:2px solid currentColor;border-radius:1px}
-.sb-open-icon{background:linear-gradient(135deg,transparent 42%,currentColor 43%,currentColor 56%,transparent 57%) 5px 0/13px 13px no-repeat}
 .sb audio{width:100%;height:40px;margin-top:8px}
 .sb summary{cursor:pointer;font-size:16px;font-weight:900}
 .sb details[open] summary{margin-bottom:12px}
@@ -413,7 +415,8 @@ function sound(parent,s){
 function chartIconLink(box,label,url,download=false){
  if(!safe(url))return
  const a=make('a','sb-chart-link');a.href=safe(url);a.target='_blank';a.rel='noopener noreferrer';a.title=label;a.setAttribute('aria-label',label)
- a.append(make('span',download?'sb-download-icon':'sb-open-icon'));if(download)a.download=''
+ if(download){a.append(make('span','sb-download-icon'));a.download=''}
+ else{a.classList.add('sb-chart-play');const icon=make('img');icon.src='https://sonolus.com/icon.png';icon.alt='';a.append(icon,make('span','','Play'))}
  box.append(a)
 }
 function facts(parent,entries){
@@ -492,7 +495,7 @@ function renderSong(parent,s,row,initial){
   const base=Number(custom?val('Constant'):val('Ranked'))
   const modified=d==='ap'&&base>0?base*Math.pow(1+((39-base)/13)**2,1/13.06):0
   const heading=make('div','sb-chart-heading'),links=make('div','sb-chart-links')
-  heading.append(chip(make('span','sb-chip',names[d]+' Lvl.'+level(s,d)),d))
+  heading.append(chip(make('span','sb-chart-difficulty',names[d]+' Lvl.'+level(s,d)),d))
   if(yes(val('StaffPick')))heading.append(make('b','','★ Staff Pick'))
   chartIconLink(links,custom?'Open chart page':'Open Sonolus',custom?val('LevelLink'):sonolusSource()==='sekai'?val('LevelLink')||val('LevelLinkSbuga'):val('LevelLinkSbuga')||val('LevelLink'))
   chartIconLink(links,'Download SUS',val('ChartSus'),true)

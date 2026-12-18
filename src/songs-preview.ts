@@ -10,7 +10,7 @@ let watchPrefs={...watchDefaults}
 try{const saved=JSON.parse(localStorage.getItem('xx.watch.options.v1')||'{}');for(const key of Object.keys(watchDefaults))if(Number.isFinite(saved[key]))watchPrefs[key]=key==='speed'?Math.max(1,Math.min(12,saved[key])):Number(!!saved[key])}catch{}
 const watchAliases={speed:['#NOTE_SPEED','Note Speed'],mirror:['#MIRROR','Mirror Mode'],skill:['Skill Effect','Display Skill','Skill Display','Skill','Show Skill','Skill Effect Display'],simline:['#SIMLINE','Simultaneous Line','Multi Tap Line','Simultaneous Note Line','Simultaneous Note Connection'],judgment:['Auto Judgment Display','Auto Judgement Display','Auto Judgment','Auto Judgement','Judgment Display','Judgement Display','Display Judgment','Show Judgment','Auto Judgment Text','#AUTO_JUDGMENT','#JUDGMENT','#JUDGMENT_DISPLAY']}
 const autoTagAliases=['Custom Tag','Auto Play Tag','Autoplay Tag','Auto Live Tag']
-function watchOptions(){return {...Object.fromEntries(Object.entries(watchAliases).flatMap(([key,names])=>names.map(name=>[name,watchPrefs[key]]))),...Object.fromEntries(autoTagAliases.map(name=>[name,1-watchPrefs.judgment]))}}
+function watchOptions(){return {...Object.fromEntries(Object.entries(watchAliases).flatMap(([key,names])=>names.map(name=>[name,watchPrefs[key]]))),...Object.fromEntries(autoTagAliases.map(name=>[name,watchPrefs.judgment]))}}
 function preview(parent,s,d,path,audio){
  const custom=kind==='custom'
  const difficulty={ez:'easy',nm:'normal',hr:'hard',ex:'expert',ms:'master',ap:'append'}[d]
@@ -89,7 +89,7 @@ function preview(parent,s,d,path,audio){
   function optionName(key){return findOption(watchAliases[key],key)}
   function optionChanges(key,value){
    const name=optionName(key),changes=name?{[name]:value}:{}
-   if(key==='judgment'){const tag=findOption(autoTagAliases);if(tag&&name)changes[tag]=1-value}
+   if(key==='judgment'){const tag=findOption(autoTagAliases);if(tag&&name)changes[tag]=value}
    return changes
   }
   function updateInputs(){
