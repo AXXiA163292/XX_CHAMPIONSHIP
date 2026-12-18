@@ -1207,7 +1207,7 @@ function personalScoreRow(s,position,index){
 }
 function renderPersonalScores(){
  var root=$('personalScoreList'),expand=$('personalScoreExpand'),index=personalScoreCatalogIndex(sorterCatalog.values()),ordered=personalScoreOrder(personalScoreRecords,index),b39=ordered.best.slice(0,39),remaining=ordered.best.slice(39);root.replaceChildren();
- $('personalB39').textContent=Math.round(b39.reduce((sum,s,i)=>sum+Number(s.pp)*Math.pow(0.9,i),0))+'pp';
+ $('personalB39').textContent=String(Math.round(b39.reduce((sum,s,i)=>sum+Number(s.pp)*Math.pow(0.9,i),0)));
  b39.forEach((s,i)=>root.append(personalScoreRow(s,i+1,index)));if(!b39.length)root.append(make('p','','No scores recorded.'));
  var more=remaining.length+ordered.other.length;expand.classList.toggle('hidden',!more);expand.setAttribute('aria-expanded',String(personalScoresExpanded));expand.textContent=personalScoresExpanded?'Collapse to B39':'Show all performances ('+more+')';
  if(personalScoresExpanded){remaining.forEach((s,i)=>root.append(personalScoreRow(s,i+40,index)));if(ordered.other.length){var attempts=make('details','personal-other-attempts');attempts.append(make('summary','personal-result-section-title','Other attempts ('+ordered.other.length+')'));ordered.other.forEach(s=>attempts.append(personalScoreRow(s,null,index)));root.append(attempts);}}
