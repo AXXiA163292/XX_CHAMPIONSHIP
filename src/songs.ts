@@ -258,7 +258,7 @@ async function serveWatch(song:Fields,d:string,custom:boolean,url:URL,field:stri
 
 // One atomic R2 object. First 64 KiB holds little-endian byte offsets and lengths.
 // Node builds the snapshot off the Worker, which reads just the requested range.
-const catalogKey=(custom:boolean)=>custom?'songs/custom-v2.bin':'songs/official-v1.bin'
+const catalogKey=(custom:boolean)=>custom?'songs/custom-v1.bin':'songs/official-v1.bin'
 const directorySize=65536
 const regions=['jp','en','tc','kr','cn']
 
