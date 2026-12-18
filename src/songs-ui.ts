@@ -10,7 +10,7 @@ export const songPage = `
 <button id="sbFilter" aria-expanded="false" aria-controls="sbFilters">Filters</button>
 <select aria-label="Sort songs" id="sbSort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="name">Title A–Z</option><option value="high">Highest level</option><option value="low">Lowest level</option><option value="bpm">Highest BPM</option></select>
 </div>
-<div class="sb-diffs" id="sbDiff"></div>
+<div class="sb-view-tools"><div class="sb-diffs" id="sbDiff"></div><button id="sbGallery" type="button" aria-label="Gallery view" aria-pressed="false" title="Toggle gallery view">▦</button></div>
 <div class="sb-fields hidden" id="sbFilters">
 <label>Minimum level<input type="text" inputmode="decimal" id="sbMin" placeholder="Any"></label><label>Maximum level<input type="text" inputmode="decimal" id="sbMax" placeholder="Any"></label>
 <label class="hidden">Charter<input type="search" id="sbCharter" placeholder="Name or handle"></label>
@@ -64,6 +64,7 @@ body:has(#songsPage.hidden) .hero-banner .song-back{display:none}
 .sb-diffs button[data-d][aria-pressed=true]{box-shadow:inset 0 0 0 2px currentColor}
 html[data-theme="dark"] .sb-diffs button[data-d],html[data-theme="dark"] .sb-diffs button[data-d][aria-pressed=true],html[data-theme="dark"] .sb-chip{background:var(--dl);color:var(--dc)}
 .sb-chip{display:inline-block;flex:none;min-height:0;padding:2px 6px;font-size:11px;white-space:nowrap;line-height:1.55}
+.sb-view-tools{display:flex;align-items:center;gap:6px}.sb-view-tools .sb-diffs{flex:1}.sb #sbGallery{min-width:32px;padding:4px 8px;font-size:21px;line-height:1}.sb-diffs button:disabled{opacity:.35;cursor:not-allowed}#sbList.sb-gallery{grid-template-columns:repeat(auto-fill,minmax(95px,1fr));gap:6px}.sb #sbList.sb-gallery .sb-card{position:relative;display:block;aspect-ratio:1;min-height:0;padding:0;touch-action:pan-y}.sb-gallery .sb-jacket{width:100%;height:100%;position:relative}.sb-gallery .score-jacket-level{z-index:1}.sb-gallery-progress{position:absolute;bottom:5px;left:5px;right:5px;display:flex;align-items:center;justify-content:space-between;gap:2px;pointer-events:none}.sb-gallery-mark{width:13%;aspect-ratio:1;display:grid;place-items:center;filter:drop-shadow(0 0 1px #fff)}.sb-gallery-mark:before{content:'';width:72%;height:72%;transform:rotate(45deg);border:1px solid #fff;border-radius:2px;background:var(--mark,#50576e)}.sb-gallery-mark[data-d="ap"]:before{width:100%;height:100%;transform:none;border:0;background:#fff;clip-path:polygon(0 0,50% 20%,100% 0,80% 50%,100% 100%,50% 80%,0 100%,20% 50%)}.sb-gallery-mark[data-d="ap"]:after{content:'';position:absolute;width:85%;height:85%;background:var(--mark,#50576e);clip-path:polygon(0 0,50% 20%,100% 0,80% 50%,100% 100%,50% 80%,0 100%,20% 50%)}.sb-gallery-mark{position:relative}.sb-gallery-mark[data-grade="missing"]{--mark:#cbd0d9}.sb-gallery-mark[data-grade="fail"]{--mark:#192d60}.sb-gallery-mark[data-grade="pass"],.sb-gallery-mark[data-grade="clear"]{--mark:#f6d05d}.sb-gallery-mark[data-grade="fc"]{--mark:#f598c8}.sb-gallery-mark[data-grade="ap"]{--mark:linear-gradient(135deg,#ff80c8,#9d8cff,#5ce6ff)}@media(max-width:480px){#sbList.sb-gallery{grid-template-columns:repeat(3,minmax(0,1fr))}}
 #sbList{display:grid;gap:9px;grid-template-columns:repeat(auto-fill,minmax(min(345px,100%),1fr))}
 .sb button.sb-card{display:flex;padding:0;text-align:left;background:var(--surface);overflow:hidden;gap:12px;align-items:center;transition:background .15s}
 .sb-card:hover,.sb button:hover,.sb-link:hover{filter:brightness(.96)}
@@ -266,7 +267,7 @@ function jacket(s){
 }
 function chip(el,d){el.style.setProperty('--dc',colors[d]);el.style.setProperty('--dl',lightColors[d]);el.dataset.d=d;return el}
 const pools={},filters=['Query','Sort','Min','Max','Charter','Region','Unit','Type','Tier','Flag']
-let kind='official',diff='',limit=36,matches=[],view=0,stop=()=>{},prior=0,active=false,openedId=''
+let gallery=false;let kind='official',diff='',limit=36,matches=[],view=0,stop=()=>{},prior=0,active=false,openedId=''
 function url(row,id){return '/api/songs?v=5&kind='+kind+(row?'&row='+row:'')+(id?'&id='+encodeURIComponent(id):'')}
 async function get(path){const r=await fetch(path);if(!r.ok)throw Error('Request failed');return r.json()}
 function message(box,msg,retry){
@@ -327,9 +328,11 @@ function filter(){
  cards(0)
 }
 function cards(start){
+ $('List').classList.toggle('sb-gallery',gallery)
  const fragment=document.createDocumentFragment()
  for(const {s,ds,date:dt} of matches.slice(start,limit)){
   const card=btn('',()=>openSong(s,ds[0],card),'sb-card')
+  if(gallery){const d=ds[0],cover=jacket(s),badge=make('span','score-jacket-level',level(s,d));badge.dataset.diff=d;cover.append(badge);const progress=make('span','sb-gallery-progress');const update=()=>{const grades=window.xxGalleryProgress?.(s,kind)||{};progress.replaceChildren(...Object.keys(names).map(k=>{const mark=make('span','sb-gallery-mark');mark.dataset.d=k;mark.dataset.grade=diffs(s).includes(k)?grades[k]||'unplayed':'missing';mark.title=names[k]+': '+mark.dataset.grade;return mark}))};update();card.xxUpdateProgress=update;cover.append(progress);card.append(cover);card.setAttribute('aria-label',s.displayTitle+' '+names[d]+' '+level(s,d));let timer,held=false,x=0,y=0;const cancel=()=>clearTimeout(timer);card.addEventListener('pointerdown',e=>{if(e.button!==0)return;held=false;x=e.clientX;y=e.clientY;timer=setTimeout(()=>{held=true;window.xxGalleryAddScore?.(s,kind,d)},550)});card.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)cancel()});for(const event of ['pointerup','pointercancel','pointerleave'])card.addEventListener(event,cancel);card.addEventListener('contextmenu',e=>e.preventDefault());card.addEventListener('click',e=>{if(held){e.preventDefault();e.stopImmediatePropagation();held=false}},true);fragment.append(card);continue}
   const copy=make('span','sb-copy'),row=make('span','sb-levels')
   for(const d of diffs(s)){
    const badge=chip(make('span','sb-chip'+(ds.includes(d)?'':' dim'),level(s,d)),d)
@@ -347,11 +350,13 @@ function cards(start){
  $('List').append(fragment);more.unobserve($('More'));if(limit<matches.length)more.observe($('More'));$('More').classList.toggle('hidden',matches.length<=limit)
 }
 function tabs(){
+ if(gallery&&!diff)diff='ms';$('Gallery').setAttribute('aria-pressed',String(gallery));$('Gallery').textContent=gallery?'☰':'▦';
  $('Diff').replaceChildren(...['',...modes].map(d=>{
   const b=btn(names[d]||'ALL',()=>{diff=d;tabs();filter()})
-  b.setAttribute('aria-pressed',String(diff===d));return d?chip(b,d):b
+  b.setAttribute('aria-pressed',String(diff===d));b.disabled=gallery&&!d;return d?chip(b,d):b
  }))
 }
+$('Gallery').onclick=()=>{gallery=!gallery;tabs();filter()};window.xxRefreshGalleryProgress=()=>{for(const card of $('List').children)card.xxUpdateProgress?.()};
 function reset(){for(const k of filters){const el=$(k);if(el.tagName==='SELECT')el.selectedIndex=0;else el.value=''}diff='';tabs();filter()}
 async function browse(next){
  const token=++view;kind=next
