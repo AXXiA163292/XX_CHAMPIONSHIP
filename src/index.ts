@@ -1268,7 +1268,8 @@ async function proxyToUnch(
     }
 }
 
-type DiscordWebsiteSession = {kind:'discord-website';handle:string;discordId:string;exp:number}
+const DISCORD_SESSION_SECONDS = 30 * 24 * 60 * 60
+ type DiscordWebsiteSession = {kind:'discord-website';handle:string;discordId:string;exp:number}
 const discordCookie = (req:Request,name:string) => (req.headers.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1)||''
 const discordSetCookie = (name:string,value:string,age:number) => name+'='+value+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+age
 async function discordWebsiteSession(req:Request,env:WorkerEnv){
@@ -1450,8 +1451,8 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
             account.discordAvatar='https://cdn.discordapp.com/avatars/'+profile.id+'/'+profile.avatar+'.png?size=256'
             await env.COMMUNITY_BUCKET.put('personal/'+user.handle+'/profile.json',JSON.stringify(account))
         }
-        const token=await signToken(env.SESSION_SECRET,{kind:'discord-website',handle:user.handle,discordId:user.discordId,exp:Date.now()+43200000} satisfies DiscordWebsiteSession)
-        return redirect('/?auth=success',[clear,discordSetCookie('xx_discord_session',token,43200)])
+        const token=await signToken(env.SESSION_SECRET,{kind:'discord-website',handle:user.handle,discordId:user.discordId,exp:Date.now()+DISCORD_SESSION_SECONDS*1000} satisfies DiscordWebsiteSession)
+        return redirect('/?auth=success',[clear,discordSetCookie('xx_discord_session',token,DISCORD_SESSION_SECONDS)])
     }
     if(path==='/api/auth/session'&&req.method==='GET'){
         const user=await discordWebsiteSession(req,env)
