@@ -12,7 +12,7 @@ const summary = new Set([
     ...modes.flatMap(d => ['PlayLevel','IsPlus','Privacy','StaffPick','Charters','PublishedAt','Judgment_en','Judgment','Elements_en','Elements','Constant','RankedEligible','LevelLink','LevelLinkSbuga'].map(k => d+k)),
 ])
 
-const summaryField = (name:string) => summary.has(name) || isSongTitleField(name) || /^(?:v\d+singers|vocalists|singers)$/i.test(name)
+const summaryField = (name:string) => summary.has(name) || isSongTitleField(name) || /^(?:v\d+(?:singers|musicVocalType|version|label)|vocalists|singers)$/i.test(name)
 
 function column(n: number) {
     let name = ''
