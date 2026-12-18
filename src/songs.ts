@@ -9,6 +9,8 @@ const summary = new Set([
     ...modes.flatMap(d => ['PlayLevel','IsPlus','Privacy','StaffPick','Charters','PublishedAt','Judgment_en'].map(k => d+k)),
 ])
 
+const summaryField = (name:string) => summary.has(name) || /^(?:title(?:_\w+)?|(?:alternate|alternative|alias|localized|original|english|japanese|romaji|romanized|translated)Titles?|titleAliases|aliases|v\d+singers|vocalists|singers)$/i.test(name)
+
 function column(n: number) {
     let name = ''
     for (++n; n; n = Math.floor((n-1)/26)) name = String.fromCharCode(65+(n-1)%26) + name
@@ -33,7 +35,7 @@ function record(header:string[], row:string[], custom:boolean, detail:boolean, i
     for (let i=0;i<header.length;i++) {
         const name = header[i]?.trim(), value = row[i]?.trim()
         if (!name || !value || /^(?:-|N\/A|#(?:N\/A|REF!|VALUE!|ERROR!|DIV\/0!))$/i.test(value)) continue
-        if (!summary.has(name) && !(detail && /^(?:(?:ez|nm|hr|ex|ms|ap)(?:LvlId|TotalNoteCount|Constant|LevelLinkSbuga|LevelLink|ChartSvg|ChartPng|ChartSus|ChartData|Description|Likes|Comments|History|Judgment|Elements|Comments_en|History_en|Elements_en)|(?:romaji|japanese|english|korean|romanja|pinyin|chinese)Lyrics|display(?:Composer|Lyricist|Arranger)|v\d+(?:url|label|version|singers|unit)|audioLink|audioPreLink|intro|trivia|fullLength|exclusivity|title_(?:kr|cn|tc)|fandomUrl|sekaiViewerUrl|musicCollaboration(?:_jp)?|has(?:Og|3d|2d)Mv|hasOgmv|releasedAt_\w+)$/.test(name))) continue
+        if (!summaryField(name) && !(detail && /^(?:(?:ez|nm|hr|ex|ms|ap)(?:LvlId|TotalNoteCount|Constant|LevelLinkSbuga|LevelLink|ChartSvg|ChartPng|ChartSus|ChartData|Description|Likes|Comments|History|Judgment|Elements|Comments_en|History_en|Elements_en)|(?:romaji|japanese|english|korean|romanja|pinyin|chinese)Lyrics|display(?:Composer|Lyricist|Arranger)|v\d+(?:url|label|version|singers|unit)|audioLink|audioPreLink|intro|trivia|fullLength|exclusivity|title_(?:kr|cn|tc)|fandomUrl|sekaiViewerUrl|musicCollaboration(?:_jp)?|has(?:Og|3d|2d)Mv|hasOgmv|releasedAt_\w+)$/.test(name))) continue
         item[name] = value
     }
     if (!item.displayTitle) return
@@ -73,7 +75,7 @@ async function metadata(custom:boolean, row:number) {
     ])
     if (!names.includes('displayTitle')) throw Error('Missing header')
     if (!row) {
-        const columns = names.map((k,i)=>summary.has(k.trim()) ? '`'+column(i)+'`' : '').filter(Boolean)
+        const columns = names.map((k,i)=>summaryField(k.trim()) ? '`'+column(i)+'`' : '').filter(Boolean)
         const [header,...rows] = await csv(sheet,{tq:'select '+columns.join(',')})
         if (!header.includes('displayTitle')) throw Error('Missing index: '+header[0]?.slice(0,100))
         const list = rows.map((r,i)=>{
@@ -216,7 +218,7 @@ export async function buildCustomCatalog(){
         if(!modes.some(d=>Number(item[d+'PlayLevel'])>0))continue
         const row:number=index.length+2
         if(row>=directorySize/8)throw Error('Custom catalog full')
-        index.push({...Object.fromEntries(Object.entries(item).filter(([k])=>summary.has(k))),row})
+        index.push({...Object.fromEntries(Object.entries(item).filter(([k])=>summaryField(k))),row})
         chunks[row]=encoder.encode(JSON.stringify(item))
     }
     return pack(index,chunks)
@@ -299,7 +301,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket):Promise<Response> {
     const chart = url.searchParams.get('chart') || ''
     if ((kind!=='official' && kind!=='custom') || !Number.isInteger(row) || row<0 || row===1 || row>10000 ||
         (chart && (!row || !modes.includes(chart)))) return new Response(null,{status:400})
-    const key = new Request(url.origin+'/api/songs?v=4&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
+    const key = new Request(url.origin+'/api/songs?v=5&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
     const cache = caches.default
     try {
         const hit = await cache.match(key)
