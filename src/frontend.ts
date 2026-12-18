@@ -553,7 +553,7 @@ ${songPage}
 <section class="panel player-summary hidden" id="myPlayerPanel"><div id="myPlayerContent"></div></section>
 </section>
 <section class="page hidden" id="championshipPage"><div class="page-heading championship-page-heading"><div><h1>Championship</h1></div><div class="championship-heading-actions"><button class="button primary hidden" id="championshipAddEditionOpen" type="button">Add edition</button><select id="championshipYearSelect" class="championship-year-select" aria-label="Championship year"></select></div></div><div class="championship-tabs"><button class="rank-tab active" type="button" data-champ-tab="overview">Overview</button><button class="rank-tab" type="button" data-champ-tab="results">Results</button></div><div id="championshipOverviewTab"><div id="championshipContent"><div class="empty-state">Loading data...</div></div></div><div id="championshipResultsTab" class="hidden"><div id="championshipResultsContent"><div class="empty-state">Loading results...</div></div></div><section class="panel hidden" id="championshipManagement"><div class="panel-heading"><div><h2>Championship Management</h2><p>Manage editions, set lists, song pools, groups and participants.</p></div></div><div id="championshipAdminMount"></div><div class="championship-management-save"><span class="status" id="championshipAdminSaveStatus" role="status"></span><button class="button primary" id="championshipSaveAll" type="button">Save</button></div></section></section>
-<section class="page hidden" id="settingsPage"><section class="panel hidden" id="personalVersionSettings"><h2>Song preferences</h2><div class="field"><label for="sorterDefaultVersion">Default song version</label><select id="sorterDefaultVersion"><option value="sekai">SEKAI</option><option value="virtual">Virtual Singer</option></select></div></section>
+<section class="page hidden" id="settingsPage">
 <div class="page-heading"><div><h1>Settings</h1><p>Account and display preferences.</p></div></div>
 <section class="panel"><div class="panel-heading"><div><h2>Appearance</h2><p>Choose the website theme and color.</p></div></div><div class="theme-select-row"><div class="field theme-select-field"><label for="themeSelect">Theme</label><select id="themeSelect" class="theme-select"><option value="light">Light</option><option value="dark">Dark</option><option value="system" selected>System</option></select></div><div class="field theme-select-field"><label for="colorSelect">Color</label><select id="colorSelect" class="theme-select"><option value="default" selected>Default</option><option value="seasonal">Seasonal</option><option value="WINTER">Winter</option><option value="SPRING">Spring</option><option value="FALL">Fall</option><option value="SUMMER">Summer</option><option value="ULTIMATE">Ultimate</option></select></div></div></section>
 ${songSettings}
@@ -868,7 +868,7 @@ function schedulePersonalSettingsSync(){if(!personalAccount||!state.handle)retur
 window.addEventListener('storage',schedulePersonalSettingsSync);
 function renderPersonalAccount(){
 var a=personalAccount;
-$('personalVersionSettings').classList.toggle('hidden',!a);if(!a)$('personalEditPanel').classList.add('hidden');
+if(!a)$('personalEditPanel').classList.add('hidden');
 $('personalGuest').classList.toggle('hidden',!!a);
 $('personalContent').classList.toggle('hidden',!a);$('personalFavoritesPanel').classList.toggle('hidden',!a);
 if(!a)return;
@@ -1217,7 +1217,7 @@ $('personalScoreClose').onclick=()=>$('personalScoreDialog').close();
 $('personalScoreSong').onchange=async function(){var version=++personalScoreVersion,s=personalScoreCatalog.find(x=>String(x.id)===$('personalScoreSong').value);personalScoreChart=null;var submit=$('personalScoreForm').querySelector('button[type=submit]');submit.disabled=true;$('personalScoreDiff').replaceChildren();if(!s)return;try{var detail=await api('/api/songs?v=5&kind='+$('personalScoreKind').value+'&row='+encodeURIComponent(s.row||2)+'&id='+encodeURIComponent(s.id));if(version!==personalScoreVersion)return;personalScoreChart=detail;Object.keys(personalScoreModes).filter(d=>Number(detail[d+'TotalNoteCount'])>0&&Number(detail[d+'PlayLevel'])>0).forEach(function(d){var opt=make('option','',personalScoreModes[d]+' Lvl.'+detail[d+'PlayLevel']);opt.value=d;$('personalScoreDiff').appendChild(opt);});$('personalScoreDiff').onchange();submit.disabled=!$('personalScoreDiff').options.length;if(submit.disabled)setStatus($('personalScoreDialogStatus'),'No playable difficulty with note count.','error');}catch(e){if(version===personalScoreVersion)setStatus($('personalScoreDialogStatus'),e.message,'error');}};
 $('personalScoreDiff').onchange=function(){var d=$('personalScoreDiff').value,n=Number(personalScoreChart&&personalScoreChart[d+'TotalNoteCount'])||0;$('personalScoreNotes').textContent=n?n+' notes':'';$('personalScoreCombo').value=n;};
 $('personalScoreForm').onsubmit=async function(e){e.preventDefault();if(!personalScoreChart)return;var d=$('personalScoreDiff').value;if(!personalScoreModes[d])return;var body={chart:personalScoreChart.id,kind:$('personalScoreKind').value,replayUrl:$('personalScoreReplay').value,difficulty:personalScoreModes[d],comment:$('personalScoreComment').value};['Combo','Great','Good','Bad','Miss'].forEach(k=>body[k.toLowerCase()]=Number($('personalScore'+k).value));if($('personalScoreDate').value)body.playedAt=new Date($('personalScoreDate').value).toISOString();var button=e.currentTarget.querySelector('button[type=submit]');button.disabled=true;try{var score=await api('/api/user/scores',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});personalScoreRecords.push(score);renderPersonalScores();setStatus($('personalScoreStatus'),'Score recorded.','success');$('personalScoreDialog').close();}catch(err){setStatus($('personalScoreDialogStatus'),err.message,'error');}finally{button.disabled=false;}};
-function loadPersonalAccount(){return api('/api/user/account').then(async a=>{if(personalAccount?.handle!==a.handle)favoriteVocalistSelection.clear();personalAccount=a;setPlayer(a.handle,a.displayName,state.playerData);if(a.settings){restorePersonalDeviceSettings(a.settings.device);applyTheme((a.settings.device||{}).xx_theme||a.settings.theme||state.theme,(a.settings.device||{}).xx_color||a.settings.color||state.color);}await restoreFavoriteCategory(a.handle);renderFavoriteVocalistFilters();renderPersonalAccount();$('sorterDefaultVersion').value=sorterDefault();personalSettingsSnapshot=JSON.stringify(personalDeviceSettings());loadPersonalHome();loadPersonalScores();loadFavoriteOverview();}).catch(e=>console.error(e));}
+function loadPersonalAccount(){return api('/api/user/account').then(async a=>{if(personalAccount?.handle!==a.handle)favoriteVocalistSelection.clear();personalAccount=a;setPlayer(a.handle,a.displayName,state.playerData);if(a.settings){restorePersonalDeviceSettings(a.settings.device);applyTheme((a.settings.device||{}).xx_theme||a.settings.theme||state.theme,(a.settings.device||{}).xx_color||a.settings.color||state.color);}await restoreFavoriteCategory(a.handle);renderFavoriteVocalistFilters();renderPersonalAccount();$('sorterDefaultVersion').value=sorterDefault();$('sbSonolusSource').value=localStorage.getItem('xx.sonolus.source')==='sekai'?'sekai':'sbuga';personalSettingsSnapshot=JSON.stringify(personalDeviceSettings());loadPersonalHome();loadPersonalScores();loadFavoriteOverview();}).catch(e=>console.error(e));}
 function checkAdminSession(){
 return api('/api/auth/session').then(data=>{
 state.admin=!!data.admin;
@@ -1231,11 +1231,13 @@ return state.admin;
 }).catch(()=>{state.admin=false;state.adminToken='';clearPlayer();return false;});
 }
 
-function openImageLightbox(src){
+function openImageLightbox(src,alt=''){
 if(!src)return;
 $('imageLightboxImg').src=src;
+$('imageLightboxImg').alt=typeof alt==='string'?alt:'';
 $('imageLightbox').showModal();
 }
+window.xxOpenImageLightbox=openImageLightbox;
 $('imageLightboxClose').addEventListener('click',()=>$('imageLightbox').close());
 $('imageLightbox').addEventListener('click',e=>{
 if(e.target===$('imageLightbox')||e.target.classList.contains('image-lightbox-wrap'))$('imageLightbox').close();

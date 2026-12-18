@@ -25,8 +25,12 @@ export const songPage = `
 </section>`
 
 export const songSettings = `
-<section class="panel sb" id="sbSettings">
-<div class="sb-fields" id="sbOptions"></div>
+<section class="panel" id="sbSettings">
+<div class="panel-heading"><div><h2>Song preferences</h2></div></div>
+<div class="theme-select-row">
+<div class="field theme-select-field"><label for="sbSonolusSource">Sonolus source</label><select id="sbSonolusSource" class="theme-select"><option value="sbuga">Sbuga</option><option value="sekai">Sekai Best</option></select></div>
+<div class="field theme-select-field"><label for="sorterDefaultVersion">Preferred version</label><select id="sorterDefaultVersion" class="theme-select"><option value="sekai">SEKAI</option><option value="virtual">Virtual Singer</option></select></div>
+</div>
 </section>`
 
 export const songStyle = `
@@ -157,10 +161,11 @@ html[data-theme="dark"] .sb-data-heading{color:var(--dl)}
 .sb-pattern-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
 .sb-pattern-heading h3{margin:0}
 .sb-pattern-note{background:var(--surface2);border-radius:8px;padding:10px;margin-bottom:10px}
-.sb-pattern-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px}
-.sb-pattern-card{background:var(--surface2);border-radius:10px;overflow:hidden;margin:0}
-.sb-pattern-card img{display:block;width:100%;height:180px;object-fit:contain}
-.sb-pattern-card figcaption{padding:10px}
+.sb-pattern-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:8px}
+.sb-pattern-card{display:flex;align-items:center;min-width:0;background:var(--surface2);border-radius:8px;overflow:hidden;margin:0}
+.sb button.sb-pattern-image{width:clamp(90px,29vw,140px);height:clamp(88px,26vw,124px);flex:none;display:grid;place-items:center;min-height:0;padding:4px;border:0;border-radius:0;background:transparent;cursor:zoom-in}
+.sb-pattern-image img{display:block;width:100%;height:100%;min-height:0;object-fit:contain}
+.sb-pattern-card figcaption{flex:1;min-width:0;padding:8px 10px;text-align:left}
 .sb-pattern-card strong{display:block;margin-bottom:4px}
 .sb-preview-box{position:relative;height:clamp(280px,48vw,560px);box-sizing:border-box;background:#10141e;color:#eef3ff;border-radius:10px;overflow:hidden}
 .sb-watch{display:flex;flex-direction:column;padding:0;--sonolus-preview-background:#10141e;--sonolus-preview-accent:#65dccc;--sonolus-preview-button-background:#273345;--sonolus-preview-border:transparent;--sonolus-preview-radius:7px;--sonolus-preview-controls-padding:0;--sonolus-preview-font:12px 'Red Hat Display',sans-serif}
@@ -575,7 +580,7 @@ function renderPatterns(section,s,d,provided){
  const grid=make('div','sb-pattern-grid')
  for(const entry of entries){
   const card=make('figure','sb-pattern-card'),src=safe(entry.image)
-  if(src){const img=make('img');img.src=src;img.alt=typeof entry.title==='string'?entry.title:'Chart pattern';img.loading='lazy';img.onerror=()=>img.remove();card.append(img)}
+  if(src){const img=make('img'),title=typeof entry.title==='string'&&entry.title?entry.title:'Chart pattern';img.src=src;img.alt=title;img.loading='lazy';const imageButton=btn('',()=>window.xxOpenImageLightbox(src,title),'sb-pattern-image');imageButton.setAttribute('aria-label','View full size: '+title);imageButton.title='View full size';imageButton.append(img);img.onerror=()=>{imageButton.remove();if(!card.childElementCount)card.remove()};card.append(imageButton)}
   const caption=make('figcaption','sb-prose')
   if(typeof entry.title==='string')caption.append(make('strong','',entry.title))
   if(typeof entry.explanation==='string')caption.append(make('div','',entry.explanation))
@@ -765,7 +770,7 @@ async function renderData(){
  }catch(error){if(token===dataVersion)results.textContent='Could not load chart data.'}
 }
 ${previewScript}
-const sourceMenu=select(make('select'),[['sbuga','Sbuga'],['sekai','Sekai Best']],sonolusSource());label($('Options'),'Sonolus source',sourceMenu);sourceMenu.onchange=()=>{try{localStorage.setItem('xx.sonolus.source',sourceMenu.value)}catch{}}
+const sourceMenu=$('SonolusSource');sourceMenu.value=sonolusSource()==='sekai'?'sekai':'sbuga';sourceMenu.onchange=()=>{try{localStorage.setItem('xx.sonolus.source',sourceMenu.value)}catch{}}
 window.xxStopSongMedia=()=>{stopSongPreview();pauseWatchPlayers();for(const audio of $('Detail').querySelectorAll('audio,video'))audio.pause()};
 window.addEventListener('xx-page',e=>{
  if(e.detail==='data')renderData();else{++dataVersion;dataPatternObserver?.disconnect();dataPatternObserver=null}

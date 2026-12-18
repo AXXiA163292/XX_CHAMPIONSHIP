@@ -37,3 +37,28 @@ const img={};context.window.xxSongCover.set(img,{id:'123',row:4,jacketUrl:'https
 assert.equal(patternData({msPatterns:'[{"explanation":"「そして最終的に お宝 になって」→お宝を表すキラキラロングノーツ"}]'},'ms').entries[0].explanation,'Sparkling hold notes symbolize the treasure mentioned in this line.')
 assert.ok(!songScript.includes("btn('Load more'"));assert.ok(songScript.includes('jacketLink.href'));assert.ok(songScript.includes('previewSlot.append(patternPreviewPanel'))
 console.log('Pattern search, multilingual lyric matching without lyrics disclosure, nested trivia and cover fallback: PASS')
+
+const expandedImages=[]
+class Element{
+ constructor(tag,cls='',str=''){this.tagName=tag;this.className=cls;this.textContent=str;this.children=[];this.style={setProperty(){}}}
+ append(...nodes){for(const node of nodes){node.parent=this;this.children.push(node)}}
+ replaceChildren(){this.children=[]}
+ get childElementCount(){return this.children.length}
+ setAttribute(k,v){this[k]=v}
+ remove(){if(this.parent)this.parent.children=this.parent.children.filter(x=>x!==this)}
+}
+const patternContext=vm.createContext({window:{xxOpenImageLightbox:(...args)=>expandedImages.push(args)},make:(...args)=>new Element(...args),btn:(label,action,cls)=>Object.assign(new Element('button',cls,label),{onclick:action}),safe:s=>s?.startsWith('https://')?s:'',colors:{ms:'#abc'},names:{ms:'MASTER'},level:()=>31,chip:el=>el})
+vm.runInContext(songScript.slice(songScript.indexOf('function renderPatterns('),songScript.indexOf('function renderSong(')),patternContext)
+const patternSection=new Element('section');
+patternContext.renderPatterns(patternSection,{},'ms',{notes:'A note',entries:[{image:'https://example.test/pattern.png',title:'Pattern A',explanation:'Explanation A'},{explanation:'Explanation only'}]})
+assert.equal(patternSection.hidden,false)
+assert.equal(patternSection.children[1].className,'sb-pattern-note sb-prose')
+const patternCards=patternSection.children[2].children
+assert.equal(patternCards[0].children[0].className,'sb-pattern-image')
+assert.equal(patternCards[0].children[1].tagName,'figcaption')
+assert.equal(patternCards[1].children[0].tagName,'figcaption')
+patternCards[0].children[0].onclick()
+assert.deepEqual(expandedImages,[['https://example.test/pattern.png','Pattern A']])
+patternCards[0].children[0].children[0].onerror()
+assert.equal(patternCards[0].children[0].tagName,'figcaption')
+console.log('Pattern thumbnails expand in the image viewer and captions remain next to them: PASS')

@@ -39,3 +39,6 @@ el('musicNowPlaying').onclick({target:{closest:()=>({})}});assert.equal(c.musicC
 c.musicClose();assert.equal(c.musicCollapsed,false);assert.ok(!el('musicNowPlaying').classList.contains('collapsed'));
 assert.match(html,/id="musicMiniJacket"[^>]*><img id="musicMiniCover"/);assert.match(html,/\.music-now-playing\.collapsed\{[^}]*width:62px;height:62px/);assert.match(html,/transition:width \.3s/);
 console.log('Collapsible tier-colored player, continued playback and accessible restore: PASS')
+c.musicStart([keys[0]]);await tick();assert.equal(c.musicCollapsed,true);assert.equal(c.musicPlayer.paused,false)
+c.musicStart(keys);await tick();assert.equal(c.musicCollapsed,false);c.musicClose();
+console.log('Single tracks open reduced and multi-song playlists open expanded: PASS')
