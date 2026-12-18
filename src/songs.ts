@@ -36,7 +36,7 @@ function record(header:string[], row:string[], custom:boolean, detail:boolean, i
     for (let i=0;i<header.length;i++) {
         const name = header[i]?.trim(), value = row[i]?.trim()
         if (!name || !value || /^(?:-|N\/A|#(?:N\/A|REF!|VALUE!|ERROR!|DIV\/0!))$/i.test(value)) continue
-        if (!summaryField(name) && !(detail && /^(?:(?:ez|nm|hr|ex|ms|ap)(?:LvlId|TotalNoteCount|Constant|LevelLinkSbuga|LevelLink|ChartSvg|ChartPng|ChartSus|ChartData|Description|Likes|Comments|History|Judgment|Elements|Comments_en|History_en|Elements_en|Patterns|Patterns_en|PatternNotes|PatternNotes_en)|(?:romaji|japanese|english|korean|romanja|pinyin|chinese)Lyrics|display(?:Composer|Lyricist|Arranger)|v\d+(?:url|label|version|singers|unit)|audioLink|audioPreLink|intro|trivia|fullLength|exclusivity|title_(?:kr|cn|tc)|fandomUrl|sekaiViewerUrl|musicCollaboration(?:_jp)?|has(?:Og|3d|2d)Mv|hasOgmv|releasedAt_\w+)$/.test(name))) continue
+        if (!summaryField(name) && !(detail && /^(?:(?:ez|nm|hr|ex|ms|ap)(?:LvlId|TotalNoteCount|Constant|LevelLinkSbuga|LevelLink|ChartSvg|ChartPng|ChartSus|ChartData|Description|Likes|Comments|History|Judgment|Elements|Comments_en|History_en|Elements_en|Patterns|Patterns_en|PatternNotes|PatternNotes_en)|(?:romaji|japanese|english|korean|romanja|pinyin|chinese)Lyrics|display(?:Composer|Lyricist|Arranger)|(?:musicVocalIds|v\d+(?:url|label|version|singers|unit|musicVocalType))|audioLink|audioPreLink|intro|trivia|fullLength|exclusivity|title_(?:kr|cn|tc)|fandomUrl|sekaiViewerUrl|musicCollaboration(?:_jp)?|has(?:Og|3d|2d)Mv|hasOgmv|releasedAt_\w+)$/.test(name))) continue
         item[name] = value
     }
     if (!item.displayTitle) return
@@ -550,14 +550,17 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
     if(id.length>128||id&&!row||cover&&(kind!=='official'||!row))return new Response(null,{status:400})
     const chart = url.searchParams.get('chart') || ''
     const audioPreview=url.searchParams.get('audioPreview')==='1'
-    if(audioPreview&&(kind!=='official'||!id||!row||cover||chart))return new Response(null,{status:400})
+    const sorterVocals=url.searchParams.get('sorterVocals')==='1'
+    const vocalId=url.searchParams.get('vocalId')||''
+    if(vocalId&&(!audioPreview||!/^\d{1,9}$/.test(vocalId)))return new Response(null,{status:400})
+    if((audioPreview||sorterVocals)&&(kind!=='official'||!id||!row||cover||chart))return new Response(null,{status:400})
     const watch = url.searchParams.get('watch') || ''
     const preview = url.searchParams.get('preview') || ''
     if(preview&&(preview!=='1'||kind!=='custom'||!chart||!id||watch||cover))return new Response(null,{status:400})
     if(watch&&(!chart||!id||cover||watch!=='manifest'&&!watchFields.includes(watch as WatchField)))return new Response(null,{status:400})
     if ((kind!=='official' && kind!=='custom') || !Number.isInteger(row) || row<0 || row===1 || row>10000 ||
         (chart && (!row || !modes.includes(chart)))) return new Response(null,{status:400})
-    const key = new Request(url.origin+'/api/songs?v=7&audioPreview='+Number(audioPreview)+'&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
+    const key = new Request(url.origin+'/api/songs?v=9&sorterVocals='+Number(sorterVocals)+'&vocalId='+encodeURIComponent(vocalId)+'&audioPreview='+Number(audioPreview)+'&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
     const cache = caches.default
     const visible=(id:string)=>kind!=='custom'||!/^[WPSFU]\d{2}/i.test(id)||championshipVisible?.(id)===true
     try {
@@ -570,15 +573,20 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
             return response
         }
         if(bucket&&row&&!stored&&!id)return new Response(null,{status:404})
-        const data = bucket&&id ? await songById(bucket,kind==='custom',row,id) : stored ? await stored.json<Fields>() : await metadata(kind==='custom',row)
+        let data = bucket&&id ? await songById(bucket,kind==='custom',row,id) : stored ? await stored.json<Fields>() : await metadata(kind==='custom',row)
         if (!data) return new Response(null,{status:404})
+        // A catalog built before vocal metadata was exposed can still serve the picker.
+        if(sorterVocals&&!Array.isArray(data)&&!data.musicVocalIds&&/^\d+$/.test(id)){
+            try{const fresh=await metadata(false,row);if(fresh&&!Array.isArray(fresh)&&fresh.id===id)data={...data,...fresh}}catch{/* Keep the existing game preview available. */}
+        }
         if(kind==='custom'){
             if(Array.isArray(data))return Response.json(data.filter(item=>visible(item.id)),{headers:{'Cache-Control':'no-store'}})
             if(!visible(data.id))return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}})
         }
         if(audioPreview&&!Array.isArray(data)){
             for(const mode of ['ms','ex','ap','hr','nm','ez']){
-                const link=data[mode+'LevelLinkSbuga'];if(!link)continue
+                let link=data[mode+'LevelLinkSbuga'];if(!link)continue
+                if(vocalId){const match=link.match(/^(https:\/\/sonolus\.sbuga\.com\/levels\/[\w-]+-\d+)-\d+(-(easy|normal|hard|expert|master|append)\/?$)/i);if(!match)continue;link=match[1]+'-'+vocalId+match[2]}
                 const audio=await sonolusData(link,'preview')
                 if(audio?.body){const result=new Response(audio.body,{headers:{'Content-Type':'audio/mpeg','Cache-Control':'public, max-age=86400'}});await cache.put(key,result.clone()).catch(()=>{});return result}
             }

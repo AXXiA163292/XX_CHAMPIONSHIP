@@ -79,6 +79,24 @@ function communityBucket(env: WorkerEnv): R2Bucket | null {
     return env.COMMUNITY_BUCKET ?? null
 }
 
+async function releasedScoreCharts(env:Env,custom:boolean):Promise<Set<string>> {
+            const released = new Set<string>()
+            if(custom) {
+                try {
+                    const store=await readChampionshipStore(env)
+                    for(const ed of store.editions){
+                        const match=ed.name.match(/\b(WINTER|SPRING|SUMMER|FALL|ULTIMATE)\s+(20\d{2})\b/i)
+                        if(!match)continue
+                        const prefix=({WINTER:'W',SPRING:'P',SUMMER:'S',FALL:'F',ULTIMATE:'U'} as Record<string,string>)[match[1].toUpperCase()]
+                        const finals=ed.periods.finals
+                        const end=Date.parse((prefix==='U'?finals.endsAt:finals.lowerBracket?.endsAt)||'')
+                        if(Number.isFinite(end)&&Date.now()>=end+30*60_000)released.add(prefix+match[2].slice(-2))
+                    }
+                } catch { /* Fail closed for championship charts. */ }
+            }
+            return released
+}
+
 async function readRegisteredUsers(env: WorkerEnv) {
     const directory = await readUserDirectory(env)
     return directory.users.filter(user => user.rankedMatch && user.discordId).map(user => ({ handle: user.handle, discordId: user.discordId }))
@@ -1335,20 +1353,24 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             const chart=String(b.chart||'').trim(),difficulty=String(b.difficulty||'').toUpperCase(),combo=Number(b.combo),great=Number(b.great||0),good=Number(b.good||0),bad=Number(b.bad||0),miss=Number(b.miss||0)
             const modes:Record<string,string>={EASY:'ez',NORMAL:'nm',HARD:'hr',EXPERT:'ex',MASTER:'ms',APPEND:'ap'}
             const mode=modes[difficulty]
-            if(!mode||!/^\d+$/.test(chart)||!env.SONOLUS_ASSETS_BUCKET)return message(400,'Select an official chart.')
+            const custom=b.kind==='custom'
+            if(!mode||!(custom?/^[\w.-]{1,128}$/:/^\d+$/).test(chart)||!env.SONOLUS_ASSETS_BUCKET)return message(400,'Select a chart.')
+            let replayUrl=''
+            if(custom&&b.replayUrl){try{const replay=new URL(String(b.replayUrl));if(replay.protocol!=='https:'||replay.username||replay.password||replay.href.length>2048)throw Error();replayUrl=replay.href}catch{return message(400,'Invalid replay URL.')}}
             const catalogUrl=new URL('/api/songs',url.origin)
-            catalogUrl.searchParams.set('kind','official')
+            catalogUrl.searchParams.set('kind',custom?'custom':'official')
             catalogUrl.searchParams.set('row','2')
             catalogUrl.searchParams.set('id',chart)
-            const response=await songRoute(catalogUrl,env.SONOLUS_ASSETS_BUCKET)
+            const released=await releasedScoreCharts(env,custom)
+            const response=await songRoute(catalogUrl,env.SONOLUS_ASSETS_BUCKET,id=>released.has(id.slice(0,3).toUpperCase()))
             if(!response.ok)return message(404,'Chart unavailable.')
             const song=await response.json<Record<string,string>>()
-            const rating=Number(song[mode+'Ranked']),noteCount=Number(song[mode+'TotalNoteCount'])
+            const rating=Number(song[mode+'Ranked']||song[mode+'Constant']||song[mode+'PlayLevel']),noteCount=Number(song[mode+'TotalNoteCount'])
             if(!song[mode+'PlayLevel'])return message(400,'Difficulty unavailable.')
             const playedAt=Date.parse(b.playedAt||new Date().toISOString())
             if(!chart||chart.length>512||!['EASY','NORMAL','HARD','EXPERT','MASTER','APPEND'].includes(difficulty)||!Number.isFinite(rating)||rating<=0||rating>60||![noteCount,combo,great,good,bad,miss].every(n=>Number.isSafeInteger(n)&&n>=0)||noteCount<1||noteCount>100000||combo>noteCount||great+good+bad+miss>noteCount||!Number.isFinite(playedAt)||playedAt>Date.now()+60000)return message(400,'Invalid score values.')
             const result=calculatePP({rating,noteCount,combo,great,good,bad,miss,difficulty})
-            const id=crypto.randomUUID(),score={id,chart,title:song.displayTitle||chart,difficulty,rating,noteCount,combo,great,good,bad,miss,perfect:result.perfect,pp:result.pp,playedAt,comment:String(b.comment||'').slice(0,1000),source:'manual'}
+            const id=crypto.randomUUID(),score={id,chart:custom?'custom:'+chart:chart,kind:custom?'custom':'official',replayUrl,title:song.displayTitle||chart,difficulty,rating,noteCount,combo,great,good,bad,miss,perfect:result.perfect,pp:result.pp,playedAt,comment:String(b.comment||'').slice(0,1000),source:'manual'}
             await bucket.put(prefix+id+'.json',JSON.stringify(score))
             return json(score,201)
         }
@@ -1487,20 +1509,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             return new Response(response.body,{status:response.status,headers})
         }
         if (path === '/api/songs' && req.method === 'GET') {
-            const released = new Set<string>()
-            if(url.searchParams.get('kind')==='custom') {
-                try {
-                    const store=await readChampionshipStore(env)
-                    for(const ed of store.editions){
-                        const match=ed.name.match(/\b(WINTER|SPRING|SUMMER|FALL|ULTIMATE)\s+(20\d{2})\b/i)
-                        if(!match)continue
-                        const prefix=({WINTER:'W',SPRING:'P',SUMMER:'S',FALL:'F',ULTIMATE:'U'} as Record<string,string>)[match[1].toUpperCase()]
-                        const finals=ed.periods.finals
-                        const end=Date.parse((prefix==='U'?finals.endsAt:finals.lowerBracket?.endsAt)||'')
-                        if(Number.isFinite(end)&&Date.now()>=end+30*60_000)released.add(prefix+match[2].slice(-2))
-                    }
-                } catch { /* Fail closed for championship charts. */ }
-            }
+            const released=await releasedScoreCharts(env,url.searchParams.get('kind')==='custom')
             return songRoute(url,env.SONOLUS_ASSETS_BUCKET,id=>released.has(id.slice(0,3).toUpperCase()))
         }
 
