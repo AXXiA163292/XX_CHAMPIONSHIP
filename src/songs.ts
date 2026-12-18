@@ -44,7 +44,7 @@ function record(header:string[], row:string[], custom:boolean, detail:boolean, i
     if (!item.displayTitle) return
     let visible = false
     for (const d of modes) {
-        if (custom && item[d+'Privacy']?.toLowerCase() !== 'public') {
+        if (custom && item[d+'RankedEligible'] !== 'true' && !includeEmpty) {
             for (const k of Object.keys(item)) if (k.startsWith(d) && /[A-Z]/.test(k[2]||'')) delete item[k]
             continue
         }
@@ -383,7 +383,7 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
         const id=get('id'),privacy=get('privacy'),desc=get('description')
         const item=groups.get(id)
         if(get('ranked').toLowerCase()!=='true')continue
-        if(!item||!/^(-|public)$/i.test(privacy)||!get('serverId')||get('serverId')==='-'||
+        if(!item||!get('serverId')||get('serverId')==='-'||
             /^\s*\[?archived/i.test(desc)||/custom tags:.*\barchive(?:d)?\b/i.test(desc))continue
         const mode=[get('difficultyOverride'),get('difficulty'),desc.match(/(?:^|\n)\s*Difficulty\s*[•:]\s*(\w+)/i)?.[1],
             desc.match(/Custom Tags:\s*(\w+)/i)?.[1]].find(x=>x&&x!=='-')
@@ -407,7 +407,7 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
             const level=Number(item[d+'PlayLevel']),plus=item[d+'IsPlus']==='true'
             item[d+'Ranked']=String(judgmentConstant(level,item[d+'Judgment_en'],d,plus)??level+(plus?0.5:0))
         }
-        item[d+'Privacy']='Public'
+        item[d+'Privacy']=privacy||'-'
         item[d+'RankedEligible']='true'
         const combo=desc.match(/combo\s*[•:]\s*(\d+)/i)?.[1]
         if(combo)item[d+'TotalNoteCount']=combo
