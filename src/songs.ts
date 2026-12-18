@@ -598,7 +598,7 @@ export async function searchPatterns(data:ArrayBuffer,custom:boolean,visible:(id
         const lyricMatch=Boolean(q&&lyrics&&Object.entries(s).some(([k,v])=>/lyrics/i.test(k)&&!/lyricist|url|link/i.test(k)&&keywordText(v).includes(q)))
         const available=modes.filter(d=>Number(s[d+'PlayLevel'])>0&&(!difficulty||d===difficulty))
         const cards=available.map(d=>({d,...patternData(s,d)}))
-        const matching=cards.filter(p=>(p.notes||p.entries.length)&&(!q||lyricMatch||[keywordText([s.displayTitle,p.notes,...p.entries.flatMap(e=>[e.title,e.explanation])].join(' ')),keywordText(s[p.d+'Patterns']),keywordText(s[p.d+'PatternNotes'])].some(text=>text.includes(q))))
+        const matching=cards.filter(p=>(p.notes||p.entries.length)&&(!q||lyricMatch||keywordText([s.displayTitle,p.notes,...p.entries.flatMap(e=>[e.title,e.explanation])].join(' ')).includes(q)))
         if(lyricMatch&&!matching.length&&cards.length){const chart=cards.find(x=>x.d==='ms')||cards.find(x=>x.d==='ex')||cards[0];matching.push(chart)}
         for(const p of matching)matches.push({id:s.id,row:item.row,displayTitle:s.displayTitle,jacketUrl:s.jacketUrl,d:p.d,level:s[p.d+'PlayLevel'],notes:p.notes,entries:p.entries,lyricsMatch:lyricMatch})
     }

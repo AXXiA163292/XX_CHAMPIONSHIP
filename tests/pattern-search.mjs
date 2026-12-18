@@ -14,6 +14,11 @@ let result=await searchPatterns(snapshot(rows),false,id=>id!=='3','rain',false,'
 assert.equal(result.total,1);assert.equal(result.results[0].id,'1')
 result=await searchPatterns(snapshot(rows),false,id=>id!=='3','雨',true,'',0)
 assert.equal(result.total,1);assert.equal(result.results[0].d,'ex');assert.equal(result.results[0].lyricsMatch,true);assert.ok(!JSON.stringify(result).includes('光'))
+const translatedOnly=[{id:'4',displayTitle:'Example',msPlayLevel:'31',msPatterns:JSON.stringify([{explanation:'原文 oldkeyword',image:'https://example.test/hiddenkeyword.png'}]),msPatterns_en:JSON.stringify([{explanation:'Translated thunder'}])}]
+assert.equal((await searchPatterns(snapshot(translatedOnly),false,()=>true,'thunder',false,'',0)).total,1)
+assert.equal((await searchPatterns(snapshot(translatedOnly),false,()=>true,'oldkeyword',false,'',0)).total,0)
+assert.equal((await searchPatterns(snapshot(translatedOnly),false,()=>true,'原文',false,'',0)).total,0)
+assert.equal((await searchPatterns(snapshot(translatedOnly),false,()=>true,'hiddenkeyword',false,'',0)).total,0)
 assert.equal((await searchPatterns(snapshot(rows),true,()=>true,'',false,'',0)).total,0)
 assert.deepEqual(triviaTree('First note. Second note.|Second note.|Third note.'),[{text:'First note.',children:[{text:'Second note.'}]},{text:'Third note.',children:[]}])
 const context=vm.createContext({window:{}});vm.runInContext(songPatternBrowserScript,context);vm.runInContext(songCoverScript,context)
