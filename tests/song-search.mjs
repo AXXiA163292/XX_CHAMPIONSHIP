@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {isSongTitleField,songSearchScript} from '../src/song-search.ts';
+import {renderSitePage,DEFAULT_SITE_CONFIG} from '../src/frontend.ts';
+
+const context=vm.createContext({window:{}});
+vm.runInContext(songSearchScript,context);
+const search=context.window.xxSongSearch;
+const song={displayTitle:'Main title',title_jp:'気まぐれメルシィ',title_en:'Kimagure Mercy',title_kr:'변덕쟁이 메르시',title_cn:'任性的梅尔西',title_tc:'任性的梅爾西',title_id:'Judul Bahasa Indonesia',romanizedTitle:'Kimagure Merushii',translatedTitle:'Whimsical Mercy',fandomTitle:'Alternate Wiki Title',koreanTitle:'다른 이름',titleEs:'Canción',localizedTitles:['Un autre titre','Altre nome'],aliases:['Another alias'],titleUrl:'https://example.test/not-a-title',displayCreatorArtist:'Artist'};
+const fields=search.index(song);
+for(const q of ['Main title','気まぐれメルシィ','KIMAGURE MERCY','KimagureMercy','변덕쟁이 메르시','任性的梅尔西','任性的梅爾西','Judul Bahasa Indonesia','Kimagure Merushii','Whimsical Mercy','Alternate Wiki Title','다른 이름','cancion','Un autre titre','Another alias','Artist'])assert.ok(Number.isFinite(search.score(fields,q)),`Missing ${q}`);
+assert.equal(search.score(fields,'not-a-title'),Infinity);
+assert.equal(song.displayTitle,'Main title');
+assert.equal(search.score(search.index({displayTitle:'ガラス'}),'カラス'),Infinity,'Preserve Japanese voiced marks');
+assert.equal(search.score(search.index({displayTitle:'Café'}),'cafe'),0);
+for(const key of ['title_kr','title_cn','title_tc','title_id','titleEs','romanizedTitle','fandomTitle','localizedTitles','aliases'])assert.equal(isSongTitleField(key),true,key);
+assert.equal(isSongTitleField('titleUrl'),false);
+assert.equal(isSongTitleField('romajiLyrics'),false);
+const html=renderSitePage({base:'https://test.invalid',config:DEFAULT_SITE_CONFIG,hasSocialCard:false,hasIcon:false});
+const nav=html.match(/<nav class="bottom-nav"[\s\S]*?<\/nav>/)[0];
+assert.deepEqual([...nav.matchAll(/data-page="([^"]+)"/g)].map(m=>m[1]),['home','news','songs','championship','data','ranked','settings']);
+for(const script of html.matchAll(/<script>([\s\S]*?)<\/script>/g))new vm.Script(script[1]);
+console.log('Multilingual titles, aliases, accents, footer order and rendered scripts: PASS');

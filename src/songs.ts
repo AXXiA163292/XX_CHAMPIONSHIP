@@ -1,3 +1,4 @@
+import { isSongTitleField } from './song-search.ts'
 import { CUSTOM_SHEET_ID, parseCSV, judgmentConstant } from './sheets.ts'
 
 type Fields = Record<string, string>
@@ -10,7 +11,7 @@ const summary = new Set([
     ...modes.flatMap(d => ['PlayLevel','IsPlus','Privacy','StaffPick','Charters','PublishedAt','Judgment_en','Judgment','Elements_en','Elements','Constant'].map(k => d+k)),
 ])
 
-const summaryField = (name:string) => summary.has(name) || /^(?:title(?:_\w+)?|(?:alternate|alternative|alias|localized|original|english|japanese|romaji|romanized|translated)Titles?|titleAliases|aliases|v\d+singers|vocalists|singers)$/i.test(name)
+const summaryField = (name:string) => summary.has(name) || isSongTitleField(name) || /^(?:v\d+singers|vocalists|singers)$/i.test(name)
 
 function column(n: number) {
     let name = ''
@@ -337,6 +338,7 @@ export async function buildCatalog(){
         if(!title||(!remix&&seen.has(titleKey(title))))continue
         const slug=get('url').split('/wiki/')[1]||title
         const item:Fields={id:'tba-'+slug.slice(0,120),displayTitle:title,fandomUrl:get('url'),romanizedTitle:get('romanizedTitle'),translatedTitle:get('translatedTitle'),unit:get('unit'),type:get('type'),bpm:get('bpm'),intro:get('intro'),trivia:get('trivia'),fullLength:get('fullLength'),gameLength:get('gameLength')}
+        for(const name of fandomHeader)if(name!=='displayTitle'&&isSongTitleField(name)&&get(name))item[name]=get(name)
         const artist=item.intro.match(/(?:song|track) by (.+?)\s*\./i)?.[1]
         if(artist)item.displayCreatorArtist=artist.trim()
         for(const region of regions){

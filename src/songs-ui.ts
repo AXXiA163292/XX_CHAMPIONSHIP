@@ -35,7 +35,7 @@ body:has(#songsPage:not(.hidden)) .hero-banner.has-song img:not(.song-back){disp
 body:has(#songsPage.hidden) .hero-banner .song-back{display:none}
 .hero-banner .song-back{object-position:50% 40%}
 .hero-banner .jacket-back{filter:blur(8px) brightness(.76);transform:scale(1.09)}
-.bottom-nav{grid-template-columns:repeat(6,minmax(0,1fr))}
+.bottom-nav{grid-template-columns:repeat(7,minmax(0,1fr))}
 .bottom-tab{min-width:0;padding:0}
 .sb{font:500 14px/1.45 'Red Hat Display',var(--body);color:var(--ink);overflow-wrap:anywhere}
 .sb button,.sb input,.sb select,.sb-link{border:0;background:var(--surface2);color:var(--ink);font:inherit;font-weight:700;min-width:0;border-radius:8px;min-height:38px;padding:7px 11px;cursor:pointer}
@@ -240,7 +240,6 @@ const diffs=s=>modes.filter(d=>+s[d+'PlayLevel']>0)
 const level=(s,d)=>s[d+'PlayLevel']+(yes(s[d+'IsPlus'])?'+':'')
 const artist=s=>[...new Set([s.displayCreatorArtist,...diffs(s).map(d=>s[d+'Charters'])].filter(Boolean))].join(' · ')||s.unit||s.romanizedTitle||''
 const vocalists=s=>[...new Set(Object.entries(s).filter(([k])=>/^(?:v\d+singers|vocalists|singers)$/i.test(k)).sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).flatMap(([,v])=>String(v).split(/[,;、\n]+/).map(x=>x.trim()).filter(Boolean)))].join(', ')
-const titles=s=>Object.entries(s).filter(([k])=>/^(?:displayTitle|title(?:_\w+)?|(?:alternate|alternative|alias|localized|original|english|japanese|romaji|romanized|translated)Titles?|titleAliases|aliases)$/i.test(k)).map(([,v])=>v)
 const fold=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]/gu,'')
 function date(v){
  if(!v)return ''
@@ -288,7 +287,7 @@ function release(s,d){
  return date(s[d+'PublishedAt'])||date(s.publishedAt)||date(s.releasedAt)||diffs(s).map(x=>date(s[x+'PublishedAt'])).sort().pop()||''
 }
 function filter(){
- const q=fold($('Query').value),sort=$('Sort').value,charter=kind==='custom'?fold($('Charter').value):''
+ const q=$('Query').value,sort=$('Sort').value,charter=kind==='custom'?fold($('Charter').value):''
  const flag=$('Flag').value,tier=$('Tier').value,min=+$('Min').value,max=+$('Max').value||Infinity
  const all=pools[kind],customMode=kind==='custom'
  if(!all)return
@@ -298,7 +297,7 @@ function filter(){
  matches=[]
  for(const s of all){
   if(!customMode&&$('Region').value&&!s['game_'+$('Region').value])continue
-  if(q&&!s.search.includes(q)||$('Unit').value&&s.unit!==$('Unit').value||$('Type').value&&s.type!==$('Type').value)continue
+  if(q&&!Number.isFinite(window.xxSongSearch.score(s.searchIndex,q))||$('Unit').value&&s.unit!==$('Unit').value||$('Type').value&&s.type!==$('Type').value)continue
   const ds=diffs(s).filter(d=>{
    const n=+s[d+'PlayLevel']
    if(diff&&diff!==d||n<min||n>max||tier&&tier!==s[d+'Judgment_en'])return false
@@ -359,7 +358,7 @@ async function browse(next){
   if(!Array.isArray(songs)||!songs.length)throw Error()
   if(next==='official')for(const s of songs)s.first=firstRelease(s)
   pools[next]=songs
-  for(const s of songs)s.search=fold([s.id,...titles(s),artist(s),s.unit,vocalists(s)].join(' '))
+  for(const s of songs)s.searchIndex=window.xxSongSearch.index(s,[artist(s),s.unit,vocalists(s)])
   const order=['top+','top','high','appropriate','lower','last place','lowest-']
   const orderOf=v=>{const i=order.indexOf(v.trim().toLowerCase());return i>=0?i:v.toLowerCase()==='unclear'?100:90}
   for(const k of ['Unit','Type','Tier']){
