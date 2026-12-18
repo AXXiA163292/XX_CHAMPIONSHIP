@@ -6,7 +6,7 @@ export const songPage = `
 <div class="page-heading"><h1>Songs</h1><span id="sbCount" role="status"></span></div>
 <div class="rank-tabs" id="sbTabs"><button class="rank-tab active" data-kind="official">Official Charts</button><button class="rank-tab" data-kind="custom">Custom Charts</button></div>
 <div class="sb-tools">
-<input id="sbQuery" type="search" aria-label="Search songs" placeholder="Search title, artist or charter" autocomplete="off">
+<input id="sbQuery" type="search" aria-label="Search songs" placeholder="Search title, artist, vocalist or charter" autocomplete="off">
 <button id="sbFilter" aria-expanded="false" aria-controls="sbFilters">Filters</button>
 <select aria-label="Sort songs" id="sbSort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="name">Title A–Z</option><option value="high">Highest level</option><option value="low">Lowest level</option><option value="bpm">Highest BPM</option></select>
 </div>
@@ -126,13 +126,15 @@ function safe(s){try{const u=new URL(s);return u.protocol==='https:'?u.href:''}c
 function addLink(box,label,url){if(!safe(url))return;const a=make('a','sb-link',label);a.href=safe(url);a.target='_blank';a.rel='noopener noreferrer';box.append(a)}
 function select(el,choices,value){el.replaceChildren(...choices.map(([key,label])=>new Option(label,key)));if(choices.some(c=>c[0]===value))el.value=value;return el}
 function label(box,title,control){const l=make('label','',title);l.append(control);box.append(l)}
-const colors={ez:'#168854',nm:'#1975c6',hr:'#ac7400',ex:'#d13553',ms:'#8947ce',ap:'#bd3b94'}
+const colors={ez:'#68d600',nm:'#28b5e3',hr:'#ffad00',ex:'#ef4169',ms:'#b638ed',ap:'#ff79c5'}
 const names={ez:'EASY',nm:'NORMAL',hr:'HARD',ex:'EXPERT',ms:'MASTER',ap:'APPEND'}
 const modes=Object.keys(names).reverse()
 const yes=v=>/^(true|1|yes)$/i.test(v)
 const diffs=s=>modes.filter(d=>+s[d+'PlayLevel']>0)
 const level=(s,d)=>s[d+'PlayLevel']+(yes(s[d+'IsPlus'])?'+':'')
 const artist=s=>[...new Set([s.displayCreatorArtist,...diffs(s).map(d=>s[d+'Charters'])].filter(Boolean))].join(' · ')||s.unit||s.romanizedTitle||''
+const vocalists=s=>[...new Set(Object.entries(s).filter(([k])=>/^(?:v\d+singers|vocalists|singers)$/i.test(k)).sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).flatMap(([,v])=>String(v).split(/[,;、\n]+/).map(x=>x.trim()).filter(Boolean)))].join(', ')
+const titles=s=>Object.entries(s).filter(([k])=>/^(?:displayTitle|title(?:_\w+)?|(?:alternate|alternative|alias|localized|original|english|japanese|romaji|romanized|translated)Titles?|titleAliases|aliases)$/i.test(k)).map(([,v])=>v)
 const fold=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]/gu,'')
 function date(v){
  if(!v)return ''
@@ -158,7 +160,7 @@ function jacket(s){
 function chip(el,d){el.style.setProperty('--dc',colors[d]);el.dataset.d=d;return el}
 const pools={},filters=['Query','Sort','Min','Max','Charter','Region','Unit','Type','Tier','Flag']
 let kind='official',diff='',limit=36,matches=[],view=0,stop=()=>{},prior=0,active=false
-function url(row,id){return '/api/songs?v=4&kind='+kind+(row?'&row='+row:'')+(id?'&id='+encodeURIComponent(id):'')}
+function url(row,id){return '/api/songs?v=5&kind='+kind+(row?'&row='+row:'')+(id?'&id='+encodeURIComponent(id):'')}
 async function get(path){const r=await fetch(path);if(!r.ok)throw Error('Request failed');return r.json()}
 function message(box,msg,retry){
  const el=make('div','sb-empty',msg)
@@ -221,7 +223,7 @@ function cards(start){
    const badge=chip(make('span','sb-chip'+(ds.includes(d)?'':' dim'),level(s,d)),d)
    badge.title=names[d]+' Lvl.'+level(s,d);badge.setAttribute('aria-label',badge.title);row.append(badge)
   }
-  copy.append(make('strong','',s.displayTitle),make('span','',artist(s)),make('small','',[dt,s.bpm&&s.bpm+' BPM',s.gameLength,ds.some(d=>yes(s[d+'StaffPick']))&&'★ Staff Pick'].filter(Boolean).join(' · ')),row)
+  copy.append(make('strong','',s.displayTitle),make('span','',artist(s)),make('small','',[vocalists(s),ds.some(d=>yes(s[d+'StaffPick']))&&'★ Staff Pick'].filter(Boolean).join(' · ')),row)
   card.append(jacket(s),copy);fragment.append(card)
  }
  $('List').append(fragment);more.unobserve($('More'));if(limit<matches.length)more.observe($('More'));$('More').classList.toggle('hidden',matches.length<=limit)
@@ -244,7 +246,7 @@ async function browse(next){
   if(!Array.isArray(songs)||!songs.length)throw Error()
   if(next==='official')for(const s of songs)s.first=firstRelease(s)
   pools[next]=songs
-  for(const s of songs)s.search=fold([s.id,s.displayTitle,s.title_en,s.title_jp,s.romanizedTitle,s.translatedTitle,artist(s),s.unit].join(' '))
+  for(const s of songs)s.search=fold([s.id,...titles(s),artist(s),s.unit,vocalists(s)].join(' '))
   const order=['top+','top','high','appropriate','lower','last place','lowest-']
   const orderOf=v=>{const i=order.indexOf(v.trim().toLowerCase());return i>=0?i:v.toLowerCase()==='unclear'?100:90}
   for(const k of ['Unit','Type','Tier']){
