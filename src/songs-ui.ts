@@ -153,7 +153,7 @@ html[data-theme="dark"] .sb-data-heading{color:var(--dl)}
 .sb-data-copy strong,.sb-data-copy small{display:block}
 .sb-patterns[hidden]{display:none}
 .sb-patterns{border-top:3px solid var(--dc)}
-.sb-pattern-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.sb-pattern-tools input[type=search]{flex:1;min-width:120px}.sb-pattern-tools label{display:flex;align-items:center;gap:4px;font-size:10px;color:var(--muted);justify-content:flex-end}.sb-pattern-tools .sb-lyrics-search-option input{width:12px;height:12px;min-height:0;margin:0;accent-color:var(--accent)}.sb-pattern-result{display:flex;align-items:center;gap:10px}.sb-pattern-result>img{width:64px;height:64px;object-fit:cover;border-radius:8px}.sb-pattern-result>div{flex:1;min-width:0;display:grid;justify-items:start;gap:4px}.sb-pattern-result>button{flex-shrink:0}.sb-pattern-more{width:100%;margin-top:8px}
+.sb-pattern-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.sb-pattern-tools input[type=search]{flex:1;min-width:120px}.sb-pattern-tools label{display:flex;align-items:center;gap:4px;font-size:10px;color:var(--muted);justify-content:flex-end}.sb-pattern-tools .sb-lyrics-search-option input{width:12px;height:12px;min-height:0;margin:0;accent-color:var(--accent)}.sb-pattern-result{display:flex;align-items:center;gap:10px}.sb-pattern-result>img{width:64px;height:64px;object-fit:cover;border-radius:8px}.sb-pattern-result>div{flex:1;min-width:0;display:grid;justify-items:start;gap:4px}.sb-pattern-result>button{flex-shrink:0}.sb-lyric-matches{font-size:11px;color:var(--muted);padding:6px 0;display:grid;gap:3px;overflow-wrap:anywhere}.sb-lyric-chart{margin-top:5px;height:clamp(240px,48vw,480px)}.sb-pattern-more{width:100%;margin-top:8px}
 .sb-pattern-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
 .sb-pattern-heading h3{margin:0}
 .sb-pattern-note{background:var(--surface2);border-radius:8px;padding:10px;margin-bottom:10px}
@@ -650,7 +650,7 @@ function renderPatternBrowser(source,controls,results,token){
   try{
    const data=await get('/api/songs?'+params)
    if(turn!==generation||token!==dataVersion)return
-   if(!append)results.replaceChildren(make('h3','',data.total+' matching charts'))
+   if(!append)results.replaceChildren(make('h3','',data.total+' results'))
    results.querySelector('.sb-pattern-more')?.remove()
    for(const hit of data.results){
     const card=make('article','sb-block'),top=make('div','sb-pattern-result'),img=make('img'),copy=make('div')
@@ -659,7 +659,21 @@ function renderPatternBrowser(source,controls,results,token){
     copy.append(make('strong','',hit.displayTitle),chip(make('span','sb-chip',names[hit.d]+' '+hit.level),hit.d))
     if(hit.lyricsMatch)copy.append(make('small','','Lyrics match'))
     top.append(img,copy,btn('2D preview',open));card.append(top)
-    const content=make('section','sb-patterns');renderPatterns(content,{[hit.d+'PlayLevel']:hit.level},hit.d,{notes:hit.notes,entries:hit.entries});content.querySelector('.sb-pattern-heading')?.remove();card.append(content);results.append(card)
+    if(hit.lyricsMatch){
+     const locations=make('div','sb-lyric-matches')
+     for(const match of hit.lyricLocations||[]){const language=String(match.language||'Original');locations.append(make('div','',language.charAt(0).toUpperCase()+language.slice(1)+' · Line '+match.line+' · '+query.value.trim()))}
+     if(locations.childElementCount)card.append(locations)
+     const wrap=make('div','sb-sheet sb-preview-box sb-lyric-chart'),previewImage=make('img'),loading=make('div','sb-sheet-loading','Loading chart…')
+     const difficulty={ez:'easy',nm:'normal',hr:'hard',ex:'expert',ms:'master',ap:'append'}[hit.d]
+     const images=source==='custom'?['/api/songs?kind=custom&row='+encodeURIComponent(hit.row)+'&id='+encodeURIComponent(hit.id)+'&chart='+hit.d+'&preview=1']:[...new Set([safe(hit.previewImage),...(/^\d+$/.test(hit.id)&&difficulty?['jp','en','tw','kr','cn'].map(r=>'https://sbugaisthemostsbuga.sbuga.com/pjsk_data/'+r+'/music/music_score/'+String(hit.id).padStart(4,'0')+'_01/'+difficulty+'.png'):[])].filter(Boolean))]
+     let index=0;previewImage.alt='Full 2D chart · '+hit.displayTitle;previewImage.loading='lazy';previewImage.hidden=true
+     previewImage.onload=()=>{loading.remove();previewImage.hidden=false}
+     previewImage.onerror=()=>{if(++index<images.length)previewImage.src=images[index];else{previewImage.remove();loading.textContent='Chart image unavailable';}}
+     wrap.append(loading,previewImage);card.append(wrap);if(images.length)previewImage.src=images[0];else loading.textContent='Chart image unavailable'
+    }else{
+     const content=make('section','sb-patterns');renderPatterns(content,{[hit.d+'PlayLevel']:hit.level},hit.d,{notes:hit.notes,entries:hit.entries});content.querySelector('.sb-pattern-heading')?.remove();card.append(content)
+    }
+    results.append(card)
    }
    offset+=data.results.length
    if(offset<data.total)results.append(btn('Load more',()=>load(true),'sb-pattern-more'))

@@ -595,12 +595,27 @@ export async function searchPatterns(data:ArrayBuffer,custom:boolean,visible:(id
         const raw=JSON.parse(decoder.decode(new Uint8Array(data,start,length))) as Fields
         const s=custom?rankedCustomOnly(raw):raw
         if(!s||!visible(s.id))continue
-        const lyricMatch=Boolean(q&&lyrics&&Object.entries(s).some(([k,v])=>/lyrics/i.test(k)&&!/lyricist|url|link/i.test(k)&&keywordText(v).includes(q)))
+        // A lyric match identifies the language and line number. The query came from the user;
+        // the search response does not return the source lyric text.
+        const lyricLocations:{language:string;line:number}[]=[]
+        if(q&&lyrics)for(const [k,v] of Object.entries(s)){
+            if(!/lyrics/i.test(k)||/lyricist|url|link/i.test(k))continue
+            const language=k.replace(/lyrics/ig,'').replace(/[_-]+/g,' ').trim()||'Original'
+            const lines=String(v).split(/\r?\n/)
+            for(const [i,line] of lines.entries())if(keywordText(line).includes(q)&&lyricLocations.length<40)lyricLocations.push({language,line:i+1})
+        }
         const available=modes.filter(d=>Number(s[d+'PlayLevel'])>0&&(!difficulty||d===difficulty))
         const cards=available.map(d=>({d,...patternData(s,d)}))
-        const matching=cards.filter(p=>(p.notes||p.entries.length)&&(!q||lyricMatch||keywordText([s.displayTitle,p.notes,...p.entries.flatMap(e=>[e.title,e.explanation])].join(' ')).includes(q)))
-        if(lyricMatch&&!matching.length&&cards.length){const chart=cards.find(x=>x.d==='ms')||cards.find(x=>x.d==='ex')||cards[0];matching.push(chart)}
-        for(const p of matching)matches.push({id:s.id,row:item.row,displayTitle:s.displayTitle,jacketUrl:s.jacketUrl,d:p.d,level:s[p.d+'PlayLevel'],notes:p.notes,entries:p.entries,lyricsMatch:lyricMatch})
+        const common=(d:string)=>({id:s.id,row:item.row,displayTitle:s.displayTitle,jacketUrl:s.jacketUrl,d,level:s[d+'PlayLevel']})
+        for(const p of cards){
+            const notes=!q||keywordText(p.notes).includes(q)?p.notes:''
+            const entries=!q?p.entries:p.entries.filter(e=>keywordText([e.title,e.explanation].join(' ')).includes(q))
+            if(notes||entries.length)matches.push({...common(p.d),notes,entries,lyricsMatch:false})
+        }
+        if(lyricLocations.length&&cards.length){
+            const chart=cards.find(x=>x.d==='ms')||cards.find(x=>x.d==='ex')||cards[0]
+            matches.push({...common(chart.d),notes:'',entries:[],lyricsMatch:true,lyricLocations,previewImage:s[chart.d+'ChartPng']||''})
+        }
     }
     return {total:matches.length,results:matches.slice(offset,offset+24)}
 }

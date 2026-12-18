@@ -19,6 +19,11 @@ assert.equal((await searchPatterns(snapshot(translatedOnly),false,()=>true,'thun
 assert.equal((await searchPatterns(snapshot(translatedOnly),false,()=>true,'oldkeyword',false,'',0)).total,0)
 assert.equal((await searchPatterns(snapshot(translatedOnly),false,()=>true,'原文',false,'',0)).total,0)
 assert.equal((await searchPatterns(snapshot(translatedOnly),false,()=>true,'hiddenkeyword',false,'',0)).total,0)
+const multi=[{id:'5',displayTitle:'Example',msPlayLevel:'31',msPatternNotes:'Unrelated note',msPatterns:JSON.stringify([{explanation:'Rain effect'},{explanation:'Cloud shape'}]),englishLyrics:'First line\nRain falls\nThird line'}]
+const onlyPattern=await searchPatterns(snapshot(multi),false,()=>true,'rain',false,'',0)
+assert.equal(onlyPattern.results[0].entries.length,1);assert.equal(onlyPattern.results[0].notes,'');assert.equal(onlyPattern.results[0].entries[0].explanation,'Rain effect')
+const onlyLyrics=await searchPatterns(snapshot(multi),false,()=>true,'third',true,'',0)
+assert.equal(onlyLyrics.results[0].entries.length,0);assert.equal(onlyLyrics.results[0].notes,'');assert.deepEqual(onlyLyrics.results[0].lyricLocations,[{language:'english',line:3}]);assert.ok(!JSON.stringify(onlyLyrics).includes('Third line'))
 assert.equal((await searchPatterns(snapshot(rows),true,()=>true,'',false,'',0)).total,0)
 assert.deepEqual(triviaTree('First note. Second note.|Second note.|Third note.'),[{text:'First note.',children:[{text:'Second note.'}]},{text:'Third note.',children:[]}])
 const context=vm.createContext({window:{}});vm.runInContext(songPatternBrowserScript,context);vm.runInContext(songCoverScript,context)

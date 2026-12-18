@@ -19,3 +19,13 @@ let pp=vm.createContext({});vm.runInContext(script.slice(script.indexOf('var ppM
 
 // An interrupted merge can be restored exactly from the serialized session.
 let resumeRoot={kind:'all',ranked:[],tierAssignments:{},sessions:{}},resumeKeys=Array.from({length:20},(_,i)=>'official:'+i);let resume=ctx.sorterNewSession(resumeRoot,'all',resumeKeys);resumeRoot.sessions.all=resume;while(resume.phase==='tiers')ctx.sorterAssignTier(resumeRoot,resume,'A');ctx.sorterMergeChoice(resumeRoot,resume,0);let saved=JSON.parse(JSON.stringify(resumeRoot));let restored=saved.sessions.all;assert.deepEqual(JSON.parse(JSON.stringify(resume)),restored);while(restored.phase==='merge')ctx.sorterMergeChoice(saved,restored,1);assert.equal(saved.ranked.length,20);console.log('Resume saved merge: PASS');
+// Rank a subset without rating the entire catalog, then extend the existing order.
+let partialRoot={kind:'all',ranked:[],tierAssignments:{'official:0':'A','official:1':'A','official:2':'S'},sessions:{}}
+let partialKeys=Array.from({length:10},(_,i)=>'official:'+i)
+let partial=ctx.sorterPrepareSession(partialRoot,'all',partialKeys,true)
+assert.equal(partial.kind,'rated:all');assert.equal(partial.keys.length,3);assert.equal(partial.pending.length,0)
+ctx.sorterAdvance(partialRoot,partial);while(partial.phase==='merge')ctx.sorterMergeChoice(partialRoot,partial,0)
+assert.equal(partialRoot.ranked.length,3)
+let standard=ctx.sorterPrepareSession(partialRoot,'all',partialKeys,false);assert.equal(standard.pending.length,7)
+ctx.sorterRetier(partialRoot,'official:1','');assert.equal(partialRoot.tierAssignments['official:1'],undefined);assert.equal(partialRoot.ranked.includes('official:1'),false);assert.equal(partialRoot.sessions['rated:all'].keys.length,2);assert.ok(partialRoot.sessions.all.pending.includes('official:1'))
+console.log('Partial favorites ranking, resume tier assignment and removal: PASS')
