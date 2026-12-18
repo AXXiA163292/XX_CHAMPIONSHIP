@@ -110,6 +110,10 @@ html[data-theme="dark"] .sb-chart-difficulty{color:var(--dl)}
 .sb-audio-progress::-moz-range-thumb{width:12px;height:12px;background:var(--accent);border:0;border-radius:50%}
 .sb-audio-time{font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 .sb-audio-progress:disabled{opacity:.55}
+.sb-audio-menu{position:relative;flex:none}
+.sb-audio-menu summary{cursor:pointer;list-style:none;padding:5px 8px;font-size:20px;line-height:1}
+.sb-audio-menu summary::-webkit-details-marker{display:none}
+.sb-audio-menu a{position:absolute;right:0;top:100%;z-index:5;white-space:nowrap;background:var(--surface);color:var(--ink);border:1px solid var(--muted);border-radius:8px;padding:10px;text-decoration:none}
 .sb summary{cursor:pointer;font-size:16px;font-weight:900}
 .sb details[open] summary{margin-bottom:12px}
 .sb-scroll{overflow:auto;max-height:62vh;border-radius:6px}
@@ -382,16 +386,20 @@ function data(parent,entries){
 }
 function lyrics(parent,s){
  const langs=[['japanese','Japanese'],['romaji','Romaji'],['english','English'],['korean','Korean'],['romanja','Romanja'],['chinese','Chinese'],['pinyin','Pinyin']]
- const columns=[]
+ const columns=[],credits=[]
  for(const [key,name] of langs){
   const words=s[key+'Lyrics'];if(!words)continue
-  const lines=words.replace(/^\s*(Official|Unofficial|Fan)\s+English Translation\s*/i,'').trim().split(/\r?\n\s*\r?\n/).map(x=>x.trim())
+  let cleaned=words.trim()
+  const credit=cleaned.match(/^\s*(?:(?:Official|Unofficial|Fan)\s+)?(?:English\s+)?Translation\s+by\s*:?\s*(?:\r?\n\s*)?([^\r\n]+)\r?\n/i)
+  if(credit){credits.push(name+' translation: '+credit[1].trim());cleaned=cleaned.slice(credit[0].length)}
+  const lines=cleaned.replace(/^\s*(Official|Unofficial|Fan)\s+English Translation\s*/i,'').trim().split(/\r?\n\s*\r?\n/).map(x=>x.trim())
   columns.push([name,lines.length===1?lines[0].split(/\r?\n/):lines])
  }
  if(!columns.length)return
  const panel=block(parent,'Lyrics')
  const switches=make('div','sb-actions'),grid=make('div')
  panel.append(switches,grid)
+ if(credits.length)panel.append(make('small','',credits.join(' · ')))
  const shown=new Set(columns.slice(0,3))
  function paint(){
   grid.replaceChildren()
@@ -436,7 +444,11 @@ function audioBar(audio){
  function toggle(){if(audio.paused)audio.play().catch(()=>{update();time.textContent='Audio unavailable'});else audio.pause()}
  seek.oninput=()=>{if(Number.isFinite(audio.duration))audio.currentTime=seek.valueAsNumber}
  for(const event of ['play','pause','ended','loadedmetadata','durationchange','timeupdate','emptied','error'])audio.addEventListener(event,update)
- bar.append(play,seek,time);update();return bar
+ const options=make('details','sb-audio-menu'),dots=make('summary','','⋮'),download=make('a','','Download audio')
+ dots.setAttribute('aria-label','Audio options');download.target='_blank';download.rel='noopener noreferrer';download.download='';options.append(dots,download)
+ options.addEventListener('toggle',()=>{if(options.open)download.href=safe(audio.currentSrc||audio.src)||'#'})
+ download.onclick=()=>{options.open=false}
+ bar.append(play,seek,time,options);update();return bar
 }
 function sound(parent,s){
  const tracks=[],singers=new Map(),versions=[]
