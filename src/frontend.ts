@@ -672,7 +672,7 @@ if(state.handle)loadPlayerProfile();
 }
 if(page==='championship')openChampionshipTab();
 if(page==='settings'&&state.admin)loadAdminDashboard();
-history.replaceState(null,'','#'+page);
+if(page!=='songs'||!location.hash.startsWith('#songs/'))history.replaceState(null,'','#'+page);
 }
 document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>{
 setPage(b.getAttribute('data-page'));
@@ -2077,7 +2077,7 @@ updateAdminPasswordVisibility('headerHandle','headerPasswordField');
 updateHeader();
 });
 safeRun('init-page',function(){
-var initialPage=String(location.hash||'').replace('#','');
+var initialPage=String(location.hash||'').replace('#','').split('/')[0];
 if(['home','songs','championship','ranked','settings'].indexOf(initialPage)===-1)initialPage='home';
 setPage(initialPage);
 });
