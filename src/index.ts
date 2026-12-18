@@ -1328,6 +1328,13 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             const object=await env.COMMUNITY_BUCKET.get(key)
             return object?new Response(object.body,{headers:{'Content-Type':'image/png','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}}):message(404,'No custom avatar.')
         }
+        if(req.method==='DELETE'){
+            if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
+            account.customAvatar=false
+            await env.COMMUNITY_BUCKET.put('personal/'+user.handle+'/profile.json',JSON.stringify(account))
+            await env.COMMUNITY_BUCKET.delete(key)
+            return json({ok:true})
+        }
         if(req.method!=='PUT'||req.headers.get('Origin')!==url.origin)return message(403,'Invalid request.')
         if(Number(req.headers.get('Content-Length')||0)>524288)return message(413,'Avatar too large.')
         const bytes=await req.arrayBuffer()
