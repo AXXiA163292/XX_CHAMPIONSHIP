@@ -1371,7 +1371,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             const playedAt=Date.parse(b.playedAt||new Date().toISOString())
             if(!chart||chart.length>512||!['EASY','NORMAL','HARD','EXPERT','MASTER','APPEND'].includes(difficulty)||!Number.isFinite(rating)||rating<=0||rating>60||![noteCount,combo,great,good,bad,miss].every(n=>Number.isSafeInteger(n)&&n>=0)||noteCount<1||noteCount>100000||combo>noteCount||great+good+bad+miss>noteCount||!Number.isFinite(playedAt)||playedAt>Date.now()+60000)return message(400,'Invalid score values.')
             const result=calculatePP({rating,noteCount,combo,great,good,bad,miss,difficulty})
-            const id=crypto.randomUUID(),score={id,chart:custom?'custom:'+chart:chart,kind:custom?'custom':'official',replayUrl,title:song.displayTitle||chart,difficulty,rating,noteCount,combo,great,good,bad,miss,perfect:result.perfect,pp:result.pp,playedAt,comment:String(b.comment||'').slice(0,1000),source:'manual'}
+            const id=crypto.randomUUID(),score={id,chart:custom?'custom:'+chart:chart,kind:custom?'custom':'official',replayUrl,title:song.displayTitle||chart,jacketUrl:song.jacketUrl||'',level:Number(song[mode+'PlayLevel']),difficulty,rating,noteCount,combo,great,good,bad,miss,perfect:result.perfect,pp:result.pp,playedAt,comment:String(b.comment||'').slice(0,1000),source:'manual'}
             await bucket.put(prefix+id+'.json',JSON.stringify(score))
             return json(score,201)
         }

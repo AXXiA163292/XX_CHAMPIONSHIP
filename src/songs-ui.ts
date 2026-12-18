@@ -602,6 +602,7 @@ function renderSong(parent,s,row,initial){
   facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',tier],[custom?'Constant':'39S',Number(String(val('Constant')||'').replace(',','.'))>0?Number(String(val('Constant')).replace(',','.')).toFixed(1):(['ez','nm'].includes(d)?'':'–')],['XX!',val('Ranked')&&(modified||base).toFixed(modified?2:1)]])
   const elements=dataElements(s,d),tags=make('div','sb-element-tags');for(const element of new Set(elements))tags.append(btn(element,()=>openData(element),'sb-element-tag'))
   data(body,[['Charters',val('Charters')],['Published',val('PublishedAt')],['Likes',val('Likes')],['Elements',elements.length?tags:null],['Comments',custom&&val('Comments')],['Comments',val('Comments_en')||(!custom&&val('Comments'))],['History',val('History_en')||val('History')]])
+  const best=make('section','song-personal-best');best.hidden=true;body.append(best);window.xxRefreshSongPersonalBest=()=>{if(best.isConnected)window.xxRenderPersonalBest?.(best,s,kind,d)};window.xxRefreshSongPersonalBest()
   const player=make('div');body.append(player)
   destroy=preview(player,s,d,url(row,s.id),audio)
 

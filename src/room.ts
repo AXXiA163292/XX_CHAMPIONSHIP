@@ -2694,7 +2694,7 @@ export class Room extends DurableObject<Env> {
             const pp=calculatePP({rating,noteCount,perfect,great,good,bad:0,miss,combo,difficulty}).pp
             const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(this.st.name+':'+id+':'+member.handle))
             const scoreId=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
-            const score={id:scoreId,chart,title:round.levelTitle||chart,difficulty,rating,noteCount,combo,perfect,great,good,bad:0,miss,pp,playedAt:Date.now(),comment:'',source:this.rankingEnabled()?'ranked':'multiplayer'}
+            const score={id:scoreId,chart,title:round.levelTitle||chart,jacketUrl:this.st.levelInfo?.coverUrl||'',level:round.levelRating||0,grade:result.grade,difficulty,rating,noteCount,combo,perfect,great,good,bad:0,miss,pp,playedAt:Date.now(),comment:'',source:this.rankingEnabled()?'ranked':'multiplayer'}
             await bucket.put('personal/'+member.handle+'/scores/'+scoreId+'.json',JSON.stringify(score),{onlyIf:{etagDoesNotMatch:'*'}})
         }))
     }
