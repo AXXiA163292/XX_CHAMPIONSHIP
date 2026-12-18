@@ -496,9 +496,8 @@ ${songPage}
 <section class="panel"><div class="panel-heading"><div><h2>Appearance</h2><p>Choose the website theme and color.</p></div></div><div class="theme-select-row"><div class="field theme-select-field"><label for="themeSelect">Theme</label><select id="themeSelect" class="theme-select"><option value="light">Light</option><option value="dark">Dark</option><option value="system" selected>System</option></select></div><div class="field theme-select-field"><label for="colorSelect">Color</label><select id="colorSelect" class="theme-select"><option value="default" selected>Default</option><option value="seasonal">Seasonal</option><option value="WINTER">Winter</option><option value="SPRING">Spring</option><option value="FALL">Fall</option><option value="SUMMER">Summer</option><option value="ULTIMATE">Ultimate</option></select></div></div></section>
 ${songSettings}
 <section class="panel" id="playerLoginPanel">
-<div class="panel-heading"><div><h2>Player login</h2><p>Enter your handle to load your ranked profile.</p></div></div>
-<form id="playerLoginForm"><div class="settings-grid"><div class="field"><label for="playerHandle">Sonolus handle</label><input id="playerHandle" type="text" inputmode="numeric" autocomplete="username" maxlength="24" placeholder="Player handle" required></div><div class="field hidden" id="adminPasswordField"><label for="adminPassword">Administrator password</label><input id="adminPassword" type="password" autocomplete="current-password"></div></div>
-<div class="form-actions"><button class="button primary" id="playerLoginButton" type="submit">Log in</button><span class="status" id="playerLoginStatus" role="status"></span></div></form>
+<div class="panel-heading"><div><h2>Player login</h2><p>Sign in with your linked Discord account.</p></div></div>
+<form id="playerLoginForm"><input type="hidden" id="playerHandle"><input type="hidden" id="adminPassword"><div class="form-actions"><button class="button primary" id="playerLoginButton" type="submit" style="background:#5865f2;color:white">Sign in with Discord</button><span class="status" id="playerLoginStatus"></span></div></form>
 </section>
 <section class="panel admin-panel hidden" id="adminPanel">
 <div class="panel-heading"><div><h2>Administrator Panel</h2><p>Website and ranked data.</p></div><span class="admin-heading-status"><span class="admin-dot"></span> Authenticated</span></div>
@@ -518,7 +517,7 @@ ${songSettings}
 <button class="bottom-tab" type="button" data-page="ranked"><span class="tab-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg></span><span>Ranked</span></button>
 <button class="bottom-tab" type="button" data-page="settings"><span class="tab-icon">⚙</span><span>Settings</span></button>
 </nav>
-<dialog class="dialog championship-song-dialog" id="champSongDialog"><div class="dialog-inner"><div class="dialog-top"><span class="dialog-category"></span><button class="dialog-close" id="champSongDialogClose" type="button">×</button></div><div class="dialog-content"><img class="champ-song-modal-jacket" id="champSongDialogJacket" alt=""><div class="champ-song-modal-info"><h2 id="champSongDialogTitle"></h2><div id="champSongDialogArtist"></div><div id="champSongDialogAuthor"></div></div><div class="champ-song-difficulty-buttons" id="champSongDialogDifficulty"></div></div></div></dialog><dialog class="dialog" id="loginDialog"><div class="dialog-inner"><div class="dialog-top"><span class="dialog-category">Player login</span><button class="dialog-close" id="loginDialogClose" type="button">×</button></div><div class="dialog-content"><form id="headerLoginForm"><div class="field"><label for="headerHandle">Sonolus handle</label><input id="headerHandle" type="text" inputmode="numeric" maxlength="24" required></div><div class="field hidden" id="headerPasswordField" style="margin-top:13px"><label for="headerPassword">Administrator password</label><input id="headerPassword" type="password" autocomplete="current-password"></div><div class="form-actions"><button class="button primary" id="headerLoginSubmit" type="submit">Log in</button><span class="status" id="headerLoginStatus" role="status"></span></div></form></div></div></dialog>
+<dialog class="dialog championship-song-dialog" id="champSongDialog"><div class="dialog-inner"><div class="dialog-top"><span class="dialog-category"></span><button class="dialog-close" id="champSongDialogClose" type="button">×</button></div><div class="dialog-content"><img class="champ-song-modal-jacket" id="champSongDialogJacket" alt=""><div class="champ-song-modal-info"><h2 id="champSongDialogTitle"></h2><div id="champSongDialogArtist"></div><div id="champSongDialogAuthor"></div></div><div class="champ-song-difficulty-buttons" id="champSongDialogDifficulty"></div></div></div></dialog><dialog class="dialog" id="loginDialog"><div class="dialog-inner"><div class="dialog-top"><span class="dialog-category">Player login</span><button class="dialog-close" id="loginDialogClose" type="button">×</button></div><div class="dialog-content"><form id="headerLoginForm"><input type="hidden" id="headerHandle"><input type="hidden" id="headerPassword"><div class="form-actions"><button class="button primary" id="headerLoginSubmit" type="submit" style="background:#5865f2;color:white">Sign in with Discord</button><span class="status" id="headerLoginStatus"></span></div><div id="discordJoinPrompt" class="hidden"><p>Your Discord account is not registered or is not a member of our server.</p><a class="button" href="${escapeHtml(config.discordUrl)}" target="_blank" rel="noopener noreferrer">Join Discord</a></div></form></div></div></dialog>
 <dialog class="dialog" id="postDialog"><div class="dialog-inner"><div class="dialog-top"><span class="dialog-category" id="dialogCategory"></span><button class="dialog-close" id="dialogClose" type="button">×</button></div><div class="dialog-content"><img class="dialog-image" id="dialogImage" alt="" title="Click to view full image"><h2 class="dialog-title" id="dialogTitle"></h2><div class="dialog-meta" id="dialogMeta"></div><p class="dialog-description" id="dialogDescription"></p></div></div></dialog>
 <dialog class="image-lightbox" id="imageLightbox"><button class="image-lightbox-close" id="imageLightboxClose" type="button" aria-label="Close image">×</button><div class="image-lightbox-wrap"><img id="imageLightboxImg" alt=""></div></dialog>
 <dialog class="dialog" id="postEditorDialog"><div class="dialog-inner"><div class="dialog-top"><span class="dialog-category" id="postEditorHeading">Create post</span><button class="dialog-close" id="postEditorClose" type="button">×</button></div><div class="dialog-content"><form id="postEditorForm"><input id="postEditorId" type="hidden"><div class="admin-post-form">
@@ -784,99 +783,23 @@ $('playerHandle').value='';
 $('headerHandle').value='';
 $('myPlayerPanel').classList.add('hidden');
 }
-function loginWithHandle(handle,password){
-handle=String(handle||'').trim();
-if(!isNumericHandle(handle))return Promise.reject(new Error('Enter a numeric Sonolus handle.'));
-if(handle==='163292'){
-if(!password)return Promise.reject(new Error('Enter the administrator password.'));
-return fetch('/api/admin/login',{
-method:'POST',
-headers:{'Content-Type':'application/json','Accept':'application/json'},
-body:JSON.stringify({handle,password})
-}).then(r=>r.json().catch(()=>({})).then(data=>{
-if(!r.ok)throw new Error(data.message||'Administrator login failed.');
-if(!data.token)throw new Error('The server did not return a session token.');
-state.adminToken=data.token;
-state.admin=true;
-try{localStorage.setItem('xx_admin_token',data.token);}catch(e){}
-var known=state.playerNames[handle]||(state.playerName&&state.playerName!=='Admin'?state.playerName:'Player');
-setPlayer(handle,known,null);
-return fetch('/api/best-performances?handle='+encodeURIComponent(handle),{headers:{Accept:'application/json'}})
-.then(pr=>pr.ok?pr.json().catch(()=>null):null)
-.then(pData=>{
-if(pData&&pData.name)setPlayer(handle,pData.name,pData);
-return checkAdminSession().then(()=>({admin:true}));
-});
-}));
-}
-return fetch('/api/best-performances?handle='+encodeURIComponent(handle),{
-headers:{Accept:'application/json'}
-}).then(r=>r.json().catch(()=>({})).then(data=>{
-if(r.status===503)throw new Error(data.message||'Player data is temporarily unavailable.');
-setPlayer(handle,r.ok?(data.name||'Player'):'Player',r.ok?data:null);
-state.admin=false;
-state.adminToken='';
-updateHeader();
-return {admin:false,data};
-}));
-}
 function finishLogin(){
-if(!state.admin&&state.page==='championship')openChampionshipTab();
-if(state.page==='ranked'){
-loadSeasons().then(()=>loadRanking());
-loadPlayerProfile();
+if(state.page==='championship')openChampionshipTab();
+if(state.page==='ranked'){loadSeasons().then(()=>loadRanking());loadPlayerProfile();}
 }
-}
-$('headerLoginForm').addEventListener('submit',function(e){
-e.preventDefault();
-var b=$('headerLoginSubmit');
-b.disabled=true;
-setStatus($('headerLoginStatus'),'Logging in...',null,0);
-loginWithHandle($('headerHandle').value,$('headerPassword').value).then(()=>{
-$('loginDialog').close();
-if($('adminPassword'))$('adminPassword').value='';
-setStatus($('playerLoginStatus'),'Logged in.','success');
-finishLogin();
-}).catch(err=>setStatus($('headerLoginStatus'),err.message||'Login failed.','error')).finally(()=>b.disabled=false);
-});
-$('playerLoginForm').addEventListener('submit',function(e){
-e.preventDefault();
-var b=$('playerLoginButton');
-b.disabled=true;
-setStatus($('playerLoginStatus'),'Logging in...',null,0);
-loginWithHandle($('playerHandle').value,$('adminPassword')?$('adminPassword').value:'').then(()=>{
-setStatus($('playerLoginStatus'),'Logged in.','success');
-if($('adminPassword'))$('adminPassword').value='';
-finishLogin();
-}).catch(err=>setStatus($('playerLoginStatus'),err.message||'Login failed.','error')).finally(()=>b.disabled=false);
-});
-$('playerLogout').addEventListener('click',()=>{
-state.adminToken='';
-state.admin=false;
-try{localStorage.removeItem('xx_admin_token');}catch(e){}
-clearPlayer();
-setStatus($('playerLoginStatus'),'Logged out.','success');
-setStatus($('logoutStatus'),'Logged out.','success');
-renderPosts();
-});
+function startDiscordLogin(e){e.preventDefault();location.assign('/auth/discord/login');}
+$('headerLoginForm').addEventListener('submit',startDiscordLogin);
+$('playerLoginForm').addEventListener('submit',startDiscordLogin);
+$('playerLogout').addEventListener('click',()=>{api('/api/auth/logout',{method:'POST'}).then(()=>{state.adminToken='';state.admin=false;clearPlayer();location.reload();}).catch(err=>setStatus($('logoutStatus'),err.message,'error'));});
 function checkAdminSession(){
-if(!state.adminToken||state.handle!=='163292'){
-state.admin=false;
-updateHeader();
-return Promise.resolve(false);
-}
-return api('/api/admin/session').then(data=>{
-state.admin=data.handle==='163292';
-updateHeader();
-if(state.admin){loadAdminDashboard();if(state.page==='championship'&&!$('championshipResultsTab').classList.contains('hidden'))openChampionshipTab();}
+return api('/api/auth/session').then(data=>{
+state.admin=!!data.admin;
+state.adminToken=state.admin?'discord-session':'';
+setPlayer(data.handle,data.name,null);
+if(state.admin)loadAdminDashboard();
+finishLogin();
 return state.admin;
-}).catch(()=>{
-state.adminToken='';
-state.admin=false;
-try{localStorage.removeItem('xx_admin_token');}catch(e){}
-updateHeader();
-return false;
-});
+}).catch(()=>{state.admin=false;state.adminToken='';clearPlayer();return false;});
 }
 
 function openImageLightbox(src){
@@ -2097,9 +2020,7 @@ setStatus($('siteSettingsStatus'),'Saved.','success');
 });
 
 try{
-state.adminToken=localStorage.getItem('xx_admin_token')||'';
-state.handle=localStorage.getItem('xx_player_handle')||'';
-state.playerName=localStorage.getItem('xx_player_name')||'';
+localStorage.removeItem('xx_admin_token');localStorage.removeItem('xx_player_handle');localStorage.removeItem('xx_player_name');
 if(state.playerName==='Admin')state.playerName='';
 var savedTheme=localStorage.getItem('xx_theme')||'system',savedColor=localStorage.getItem('xx_color');if(!savedColor&&['SEASONAL','WINTER','SPRING','FALL','SUMMER','ULTIMATE'].includes(savedTheme)){savedColor=savedTheme==='SEASONAL'?'seasonal':savedTheme;savedTheme='system';}state.theme=savedTheme;state.color=savedColor||'default';
 }catch(e){}
@@ -2123,13 +2044,10 @@ if(['home','songs','data','championship','ranked','settings'].indexOf(initialPag
 setPage(initialPage,true);
 });
 safeRun('init-posts',loadPosts);
-safeRun('init-admin',function(){
-if(state.adminToken&&state.handle==='163292')return checkAdminSession();
-state.admin=false;
-updateHeader();
-});
-safeRun('init-profile',function(){
-if(state.handle)return loadPlayerProfile();
+safeRun('init-auth',function(){
+var result=new URLSearchParams(location.search).get('auth');
+if(result){history.replaceState({},'',location.pathname+location.hash);if(result!=='success'){openLoginDialog();if(result==='unregistered')$('discordJoinPrompt').classList.remove('hidden');else setStatus($('headerLoginStatus'),result==='configuration'?'Discord server configuration missing.':'Discord sign-in failed.','error');}}
+return checkAdminSession();
 });
 })();
 </script>
