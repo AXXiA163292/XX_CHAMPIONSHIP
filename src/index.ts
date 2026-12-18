@@ -1305,10 +1305,23 @@ async function readPersonalAccount(env:WorkerEnv,handle:string):Promise<Personal
     return object?await object.json<PersonalAccount>():{}
 }
 async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:URL):Promise<Response|null>{
-    if(path!=='/api/user/account'&&path!=='/api/user/avatar'&&path!=='/api/user/scores'&&path!=='/api/user/sorter')return null
+    if(path!=='/api/user/account'&&path!=='/api/user/avatar'&&path!=='/api/user/scores'&&path!=='/api/user/sorter'&&path!=='/api/user/rating-comparison')return null
     const user=await discordWebsiteSession(req,env)
     if(!user)return message(401,'Not authenticated.')
     if(!env.COMMUNITY_BUCKET)return message(503,'Personal storage unavailable.')
+    if(path==='/api/user/rating-comparison'){
+        if(req.method!=='GET')return message(405,'Method not allowed.')
+        const handle=url.searchParams.get('handle')||''
+        if(!/^[0-9]{1,24}$/.test(handle)||handle===user.handle)return message(400,'Choose another user.')
+        const target=(await readUserDirectory(env)).users.find(u=>u.handle===handle)
+        if(!target)return message(404,'User or shared ratings unavailable.')
+        const profile=await readPersonalAccount(env,handle)
+        if(profile.settings?.shareSongRatings!==true)return message(404,'User or shared ratings unavailable.')
+        const stored=await env.COMMUNITY_BUCKET.get('personal/'+handle+'/sorter.json')
+        const ratings=stored?await stored.json<{tierAssignments?:Record<string,string>}>():null
+        const songTiers=Object.fromEntries(Object.entries(ratings?.tierAssignments||{}).filter(([key,tier])=>/^(official|custom):[^:]+$/.test(key)&&['SSS','SS','S','A','B','C','D','E'].includes(tier)))
+        return json({displayName:profile.displayName||target.displayName||handle,songTiers})
+    }
     if(path==='/api/user/sorter'){
         const bucket=env.COMMUNITY_BUCKET,key='personal/'+user.handle+'/sorter.json'
         if(req.method==='GET'){

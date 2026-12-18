@@ -528,7 +528,7 @@ function songBanner(s,d){
    get(link.replace('/levels/','/sonolus/levels/')).then(x=>show(x.item?.useBackground?.item?.image?.url)).catch(()=>{})
  }
 }
-let focusCard
+let focusCard, stopSongPreview=()=>{}
 function leave(fromHistory=false){
  if(fromHistory!==true){
   if(history.state?.xxSongBack){history.back();return}
@@ -561,7 +561,7 @@ async function openSong(s,initial,card,restore=false){
   renderSong(content,song,s.row,initial)
   const previewSrc=safe(song.audioPreLink)||safe(song.v00url)
   const previewAudio=previewSrc?new Audio(previewSrc):content.querySelector('audio')
-  if(previewAudio){previewAudio.preload='none';const previousStop=stop;stop=()=>{previewAudio.pause();previousStop()};cover.onclick=()=>{if(!previewAudio.paused){previewAudio.pause();return;}for(const audio of content.querySelectorAll('audio,video'))if(audio!==previewAudio)audio.pause();previewAudio.play().catch(()=>{});};cover.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();cover.click()}};const update=()=>cover.setAttribute('aria-pressed',String(!previewAudio.paused));for(const event of ['play','pause','ended'])previewAudio.addEventListener(event,update);update();}else{cover.removeAttribute('role');cover.removeAttribute('tabindex');cover.style.cursor='';cover.removeAttribute('aria-label');}
+  if(previewAudio){previewAudio.preload='none';const official=kind==='official',fade=()=>{if(official&&window.xxFadePreview)window.xxFadePreview(previewAudio);else previewAudio.pause()};if(official)window.xxPreviewFadeAtEnd?.(previewAudio);stopSongPreview=fade;const previousStop=stop;stop=()=>{fade();stopSongPreview=()=>{};previousStop()};cover.onclick=()=>{if(!previewAudio.paused&&!previewAudio._xxFadeTimer){fade();return;}window.xxCancelPreviewFade?.(previewAudio);for(const audio of content.querySelectorAll('audio,video'))if(audio!==previewAudio)audio.pause();previewAudio.play().catch(()=>{});};cover.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();cover.click()}};const update=()=>cover.setAttribute('aria-pressed',String(!previewAudio.paused));for(const event of ['play','pause','ended'])previewAudio.addEventListener(event,update);update();}else{cover.removeAttribute('role');cover.removeAttribute('tabindex');cover.style.cursor='';cover.removeAttribute('aria-label');}
  }catch(error){if(token===view)message(content,'Could not load chart details.',()=>openSong(s,initial,card,true))}
 }
 function renderPatterns(section,s,d,provided){
@@ -777,7 +777,7 @@ window.addEventListener('xx-page',e=>{
   if(!pools[next]){browse(next);return}
   if(id&&id!==openedId){const song=pools[next].find(s=>String(s.id)===id);if(song)openSong(song,new URLSearchParams(location.hash.split('?')[1]||'').get('difficulty'),undefined,true)}
  }
- else {pauseWatchPlayers();for(const audio of $('Detail').querySelectorAll('audio,video'))audio.pause()}
+ else {stopSongPreview();pauseWatchPlayers();for(const audio of $('Detail').querySelectorAll('audio,video'))audio.pause()}
 })
 document.addEventListener('keydown',e=>{if(active&&e.key==='Escape'&&!document.fullscreenElement&&!document.querySelector('dialog[open]')&&!$('Detail').classList.contains('hidden'))leave()})
 })()
