@@ -134,6 +134,10 @@ html[data-theme="dark"] .sb-chart-difficulty{color:var(--dl)}
 .sb .sb-element-tag{border:1px solid currentColor;border-radius:6px;padding:4px 8px;font-size:12px;line-height:1.3;background:transparent;color:var(--ink);min-height:0;cursor:pointer}
 .sb-data-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;margin:6px 0;padding:8px;background:var(--surface2);border-radius:8px}
 .sb-data-row img{width:44px;height:44px;object-fit:cover;border-radius:5px}
+.sb-data-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:6px}
+.sb .sb-data-card{display:flex;align-items:center;text-align:left;gap:6px;padding:5px;min-height:48px}
+.sb-data-card img{width:38px;height:38px;object-fit:cover;border-radius:4px;flex:none}
+.sb-data-card .sb-chip{flex:none;padding:4px 6px;min-height:0}
 .sb-data-copy{flex:1;min-width:0}
 .sb-data-copy strong,.sb-data-copy small{display:block}
 .sb-patterns[hidden]{display:none}
@@ -592,7 +596,7 @@ function renderSong(parent,s,row,initial){
   chartIconLink(links,'Download SUS',val('ChartSus'),true)
   if(links.childElementCount)heading.append(links)
   body.append(heading)
-  facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',tier],[custom?'Constant':'39S',Number(String(val('Constant')||'').replace(',','.'))>0?Number(String(val('Constant')).replace(',','.')).toFixed(1):'–'],['XX!',val('Ranked')&&(modified||base).toFixed(modified?2:1)]])
+  facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',tier],[custom?'Constant':'39S',Number(String(val('Constant')||'').replace(',','.'))>0?Number(String(val('Constant')).replace(',','.')).toFixed(1):(['ez','nm'].includes(d)?'':'–')],['XX!',val('Ranked')&&(modified||base).toFixed(modified?2:1)]])
   const elements=dataElements(s,d),tags=make('div','sb-element-tags');for(const element of new Set(elements))tags.append(btn(element,()=>openData(element),'sb-element-tag'))
   data(body,[['Charters',val('Charters')],['Published',val('PublishedAt')],['Likes',val('Likes')],['Elements',elements.length?tags:null],['Comments',custom&&val('Comments')],['Comments',val('Comments_en')||(!custom&&val('Comments'))],['History',val('History_en')||val('History')]])
   const player=make('div');body.append(player)
@@ -616,51 +620,72 @@ function renderSong(parent,s,row,initial){
  const links=make('div','sb-actions');addLink(links,'Sekai Viewer',s.sekaiViewerUrl);addLink(links,'Fandom',s.fandomUrl);parent.append(links)
 }
 
-let dataVersion=0,dataCatalog=null
-const dataElements=(s,d)=>String(s[d+'Elements_en']||s[d+'Elements']||'').split(/[,;|\n、]+/).map(x=>x.trim()).filter(Boolean)
+
+let dataVersion=0
+const dataCatalog={},dataModes=['hr','ex','ms','ap']
+const dataElements=(s,d)=>String(s[d+'Elements_en']||'').split(/[,;|\n、]+/).map(x=>x.trim()).filter(x=>/[A-Za-z]/.test(x)&&!/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(x))
 function openData(element){
+ const source=kind==='custom'?'custom':'official'
  document.querySelector('[data-page="data"]').click()
- songRoute('#data/'+encodeURIComponent(element))
+ songRoute('#data/'+source+'/filters/'+encodeURIComponent(element))
  renderData()
 }
 async function renderData(){
  const root=document.getElementById('dataPage'),token=++dataVersion
  if(!root)return
+ const parts=location.hash.split('/'),source=parts[1]==='custom'?'custom':'official',tab=parts[2]==='filters'?'filters':'rankings'
+ let selected='';try{selected=decodeURIComponent(parts.slice(3).join('/'))}catch{}
+ const navigate=(s,t)=>{songRoute('#data/'+s+'/'+t);renderData()}
  root.replaceChildren(make('h2','','Data'))
+ const switcher=make('div','rank-tabs'),tabs=make('div','rank-tabs')
+ for(const [key,title] of [['official','Official'],['custom','Custom']])switcher.append(btn(title,()=>navigate(key,tab),'rank-tab'+(source===key?' active':'')))
+ for(const [key,title] of [['rankings','Rankings'],['filters','Filters']])tabs.append(btn(title,()=>navigate(source,key),'rank-tab'+(tab===key?' active':'')))
  const controls=make('div','sb-block'),results=make('div','sb-block')
- root.append(controls,results);results.textContent='Loading charts…'
+ root.append(switcher,tabs,controls,results);results.textContent='Loading charts…'
  try{
-  if(!dataCatalog){const loaded=await get('/api/songs?v=5&kind=official');if(!Array.isArray(loaded))throw Error('Invalid catalog');dataCatalog=loaded}
+  if(!dataCatalog[source]){const loaded=await get('/api/songs?v=5&kind='+source);if(!Array.isArray(loaded))throw Error('Invalid catalog');dataCatalog[source]=loaded}
   if(token!==dataVersion)return
-  const charts=dataCatalog.flatMap(s=>diffs(s).map(d=>({s,d,n:Number(s[d+'PlayLevel']),tier:s[d+'Judgment_en']||s[d+'Judgment']||'',elements:dataElements(s,d)})))
-  const allElements=[...new Set(charts.flatMap(x=>x.elements))].sort((a,b)=>a.localeCompare(b))
-  let selected='';try{selected=decodeURIComponent(location.hash.split('/').slice(1).join('/'))}catch{}
-  const mode=select(make('select'),[['','All difficulties'],...modes.map(d=>[d,names[d]])],selected?'':'ms')
-  const levels=make('select'),element=select(make('select'),[['','All elements'],...allElements.map(x=>[x,x])],selected)
-  if(selected&&!allElements.includes(selected)){element.append(new Option(selected,selected));element.value=selected}
-  const refreshLevels=()=>select(levels,[['','All levels'],...[...new Set(charts.filter(x=>!mode.value||x.d===mode.value).map(x=>x.n))].sort((a,b)=>b-a).map(n=>[String(n),String(n)])],'')
-  refreshLevels();controls.append(make('strong','','Difficulty'),mode,make('strong','','Level'),levels,make('strong','','Element'),element)
+  const charts=dataCatalog[source].flatMap(s=>diffs(s).filter(d=>dataModes.includes(d)).map(d=>({s,d,n:Number(s[d+'PlayLevel'])+(yes(s[d+'IsPlus'])?.5:0),tier:s[d+'Judgment_en']||s[d+'Judgment']||'',elements:dataElements(s,d)})))
+  let mode=tab==='rankings'?'ap':''
+  const picker=make('div','sb-diffs'),levels=make('select'),element=make('select'),tier=make('select')
+  controls.append(picker)
+  function choices(){
+   const subset=charts.filter(x=>!mode||x.d===mode)
+   select(levels,[['','All levels'],...[...new Set(subset.map(x=>x.n))].sort((a,b)=>b-a).map(n=>[String(n),String(n)])],levels.value)
+   const elements=[...new Set(subset.flatMap(x=>x.elements))].sort((a,b)=>a.localeCompare(b))
+   select(element,[['','All elements'],...elements.map(x=>[x,x])],element.value||selected)
+   select(tier,[['','All judgements'],...[...new Set(subset.map(x=>x.tier).filter(Boolean))].map(x=>[x,x])],tier.value)
+  }
+  function drawPicker(){
+   picker.replaceChildren()
+   for(const d of (tab==='filters'?['',...dataModes]:dataModes)){
+    const b=btn(names[d]||'ALL',()=>{mode=d;selected='';drawPicker();choices();paint()})
+    if(d)chip(b,d);b.setAttribute('aria-pressed',String(mode===d));picker.append(b)
+   }
+  }
+  if(tab==='filters')controls.append(levels,tier,element)
   const order=['top+','top','high','unclear','appropriate','lower','last place','lowest-']
   const rank=t=>{const i=order.indexOf(String(t).trim().toLowerCase());return i<0?order.length:i}
   function paint(){
-   const list=charts.filter(x=>(!mode.value||x.d===mode.value)&&(!levels.value||x.n===Number(levels.value))&&(!element.value||x.elements.includes(element.value))).sort((a,b)=>b.n-a.n||rank(a.tier)-rank(b.tier)||a.s.displayTitle.localeCompare(b.s.displayTitle))
+   const list=charts.filter(x=>(!mode||x.d===mode)&&(tab!=='filters'||((!levels.value||x.n===Number(levels.value))&&(!tier.value||x.tier===tier.value)&&(!element.value||x.elements.includes(element.value))))).sort((a,b)=>b.n-a.n||rank(a.tier)-rank(b.tier)||String(a.s.displayTitle||'').localeCompare(String(b.s.displayTitle||'')))
    results.replaceChildren(make('h3','',list.length+' charts'))
+   const grid=make('div','sb-data-grid');results.append(grid)
    let offset=0
    function more(){
     results.querySelector('.sb-data-more')?.remove()
     for(const x of list.slice(offset,offset+100)){
-     const row=btn('',()=>{history.pushState({},'','#songs/official/'+encodeURIComponent(x.s.id)+'?difficulty='+x.d);window.dispatchEvent(new PopStateEvent('popstate'))},'sb-data-row')
+     const row=btn('',()=>{history.pushState({},'','#songs/'+source+'/'+encodeURIComponent(x.s.id)+'?difficulty='+x.d);window.dispatchEvent(new PopStateEvent('popstate'))},'sb-data-card')
+     const cover=make('img');cover.loading='lazy';cover.alt='';cover.src=safe(x.s.jacketUrl)||(source==='official'?'/api/songs?v=5&kind=official&row='+x.s.row+'&id='+encodeURIComponent(x.s.id)+'&cover=1':unknown);cover.onerror=()=>{cover.onerror=null;cover.src=unknown}
      const copy=make('span','sb-data-copy');copy.append(make('strong','',x.s.displayTitle),make('small','',x.tier||'Unjudged'))
-     row.append(jacket(x.s),copy,chip(make('span','sb-chip',names[x.d]+' '+level(x.s,x.d)),x.d));results.append(row)
+     row.append(cover,copy,chip(make('span','sb-chip',level(x.s,x.d)),x.d));grid.append(row)
     }
     offset+=100;if(offset<list.length)results.append(btn('Show more',more,'sb-data-more'))
    }
    more()
   }
-  mode.onchange=()=>{refreshLevels();paint()};levels.onchange=paint;element.onchange=()=>{songRoute('#data'+(element.value?'/'+encodeURIComponent(element.value):''));paint()};paint()
- }catch{if(token===dataVersion)results.textContent='Could not load chart data.'}
+  drawPicker();choices();levels.onchange=tier.onchange=element.onchange=paint;paint()
+ }catch(error){if(token===dataVersion)results.textContent='Could not load chart data.'}
 }
-
 ${previewScript}
 const sourceMenu=select(make('select'),[['sbuga','Sbuga'],['sekai','Sekai Best']],sonolusSource());label($('Options'),'Sonolus source',sourceMenu);sourceMenu.onchange=()=>{try{localStorage.setItem('xx.sonolus.source',sourceMenu.value)}catch{}}
 window.addEventListener('xx-page',e=>{
