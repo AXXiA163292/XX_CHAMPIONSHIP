@@ -138,7 +138,36 @@ type WatchItem = Record<string,unknown> & {
 }
 const watchFields=['watch','configuration','rom','level','bgm','skinData','skinTexture','particleData','particleTexture','effectData','effectAudio','backgroundImage','backgroundData','backgroundConfiguration'] as const
 type WatchField=typeof watchFields[number]
-type WatchFiles=Partial<Record<WatchField,string>>
+type WatchFiles=Partial<Record<WatchField,string>>&{assetProfile?:string}
+// Fixed provider-listed asset pairs. Never accept arbitrary resource URLs from clients.
+const watchAssetPresets:Record<string,{skin:string[][],sfx:string[][]}>={
+    'unch-v1':{skin:[["https://cdn.untitledcharts.com/resources/official/skin/NR-V1-S1-EN/bb946ff85258008c65ad89c218167caa583c03ee","https://cdn.untitledcharts.com/resources/official/skin/NR-V1-S1-EN/6f1d81a8821233a0216407cd508274ff6d62bcb2"],["https://cdn.untitledcharts.com/resources/official/skin/NR-V1-S2-EN/bb946ff85258008c65ad89c218167caa583c03ee","https://cdn.untitledcharts.com/resources/official/skin/NR-V1-S2-EN/5a97e51d8a111ebfffbd661acf2bf964e0e3107e"]],sfx:[["https://cdn.untitledcharts.com/resources/official/effect/coconut-next-sekai-1/0928bcd93ea477dd21d88de8208b35fc24d75222","https://cdn.untitledcharts.com/resources/official/effect/coconut-next-sekai-1/ac1af2f312c0ab3c82ca999c6333a3d515452700"],["https://cdn.untitledcharts.com/resources/official/effect/coconut-next-sekai-2/0928bcd93ea477dd21d88de8208b35fc24d75222","https://cdn.untitledcharts.com/resources/official/effect/coconut-next-sekai-2/c9264fe29ad0ddedfab61dcde8f8cba6888bf30c"]]},
+    'unch-v3':{skin:[["https://cdn.untitledcharts.com/resources/official/skin/NR-V3-S1-EN/792265bf0ac9862d9134ed7fa15e4867ed9d54ce","https://cdn.untitledcharts.com/resources/official/skin/NR-V3-S1-EN/47070c37c0850f3473ac34f5638870e62742ec7e"],["https://cdn.untitledcharts.com/resources/official/skin/NR-V3-S2-EN/f2a2e883815af273b55147744208a10956f99447","https://cdn.untitledcharts.com/resources/official/skin/NR-V3-S2-EN/863c56a05875b89795289e93d83e54cb1a4fd34b"]],sfx:[["https://cdn.untitledcharts.com/resources/official/effect/coconut-next-sekai-1/0928bcd93ea477dd21d88de8208b35fc24d75222","https://cdn.untitledcharts.com/resources/official/effect/coconut-next-sekai-1/ac1af2f312c0ab3c82ca999c6333a3d515452700"],["https://cdn.untitledcharts.com/resources/official/effect/coconut-next-sekai-2/0928bcd93ea477dd21d88de8208b35fc24d75222","https://cdn.untitledcharts.com/resources/official/effect/coconut-next-sekai-2/c9264fe29ad0ddedfab61dcde8f8cba6888bf30c"]]},
+    'sbuga-v1':{skin:[["https://sonolus.sbuga.com/sonolus/repository/1b225e81d5c18a24e76476ae4df3f29ba92443ec","https://sonolus.sbuga.com/sonolus/repository/d43a434b371a9a2591a90820afb5a1faf06e26f8"],["https://sonolus.sbuga.com/sonolus/repository/1b225e81d5c18a24e76476ae4df3f29ba92443ec","https://sonolus.sbuga.com/sonolus/repository/239cb0d2858a3ae0102522f1682ede3c4be10bae"]],sfx:[["https://sonolus.sbuga.com/sonolus/repository/4220973de2606b4eded40b68c001ec25a57a8b04","https://sonolus.sbuga.com/sonolus/repository/a63097714d07d662be1c6ee0b061984e8ad3f8e2"],["https://sonolus.sbuga.com/sonolus/repository/4220973de2606b4eded40b68c001ec25a57a8b04","https://sonolus.sbuga.com/sonolus/repository/c0b9ca4db61d701166e878ccc8a7c67b9dcb2c4e"]]},
+    'sbuga-v3':{skin:[["https://sonolus.sbuga.com/sonolus/repository/0b4aec47e0efb34c745b45f752a52efd406de5ac","https://sonolus.sbuga.com/sonolus/repository/60c73d46ffe3568c2b524bd8b89f0c870819a078"],["https://sonolus.sbuga.com/sonolus/repository/0b4aec47e0efb34c745b45f752a52efd406de5ac","https://sonolus.sbuga.com/sonolus/repository/fbf62e00481e6f764f96eedc73d7a9b7d4402fd3"]],sfx:[["https://sonolus.sbuga.com/sonolus/repository/4220973de2606b4eded40b68c001ec25a57a8b04","https://sonolus.sbuga.com/sonolus/repository/a63097714d07d662be1c6ee0b061984e8ad3f8e2"],["https://sonolus.sbuga.com/sonolus/repository/4220973de2606b4eded40b68c001ec25a57a8b04","https://sonolus.sbuga.com/sonolus/repository/c0b9ca4db61d701166e878ccc8a7c67b9dcb2c4e"]]},
+    'sekai':{skin:[["https://sonolus.sekai.best/sonolus/repository/92c3d8fba3d6afa66d618c04bc7ec22c1023ad56","https://sonolus.sekai.best/sonolus/repository/3da0ef26a675b18732618c2debaa36a578ceb55d"],["https://sonolus.sekai.best/sonolus/repository/1433abad12e18d9aba53dbd64dd834c94f2ca597","https://sonolus.sekai.best/sonolus/repository/6a0eaeaebcad3c6765ac9d34b831023e32689cee"]],sfx:[["https://sonolus.sekai.best/sonolus/repository/c7fb106c6912e9cee19e5caea43956df1eb2c766","https://sonolus.sekai.best/sonolus/repository/ad8bbc5a89efb86527b4a7a89dd051a6d3852018"],["https://sonolus.sekai.best/sonolus/repository/c7fb106c6912e9cee19e5caea43956df1eb2c766","https://sonolus.sekai.best/sonolus/repository/069216decf21074ade64122824f16f8cecaee315"]]},
+}
+function watchAssetProfile(engine:WatchItem,base:URL){
+    const name=String(engine.name||'').toLowerCase()
+    const skin=String((engine.skin as WatchItem|undefined)?.name||'').toUpperCase()
+    const style=skin.startsWith('NR-V1-')?'v1':'v3'
+    if(name.includes('rush')){
+        if(base.hostname==='untitledcharts.com')return 'unch-'+style
+        if(base.hostname==='sonolus.sbuga.com')return 'sbuga-'+style
+    }
+    if(name.includes('sekai')&&base.hostname==='sonolus.sekai.best')return 'sekai'
+    return undefined
+}
+function selectedWatchFiles(files:WatchFiles,url:URL):WatchFiles{
+    const presets=watchAssetPresets[files.assetProfile||'']
+    if(!presets)return files
+    const selected={...files}
+    const choice=(key:'skin'|'sfx')=>{const value=url.searchParams.get(key);return value==='1'?presets[key][0]:value==='2'?presets[key][1]:undefined}
+    const skin=choice('skin'),sfx=choice('sfx')
+    if(skin){selected.skinData=skin[0];selected.skinTexture=skin[1]}
+    if(sfx){selected.effectData=sfx[0];selected.effectAudio=sfx[1]}
+    return selected
+}
 function resourceUrl(raw:unknown,base:URL){
     try{
         const value=(raw as WatchResource|undefined)?.url
@@ -158,6 +187,7 @@ function watchFiles(item:WatchItem,base:URL):WatchFiles|null{
     const skin=pick('Skin'),particle=pick('Particle'),effect=pick('Effect'),background=pick('Background')
     const get=(v:unknown)=>resourceUrl(v,base)
     const files:WatchFiles={
+        assetProfile:watchAssetProfile(engine,base),
         watch:get(engine.watchData),configuration:get(engine.configuration),rom:get(engine.rom),
         level:get(item.data),bgm:get(item.bgm),skinData:get(skin?.data),skinTexture:get(skin?.texture),
         particleData:get(particle?.data),particleTexture:get(particle?.texture),
@@ -178,7 +208,7 @@ async function resolveWatch(song:Fields,d:string,custom:boolean,server:string,or
                 !/^\/(?:sonolus\/)?levels\/[\w-]+\/?$/.test(endpoint.pathname))continue
             endpoint.pathname=endpoint.pathname.replace(/^\/levels\//,'/sonolus/levels/').replace(/\/$/,'')
             endpoint.search='';endpoint.hash=''
-            const key=new Request(origin+'/api/internal/watch-manifest?level='+encodeURIComponent(endpoint.href))
+            const key=new Request(origin+'/api/internal/watch-manifest?v=2&level='+encodeURIComponent(endpoint.href))
             const cached=await caches.default.match(key)
             if(cached){const files=await cached.json<WatchFiles>();if(files.bgm)return files;silent??=files;continue}
             const response=await chartFetch(endpoint)
@@ -205,6 +235,7 @@ export function watchSource(files:WatchFiles,request:URL){
     const src=(field:WatchField)=>{if(!files[field])return undefined;const url=new URL(request);url.searchParams.set('watch',field);return url.pathname+url.search}
     const atlas=(data:WatchField,texture:WatchField)=>src(data)&&src(texture)?{data:src(data),texture:src(texture)}:undefined
     return {
+        assetChoices:files.assetProfile&&watchAssetPresets[files.assetProfile]?{skin:true,sfx:true}:undefined,
         watch:src('watch'),configuration:src('configuration'),rom:src('rom'),level:src('level'),bgm:src('bgm'),
         skin:atlas('skinData','skinTexture'),particle:atlas('particleData','particleTexture'),
         effect:src('effectData')&&src('effectAudio')?{data:src('effectData'),audio:src('effectAudio')}:undefined,
@@ -212,8 +243,9 @@ export function watchSource(files:WatchFiles,request:URL){
     }
 }
 async function serveWatch(song:Fields,d:string,custom:boolean,url:URL,field:string){
-    const files=await resolveWatch(song,d,custom,url.searchParams.get('server')||'',url.origin)
-    if(!files)return Response.json({error:'No compatible Sonolus Watch resources for this chart.'},{status:404})
+    const resolved=await resolveWatch(song,d,custom,url.searchParams.get('server')||'',url.origin)
+    if(!resolved)return Response.json({error:'No compatible Sonolus Watch resources for this chart.'},{status:404})
+    const files=selectedWatchFiles(resolved,url)
     if(field==='manifest')return Response.json(watchSource(files,url),{headers:{'Cache-Control':'no-store'}})
     const target=files[field as WatchField]
     if(!target)return new Response(null,{status:404})

@@ -6,6 +6,9 @@ let preferredPreview='watch'
 try{preferredPreview=localStorage.getItem('xx.chart.view')==='preview'?'preview':'watch'}catch{}
 function rememberPreview(value){preferredPreview=value;try{localStorage.setItem('xx.chart.view',value)}catch{}}
 const watchDefaults={speed:10.5,mirror:0,skill:0,simline:1,judgment:0}
+const watchAssets={skin:'default',sfx:'default'}
+try{const saved=JSON.parse(localStorage.getItem('xx.watch.assets.v1')||'{}');for(const key of Object.keys(watchAssets))if(['default','1','2'].includes(saved[key]))watchAssets[key]=saved[key]}catch{}
+function rememberWatchAssets(){try{localStorage.setItem('xx.watch.assets.v1',JSON.stringify(watchAssets))}catch{}}
 let watchPrefs={...watchDefaults}
 try{const saved=JSON.parse(localStorage.getItem('xx.watch.options.v1')||'{}');for(const key of Object.keys(watchDefaults))if(Number.isFinite(saved[key]))watchPrefs[key]=key==='speed'?Math.max(1,Math.min(12,saved[key])):Number(!!saved[key])}catch{}
 const watchAliases={speed:['#NOTE_SPEED','Note Speed'],mirror:['#MIRROR','Mirror Mode'],skill:['Skill Effect','Display Skill','Skill Display','Skill','Show Skill','Skill Effect Display'],simline:['#SIMLINE','Simultaneous Line','Multi Tap Line','Simultaneous Note Line','Simultaneous Note Connection'],judgment:['Auto Judgment Display','Auto Judgement Display','Auto Judgment','Auto Judgement','Judgment Display','Judgement Display','Display Judgment','Show Judgment','Auto Judgment Text','#AUTO_JUDGMENT','#JUDGMENT','#JUDGMENT_DISPLAY']}
@@ -27,10 +30,10 @@ function preview(parent,s,d,path,audio){
   watch.setAttribute('aria-pressed',String(mode==='watch'))
   flat.setAttribute('aria-pressed',String(mode==='preview'))
  }
- async function showWatch(){
+ async function showWatch(resume){
   clear();activate('watch');audio?.pause()
   const token=generation,abort=new AbortController()
-  let player,applying=false
+  let player,applying=false,assetSupported={}
   const panel=make('div','sb-watch sb-preview-box'),viewport=make('div','sb-watch-viewport'),status=make('div','sb-watch-status','Loading Sonolus engine…')
   const stage=make('div','sb-watch-stage')
   const play=btn('',toggle,'sb-watch-play'),fullscreen=btn('',()=>document.fullscreenElement?document.exitFullscreen():panel.requestFullscreen?.().catch(()=>{}),'sb-watch-full')
@@ -51,8 +54,8 @@ function preview(parent,s,d,path,audio){
   timeline.oninput=()=>{if(player&&!applying){player.seek(timeline.valueAsNumber).catch(console.warn);updateTime()}}
   viewport.append(stage,play,status);panel.append(viewport,controls)
   const options=make('details','sb-watch-options'),fields=make('div','sb-watch-fields')
-  options.append(make('summary','','Options'),fields)
-  const inputs={},speedButtons=[]
+  options.append(make('summary','','Options'),fields);options.open=!!resume?.optionsOpen
+  const inputs={},speedButtons=[],assetInputs={}
   for(const [key,label] of [['speed','Note speed'],['mirror','Mirror Mode'],['skill','Display skill'],['simline','Multi tap line'],['judgment','Auto display']]){
    const row=make('div','sb-watch-option'),input=make('input'),name=make('label','',label)
    input.type=key==='speed'?'number':'checkbox';input.disabled=true;input.setAttribute('aria-label',label)
@@ -69,6 +72,16 @@ function preview(parent,s,d,path,audio){
    }else{input.checked=!!watchPrefs[key];row.append(name)}
    fields.append(row)
    input.onchange=()=>applyOption(key,key==='speed'?Number(input.value):Number(input.checked))
+  }
+  for(const [key,label] of [['skin','Note skin'],['sfx','Note SFX']]){
+   const row=make('div','sb-watch-option'),control=select(make('select'),[['default','Chart default'],['1',key==='skin'?'Skin 01':'SFX 01'],['2',key==='skin'?'Skin 02':'SFX 02']],watchAssets[key])
+   control.disabled=true;control.setAttribute('aria-label',label);assetInputs[key]=control
+   control.onchange=()=>{
+    if(!player||applying||!assetSupported[key]||!['default','1','2'].includes(control.value))return
+    const state={time:player.currentTime,playing:!player.paused,optionsOpen:true}
+    watchAssets[key]=control.value;rememberWatchAssets();showWatch(state)
+   }
+   row.append(make('span','',label),control);fields.append(row)
   }
   async function applyOption(key,raw){
    const input=inputs[key],previous=watchPrefs[key],value=key==='speed'?Math.round(raw*10)/10:raw
@@ -100,6 +113,7 @@ function preview(parent,s,d,path,audio){
    }
    speedButtons[0].disabled=inputs.speed.disabled||watchPrefs.speed<=1
    speedButtons[1].disabled=inputs.speed.disabled||watchPrefs.speed>=12
+   for(const key in assetInputs){assetInputs[key].disabled=applying||!player||!assetSupported[key];assetInputs[key].title=assetSupported[key]?'':'Not supported by this engine';assetInputs[key].value=assetSupported[key]?watchAssets[key]:'default'}
    play.disabled=timeline.disabled=applying||!player
   }
   function updatePlay(){const paused=!player||player.paused;panel.classList.toggle('playing',!paused);play.setAttribute('aria-label',paused?'Play preview':'Pause preview');updateTime()}
@@ -121,11 +135,12 @@ function preview(parent,s,d,path,audio){
   window.addEventListener('xx-page',onPage)
   document.addEventListener('visibilitychange',onHidden)
   try{
-   const url=path+'&chart='+d+'&watch=manifest&server='+encodeURIComponent(sonolusSource())
+   const url=path+'&chart='+d+'&watch=manifest&server='+encodeURIComponent(sonolusSource())+'&skin='+encodeURIComponent(watchAssets.skin)+'&sfx='+encodeURIComponent(watchAssets.sfx)
    const manifest=fetch(url,{signal:abort.signal}).then(async r=>{if(!r.ok)throw Error('Sonolus Watch data unavailable');return r.json()})
    const [runtime,files]=await Promise.all([import('/watch-runtime/index.js'),manifest])
    if(token!==generation)return
    if(!files.watch||!files.configuration||!files.level)throw Error('Missing engine resources')
+   assetSupported=files.assetChoices||{}
    files.runtime={...files.runtime,options:watchOptions()}
    player=await runtime.mountWatchPreview(stage,files,{controls:false,settings:false,maxPixelRatio:2,locale:'en',onProgress:value=>{if(token===generation)status.textContent='Loading chart · '+Math.round(value*100)+'%'}})
    if(token!==generation){player.dispose();return}
@@ -136,12 +151,16 @@ function preview(parent,s,d,path,audio){
    updateInputs();updatePlay()
    player.addEventListener('pause',updatePlay);player.addEventListener('ended',updatePlay);player.addEventListener('timeupdate',updateTime)
    player.addEventListener('play',()=>{updatePlay();audio?.pause();for(const other of watchPlayers)if(other!==player)other.pause()})
-   if(!active||document.hidden)player.pause()
+   if(resume&&Number.isFinite(resume.time))await player.seek(resume.time)
+   if(token!==generation)return
+   if(resume?.playing&&active&&!document.hidden)player.play().catch(console.warn)
+   else if(!active||document.hidden)player.pause()
    if(files.bgm)status.remove();else{status.textContent='Audio unavailable';status.classList.add('sb-watch-warning')}
   }catch(error){
    if(token!==generation)return
    cleanup();cleanup=()=>{};screen.replaceChildren()
-   const errorPanel=make('div','sb-preview-box sb-preview-error');screen.append(errorPanel);message(errorPanel,'3D Watch preview unavailable for this chart.',showWatch)
+   const errorPanel=make('div','sb-preview-box sb-preview-error');screen.append(errorPanel);message(errorPanel,'3D Watch preview unavailable for this chart.',()=>showWatch(resume))
+   if(watchAssets.skin!=='default'||watchAssets.sfx!=='default')errorPanel.querySelector('.sb-empty')?.append(btn('Use chart assets',()=>{watchAssets.skin=watchAssets.sfx='default';rememberWatchAssets();showWatch(resume)}))
    console.warn('Sonolus Watch preview',error)
   }
  }

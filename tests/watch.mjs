@@ -11,7 +11,7 @@ const file = path=>({url:'/sonolus/repository/'+path})
 function level(host){
     return {item:{
         data:file('level'),bgm:file('bgm'),
-        engine:{watchData:file('watch'),configuration:file('config'),rom:file('rom'),
+        engine:{name:host==='sonolus.sekai.best'?'next-sekai':'next-rush',watchData:file('watch'),configuration:file('config'),rom:file('rom'),
             skin:{data:file('skin'),texture:file('texture')},
             particle:{data:file('particle'),texture:file('particles')},
             effect:{data:file('effect'),audio:file('sfx')},
@@ -20,8 +20,9 @@ function level(host){
         useBackground:{useDefault:true},useParticle:{useDefault:true},useEffect:{useDefault:true}
     }}
 }
+const fetched=[]
 globalThis.fetch=async (input,init)=>{
-    const u=new URL(input)
+    const u=new URL(input);fetched.push(u.href)
     if(u.pathname.startsWith('/sonolus/levels/'))return Response.json(level(u.hostname))
     if(u.pathname.endsWith('/bgm')&&u.hostname==='sonolus.sekai.best')return new Response('unavailable',{status:403})
     return new Response(new Uint8Array([1,2,3]),{headers:{'Content-Type':'application/octet-stream'}})
@@ -49,6 +50,18 @@ try {
     assert.ok(actual.watch.includes('sonolus.sbuga.com'))
     assert.ok(actual.skinData.endsWith('/customSkin'))
     assert.ok(actual.bgm)
+    assert.deepEqual(source.assetChoices,{skin:true,sfx:true})
+    const override=new URL(url);override.searchParams.set('skin','2');override.searchParams.set('sfx','2')
+    const variant=await (await songRoute(override,official)).json()
+    assert.equal(new URL(variant.skin.texture,override).searchParams.get('skin'),'2')
+    assert.equal((await songRoute(new URL(variant.skin.texture,override),official)).status,200)
+    assert.equal(fetched.at(-1),'https://sonolus.sbuga.com/sonolus/repository/fbf62e00481e6f764f96eedc73d7a9b7d4402fd3')
+    assert.equal((await songRoute(new URL(variant.effect.audio,override),official)).status,200)
+    assert.equal(fetched.at(-1),'https://sonolus.sbuga.com/sonolus/repository/c0b9ca4db61d701166e878ccc8a7c67b9dcb2c4e')
+    // Invalid client asset choices retain the chart resources, never arbitrary URLs.
+    const rejected=new URL(source.skin.data,url);rejected.searchParams.set('skin','https://invalid.example')
+    assert.equal((await songRoute(rejected,official)).status,200)
+    assert.ok(fetched.at(-1).endsWith('/customSkin'))
     const privateSong=bucket({id:'W27001',msLevelLink:'https://untitledcharts.com/levels/example'})
     assert.equal((await songRoute(request('custom','W27001'),privateSong,()=>false)).status,404)
     const publicSong=bucket({id:'60001',msLevelLink:'https://untitledcharts.com/levels/example'})
@@ -103,7 +116,8 @@ const { previewScript } = await import('../src/songs-preview.ts')
 const { songScript } = await import('../src/songs-ui.ts')
 new Function(songScript)
 const optionSource=previewScript.slice(0,previewScript.indexOf('function preview('))
-const options=new Function('localStorage',optionSource+'\nreturn {watchOptions,watchPrefs}')({getItem:()=>null})
+const options=new Function('localStorage',optionSource+'\nreturn {watchOptions,watchPrefs,watchAssets}')({getItem:()=>null})
+assert.deepEqual(options.watchAssets,{skin:'default',sfx:'default'})
 assert.equal(options.watchOptions()['#NOTE_SPEED'],10.5)
 assert.equal(options.watchOptions()['Auto Judgment Display'],0)
 assert.equal(options.watchOptions()['Custom Tag'],0)

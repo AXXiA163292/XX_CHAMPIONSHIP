@@ -89,7 +89,7 @@ html[data-theme="dark"] .sb-diffs button[data-d],html[data-theme="dark"] .sb-dif
 .sb-vocalist.character{padding:0;min-height:0;border-radius:50%;overflow:hidden}
 .sb-vocalist img{width:38px;height:38px;object-fit:cover;border-radius:50%;display:block}
 .sb-chart-heading{display:flex;align-items:center;gap:7px;min-height:34px;flex-wrap:wrap}
-.sb-chart-difficulty{display:inline-flex;align-items:center;height:34px;flex:none;font-size:18px;font-weight:900;line-height:1;white-space:nowrap;color:color-mix(in srgb,var(--dc) 54%,#181820)}
+.sb-chart-difficulty{display:inline-flex;align-items:center;height:34px;flex:none;font-size:20px;font-weight:900;line-height:1;white-space:nowrap;color:var(--dc)}
 html[data-theme="dark"] .sb-chart-difficulty{color:var(--dl)}
 .sb-chart-heading> b{font-size:11px;white-space:nowrap}
 .sb-chart-links{margin-left:auto;display:flex;align-items:center;gap:5px;flex:none}
@@ -100,10 +100,20 @@ html[data-theme="dark"] .sb-chart-difficulty{color:var(--dl)}
 .sb-download-icon:before{content:'';position:absolute;top:1px;left:8px;width:2px;height:10px;border-radius:1px;background:currentColor}
 .sb-download-icon:after{content:'';position:absolute;left:5px;top:5px;width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);border-radius:1px}
 .sb-download-icon{background:linear-gradient(currentColor,currentColor) center bottom/16px 2px no-repeat}
-.sb audio{width:100%;height:40px;margin-top:8px}
+.sb audio[hidden]{display:none}
+.sb-audio-bar{display:flex;align-items:center;gap:8px;background:var(--surface2);color:var(--ink);border-radius:9px;padding:4px 9px;margin-top:9px;min-height:40px}
+.sb .sb-audio-play{flex:none;display:grid;place-items:center;width:32px;height:32px;min-height:0;background:transparent;color:var(--ink);padding:0;font-size:17px}
+.sb .sb-audio-progress{appearance:none;-webkit-appearance:none;display:block;flex:1;min-width:0;width:0;height:26px;min-height:0;margin:0;padding:0;border:0;background:transparent;cursor:pointer}
+.sb-audio-progress::-webkit-slider-runnable-track{height:5px;border:0;border-radius:10px;background:linear-gradient(to right,var(--accent) 0%,var(--accent) var(--progress,0%),var(--muted) var(--progress,0%),var(--muted) 100%)}
+.sb-audio-progress::-moz-range-track{height:5px;border:0;border-radius:10px;background:linear-gradient(to right,var(--accent) 0%,var(--accent) var(--progress,0%),var(--muted) var(--progress,0%),var(--muted) 100%)}
+.sb-audio-progress::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:12px;height:12px;margin-top:-3.5px;background:var(--accent);border:0;border-radius:50%}
+.sb-audio-progress::-moz-range-thumb{width:12px;height:12px;background:var(--accent);border:0;border-radius:50%}
+.sb-audio-time{font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.sb-audio-progress:disabled{opacity:.55}
 .sb summary{cursor:pointer;font-size:16px;font-weight:900}
 .sb details[open] summary{margin-bottom:12px}
 .sb-scroll{overflow:auto;max-height:62vh;border-radius:6px}
+.sb-region-wrap{margin-top:12px}
 .sb table{width:100%;border-collapse:collapse;font-size:13px;text-align:left}
 .sb td,.sb th{padding:9px 10px;vertical-align:top;white-space:pre-line}
 .sb th{background:var(--surface2);position:sticky;top:0;z-index:1}
@@ -140,6 +150,7 @@ html[data-theme="dark"] .sb-chart-difficulty{color:var(--dl)}
 .sb-watch-fields{display:grid;gap:7px;padding-top:10px}
 .sb-watch-option,.sb-watch-option label{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;font-weight:600;color:var(--ink)}
 .sb-watch-option label{width:100%;cursor:pointer}
+.sb .sb-watch-option select{width:auto;min-width:115px;max-width:55%;background:var(--surface);min-height:32px;padding:4px 7px}
 .sb-speed-control{display:flex;align-items:center;gap:4px}
 .sb .sb-watch-option input[type=number]{width:60px;background:var(--surface);text-align:center;min-height:32px;padding:4px;appearance:textfield;-moz-appearance:textfield}
 .sb-watch-option input[type=number]::-webkit-inner-spin-button,.sb-watch-option input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
@@ -280,7 +291,13 @@ function cards(start){
    const badge=chip(make('span','sb-chip'+(ds.includes(d)?'':' dim'),level(s,d)),d)
    badge.title=names[d]+' Lvl.'+level(s,d);badge.setAttribute('aria-label',badge.title);row.append(badge)
   }
-  copy.append(make('strong','',s.displayTitle),make('span','',artist(s)),make('small','',[vocalists(s),ds.some(d=>yes(s[d+'StaffPick']))&&'★ Staff Pick'].filter(Boolean).join(' · ')),row)
+  copy.append(make('strong','',s.displayTitle))
+  if(kind==='custom'){
+   if(s.displayCreatorArtist)copy.append(make('span','',s.displayCreatorArtist))
+   const charters=[...new Set(diffs(s).map(d=>s[d+'Charters']).filter(Boolean))].join(' · ')
+   if(charters)copy.append(make('small','',charters))
+  }else copy.append(make('span','',artist(s)),make('small','',[vocalists(s),ds.some(d=>yes(s[d+'StaffPick']))&&'★ Staff Pick'].filter(Boolean).join(' · ')))
+  copy.append(row)
   card.append(jacket(s),copy);fragment.append(card)
  }
  $('List').append(fragment);more.unobserve($('More'));if(limit<matches.length)more.observe($('More'));$('More').classList.toggle('hidden',matches.length<=limit)
@@ -339,7 +356,7 @@ function block(parent,title,expanded=false){
  el.append(make(foldable?'summary':'h3','',title));parent.append(el);return el
 }
 function table(parent,header,rows,cls=''){
- const clip=make('div','sb-scroll'),t=make('table',cls)
+ const clip=make('div','sb-scroll'+(cls==='sb-region-table'?' sb-region-wrap':'')),t=make('table',cls)
  if(header){const tr=t.createTHead().insertRow();for(const key of header)tr.append(make('th','',key))}
  const body=t.createTBody()
  for(const row of rows){const tr=body.insertRow();for(const v of row)tr.insertCell().textContent=pretty(v)||'–'}
@@ -390,6 +407,24 @@ function singerRow(icons,value){
   item.title=name;icons.append(item)
  }
 }
+function audioBar(audio){
+ const bar=make('div','sb-audio-bar'),play=btn('▶',toggle,'sb-audio-play'),seek=make('input','sb-audio-progress'),time=make('span','sb-audio-time','0:00 / –:––')
+ seek.type='range';seek.min='0';seek.max='1';seek.step='0.1';seek.value='0';seek.disabled=true
+ seek.setAttribute('aria-label','Audio playback position')
+ function format(seconds){const n=Math.max(0,Math.floor(Number(seconds)||0));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')}
+ function update(){
+  const ready=Number.isFinite(audio.duration)&&audio.duration>0,current=Number.isFinite(audio.currentTime)?audio.currentTime:0
+  seek.disabled=!ready;seek.max=String(ready?audio.duration:1);seek.value=String(ready?Math.min(current,audio.duration):0)
+  seek.style.setProperty('--progress',ready?Math.min(100,100*current/audio.duration)+'%':'0%')
+  time.textContent=audio.error?'Audio unavailable':format(current)+' / '+(ready?format(audio.duration):'–:––')
+  if(ready)seek.setAttribute('aria-valuetext',format(current)+' of '+format(audio.duration));else seek.removeAttribute('aria-valuetext')
+  play.textContent=audio.paused?'▶':'Ⅱ';play.setAttribute('aria-label',audio.paused?'Play audio':'Pause audio')
+ }
+ function toggle(){if(audio.paused)audio.play().catch(()=>{update();time.textContent='Audio unavailable'});else audio.pause()}
+ seek.oninput=()=>{if(Number.isFinite(audio.duration))audio.currentTime=seek.valueAsNumber}
+ for(const event of ['play','pause','ended','loadedmetadata','durationchange','timeupdate','emptied','error'])audio.addEventListener(event,update)
+ bar.append(play,seek,time);update();return bar
+}
 function sound(parent,s){
  const tracks=[],singers=new Map(),versions=[]
  function add(title,src){if(safe(src)&&!tracks.some(t=>t[0]===src))tracks.push([src,title])}
@@ -408,9 +443,9 @@ function sound(parent,s){
  if(!tracks.length){singerRow(icons,vocalists(s));if(icons.childElementCount){const box=make('div','sb-block');box.append(icons);parent.append(box)}return null}
  const first=tracks.find(t=>singers.has(t[0]))?.[0]||tracks[0][0]
  const el=make('div','sb-block'),menu=select(make('select'),tracks,first),audio=make('audio')
- audio.controls=true;audio.preload='none';menu.setAttribute('aria-label','Audio version')
+ audio.hidden=true;audio.preload='none';menu.setAttribute('aria-label','Audio version')
  menu.onchange=()=>{audio.src=menu.value;singerRow(icons,singers.get(menu.value)||(!singers.size?vocalists(s):''))};menu.onchange()
- el.append(menu,icons,audio);parent.append(el);return audio
+ el.append(menu,icons,audio,audioBar(audio));parent.append(el);return audio
 }
 function chartIconLink(box,label,url,download=false){
  if(!safe(url))return
@@ -517,7 +552,7 @@ function renderSong(parent,s,row,initial){
  if(s.intro)info.append(make('p','sb-prose',s.intro))
  data(info,[['Artist',s.displayCreatorArtist],['Composer',s.displayComposer],['Arranger',s.displayArranger],['Lyrics',s.displayLyricist],['Unit',s.unit],['Type',s.type],['Collaboration',s.musicCollaboration||s.musicCollaboration_jp],['Videos',[yes(s.has3dMv)&&'3D',yes(s.has2dMv)&&'2D',yes(s.hasOgMv||s.hasOgmv)&&'Original'].filter(Boolean).join(' · ')],['Exclusive to',s.exclusivity],['Japanese',s.title_jp],['Romaji',s.romanizedTitle],['English',s.title_en||s.translatedTitle],['Korean',s.title_kr],['Chinese',s.title_cn],['Taiwan',s.title_tc],['Published',s.publishedAt],['Released',s.releasedAt]])
  const regions=['jp','en','tc','kr','cn'].map(k=>[k.toUpperCase(),s['game_'+k],date(s['apRelease_'+k])]).filter(r=>r.slice(1).some(Boolean))
- if(regions.length){const append=regions.some(r=>r[2]);table(info,append?['Region','Release','APPEND']:['Region','Release'],append?regions:regions.map(r=>r.slice(0,2)))}
+ if(regions.length){const append=regions.some(r=>r[2]);table(info,append?['Region','Release','APPEND']:['Region','Release'],append?regions:regions.map(r=>r.slice(0,2)),'sb-region-table')}
  lyrics(parent,s)
  if(s.trivia){const list=make('ul','sb-prose');list.style.cssText='list-style:disc;padding-left:1.4em;margin:0';for(const entry of new Set(s.trivia.split('|').map(t=>t.trim()).filter(Boolean))){const li=make('li','',entry);li.style.marginBottom='0.5em';list.append(li)}block(parent,'Trivia').append(list)}
  const links=make('div','sb-actions');addLink(links,'Sekai Viewer',s.sekaiViewerUrl);addLink(links,'Fandom',s.fandomUrl);parent.append(links)
