@@ -62,7 +62,7 @@ const schema = new Map<string,{expires:number, names:string[]}>()
 async function headerFor(sheet:string) {
     const cached=schema.get(sheet)
     if (cached && cached.expires>Date.now()) return cached.names
-    const [names]=await csv(sheet,{range:'A1:ZZ2'})
+    const [names]=await csv(sheet,{range:'A1:RH2'})
     if (names?.includes('displayTitle')) schema.set(sheet,{names,expires:Date.now()+300000})
     return names
 }
@@ -71,7 +71,7 @@ async function metadata(custom:boolean, row:number) {
     const sheet = custom ? 'CUSTOM_METADATA_RAW' : 'METADATA_RAW'
     const [names, values] = await Promise.all([
         headerFor(sheet),
-        row ? csv(sheet,{range:'A'+row+':ZZ'+row,headers:'0'}).then(data=>data[0]) : undefined,
+        row ? csv(sheet,{range:'A'+row+':RH'+row,headers:'0'}).then(data=>data[0]) : undefined,
     ])
     if (!names.includes('displayTitle')) throw Error('Missing header')
     if (!row) {
@@ -160,7 +160,8 @@ export async function buildCatalog(){
         current[d+'TotalNoteCount']=count
         notes.set(id,current)
     }
-    const [names,...rows]=await csv('METADATA_RAW',{})
+    // Explicitly include the difficulty columns at the far right of METADATA_RAW.
+    const [names,...rows]=await csv('METADATA_RAW',{range:'A1:RH1000'})
     const index:(Fields & {row:number})[]=[],chunks:Uint8Array[]=[]
     const encoder=new TextEncoder()
     for(const [i,row] of rows.entries()){
@@ -329,7 +330,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket):Promise<Response> {
     const chart = url.searchParams.get('chart') || ''
     if ((kind!=='official' && kind!=='custom') || !Number.isInteger(row) || row<0 || row===1 || row>10000 ||
         (chart && (!row || !modes.includes(chart)))) return new Response(null,{status:400})
-    const key = new Request(url.origin+'/api/songs?v=5&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
+    const key = new Request(url.origin+'/api/songs?v=6&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
     const cache = caches.default
     try {
         const hit = await cache.match(key)
