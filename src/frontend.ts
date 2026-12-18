@@ -506,7 +506,7 @@ ${songPage}
 <section class="panel player-summary hidden" id="myPlayerPanel"><div id="myPlayerContent"></div></section>
 </section>
 <section class="page hidden" id="championshipPage"><div class="page-heading championship-page-heading"><div><h1>Championship</h1></div><div class="championship-heading-actions"><button class="button primary hidden" id="championshipAddEditionOpen" type="button">Add edition</button><select id="championshipYearSelect" class="championship-year-select" aria-label="Championship year"></select></div></div><div class="championship-tabs"><button class="rank-tab active" type="button" data-champ-tab="overview">Overview</button><button class="rank-tab" type="button" data-champ-tab="results">Results</button></div><div id="championshipOverviewTab"><div id="championshipContent"><div class="empty-state">Loading data...</div></div></div><div id="championshipResultsTab" class="hidden"><div id="championshipResultsContent"><div class="empty-state">Loading results...</div></div></div><section class="panel hidden" id="championshipManagement"><div class="panel-heading"><div><h2>Championship Management</h2><p>Manage editions, set lists, song pools, groups and participants.</p></div></div><div id="championshipAdminMount"></div><div class="championship-management-save"><span class="status" id="championshipAdminSaveStatus" role="status"></span><button class="button primary" id="championshipSaveAll" type="button">Save</button></div></section></section>
-<section class="page hidden" id="settingsPage"><section class="panel hidden" id="personalEditPanel"><h2>Edit profile</h2><div class="field"><label for="personalAvatarInput">Profile picture</label><input id="personalAvatarInput" type="file" accept="image/png,image/jpeg,image/webp"></div><form id="personalNameForm"><div class="field"><label for="personalNameInput">Display Name</label><input id="personalNameInput" maxlength="48" required></div><button class="button primary" type="submit">Save</button></form></section>
+<section class="page hidden" id="settingsPage"><section class="panel hidden" id="personalEditPanel"><h2>Edit profile</h2><div class="field"><label for="personalAvatarInput">Profile picture</label><input id="personalAvatarInput" type="file" accept="image/png,image/jpeg,image/webp"><button type="button" class="button small hidden" id="personalAvatarReset">Use Discord avatar</button></div><p id="personalEditStatus" class="status"></p><form id="personalNameForm"><div class="field"><label for="personalNameInput">Display Name</label><input id="personalNameInput" maxlength="48" required></div><button class="button primary" type="submit">Save</button></form></section>
 <div class="page-heading"><div><h1>Settings</h1><p>Account and display preferences.</p></div></div>
 <section class="panel"><div class="panel-heading"><div><h2>Appearance</h2><p>Choose the website theme and color.</p></div></div><div class="theme-select-row"><div class="field theme-select-field"><label for="themeSelect">Theme</label><select id="themeSelect" class="theme-select"><option value="light">Light</option><option value="dark">Dark</option><option value="system" selected>System</option></select></div><div class="field theme-select-field"><label for="colorSelect">Color</label><select id="colorSelect" class="theme-select"><option value="default" selected>Default</option><option value="seasonal">Seasonal</option><option value="WINTER">Winter</option><option value="SPRING">Spring</option><option value="FALL">Fall</option><option value="SUMMER">Summer</option><option value="ULTIMATE">Ultimate</option></select></div></div></section>
 ${songSettings}
@@ -824,7 +824,7 @@ $('personalContent').classList.toggle('hidden',!a);
 if(!a)return;
 $('personalName').textContent=a.displayName;
 $('personalHandle').textContent='#'+a.handle;
-$('personalNameInput').value=a.displayName;
+$('personalNameInput').value=a.displayName;$('personalAvatarReset').classList.toggle('hidden',!a.customAvatar);
 $('personalAvatar').hidden=!a.discordAvatar&&!a.customAvatar;
 if(a.customAvatar)$('personalAvatar').src='/api/user/avatar?v='+Date.now();else if(a.discordAvatar)$('personalAvatar').src=a.discordAvatar;
 $('personalHomeName').textContent=a.displayName;
@@ -835,6 +835,7 @@ var favoriteTitle=function(key){try{return decodeURIComponent(key.split(':').sli
 window.xxToggleFavorite=function(key){if(!personalAccount){openLoginDialog();return Promise.resolve(false);}var items=(personalAccount.favorites||[]).slice(),index=items.indexOf(key);if(index>=0)items.splice(index,1);else items.push(key);return patchPersonalAccount({favorites:items}).then(()=>index<0);};
 window.xxIsFavorite=function(key){return !!personalAccount&&(personalAccount.favorites||[]).includes(key);};
 function patchPersonalAccount(body){return api('/api/user/account',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(a=>{personalAccount=a;renderPersonalAccount();return a;});}
+$('personalAvatarReset').onclick=async function(){var button=this;button.disabled=true;try{await api('/api/user/avatar',{method:'DELETE'});await loadPersonalAccount();setStatus($('personalEditStatus'),'Discord avatar restored.','success');}catch(e){setStatus($('personalEditStatus'),e.message,'error');}finally{button.disabled=false;}};
 $('personalAvatarInput').onchange=async function(){
 var file=this.files&&this.files[0];if(!file)return;
 try{
@@ -849,8 +850,8 @@ if(!blob)throw new Error('Image conversion failed.');
 var response=await fetch('/api/user/avatar',{method:'PUT',headers:{'Content-Type':'image/png'},body:blob});
 if(!response.ok)throw new Error('Avatar upload failed.');
 await loadPersonalAccount();
-setStatus($('personalStatus'),'Profile picture saved.','success');
-}catch(e){setStatus($('personalStatus'),e.message,'error');}finally{this.value='';}
+setStatus($('personalEditStatus'),'Profile picture saved.','success');
+}catch(e){setStatus($('personalEditStatus'),e.message,'error');}finally{this.value='';}
 };
 var sorterCatalog=new Map(),sorterState=null,sorterBusy=false,sorterAudio=null,sorterAudioVersion=0,sorterHeard=new Set();
 function sorterStop(){sorterAudioVersion++;if(sorterAudio){sorterAudio.pause();sorterAudio=null;}}
