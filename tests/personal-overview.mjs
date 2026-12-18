@@ -4,15 +4,17 @@ import {renderSitePage,DEFAULT_SITE_CONFIG} from '../src/frontend.ts';
 import {songSearchScript} from '../src/song-search.ts';
 const html=renderSitePage({base:'https://test.invalid',config:DEFAULT_SITE_CONFIG,hasSocialCard:false,hasIcon:false});const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);for(const script of scripts)new vm.Script(script);const script=scripts.find(s=>s.includes('function favoriteOverviewRows'));const context=vm.createContext({window:{},sorterCatalog:new Map()});vm.runInContext(songSearchScript,context);vm.runInContext(script.slice(script.indexOf('function sorterIdentity'),script.indexOf('var sorterTiers='))+script.slice(script.indexOf('function favoriteHasChart'),script.indexOf('function favoriteVersionText'))+script.slice(script.indexOf('function scoreLevel'),script.indexOf('function personalScoreSearch')),context);assert.equal(context.favoriteHasChart({msPlayLevel:'31'}),true);assert.equal(context.favoriteHasChart({MASTERPlayLevel:'31'}),false);let keys=['official:1:Z','official:2:A','custom:3:C'];for(const key of keys)context.sorterCatalog.set(key,{song:{displayTitle:key.split(':')[2]}});let overview=context.favoriteOverviewRows(keys,['custom:3:old-title','official:1:Z','custom:removed:Not eligible'],'all');assert.deepEqual(JSON.parse(JSON.stringify(overview)),[{key:keys[2],position:1},{key:keys[0],position:2},{key:keys[1],position:null}]);assert.equal(context.favoriteOverviewRows(keys,['custom:3:C'],'official')[0].position,null);let scores=[{displayTitle:'Low',msPlayLevel:'28'},{displayTitle:'Highest append',msPlayLevel:'30',apPlayLevel:'35'},{displayTitle:'Master plus',msPlayLevel:'30',msIsPlus:'true'}];assert.deepEqual(Array.from(context.scorePickerRows(scores,'','').map(r=>r.song.displayTitle)),['Highest append','Master plus','Low']);assert.deepEqual(Array.from(context.scorePickerRows(scores,'','ms').map(r=>r.song.displayTitle)),['Master plus','Highest append','Low']);assert.ok(!script.includes('sorter-version-buttons'));assert.ok(html.includes('id="ppResultGrade"'));assert.ok(html.includes('class="personal-score-tools"'));console.log('Ranking overview includes unranked rows, actual ranked numbers, difficulty ordering and rendered UI: PASS');
 
-// A hold plays full audio once, a tap plays the preview, and a scroll plays neither.
-let time=0,calls=[],jacket={}
-const gesture=vm.createContext({Date:{now:()=>time},favoritePlay:(key,full)=>calls.push([key,full])})
+// A single tap previews, a double tap queues without preview, a hold plays full audio, and scrolling plays neither.
+let time=0,calls=[],jacket={dataset:{}},timers=new Map(),seq=0
+const gesture=vm.createContext({Date:{now:()=>time},favoritePlay:(key,full)=>calls.push([key,full]),musicQueueAdd:key=>{calls.push([key,'queue']);return true},setTimeout:fn=>{timers.set(++seq,fn);return seq},clearTimeout:id=>timers.delete(id)})
+const flush=()=>{for(const [id,fn] of [...timers]){timers.delete(id);fn()}}
 vm.runInContext(script.slice(script.indexOf('function favoriteBindJacket'),script.indexOf('function favoriteCard')),gesture)
 gesture.favoriteBindJacket(jacket,'official:1')
 const pointer={button:0,pointerId:1,clientX:0,clientY:0}
-jacket.onpointerdown(pointer);time=100;jacket.onpointerup(pointer);jacket.onclick();assert.deepEqual(calls,[['official:1',false]])
+jacket.onpointerdown(pointer);time=100;jacket.onpointerup(pointer);jacket.onclick();assert.equal(calls.length,0);flush();assert.deepEqual(calls,[['official:1',false]])
 jacket.onpointerdown(pointer);time=700;jacket.onpointerup(pointer);jacket.onclick();assert.deepEqual(calls,[['official:1',false],['official:1',true]])
-jacket.onpointerdown(pointer);jacket.onpointermove({...pointer,clientY:40});jacket.onpointercancel();jacket.onclick();assert.equal(calls.length,2)
+jacket.onpointerdown(pointer);jacket.onpointermove({...pointer,clientY:40});jacket.onpointercancel();jacket.onclick();flush();assert.equal(calls.length,2)
+jacket.onpointerdown(pointer);time=750;jacket.onpointerup(pointer);jacket.onclick();jacket.onpointerdown(pointer);time=800;jacket.onpointerup(pointer);jacket.onclick();assert.deepEqual(calls.at(-1),['official:1','queue']);assert.equal(jacket.dataset.queueFeedback,'Queued');flush();assert.equal(calls.length,3);assert.equal(jacket.dataset.queueFeedback,undefined)
 assert.ok(html.includes('#personalFavorites{grid-template-columns:repeat(3,minmax(0,1fr))'))
 assert.ok(script.includes("link.href=favoriteSongLink(key)"))
 const audio=vm.createContext({URL})
