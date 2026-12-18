@@ -1,3 +1,4 @@
+import { calculatePP } from './pp.ts'
 import { DurableObject } from 'cloudflare:workers'
 import { isRankedTier, seasonAt, type ConstantSource, type RankMatch, type RankParticipant, type RankReceipt } from './ranking.ts'
 import { readUserDirectory } from './users.ts'
@@ -2583,6 +2584,7 @@ export class Room extends DurableObject<Env> {
                 if (state.round && state.championshipCode && isGroupTournament(state.settings,state.edition)) {
                     this.queueRound(state.championshipCode,state.round.state,completedRound)
                 }
+                if(state.round) await this.recordPersonalRound(state.round.state,completedRound).catch(error=>console.error('Personal score recording failed',error))
                 state.history.push(completedRound)
             }
 
@@ -2673,6 +2675,28 @@ export class Room extends DurableObject<Env> {
 
             this.diag('status-selecting-from-playing')
         }
+    }
+
+    private async recordPersonalRound(id:string,round:RoundRecord){
+        const bucket=this.env.COMMUNITY_BUCKET
+        if(!bucket)return
+        const chart=songKeyOf(round.level)
+        const rating=Number(round.levelConstant||round.levelRating)
+        const difficulty=String(round.difficulty||'').toUpperCase()
+        if(!chart||!Number.isFinite(rating)||rating<=0)return
+        const directory=await readUserDirectory(this.env)
+        const handles=new Set(directory.users.map(u=>u.handle))
+        await Promise.all(Object.entries(round.results).map(async ([uid,result])=>{
+            const member=this.st.members.find(m=>m.id===uid)
+            if(!member||!handles.has(member.handle)||result.disqualified||isPlayerX(result))return
+            const {perfect,great,good,miss,combo,totalCount:noteCount}=result
+            if(![perfect,great,good,miss,combo,noteCount].every(n=>Number.isSafeInteger(n)&&n>=0)||noteCount<=0||combo>noteCount||perfect+great+good+miss!==noteCount)return
+            const pp=calculatePP({rating,noteCount,perfect,great,good,bad:0,miss,combo,difficulty}).pp
+            const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(this.st.name+':'+id+':'+member.handle))
+            const scoreId=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
+            const score={id:scoreId,chart,title:round.levelTitle||chart,difficulty,rating,noteCount,combo,perfect,great,good,bad:0,miss,pp,playedAt:Date.now(),comment:'',source:this.rankingEnabled()?'ranked':'multiplayer'}
+            await bucket.put('personal/'+member.handle+'/scores/'+scoreId+'.json',JSON.stringify(score),{onlyIf:{etagDoesNotMatch:'*'}})
+        }))
     }
 
     private queueRound(code: string,id: string,round: RoundRecord) {
