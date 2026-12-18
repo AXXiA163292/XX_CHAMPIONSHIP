@@ -1,4 +1,4 @@
-import { patternData, keywordText, patternText } from './song-patterns.ts'
+import { patternData, keywordText, translateSongPatterns } from './song-patterns.ts'
 import { isSongTitleField } from './song-search.ts'
 import { CUSTOM_SHEET_ID, parseCSV, judgmentConstant } from './sheets.ts'
 
@@ -269,12 +269,12 @@ async function patternCatalog(){
     for(const row of rows){
         if(!row[0])continue
         const fields:Fields={}
-        if(row[1])fields.patternNotes=patternText(row[1]);const notesEn=header.findIndex(h=>/^patternnotes_en$/i.test(h));if(notesEn>=0&&row[notesEn])fields.patternNotes_en=row[notesEn]
+        if(row[1])fields.patternNotes=row[1];const notesEn=header.findIndex(h=>/^(?:pattern)?notes_en$/i.test(h));if(notesEn>=0&&row[notesEn])fields.patternNotes_en=row[notesEn]
         for(const d of modes){
             const entries=[]
             for(let i=2;i<header.length;i++){
                 if(header[i]!==d+'PatternUrl')continue
-                const image=row[i]?.trim(),translation=header[i+2]?.toLowerCase().includes('explanation_en')?row[i+2]?.trim():'';const explanation=translation||patternText(row[i+1]?.trim())
+                const image=row[i]?.trim(),translation=/pattern(?:desc|explanation)_en$/i.test(header[i+2]||'')?row[i+2]?.trim():'';const explanation=translation||row[i+1]?.trim()||''
                 if(image||explanation)entries.push({image,explanation})
             }
             if(entries.length)fields[d+'Patterns']=JSON.stringify(entries)
@@ -622,7 +622,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
     if(watch&&(!chart||!id||cover||watch!=='manifest'&&!watchFields.includes(watch as WatchField)))return new Response(null,{status:400})
     if ((kind!=='official' && kind!=='custom') || !Number.isInteger(row) || row<0 || row===1 || row>10000 ||
         (chart && (!row || !modes.includes(chart)))) return new Response(null,{status:400})
-    const key = new Request(url.origin+'/api/songs?v=10&sorterVocals='+Number(sorterVocals)+'&vocalId='+encodeURIComponent(vocalId)+'&audioPreview='+Number(audioPreview)+'&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
+    const key = new Request(url.origin+'/api/songs?v=11&sorterVocals='+Number(sorterVocals)+'&vocalId='+encodeURIComponent(vocalId)+'&audioPreview='+Number(audioPreview)+'&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
     const cache = caches.default
     const visible=(id:string)=>kind!=='custom'||!/^[WPSFU]\d{2}/i.test(id)||championshipVisible?.(id)===true
     try {
@@ -636,7 +636,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
         const hit = kind==='custom'||watch||preview?null:await cache.match(key)
         if (hit) return hit
         const stored=bucket&&!id?await snapshot(bucket,row,kind==='custom'):null
-        if(stored&&!chart&&!cover&&!audioPreview&&kind!=='custom'){
+        if(stored&&!row&&!chart&&!cover&&!audioPreview&&kind!=='custom'){
             const response=new Response(stored.body,{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=300'}})
             await cache.put(key,response.clone()).catch(()=>{})
             return response
@@ -684,7 +684,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
             }
             if (!response?.ok || !response.body) return new Response(null,{status:502})
             result = new Response(response.body,{headers:{'Content-Type':'application/octet-stream','X-Content-Type-Options':'nosniff'}})
-        } else result = Response.json(data)
+        } else result = Response.json(Array.isArray(data)?data:translateSongPatterns(data))
         if(!result.ok)return result
         if(kind==='custom'){result.headers.set('Cache-Control','no-store');return result}
         if(!cover)result.headers.set('Cache-Control','public, max-age=300')

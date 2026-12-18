@@ -152,7 +152,7 @@ html[data-theme="dark"] .sb-data-heading{color:var(--dl)}
 .sb-data-copy strong,.sb-data-copy small{display:block}
 .sb-patterns[hidden]{display:none}
 .sb-patterns{border-top:3px solid var(--dc)}
-.sb-pattern-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.sb-pattern-tools input[type=search]{flex:1;min-width:120px}.sb-pattern-tools label{display:flex;align-items:center;gap:5px;font-size:12px}.sb-pattern-result{display:flex;align-items:center;gap:10px}.sb-pattern-result>img{width:64px;height:64px;object-fit:cover;border-radius:8px}.sb-pattern-result>div{flex:1;min-width:0;display:grid;justify-items:start;gap:4px}.sb-pattern-result>button{flex-shrink:0}.sb-pattern-more{width:100%;margin-top:8px}
+.sb-pattern-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.sb-pattern-tools input[type=search]{flex:1;min-width:120px}.sb-pattern-tools label{display:flex;align-items:center;gap:4px;font-size:10px;color:var(--muted);justify-content:flex-end}.sb-pattern-tools .sb-lyrics-search-option input{width:12px;height:12px;min-height:0;margin:0;accent-color:var(--accent)}.sb-pattern-result{display:flex;align-items:center;gap:10px}.sb-pattern-result>img{width:64px;height:64px;object-fit:cover;border-radius:8px}.sb-pattern-result>div{flex:1;min-width:0;display:grid;justify-items:start;gap:4px}.sb-pattern-result>button{flex-shrink:0}.sb-pattern-more{width:100%;margin-top:8px}
 .sb-pattern-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
 .sb-pattern-heading h3{margin:0}
 .sb-pattern-note{background:var(--surface2);border-radius:8px;padding:10px;margin-bottom:10px}
@@ -487,7 +487,7 @@ function sound(parent,s){
  const el=make('div','sb-block'),menu=select(make('select'),tracks,first),audio=make('audio')
  audio.hidden=true;audio.preload='none';menu.setAttribute('aria-label','Audio version')
  menu.onchange=()=>{audio.src=menu.value;singerRow(icons,singers.get(menu.value)||(!singers.size?vocalists(s):''))};menu.onchange()
- el.append(menu,icons,audio,audioBar(audio));parent.append(el);return audio
+ el.append(menu,audio,audioBar(audio),icons);parent.append(el);return audio
 }
 function chartIconLink(box,label,url,download=false){
  if(!safe(url))return
@@ -639,7 +639,7 @@ function renderPatternBrowser(source,controls,results,token){
  const query=make('input'),difficulty=make('select'),lyrics=make('input'),label=make('label'),bar=make('div','sb-pattern-tools')
  query.type='search';query.placeholder='Search patterns';query.maxLength=160;query.setAttribute('aria-label','Pattern keyword')
  select(difficulty,[['','All difficulties'],...['ap','ms','ex','hr','nm','ez'].map(d=>[d,names[d]])],'')
- lyrics.type='checkbox';label.append(lyrics,document.createTextNode('Search lyrics too'));bar.append(query,difficulty,label);controls.append(bar)
+ lyrics.type='checkbox';label.className='sb-lyrics-search-option';label.append(lyrics,document.createTextNode('Lyrics'));label.title='Include lyrics in pattern search';lyrics.setAttribute('aria-label','Search lyrics too');bar.append(query,difficulty,label);controls.append(bar)
  let generation=0,timer,offset=0
  async function load(append=false){
   const turn=++generation

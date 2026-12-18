@@ -1,3 +1,4 @@
+import { personalScoreJudgements } from './personal-score.ts'
 import { songRoute, storeCatalog, previewJobs, storePreview } from './songs.ts'
 import {
     SERVER_TITLE,
@@ -1340,6 +1341,16 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             let body:any
             try{body=JSON.parse(raw)}catch{return message(400,'Invalid score.')}
             if(!body||typeof body!=='object')return message(400,'Invalid score.')
+            if(['combo','perfect','great','good','bad','miss'].some(k=>body[k]!==undefined)){
+                const updated=personalScoreJudgements(score,body)
+                if(!updated)return message(400,'Judgements must sum to the note count and combo must be possible.')
+                Object.assign(score,updated)
+            }
+            if(body.replayUrl!==undefined){
+                if(score.kind!=='custom'&&!String(score.chart||'').startsWith('custom:'))return message(400,'Replay URL is available for custom charts only.')
+                if(!body.replayUrl)score.replayUrl=''
+                else try{const replay=new URL(String(body.replayUrl));if(replay.protocol!=='https:'||replay.username||replay.password||replay.href.length>2048)throw Error();score.replayUrl=replay.href}catch{return message(400,'Invalid replay URL.')}
+            }
             if(typeof body.comment==='string')score.comment=body.comment.slice(0,1000)
             if(body.playedAt!==undefined){const date=Date.parse(body.playedAt);if(!Number.isFinite(date)||date>Date.now()+60000)return message(400,'Invalid date.');score.playedAt=date}
             await bucket.put(key,JSON.stringify(score))
@@ -1370,7 +1381,8 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             if(!song[mode+'PlayLevel'])return message(400,'Difficulty unavailable.')
             const playedAt=Date.parse(b.playedAt||new Date().toISOString())
             if(!chart||chart.length>512||!['EASY','NORMAL','HARD','EXPERT','MASTER','APPEND'].includes(difficulty)||!Number.isFinite(rating)||rating<=0||rating>60||![noteCount,combo,great,good,bad,miss].every(n=>Number.isSafeInteger(n)&&n>=0)||noteCount<1||noteCount>100000||combo>noteCount||great+good+bad+miss>noteCount||!Number.isFinite(playedAt)||playedAt>Date.now()+60000)return message(400,'Invalid score values.')
-            const result=calculatePP({rating,noteCount,combo,great,good,bad,miss,difficulty})
+            const result=personalScoreJudgements({rating,noteCount,difficulty},{combo,great,good,bad,miss})
+            if(!result)return message(400,'Judgements must sum to the note count and combo must be possible.')
             const id=crypto.randomUUID(),score={id,chart:custom?'custom:'+chart:chart,kind:custom?'custom':'official',replayUrl,title:song.displayTitle||chart,jacketUrl:song.jacketUrl||'',level:Number(song[mode+'PlayLevel']),difficulty,rating,noteCount,combo,great,good,bad,miss,perfect:result.perfect,pp:result.pp,playedAt,comment:String(b.comment||'').slice(0,1000),source:'manual'}
             await bucket.put(prefix+id+'.json',JSON.stringify(score))
             return json(score,201)
