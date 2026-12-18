@@ -8,7 +8,7 @@ const summary = new Set([
     'id','displayTitle','title_en','title_jp','romanizedTitle','translatedTitle','jacketUrl',
     'displayCreatorArtist','unit','type','bpm','gameLength','publishedAt','releasedAt',
     ...['jp','en','tc','kr','cn'].flatMap(region => ['publishedAt_','apRelease_'].map(k => k + region)),
-    ...modes.flatMap(d => ['PlayLevel','IsPlus','Privacy','StaffPick','Charters','PublishedAt','Judgment_en','Judgment','Elements_en','Elements','Constant'].map(k => d+k)),
+    ...modes.flatMap(d => ['PlayLevel','IsPlus','Privacy','StaffPick','Charters','PublishedAt','Judgment_en','Judgment','Elements_en','Elements','Constant','RankedEligible'].map(k => d+k)),
 ])
 
 const summaryField = (name:string) => summary.has(name) || isSongTitleField(name) || /^(?:v\d+singers|vocalists|singers)$/i.test(name)
@@ -362,6 +362,11 @@ export async function buildCatalog(){
 export async function buildCustomCatalog(){
     const [names,...raw]=await csv('CUSTOM_METADATA_RAW',{})
     const [columns,...source]=await csv('custom',{})
+    return buildCustomCatalogFromRows(names,raw,columns,source)
+}
+
+export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns:string[],source:string[][]){
+    if(!columns.some(name=>name.trim().toLowerCase()==='ranked'))throw Error('Missing custom ranked column')
     const groups=new Map<string,Fields>()
     for(const row of raw){
         const id=row[names.indexOf('id')]?.trim()
@@ -369,22 +374,22 @@ export async function buildCustomCatalog(){
         const base=record(names,row,true,true,true)
         if(base)groups.set(id,{...groups.get(id),...base})
     }
-    const codes:Record<string,string>={easy:'ez',normal:'nm',hard:'hr',expert:'ex',master:'ms',append:'ap'}
+    const codes:Record<string,string>={easy:'ez',ez:'ez',normal:'nm',nm:'nm',hard:'hr',hr:'hr',expert:'ex',ex:'ex',master:'ms',ms:'ms',append:'ap',ap:'ap'}
     const filled=new Set<string>()
     const eligible=new Set<string>()
     for(const row of source){
-        const get=(k:string)=>row[columns.indexOf(k)]?.trim()||''
+        const get=(k:string)=>row[columns.findIndex(name=>name.trim().toLowerCase()===k.toLowerCase())]?.trim()||''
         const id=get('id'),privacy=get('privacy'),desc=get('description')
         const item=groups.get(id)
-        if(!(get('ranked').toLowerCase()==='true'||(/^60/.test(id)&&privacy.toLowerCase()==='public')||(/^[a-z]/i.test(id)&&privacy.toLowerCase()==='public')||/^[WPSFU]\d{2}/i.test(id)))continue
+        if(get('ranked').toLowerCase()!=='true')continue
         if(!item||!/^(-|public)$/i.test(privacy)||!get('serverId')||get('serverId')==='-'||
             /^\s*\[?archived/i.test(desc)||/custom tags:.*\barchive(?:d)?\b/i.test(desc))continue
         const mode=[get('difficultyOverride'),get('difficulty'),desc.match(/(?:^|\n)\s*Difficulty\s*[•:]\s*(\w+)/i)?.[1],
             desc.match(/Custom Tags:\s*(\w+)/i)?.[1]].find(x=>x&&x!=='-')
         const d=codes[mode?.toLowerCase()||'']
-        if(!d||!(Number(get('playLevel'))>0)||!get('levelData').startsWith('https://')||filled.has(id+d))continue
-        if(item[d+'LevelLink']&&item[d+'LevelLink']!==get('input'))continue
-        filled.add(id+d)
+        if(!d||!(Number(get('playLevel'))>0)||!get('input').startsWith('https://')||!get('levelData').startsWith('https://')||filled.has(id+':'+d))continue
+        if((item[d+'LevelLink']||'').replace(/\/+$/,'')!==get('input').replace(/\/+$/,''))clearCustomDifficulty(item,d)
+        filled.add(id+':'+d)
         eligible.add(id)
         const fields:Fields={LevelLink:'input',PlayLevel:'playLevel',ChartData:'levelData',Charters:'charter',
             Description:'description',StaffPick:'staffPick',Likes:'likes',Comments:'comments',PublishedAt:'publishedAt',
@@ -394,6 +399,7 @@ export async function buildCustomCatalog(){
             if(val&&val!=='-'&&!val.startsWith('#'))item[d+key]=val
         }
         item[d+'Privacy']='Public'
+        item[d+'RankedEligible']='true'
         const combo=desc.match(/combo\s*[•:]\s*(\d+)/i)?.[1]
         if(combo)item[d+'TotalNoteCount']=combo
         for(const key of ['jacketUrl','audioLink','audioPreLink'])if(get(key).startsWith('https://'))item[key] ||= get(key)
@@ -401,13 +407,27 @@ export async function buildCustomCatalog(){
     }
     const index=[],chunks:Uint8Array[]=[],encoder=new TextEncoder()
     for(const item of groups.values()){
-        if(!eligible.has(item.id)||!modes.some(d=>Number(item[d+'PlayLevel'])>0))continue
+        if(!eligible.has(item.id))continue
+        for(const d of modes)if(!filled.has(item.id+':'+d))clearCustomDifficulty(item,d)
+        if(!rankedCustomOnly(item))continue
         const row:number=index.length+2
         if(row>=directorySize/8)throw Error('Custom catalog full')
         index.push({...Object.fromEntries(Object.entries(item).filter(([k])=>summaryField(k))),row})
         chunks[row]=encoder.encode(JSON.stringify(item))
     }
     return pack(index,chunks)
+}
+
+function clearCustomDifficulty(item:Record<string,string|number>,d:string){
+    for(const field of Object.keys(item))if(field.startsWith(d)&&/[A-Z]/.test(field[2]||''))delete item[field]
+}
+
+// The explicit marker is set only by a ranked=true source chart. Older catalogs
+// have no verifiable eligibility and must not expose unranked difficulty data.
+export function rankedCustomOnly<T extends Record<string,string|number>>(item:T):T|null {
+    const clean={...item}
+    for(const d of modes)if(clean[d+'RankedEligible']!=='true'||!(Number(clean[d+'PlayLevel'])>0))clearCustomDifficulty(clean,d)
+    return modes.some(d=>clean[d+'RankedEligible']==='true'&&Number(clean[d+'PlayLevel'])>0)?clean:null
 }
 
 function pack(index:unknown[],chunks:Uint8Array[]){
@@ -476,7 +496,8 @@ export async function previewJobs(bucket:R2Bucket):Promise<Response>{
         if(!Number.isInteger(entry.row)||entry.row<2||entry.row>=directorySize/8)continue
         const start=view.getUint32(entry.row*8,true),length=view.getUint32(entry.row*8+4,true)
         if(!length||start<directorySize+indexLength||start+length>data.byteLength)continue
-        const song=JSON.parse(decoder.decode(new Uint8Array(data,start,length))) as Fields
+        const song=rankedCustomOnly(JSON.parse(decoder.decode(new Uint8Array(data,start,length))) as Fields)
+        if(!song)continue
         for(const d of modes){
             const job=await previewJob(song,d)
             if(job&&!existing.has(job.key)){jobs.push(job);existing.add(job.key)}
@@ -582,8 +603,10 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
             try{const fresh=await metadata(false,row);if(fresh&&!Array.isArray(fresh)&&fresh.id===id)data={...data,...fresh}}catch{/* Keep the existing game preview available. */}
         }
         if(kind==='custom'){
-            if(Array.isArray(data))return Response.json(data.filter(item=>visible(item.id)),{headers:{'Cache-Control':'no-store'}})
-            if(!visible(data.id))return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}})
+            if(Array.isArray(data))return Response.json(data.flatMap(item=>{const ranked=rankedCustomOnly(item);return ranked&&visible(ranked.id)?[ranked]:[]}),{headers:{'Cache-Control':'no-store'}})
+            const ranked=rankedCustomOnly(data)
+            if(!ranked||!visible(ranked.id)||chart&&!ranked[chart+'RankedEligible'])return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}})
+            data=ranked
         }
         if(audioPreview&&!Array.isArray(data)){
             for(const mode of ['ms','ex','ap','hr','nm','ez']){
