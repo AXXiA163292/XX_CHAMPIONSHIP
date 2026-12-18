@@ -332,7 +332,7 @@ function cards(start){
  const fragment=document.createDocumentFragment()
  for(const {s,ds,date:dt} of matches.slice(start,limit)){
   const card=btn('',()=>openSong(s,ds[0],card),'sb-card')
-  if(gallery){const d=ds[0],source=kind,cover=jacket(s),badge=make('span','score-jacket-level',level(s,d));badge.dataset.diff=d;cover.append(badge);const progress=make('span','sb-gallery-progress');const update=()=>{const grades=window.xxGalleryProgress?.(s,kind)||{};progress.replaceChildren(...Object.keys(names).map(k=>{const mark=make('span','sb-gallery-mark');mark.dataset.d=k;mark.dataset.grade=diffs(s).includes(k)?grades[k]||'unplayed':'missing';mark.title=names[k]+': '+mark.dataset.grade;return mark}))};update();card.xxUpdateProgress=update;cover.append(progress);card.append(cover);card.setAttribute('aria-label',s.displayTitle+' '+names[d]+' '+level(s,d));card.onclick=async()=>{const linkFor=song=>safe(source==='custom'?song[d+'LevelLink']:sonolusSource()==='sekai'?song[d+'LevelLink']||song[d+'LevelLinkSbuga']:song[d+'LevelLinkSbuga']||song[d+'LevelLink']);let link=linkFor(s);if(!link){try{link=linkFor(await get('/api/songs?v=5&kind='+source+'&row='+encodeURIComponent(s.row||2)+'&id='+encodeURIComponent(s.id)))}catch{}}if(link)location.assign(link);else openSong(s,d,card)};let timer,held=false,x=0,y=0;const cancel=()=>clearTimeout(timer);card.addEventListener('pointerdown',e=>{if(e.button!==0)return;held=false;x=e.clientX;y=e.clientY;timer=setTimeout(()=>{held=true;window.xxGalleryAddScore?.(s,source,d)},550)});card.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)cancel()});for(const event of ['pointerup','pointercancel','pointerleave'])card.addEventListener(event,cancel);card.addEventListener('contextmenu',e=>e.preventDefault());card.addEventListener('click',e=>{if(held){e.preventDefault();e.stopImmediatePropagation();held=false}},true);fragment.append(card);continue}
+  if(gallery){const d=ds[0],source=kind,cover=jacket(s),badge=make('span','score-jacket-level',level(s,d));badge.dataset.diff=d;cover.append(badge);const progress=make('span','sb-gallery-progress');const update=()=>{const grades=window.xxGalleryProgress?.(s,kind)||{};progress.replaceChildren(...Object.keys(names).map(k=>{const mark=make('span','sb-gallery-mark');mark.dataset.d=k;mark.dataset.grade=diffs(s).includes(k)?grades[k]||'unplayed':'missing';mark.title=names[k]+': '+mark.dataset.grade;return mark}))};update();card.xxUpdateProgress=update;cover.append(progress);card.append(cover);card.setAttribute('aria-label',s.displayTitle+' '+names[d]+' '+level(s,d));let timer,held=false,x=0,y=0;const cancel=()=>clearTimeout(timer);card.addEventListener('pointerdown',e=>{if(e.button!==0)return;held=false;x=e.clientX;y=e.clientY;timer=setTimeout(()=>{held=true;window.xxGalleryAddScore?.(s,source,d)},550)});card.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)cancel()});for(const event of ['pointerup','pointercancel','pointerleave'])card.addEventListener(event,cancel);card.addEventListener('contextmenu',e=>e.preventDefault());card.addEventListener('click',e=>{if(held){e.preventDefault();e.stopImmediatePropagation();held=false}},true);fragment.append(card);continue}
   const copy=make('span','sb-copy'),row=make('span','sb-levels')
   for(const d of diffs(s)){
    const badge=chip(make('span','sb-chip'+(ds.includes(d)?'':' dim'),level(s,d)),d)
@@ -350,13 +350,13 @@ function cards(start){
  $('List').append(fragment);more.unobserve($('More'));if(limit<matches.length)more.observe($('More'));$('More').classList.toggle('hidden',matches.length<=limit)
 }
 function tabs(){
- if(gallery&&!diff)diff='ms';$('Gallery').setAttribute('aria-pressed',String(gallery));$('Gallery').textContent=gallery?'☰':'▦';
+ if(gallery&&!diff)diff='ap';$('Gallery').setAttribute('aria-pressed',String(gallery));$('Gallery').textContent=gallery?'☰':'▦';
  $('Diff').replaceChildren(...['',...modes].map(d=>{
   const b=btn(names[d]||'ALL',()=>{diff=d;tabs();filter()})
   b.setAttribute('aria-pressed',String(diff===d));b.disabled=gallery&&!d;return d?chip(b,d):b
  }))
 }
-$('Gallery').onclick=()=>{gallery=!gallery;tabs();filter()};window.xxRefreshGalleryProgress=()=>{for(const card of $('List').children)card.xxUpdateProgress?.()};
+$('Gallery').onclick=()=>{gallery=!gallery;if(gallery)diff='ap';tabs();filter()};window.xxRefreshGalleryProgress=()=>{for(const card of $('List').children)card.xxUpdateProgress?.()};
 function reset(){for(const k of filters){const el=$(k);if(el.tagName==='SELECT')el.selectedIndex=0;else el.value=''}diff='';tabs();filter()}
 async function browse(next){
  const token=++view;kind=next
