@@ -151,7 +151,7 @@ export async function buildCatalog(){
             dates.set(id,entry)
         }
     }
-    const [, ...counts]=await csv('jp_musicDifficulties',{tq:'select B,C,F'})
+    const [, ...counts]=await csv('jp_musicDifficulties',{range:'A1:F12000',tq:'select B,C,F'}).catch(error=>{console.warn('Optional difficulty counts unavailable',error);return [] as string[][]})
     const notes=new Map<string,Fields>()
     for(const [id,mode,count] of counts){
         const d=modes[['easy','normal','hard','expert','master','append'].indexOf(mode)]
