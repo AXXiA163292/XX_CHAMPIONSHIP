@@ -62,14 +62,16 @@ try {
     const rejected=new URL(source.skin.data,url);rejected.searchParams.set('skin','https://invalid.example')
     assert.equal((await songRoute(rejected,official)).status,200)
     assert.ok(fetched.at(-1).endsWith('/customSkin'))
-    const privateSong=bucket({id:'W27001',msLevelLink:'https://untitledcharts.com/levels/example'})
+    const privateSong=bucket({id:'W27001',msPlayLevel:'32',msRankedEligible:'true',msLevelLink:'https://untitledcharts.com/levels/example'})
     assert.equal((await songRoute(request('custom','W27001'),privateSong,()=>false)).status,404)
-    const publicSong=bucket({id:'60001',msLevelLink:'https://untitledcharts.com/levels/example'})
+    const publicSong=bucket({id:'60001',msPlayLevel:'32',msRankedEligible:'true',msLevelLink:'https://untitledcharts.com/levels/example'})
     assert.equal((await songRoute(request('custom','60001'),publicSong,()=>true)).status,200)
+    const unverified=bucket({id:'60002',msPlayLevel:'32',msLevelLink:'https://untitledcharts.com/levels/example'})
+    assert.equal((await songRoute(request('custom','60002'),unverified,()=>true)).status,404)
     console.log('Watch manifests, resource proxy, provider fallback and championship visibility passed')
 }finally{globalThis.fetch=savedFetch}
 
-const custom={id:'W27001',displayTitle:'Original test chart',msPlayLevel:'32',msChartData:'https://cdn.untitledcharts.com/abc/def'}
+const custom={id:'W27001',displayTitle:'Original test chart',msPlayLevel:'32',msRankedEligible:'true',msChartData:'https://cdn.untitledcharts.com/abc/def'}
 const header=new Uint8Array(65536)
 const index=new TextEncoder().encode(JSON.stringify([{id:custom.id,row:2}]))
 const detail=new TextEncoder().encode(JSON.stringify(custom))
