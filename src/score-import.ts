@@ -16,6 +16,7 @@ export function bestRankedImports(rows:Record<string,unknown>[],official:Catalog
     }
     const best=new Map<string,ImportScore>()
     for(const r of rows){
+        if(Number(r.speed??1)!==1)continue
         const difficulty=String(r.difficulty||'').toUpperCase(),d=Object.keys(importDifficulties).find(k=>importDifficulties[k]===difficulty)
         const nc=Number(r.total_count),perfect=Number(r.perfect),great=Number(r.great),good=Number(r.good),miss=Number(r.miss),combo=Number(r.combo),pp=Number(r.pp),playedAt=Number(r.played_at),rating=Number(r.base_constant)
         if(!d||[r.total_count,r.perfect,r.great,r.good,r.miss,r.combo,r.pp,r.played_at,r.base_constant].some(v=>v==null)||![nc,perfect,great,good,miss,combo].every(n=>Number.isSafeInteger(n)&&n>=0)||nc<1||perfect+great+good+miss!==nc||combo>nc||!Number.isFinite(pp)||pp<0||!Number.isFinite(rating)||rating<=0||!Number.isFinite(playedAt)||playedAt<=0)continue
@@ -84,7 +85,7 @@ async function replayPayload(url:URL){
 
 export function scoreFromReplay(song:Catalog,d:string,replay:Record<string,unknown>,payload:Record<string,unknown>,speed=1):ImportScore|null{
     const difficulty=importDifficulties[d],result=payload.result as Record<string,unknown>|undefined
-    if(!difficulty||!result)return null
+    if(!difficulty||!result||speed!==1)return null
     if(['perfect','great','good','miss','combo','totalCount'].some(k=>result[k]==null))return null
     const perfect=Number(result.perfect),great=Number(result.great),good=Number(result.good),miss=Number(result.miss),combo=Number(result.combo),noteCount=Number(result.totalCount)
     const rating=Number(song[d+'Ranked']||song[d+'Constant']||song[d+'PlayLevel']),level=Number(song[d+'PlayLevel'])
@@ -123,6 +124,7 @@ export async function scanUnchScore(song:Catalog,d:string,handle:string,startPag
             if(!raw)throw Error('Replay data unavailable.')
             const payload=await replayPayload(new URL(raw))
             const speed=Number(String(match.value||'').match(/\|\s*(\d+(?:\.\d+)?)x\s*$/i)?.[1]||1)
+            if(speed!==1)return {done:true,unsupported:false,score:null,nextPage:null}
             const score=scoreFromReplay(song,d,replay,payload,speed)
             if(!score)throw Error('Replay result is incomplete or unsupported.')
             return {done:true,unsupported:false,score,nextPage:null}
