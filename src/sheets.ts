@@ -6,13 +6,13 @@ const METADATA_TAB = 'METADATA_RAW'
 
 const R2_LEVEL_LIST_KEY = 'server/level-list/index.json'
 const R2_PLAYLISTS_KEY = 'server/playlists/index.json'
-const R2_CONSTANTS_KEY = 'server/constants/index.json'
+const R2_CONSTANTS_KEY = 'server/constants/index-v2.json'
 const R2_METADATA_ROWS_KEY = 'ranked-match/metadata-raw-v6.json'
 const REFRESH_CACHE_MS = 2 * 60 * 60 * 1000
 const rankedTierKey = (tier: RankedTier) =>
     `ranked-match/${tier.toUpperCase()}/pool.json`
 
-const R2_RANKED_CUSTOM_KEY = 'ranked-match/CUSTOM/pool.json'
+const R2_RANKED_CUSTOM_KEY = 'ranked-match/CUSTOM/pool-v2.json'
 const R2_CUSTOM_JACKETS_KEY = 'ranked-match/custom-jackets.json'
 const DAY_MS = 24 * 60 * 60 * 1000
 const SHEET_FETCH_TIMEOUT_MS = 90000
@@ -39,7 +39,8 @@ type Row = {
     ranked: string
     playLevel: string
     difficulty: string
-    constant: string
+    tier: string
+    isPlus: boolean
 }
 
 export type RankedCustomChart = SheetChart & {
@@ -247,29 +248,6 @@ function compareIdDescending(
     })
 }
 
-function findConstantColumn(headers: string[]): number {
-    const exact = headers.indexOf('constant')
-
-    if (exact >= 0) return exact
-
-    return headers.findIndex(h =>
-        ['constant', 'const', 'song constant', 'chart constant', 'cc']
-            .includes(h),
-    )
-}
-
-function parseConstantValue(raw: string): number | null {
-    const cleaned = normalizeId(raw).replace(',', '.')
-
-    if (!cleaned) return null
-
-    const num = Number(cleaned)
-
-    if (!Number.isFinite(num) || num <= 0) return null
-
-    return Math.round(num * 10) / 10
-}
-
 function parseCustomRows(values: string[][]): Row[] {
     const headerIndex = values.findIndex(row => {
         const headers = row.map(
@@ -303,7 +281,8 @@ function parseCustomRows(values: string[][]): Row[] {
     const rankedIndex = col('ranked')
     const playLevelIndex = col('playlevel')
     const difficultyIndex = col('difficulty')
-    const constantIndex = findConstantColumn(headers)
+    const tierIndex = col('tier')
+    const plusIndex = col('isplus')
 
     return values
         .slice(headerIndex + 1)
@@ -318,8 +297,8 @@ function parseCustomRows(values: string[][]): Row[] {
                 ? normalizeId(cells[playLevelIndex]) : '',
             difficulty: difficultyIndex >= 0
                 ? normalizeId(cells[difficultyIndex]) : '',
-            constant: constantIndex >= 0
-                ? normalizeId(cells[constantIndex]) : '',
+            tier: normalizeId(cells[tierIndex]).replace(/\*/g, '').trim(),
+            isPlus: /^(true|1)$/i.test(normalizeId(cells[plusIndex])),
         }))
         .filter(row => row.id && row.input)
 }
@@ -506,7 +485,9 @@ function buildConstantsMap(
 
     for (const row of rows) {
         const cleanInput = stripTrailingSlash(row.input)
-        const val = parseConstantValue(row.constant)
+        const diff = Object.entries(OFFICIAL_DIFF_ALIASES).find(([, aliases]) => aliases.includes(row.difficulty.toLowerCase()))?.[0] as OfficialDiff | undefined
+        const level = Number(row.playLevel)
+        const val = diff && level > 0 ? judgmentConstant(level, row.tier, diff, row.isPlus) ?? level + (row.isPlus ? 0.5 : 0) : null
 
         if (cleanInput && val !== null) {
             map[cleanInput] = val
@@ -843,7 +824,7 @@ const canonicalMusicId = (value: string) => {
 
 export function judgmentConstant(level: number, judgment: string, diff: OfficialDiff, isPlus: boolean): number | null {
     const aliases: Record<string, string> = {appro: 'appropriate', low: 'lower', lp: 'last place'}
-    const raw = normalizeId(judgment).toLowerCase()
+    const raw = normalizeId(judgment).replace(/\*/g, '').trim().toLowerCase()
     const key = aliases[raw] ?? raw
     const offsets: Record<string, number> = diff === 'ms' || diff === 'ap'
         ? isPlus
@@ -1225,20 +1206,21 @@ function buildAllCustomRanked(
 
         if (!chart) continue
 
-        const cc = parseConstantValue(row.constant)
-
         const difficulty = Object.entries(
             OFFICIAL_DIFF_ALIASES,
         ).find(
             ([, aliases]) => aliases.includes(diffLower),
         )?.[0] as OfficialDiff | undefined
 
+        const cc = difficulty ? judgmentConstant(playLevel, row.tier, difficulty, row.isPlus) : null
         pool.push({
             ...chart,
             coverUrl: jacketById.get(normalizeId(row.id)) ?? null,
             playLevel,
-            constant: cc ?? playLevel,
-            constantSource: cc !== null ? 'custom' : 'rating',
+            constant: cc ?? playLevel + (row.isPlus ? 0.5 : 0),
+            constantSource: cc !== null ? 'judgment' : 'rating',
+            judgment: row.tier || null,
+            isPlus: row.isPlus,
 
             difficulty: difficulty
                 ? OFFICIAL_DIFF_NAMES[difficulty]
