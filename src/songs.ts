@@ -36,7 +36,7 @@ function record(header:string[], row:string[], custom:boolean, detail:boolean, i
     for (let i=0;i<header.length;i++) {
         const name = header[i]?.trim(), value = row[i]?.trim()
         if (!name || !value || /^(?:-|N\/A|#(?:N\/A|REF!|VALUE!|ERROR!|DIV\/0!))$/i.test(value)) continue
-        if (!summaryField(name) && !(detail && /^(?:(?:ez|nm|hr|ex|ms|ap)(?:LvlId|TotalNoteCount|Constant|LevelLinkSbuga|LevelLink|ChartSvg|ChartPng|ChartSus|ChartData|Description|Likes|Comments|History|Judgment|Elements|Comments_en|History_en|Elements_en)|(?:romaji|japanese|english|korean|romanja|pinyin|chinese)Lyrics|display(?:Composer|Lyricist|Arranger)|v\d+(?:url|label|version|singers|unit)|audioLink|audioPreLink|intro|trivia|fullLength|exclusivity|title_(?:kr|cn|tc)|fandomUrl|sekaiViewerUrl|musicCollaboration(?:_jp)?|has(?:Og|3d|2d)Mv|hasOgmv|releasedAt_\w+)$/.test(name))) continue
+        if (!summaryField(name) && !(detail && /^(?:(?:ez|nm|hr|ex|ms|ap)(?:LvlId|TotalNoteCount|Constant|LevelLinkSbuga|LevelLink|ChartSvg|ChartPng|ChartSus|ChartData|Description|Likes|Comments|History|Judgment|Elements|Comments_en|History_en|Elements_en|Patterns|Patterns_en|PatternNotes|PatternNotes_en)|(?:romaji|japanese|english|korean|romanja|pinyin|chinese)Lyrics|display(?:Composer|Lyricist|Arranger)|v\d+(?:url|label|version|singers|unit)|audioLink|audioPreLink|intro|trivia|fullLength|exclusivity|title_(?:kr|cn|tc)|fandomUrl|sekaiViewerUrl|musicCollaboration(?:_jp)?|has(?:Og|3d|2d)Mv|hasOgmv|releasedAt_\w+)$/.test(name))) continue
         item[name] = value
     }
     if (!item.displayTitle) return
