@@ -7,7 +7,7 @@ const summary = new Set([
     'id','displayTitle','title_en','title_jp','romanizedTitle','translatedTitle','jacketUrl',
     'displayCreatorArtist','unit','type','bpm','gameLength','publishedAt','releasedAt',
     ...['jp','en','tc','kr','cn'].flatMap(region => ['publishedAt_','apRelease_'].map(k => k + region)),
-    ...modes.flatMap(d => ['PlayLevel','IsPlus','Privacy','StaffPick','Charters','PublishedAt','Judgment_en'].map(k => d+k)),
+    ...modes.flatMap(d => ['PlayLevel','IsPlus','Privacy','StaffPick','Charters','PublishedAt','Judgment_en','Judgment','Elements_en','Elements','Constant'].map(k => d+k)),
 ])
 
 const summaryField = (name:string) => summary.has(name) || /^(?:title(?:_\w+)?|(?:alternate|alternative|alias|localized|original|english|japanese|romaji|romanized|translated)Titles?|titleAliases|aliases|v\d+singers|vocalists|singers)$/i.test(name)
