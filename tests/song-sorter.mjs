@@ -29,3 +29,10 @@ assert.equal(partialRoot.ranked.length,3)
 let standard=ctx.sorterPrepareSession(partialRoot,'all',partialKeys,false);assert.equal(standard.pending.length,7)
 ctx.sorterRetier(partialRoot,'official:1','');assert.equal(partialRoot.tierAssignments['official:1'],undefined);assert.equal(partialRoot.ranked.includes('official:1'),false);assert.equal(partialRoot.sessions['rated:all'].keys.length,2);assert.ok(partialRoot.sessions.all.pending.includes('official:1'))
 console.log('Partial favorites ranking, resume tier assignment and removal: PASS')
+
+// Completed ranks appear before the other tiers finish, including after reload.
+let progressRoot={tierVersion:1,kind:'all',ranked:[],tierAssignments:{'official:1':'S','official:2':'S','official:3':'A','official:4':'A','official:5':'A'},sessions:{}}
+let progress=ctx.sorterNewSession(progressRoot,'all',Object.keys(progressRoot.tierAssignments));progressRoot.sessions.all=progress;ctx.sorterAdvance(progressRoot,progress);assert.equal(progress.tier,'S');const first=progress.merges.S.left[0],second=progress.merges.S.right[0];ctx.sorterMergeChoice(progressRoot,progress,0);assert.equal(progress.phase,'merge');assert.deepEqual(Array.from(progressRoot.ranked),[first,second]);
+const {recoverFavoriteRanks}=await import('../src/favorite-ranking.ts');assert.deepEqual(recoverFavoriteRanks({...progressRoot,ranked:[]}),[first,second]);assert.deepEqual(recoverFavoriteRanks({...progressRoot,ranked:[second,first]}),[second,first]);
+assert.ok(ctx.sorterSetRank(progressRoot,second,-1));assert.deepEqual(Array.from(progressRoot.ranked),[second,first]);assert.ok(ctx.sorterSetRank(progressRoot,'official:5',0,3));assert.deepEqual(Array.from(progressRoot.ranked),[second,first,'official:5']);while(progress.phase==='merge')ctx.sorterMergeChoice(progressRoot,progress,0);assert.equal(progressRoot.ranked.length,5);assert.deepEqual(Array.from(progressRoot.ranked.slice(0,2)),[second,first]);
+console.log('Live rank positions, old-save recovery and manual reorder/placement: PASS')

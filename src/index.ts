@@ -1,3 +1,4 @@
+import { recoverFavoriteRanks } from './favorite-ranking.ts'
 import { personalScoreJudgements } from './personal-score.ts'
 import { songRoute, storeCatalog, previewJobs, storePreview } from './songs.ts'
 import {
@@ -1312,7 +1313,9 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
         const bucket=env.COMMUNITY_BUCKET,key='personal/'+user.handle+'/sorter.json'
         if(req.method==='GET'){
             const object=await bucket.get(key)
-            return json(object?await object.json():null)
+            const state=object?await object.json<any>():null
+            if(state?.tierVersion===1)state.ranked=recoverFavoriteRanks(state)
+            return json(state)
         }
         if(req.method!=='PUT'||req.headers.get('Origin')!==url.origin)return message(403,'Invalid request.')
         if(Number(req.headers.get('Content-Length')||0)>2097152)return message(413,'Sorter data too large.')
@@ -1419,7 +1422,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
     }
     if(req.method==='GET'){
         const sorter=await env.COMMUNITY_BUCKET.get('personal/'+user.handle+'/sorter.json')
-        if(sorter){const state=await sorter.json<{ranked?:string[];tierAssignments?:Record<string,string>}>();if(Array.isArray(state.ranked))account.favorites=state.ranked;if(state.tierAssignments&&typeof state.tierAssignments==='object'&&!Array.isArray(state.tierAssignments))account.songTiers=state.tierAssignments}
+        if(sorter){const state=await sorter.json<{ranked?:string[];tierAssignments?:Record<string,string>}>();if(Array.isArray(state.ranked))account.favorites=recoverFavoriteRanks(state);if(state.tierAssignments&&typeof state.tierAssignments==='object'&&!Array.isArray(state.tierAssignments))account.songTiers=state.tierAssignments}
         return json({...account,handle:user.handle,displayName:account.displayName||user.displayName})
     }
     if(req.method!=='PATCH')return message(405,'Method not allowed.')
