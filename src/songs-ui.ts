@@ -134,12 +134,16 @@ html[data-theme="dark"] .sb-chart-difficulty{color:var(--dl)}
 .sb .sb-element-tag{border:1px solid currentColor;border-radius:6px;padding:4px 8px;font-size:12px;line-height:1.3;background:transparent;color:var(--ink);min-height:0;cursor:pointer}
 .sb-data-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;margin:6px 0;padding:8px;background:var(--surface2);border-radius:8px}
 .sb-data-row img{width:44px;height:44px;object-fit:cover;border-radius:5px}
-.sb-data-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.sb-data-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 @media(min-width:760px){.sb-data-grid{grid-template-columns:repeat(8,minmax(0,1fr))}}
 .sb-data-heading{margin:14px 0 7px;font-size:15px;color:var(--dc)}
 html[data-theme="dark"] .sb-data-heading{color:var(--dl)}
 .sb .sb-data-card{display:flex;flex-direction:column;align-items:stretch;text-align:center;gap:0;padding:3px;min-height:0;background:var(--tier-bg,var(--surface2));color:var(--tier-ink,var(--ink));overflow:hidden;border-radius:6px}
-.sb-data-card .sb-data-copy{padding:3px 0;min-height:34px}
+.sb-data-card .sb-data-copy{padding:3px 0;min-height:0}
+.sb-data-card .sb-data-copy:empty{display:none}
+.sb .sb-data-source{display:flex;justify-content:flex-end;gap:4px;margin:0 0 6px}
+.sb .sb-data-source button{min-height:24px;padding:2px 8px;font-size:11px;background:transparent;color:var(--muted)}
+.sb .sb-data-source button.active{background:var(--surface2);color:var(--ink)}
 .sb-data-card .sb-data-copy strong{font-size:10px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sb-data-card .sb-data-copy small{font-size:10px;color:inherit;line-height:1.2}
 .sb-data-card img{width:100%;height:auto;aspect-ratio:1;object-fit:cover;border-radius:4px;flex:none}
@@ -628,7 +632,7 @@ function renderSong(parent,s,row,initial){
 
 
 let dataVersion=0
-const dataCatalog={},dataModes=['hr','ex','ms','ap']
+const dataCatalog={},dataModes=['ap','ms','ex','hr']
 const dataElements=(s,d)=>String(s[d+'Elements_en']||'').split(/[,;|\n、]+/).map(x=>x.trim()).filter(x=>/[A-Za-z]/.test(x)&&!/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(x))
 function openData(element){
  const source=kind==='custom'?'custom':'official'
@@ -643,7 +647,7 @@ async function renderData(){
  let selected='';try{selected=decodeURIComponent(parts.slice(3).join('/'))}catch{}
  const navigate=(s,t)=>{songRoute('#data/'+s+'/'+t);renderData()}
  root.replaceChildren(make('h2','','Data'))
- const switcher=make('div','rank-tabs'),tabs=make('div','rank-tabs')
+ const switcher=make('div','sb-data-source'),tabs=make('div','rank-tabs')
  for(const [key,title] of [['official','Official'],['custom','Custom']])switcher.append(btn(title,()=>navigate(key,tab),'rank-tab'+(source===key?' active':'')))
  for(const [key,title] of [['rankings','Tiers'],['filters','Filters']])tabs.append(btn(title,()=>navigate(source,key),'rank-tab'+(tab===key?' active':'')))
  const controls=make('div','sb-block'),results=make('div','sb-block')
@@ -670,29 +674,24 @@ async function renderData(){
    }
   }
   if(tab==='filters')controls.append(levels,tier,element)
-  const order=['top+','top','high','unclear','appropriate','lower','last place','lowest-']
-  const rank=t=>{const i=order.indexOf(String(t).trim().toLowerCase());return i<0?order.length:i}
+  const order=['top+','top','high','appropriate','lower','last place','lowest-','unclear']
+  const rank=t=>{const i=order.indexOf(String(t).trim().replace(/\*$/,'').toLowerCase());return i<0?order.length:i}
   function paint(){
-   const list=charts.filter(x=>(!mode||x.d===mode)&&(tab!=='filters'||((!levels.value||x.n===Number(levels.value))&&(!tier.value||x.tier===tier.value)&&(!element.value||x.elements.includes(element.value))))).sort((a,b)=>b.n-a.n||dataModes.indexOf(b.d)-dataModes.indexOf(a.d)||rank(a.tier)-rank(b.tier)||String(a.s.displayTitle||'').localeCompare(String(b.s.displayTitle||'')))
+   const list=charts.filter(x=>(!mode||x.d===mode)&&(tab!=='filters'||((!levels.value||x.n===Number(levels.value))&&(!tier.value||x.tier===tier.value)&&(!element.value||x.elements.includes(element.value))))).sort((a,b)=>b.n-a.n||dataModes.indexOf(a.d)-dataModes.indexOf(b.d)||rank(a.tier)-rank(b.tier)||String(a.s.displayTitle||'').localeCompare(String(b.s.displayTitle||'')))
    results.replaceChildren(make('h3','',list.length+' charts'))
    let grid=null,group=''
-   let offset=0
-   function more(){
-    results.querySelector('.sb-data-more')?.remove()
-    for(const x of list.slice(offset,offset+100)){
+   for(const x of list){
      const key=x.d+':'+x.n
-     if(key!==group){group=key;const heading=chip(make('h3','sb-data-heading',names[x.d][0]+names[x.d].slice(1).toLowerCase()+' Lvl.'+level(x.s,x.d)),x.d);grid=make('div','sb-data-grid');results.append(heading,grid)}
+     if(key!==group){group=key;const heading=chip(make('h3','sb-data-heading',level(x.s,x.d)),x.d);grid=make('div','sb-data-grid');results.append(heading,grid)}
      const row=btn('',()=>{history.pushState({},'','#songs/'+source+'/'+encodeURIComponent(x.s.id)+'?difficulty='+x.d);window.dispatchEvent(new PopStateEvent('popstate'))},'sb-data-card')
      const cover=make('img');cover.loading='lazy';cover.alt='';cover.src=safe(x.s.jacketUrl)||(source==='official'?'/api/songs?v=5&kind=official&row='+x.s.row+'&id='+encodeURIComponent(x.s.id)+'&cover=1':unknown);cover.onerror=()=>{cover.onerror=null;cover.src=unknown}
      const copy=make('span','sb-data-copy'),individual=x.elements.some(e=>/individual differences?/i.test(e)),judgement=String(x.tier||'').replace(/\*$/,'')
      const palette={'lowest-':['#eeeeee','#222222'],'last place':['#ffffd9','#222222'],'lower':['#e6fbe8','#222222'],'appropriate':['#e3fbfc','#222222'],'high':['#fce8f1','#222222'],'top':['#c9b8f5','#222222'],'top+':['#8265d8','#ffffff'],'unclear':['#bdbdbd','#222222']}
      const tint=palette[judgement.toLowerCase()];if(tint){row.style.setProperty('--tier-bg',tint[0]);row.style.setProperty('--tier-ink',tint[1])}
-     copy.append(make('strong','',x.s.displayTitle));if(judgement)copy.append(make('small','',judgement+(individual||String(x.tier).endsWith('*')?'*':'')))
-     row.title=x.s.displayTitle;row.append(cover,copy);grid.append(row)
+     if(judgement)copy.append(make('small','',judgement+(individual||String(x.tier).endsWith('*')?'*':'')))
+     row.title=x.s.displayTitle;row.setAttribute('aria-label',x.s.displayTitle+' '+level(x.s,x.d));row.append(cover,copy);grid.append(row)
     }
-    offset+=100;if(offset<list.length)results.append(btn('Show more',more,'sb-data-more'))
-   }
-   more()
+
   }
   drawPicker();choices();levels.onchange=tier.onchange=element.onchange=paint;paint()
  }catch(error){if(token===dataVersion)results.textContent='Could not load chart data.'}
