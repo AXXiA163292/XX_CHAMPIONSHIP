@@ -30,3 +30,12 @@ for(const id of ['musicQueue','musicQueuePanel','musicRepeat','musicLyrics','mus
 console.log('Queue management, repeat modes, romanized lyrics priority, timed lyrics and sleep options: PASS')
 c.MediaMetadata=class{constructor(data){Object.assign(this,data)}};el('musicCover').src='https://test.invalid/song.png';c.musicStart(keys);await tick();assert.equal(c.navigator.mediaSession.metadata.artwork[0].src,'https://test.invalid/song.png');assert.match(c.navigator.mediaSession.metadata.album,/S tier/);c.musicClose();assert.equal(c.navigator.mediaSession.metadata,null)
 console.log('Device media artwork and tier metadata: PASS')
+
+c.musicStart(keys);await tick();const playingAudio=c.musicPlayer.audio,expanded=el('musicExpandedContent'),mini=el('musicMiniJacket');
+c.musicSetPanel('queue');el('musicCollapseToggle').onclick();assert.equal(c.musicCollapsed,true);assert.ok(el('musicNowPlaying').classList.contains('collapsed'));assert.equal(expanded.inert,true);assert.equal(mini.tabIndex,0);assert.equal(c.musicPlayer.audio,playingAudio);assert.equal(c.musicPlayer.paused,false);
+c.musicNext();await tick();assert.equal(c.musicPlayer.key,keys[1]);assert.equal(el('musicNowPlaying').dataset.tier,'SS');assert.equal(c.musicCollapsed,true);assert.equal(c.musicPanel,'queue');
+mini.onclick();assert.equal(c.musicCollapsed,false);assert.equal(expanded.inert,false);assert.equal(mini.tabIndex,-1);assert.equal(c.musicPanel,'queue');assert.equal(c.musicPlayer.paused,false);
+el('musicNowPlaying').onclick({target:{closest:()=>({})}});assert.equal(c.musicCollapsed,false);el('musicNowPlaying').onclick({target:{closest:()=>null}});assert.equal(c.musicCollapsed,true);
+c.musicClose();assert.equal(c.musicCollapsed,false);assert.ok(!el('musicNowPlaying').classList.contains('collapsed'));
+assert.match(html,/id="musicMiniJacket"[^>]*><img id="musicMiniCover"/);assert.match(html,/\.music-now-playing\.collapsed\{[^}]*width:62px;height:62px/);assert.match(html,/transition:width \.3s/);
+console.log('Collapsible tier-colored player, continued playback and accessible restore: PASS')
