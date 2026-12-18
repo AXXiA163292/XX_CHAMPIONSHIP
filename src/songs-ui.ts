@@ -90,6 +90,8 @@ html[data-theme="dark"] .sb-diffs button[data-d],html[data-theme="dark"] .sb-dif
 .sb td,.sb th{padding:9px 10px;vertical-align:top;white-space:pre-line}
 .sb th{background:var(--surface2);position:sticky;top:0;z-index:1}
 .sb tr:nth-child(even){background:color-mix(in srgb,var(--surface2) 45%,transparent)}
+.sb table:not(.sb-lyrics) td:first-child{white-space:nowrap;overflow-wrap:normal;width:1%}
+.sb .sb-sonolus{background:#777984;color:#fff}
 .sb-lyrics td{min-width:147px;white-space:pre-line}
 .sb-prose{white-space:pre-line;line-height:1.6}
 .sb-view{margin:10px 0;background:#121625;color:#fff;border-radius:10px;overflow:hidden}
@@ -125,7 +127,8 @@ const $=id=>document.getElementById('sb'+id)
 const make=(tag,cls='',str='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=str;return el}
 const btn=(label,action,cls='')=>{const el=make('button',cls,label);el.type='button';el.onclick=action;return el}
 function safe(s){try{const u=new URL(s);return u.protocol==='https:'?u.href:''}catch{return ''}}
-function addLink(box,label,url){if(!safe(url))return;const a=make('a','sb-link',label);a.href=safe(url);a.target='_blank';a.rel='noopener noreferrer';box.append(a)}
+function sonolusSource(){try{return localStorage.getItem('xx.sonolus.source')||'sbuga'}catch{return 'sbuga'}}
+function addLink(box,label,url){if(!safe(url))return;const a=make('a','sb-link',label);if(label==='Sonolus')a.classList.add('sb-sonolus');a.href=safe(url);a.target='_blank';a.rel='noopener noreferrer';box.append(a)}
 function select(el,choices,value){el.replaceChildren(...choices.map(([key,label])=>new Option(label,key)));if(choices.some(c=>c[0]===value))el.value=value;return el}
 function label(box,title,control){const l=make('label','',title);l.append(control);box.append(l)}
 const colors={ez:'#a5c4f5',nm:'#b8d9a7',hr:'#facd9d',ex:'#e99999',ms:'#b6a7d5',ap:'#d5a7bb'}
@@ -202,7 +205,7 @@ function filter(){
    if(flag&&!yes(s[d+flag]))return false
    return !charter||fold(s[d+'Charters']).includes(charter)
   })
-  if(ds.length)matches.push({s,ds,date:release(s,customMode?ds[0]:diff),n:Math.max(...ds.map(d=>+s[d+'PlayLevel']+(yes(s[d+'IsPlus'])?.5:0)))})
+  if(ds.length||!customMode&&!diff&&!min&&max===Infinity&&!tier&&!flag&&!diffs(s).length)matches.push({s,ds,date:release(s,customMode?ds[0]:diff),n:Math.max(...ds.map(d=>+s[d+'PlayLevel']+(yes(s[d+'IsPlus'])?.5:0)))})
  }
  matches.sort((a,b)=>{
   if(sort==='name')return a.s.displayTitle.localeCompare(b.s.displayTitle)
@@ -280,9 +283,10 @@ function table(parent,header,rows,cls=''){
  const clip=make('div','sb-scroll'),t=make('table',cls)
  if(header){const tr=t.createTHead().insertRow();for(const key of header)tr.append(make('th','',key))}
  const body=t.createTBody()
- for(const row of rows){const tr=body.insertRow();for(const v of row)tr.insertCell().textContent=v||'–'}
+ for(const row of rows){const tr=body.insertRow();for(const v of row)tr.insertCell().textContent=pretty(v)||'–'}
  clip.append(t);parent.append(clip)
 }
+function pretty(v){return String(v||'').replace(/\b(\d{4})[./-](\d{1,2})[./-](\d{1,2})\b/g,(all,y,m,d)=>+m>=1&&+m<=12?Number(d)+' '+new Date(Date.UTC(+y,+m-1,1)).toLocaleString('en-GB',{month:'long',timeZone:'UTC'})+' '+y:all)}
 function data(parent,entries){
  const items=entries.filter(a=>a[1])
  if(items.length)table(parent,null,items)
@@ -326,7 +330,7 @@ function sound(parent,s){
 }
 function facts(parent,entries){
  const grid=make('div','sb-facts')
- for(const [title,v] of entries)if(v){const cell=make('div');cell.append(make('small','',title),make('b','',v));grid.append(cell)}
+ for(const [title,v] of entries)if(v){const cell=make('div');cell.append(make('small','',title),make('b','',pretty(v)));grid.append(cell)}
  if(grid.childElementCount)parent.append(grid)
 }
 const hero=document.querySelector('.hero'),banner=hero.querySelector('.hero-banner')
@@ -395,32 +399,33 @@ function renderSong(parent,s,row,initial){
   const modified=d==='ap'&&base>0?base*Math.pow(1+((39-base)/13)**2,1/13.06):0
   body.append(chip(make('span','sb-chip',names[d]+' Lvl.'+level(s,d)),d))
   if(yes(val('StaffPick')))body.append(make('b','','  ★ Staff Pick'))
-  facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',tier],[custom?'Constant':'39S',Number(val('Constant'))>0?Number(val('Constant')).toFixed(2):''],['XX!',val('Ranked')&&base.toFixed(2)],['APPEND adjusted',modified&&modified.toFixed(2)]])
+  facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',tier],[custom?'Constant':'39S',Number(val('Constant'))>0?Number(val('Constant')).toFixed(2):''],['XX!',val('Ranked')&&(modified||base).toFixed(2)]])
+  data(body,[['Charters',val('Charters')],['Published',val('PublishedAt')],['Likes',val('Likes')],['Comments',custom&&val('Comments')],['Patterns',val('Elements_en')||val('Elements')],['Analysis',val('Comments_en')||(!custom&&val('Comments'))],['History',val('History_en')||val('History')]])
   const player=make('div');body.append(player)
   destroy=preview(player,s,d,url(row,s.id),audio)
   const links=make('div','sb-actions')
-  addLink(links,custom?'Chart page':'Sonolus',val('LevelLink'))
-  addLink(links,'Sbuga',val('LevelLinkSbuga'))
+  addLink(links,custom?'Chart page':'Sonolus',custom?val('LevelLink'):sonolusSource()==='sekai'?val('LevelLink')||val('LevelLinkSbuga'):val('LevelLinkSbuga')||val('LevelLink'))
   addLink(links,'SUS',val('ChartSus'))
   if(links.childElementCount)body.append(links)
-  data(body,[['Charters',val('Charters')],['Published',val('PublishedAt')],['Likes',val('Likes')],['Comments',custom&&val('Comments')],['Patterns',val('Elements_en')||val('Elements')],['Analysis',val('Comments_en')||(!custom&&val('Comments'))],['History',val('History_en')||val('History')],['Chart ID',val('LvlId')]])
+
   if(val('Description'))block(body,'Description').append(make('div','sb-prose',val('Description')))
  }
  for(const d of diffs(s))choices.append(chip(btn(names[d]+' '+level(s,d),()=>choose(d)),d))
- choose(diffs(s).includes(initial)?initial:diffs(s)[0])
+ if(diffs(s).length)choose(diffs(s).includes(initial)?initial:diffs(s)[0]);else chart.remove()
  const info=block(parent,'Song information',true)
  parent.insertBefore(info,chart)
  const released=firstRelease(s)
  facts(info,[['BPM',s.bpm],['Game length',s.gameLength],['Full length',s.fullLength],['Song ID',s.id],['Release',!custom&&released.day+(released.day&&released.server!=='jp'?' ('+released.server.toUpperCase()+')':'')]])
  if(s.intro)info.append(make('p','sb-prose',s.intro))
  data(info,[['Artist',s.displayCreatorArtist],['Composer',s.displayComposer],['Arranger',s.displayArranger],['Lyrics',s.displayLyricist],['Unit',s.unit],['Type',s.type],['Collaboration',s.musicCollaboration||s.musicCollaboration_jp],['Videos',[yes(s.has3dMv)&&'3D',yes(s.has2dMv)&&'2D',yes(s.hasOgMv||s.hasOgmv)&&'Original'].filter(Boolean).join(' · ')],['Exclusive to',s.exclusivity],['Japanese',s.title_jp],['Romaji',s.romanizedTitle],['English',s.title_en||s.translatedTitle],['Korean',s.title_kr],['Chinese',s.title_cn],['Taiwan',s.title_tc],['Published',s.publishedAt],['Released',s.releasedAt]])
- const regions=['jp','en','tc','kr','cn'].map(k=>[k.toUpperCase(),s['game_'+k],date(s['publishedAt_'+k]),date(s['apRelease_'+k])]).filter(r=>r.slice(1).some(Boolean))
- if(regions.length){info.append(make('h3','','Release'));table(info,['Region','In game','Song release','APPEND'],regions)}
+ const regions=['jp','en','tc','kr','cn'].map(k=>[k.toUpperCase(),s['game_'+k],date(s['apRelease_'+k])]).filter(r=>r.slice(1).some(Boolean))
+ if(regions.length){table(info,['Region','Release','APPEND'],regions)}
  lyrics(parent,s)
  if(s.trivia)block(parent,'Trivia').append(make('div','sb-prose',s.trivia))
- const links=make('div','sb-actions');addLink(links,'Sekai Viewer',s.sekaiViewerUrl);addLink(links,'Wiki',s.fandomUrl);parent.append(links)
+ const links=make('div','sb-actions');addLink(links,'Sekai Viewer',s.sekaiViewerUrl);addLink(links,'Fandom',s.fandomUrl);parent.append(links)
 }
 ${previewScript}
+const sourceMenu=select(make('select'),[['sbuga','Sbuga'],['sekai','Sekai Best']],sonolusSource());label($('Options'),'Sonolus source',sourceMenu);sourceMenu.onchange=()=>{try{localStorage.setItem('xx.sonolus.source',sourceMenu.value)}catch{}}
 window.addEventListener('xx-page',e=>{
  active=e.detail==='songs'
  if(active){if(!pools[kind]||Date.now()-pools[kind].loaded>300000)browse(kind)}
