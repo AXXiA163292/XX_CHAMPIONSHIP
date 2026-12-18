@@ -2,7 +2,8 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "xx",
   "vars": {
-    "DISCORD_CLIENT_ID": "1456950637248905392"
+    "DISCORD_CLIENT_ID": "1456950637248905392",
+    "DISCORD_GUILD_ID": "1434551827017371720"
   },
   "main": "src/index.ts",
   "compatibility_date": "2026-01-01",
