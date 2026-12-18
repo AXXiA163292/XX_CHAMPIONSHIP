@@ -35,6 +35,9 @@ import { readUserDirectory, writeUserDirectory, normalizeUserDirectory } from '.
 import { CHAMPIONSHIP_SPREADSHEET_ID, googleSheetsRequest } from './google-sheets.ts'
 import { calculatePP } from './pp.ts'
 type WorkerEnv = Env & {
+    DISCORD_CLIENT_ID?: string
+    DISCORD_CLIENT_SECRET?: string
+    DISCORD_GUILD_ID?: string
     WATCH_ASSETS?: Fetcher
     COMMUNITY_BUCKET?: R2Bucket
     SONOLUS_ASSETS_BUCKET?: R2Bucket
@@ -1277,9 +1280,72 @@ async function proxyToUnch(
     }
 }
 
+type DiscordWebsiteSession = {kind:'discord-website';handle:string;discordId:string;exp:number}
+const discordCookie = (req:Request,name:string) => (req.headers.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1)||''
+const discordSetCookie = (name:string,value:string,age:number) => name+'='+value+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+age
+async function discordWebsiteSession(req:Request,env:WorkerEnv){
+    const session=await verifyToken<DiscordWebsiteSession>(env.SESSION_SECRET,discordCookie(req,'xx_discord_session'))
+    if(!session||session.kind!=='discord-website')return null
+    const directory=await readUserDirectory(env)
+    const user=directory.users.find(u=>u.handle===session.handle&&u.discordId===session.discordId)
+    return user||null
+}
+async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):Promise<Response|null>{
+    const redirect=(location:string,cookies:string[]=[])=>{
+        const headers=new Headers({Location:location,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'})
+        for(const cookie of cookies)headers.append('Set-Cookie',cookie)
+        return new Response(null,{status:303,headers})
+    }
+    const callback='https://xx.axxia163292.workers.dev/auth/discord/callback'
+    if(path==='/auth/discord/login'&&req.method==='GET'){
+        if(!env.DISCORD_CLIENT_ID||!env.DISCORD_CLIENT_SECRET)return message(503,'Discord authentication unavailable.')
+        const state=crypto.randomUUID()+crypto.randomUUID()
+        const signed=await signToken(env.SESSION_SECRET,{kind:'discord-state',state,exp:Date.now()+600000})
+        const params=new URLSearchParams({client_id:env.DISCORD_CLIENT_ID,response_type:'code',redirect_uri:callback,scope:'identify guilds.members.read',state})
+        return redirect('https://discord.com/oauth2/authorize?'+params,[discordSetCookie('xx_discord_state',signed,600)])
+    }
+    if(path==='/auth/discord/callback'&&req.method==='GET'){
+        const clear=discordSetCookie('xx_discord_state','',0)
+        const fail=(reason:string)=>redirect('/?auth='+reason,[clear,discordSetCookie('xx_discord_session','',0)])
+        const state=await verifyToken<{kind:string;state:string;exp:number}>(env.SESSION_SECRET,discordCookie(req,'xx_discord_state'))
+        const code=url.searchParams.get('code')
+        if(!state||state.kind!=='discord-state'||state.state!==url.searchParams.get('state')||!code)return fail('failed')
+        if(!env.DISCORD_CLIENT_ID||!env.DISCORD_CLIENT_SECRET)return fail('failed')
+        const exchange=await fetch('https://discord.com/api/v10/oauth2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:env.DISCORD_CLIENT_ID,client_secret:env.DISCORD_CLIENT_SECRET,grant_type:'authorization_code',code,redirect_uri:callback})})
+        if(!exchange.ok)return fail('failed')
+        const tokens=await exchange.json() as {access_token?:string}
+        if(!tokens.access_token)return fail('failed')
+        const identity=await fetch('https://discord.com/api/v10/users/@me',{headers:{Authorization:'Bearer '+tokens.access_token}})
+        if(!identity.ok)return fail('failed')
+        const profile=await identity.json() as {id?:string}
+        if(!profile.id)return fail('failed')
+        const directory=await readUserDirectory(env)
+        const user=directory.users.find(u=>u.discordId===profile.id)
+        if(!user)return fail('unregistered')
+        if(env.DISCORD_GUILD_ID){
+            const member=await fetch('https://discord.com/api/v10/users/@me/guilds/'+encodeURIComponent(env.DISCORD_GUILD_ID)+'/member',{headers:{Authorization:'Bearer '+tokens.access_token}})
+            if(!member.ok)return fail(member.status===404?'unregistered':'failed')
+        }
+        const token=await signToken(env.SESSION_SECRET,{kind:'discord-website',handle:user.handle,discordId:user.discordId,exp:Date.now()+43200000} satisfies DiscordWebsiteSession)
+        return redirect('/?auth=success',[clear,discordSetCookie('xx_discord_session',token,43200)])
+    }
+    if(path==='/api/auth/session'&&req.method==='GET'){
+        const user=await discordWebsiteSession(req,env)
+        if(!user)return message(401,'Not authenticated.')
+        return json({handle:user.handle,name:user.displayName,admin:user.handle===TOURNAMENT_HOST_HANDLE})
+    }
+    if(path==='/api/auth/logout'&&req.method==='POST'){
+        if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
+        return new Response(JSON.stringify({ok:true}),{headers:{'Content-Type':'application/json','Cache-Control':'no-store','Set-Cookie':discordSetCookie('xx_discord_session','',0)}})
+    }
+    return null
+}
+
 async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         const url = new URL(req.url)
         const path = url.pathname.replace(/\/+$/, '') || '/'
+        const discordAuth=await discordAuthRoute(req,env,path,url)
+        if(discordAuth)return discordAuth
 
         if (path.startsWith('/watch-runtime/') && ['GET','HEAD'].includes(req.method)) {
             if(!env.WATCH_ASSETS)return new Response('Watch runtime unavailable',{status:503})
