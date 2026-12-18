@@ -1278,6 +1278,36 @@ async function discordWebsiteSession(req:Request,env:WorkerEnv){
     const user=directory.users.find(u=>u.handle===session.handle&&u.discordId===session.discordId)
     return user||null
 }
+type PersonalAccount = {displayName?:string;discordAvatar?:string;settings?:Record<string,unknown>;favorites?:string[]}
+async function readPersonalAccount(env:WorkerEnv,handle:string):Promise<PersonalAccount>{
+    const object=await env.COMMUNITY_BUCKET?.get('personal/'+handle+'/profile.json')
+    return object?await object.json<PersonalAccount>():{}
+}
+async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:URL):Promise<Response|null>{
+    if(path!=='/api/user/account')return null
+    const user=await discordWebsiteSession(req,env)
+    if(!user)return message(401,'Not authenticated.')
+    if(!env.COMMUNITY_BUCKET)return message(503,'Personal storage unavailable.')
+    const account=await readPersonalAccount(env,user.handle)
+    if(req.method==='GET')return json({...account,handle:user.handle,displayName:account.displayName||user.displayName})
+    if(req.method!=='PATCH')return message(405,'Method not allowed.')
+    if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
+    if(Number(req.headers.get('Content-Length')||0)>65536)return message(413,'Account data too large.')
+    const raw=await req.text()
+    if(raw.length>65536)return message(413,'Account data too large.')
+    let body:any
+    try{body=JSON.parse(raw)}catch{return message(400,'Invalid account data.')}
+    if(!body||typeof body!=='object'||Array.isArray(body))return message(400,'Invalid account data.')
+    if(typeof body.displayName==='string'){
+        const name=body.displayName.trim().slice(0,48)
+        if(!name)return message(400,'Display name required.')
+        account.displayName=name
+    }
+    if(body.settings&&typeof body.settings==='object'&&!Array.isArray(body.settings))account.settings={...account.settings,...body.settings}
+    if(Array.isArray(body.favorites))account.favorites=[...new Set<string>(body.favorites.filter((x:unknown)=>typeof x==='string'&&x.length<=512))].slice(0,1000)
+    await env.COMMUNITY_BUCKET.put('personal/'+user.handle+'/profile.json',JSON.stringify(account),{httpMetadata:{contentType:'application/json'}})
+    return json({...account,handle:user.handle,displayName:account.displayName||user.displayName})
+}
 async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):Promise<Response|null>{
     const redirect=(location:string,cookies:string[]=[])=>{
         const headers=new Headers({Location:location,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'})
@@ -1305,7 +1335,7 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
         if(!tokens.access_token)return fail('failed')
         const identity=await fetch('https://discord.com/api/v10/users/@me',{headers:{Authorization:'Bearer '+tokens.access_token}})
         if(!identity.ok)return fail('failed')
-        const profile=await identity.json() as {id?:string}
+        const profile=await identity.json() as {id?:string;avatar?:string}
         if(!profile.id)return fail('failed')
         const directory=await readUserDirectory(env)
         const user=directory.users.find(u=>u.discordId===profile.id)
@@ -1314,6 +1344,11 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
         {
             const member=await fetch('https://discord.com/api/v10/users/@me/guilds/'+encodeURIComponent(env.DISCORD_GUILD_ID)+'/member',{headers:{Authorization:'Bearer '+tokens.access_token}})
             if(!member.ok)return fail(member.status===404?'unregistered':'failed')
+        }
+        if(env.COMMUNITY_BUCKET&&profile.avatar&&/^[a-zA-Z0-9_]+$/.test(profile.avatar)){
+            const account=await readPersonalAccount(env,user.handle)
+            account.discordAvatar='https://cdn.discordapp.com/avatars/'+profile.id+'/'+profile.avatar+'.png?size=256'
+            await env.COMMUNITY_BUCKET.put('personal/'+user.handle+'/profile.json',JSON.stringify(account))
         }
         const token=await signToken(env.SESSION_SECRET,{kind:'discord-website',handle:user.handle,discordId:user.discordId,exp:Date.now()+43200000} satisfies DiscordWebsiteSession)
         return redirect('/?auth=success',[clear,discordSetCookie('xx_discord_session',token,43200)])
@@ -1333,6 +1368,8 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
 async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         const url = new URL(req.url)
         const path = url.pathname.replace(/\/+$/, '') || '/'
+        const personalAccount=await personalAccountRoute(req,env,path,url)
+        if(personalAccount)return personalAccount
         const discordAuth=await discordAuthRoute(req,env,path,url)
         if(discordAuth)return discordAuth
 
