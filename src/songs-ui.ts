@@ -122,6 +122,8 @@ html[data-theme="dark"] .sb-chart-difficulty{color:var(--dl)}
 .sb .sb-sonolus{background:#777984;color:#fff}
 .sb-lyrics td{min-width:147px;white-space:pre-line}
 .sb-prose{white-space:pre-line;line-height:1.6}
+.sb-element-tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px}
+.sb-element-tag{border:1px solid currentColor;border-radius:6px;padding:4px 8px;font-size:12px;line-height:1.3}
 .sb-patterns[hidden]{display:none}
 .sb-patterns{border-top:3px solid var(--dc)}
 .sb-pattern-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
@@ -300,7 +302,7 @@ function cards(start){
   const copy=make('span','sb-copy'),row=make('span','sb-levels')
   for(const d of diffs(s)){
    const badge=chip(make('span','sb-chip'+(ds.includes(d)?'':' dim'),level(s,d)),d)
-   badge.title=names[d]+' Lvl.'+level(s,d);badge.setAttribute('aria-label',badge.title);row.append(badge)
+   badge.setAttribute('aria-label',names[d]+' Lvl.'+level(s,d));row.append(badge)
   }
   copy.append(make('strong','',s.displayTitle))
   if(kind==='custom'){
@@ -570,8 +572,10 @@ function renderSong(parent,s,row,initial){
   chartIconLink(links,'Download SUS',val('ChartSus'),true)
   if(links.childElementCount)heading.append(links)
   body.append(heading)
-  facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',tier],[custom?'Constant':'39S',Number(String(val('Constant')||'').replace(',','.'))>0?Number(String(val('Constant')).replace(',','.')).toFixed(1):''],['XX!',val('Ranked')&&(modified||base).toFixed(modified?2:1)]])
-  data(body,[['Charters',val('Charters')],['Published',val('PublishedAt')],['Likes',val('Likes')],['Comments',custom&&val('Comments')],['Elements',val('Elements_en')||val('Elements')],['Comments',val('Comments_en')||(!custom&&val('Comments'))],['History',val('History_en')||val('History')]])
+  facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',tier],[custom?'Constant':'39S',Number(String(val('Constant')||'').replace(',','.'))>0?Number(String(val('Constant')).replace(',','.')).toFixed(1):'–'],['XX!',val('Ranked')&&(modified||base).toFixed(modified?2:1)]])
+  data(body,[['Charters',val('Charters')],['Published',val('PublishedAt')],['Likes',val('Likes')],['Comments',custom&&val('Comments')],['Comments',val('Comments_en')||(!custom&&val('Comments'))],['History',val('History_en')||val('History')]])
+  const elements=String(val('Elements_en')||val('Elements')||'').split(/[,;|\n、]+/).map(x=>x.trim()).filter(Boolean)
+  if(elements.length){const tags=make('div','sb-element-tags');for(const element of new Set(elements))tags.append(make('span','sb-element-tag',element));body.append(make('strong','','Elements'),tags)}
   const player=make('div');body.append(player)
   destroy=preview(player,s,d,url(row,s.id),audio)
 
