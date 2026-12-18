@@ -20,3 +20,9 @@ assert.equal(ctx.personalScoreIdentity({chart:'https://unrelated.test::abc',titl
 assert.ok(!html.includes('id="personalScoreView"'));assert.ok(!html.includes('id="personalHomeRanked"'));assert.ok(!html.includes('id="personalHomeChamp"'))
 assert.ok(html.includes('id="personalScoreExpand"'));assert.ok(html.includes('personal-score-input-grid'));assert.ok(html.includes('song-personal-best'))
 console.log('B39 canonical chart matching, additional attempts, song links and compact input: PASS')
+
+assert.ok(script.includes("meta.append(metaText)"))
+assert.ok(script.includes("actions.append(edit,remove);meta.append(actions);details.append(form,status)"))
+assert.match(html,/\.personal-result-body \.personal-result-meta\{[^}]*flex-wrap:nowrap/)
+assert.match(html,/\.personal-result-card \.personal-result-actions\{[^}]*flex-shrink:0/)
+console.log('Manual score actions share the date, source and note-count row: PASS')
