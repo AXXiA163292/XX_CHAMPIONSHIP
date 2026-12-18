@@ -212,6 +212,7 @@ function filter(){
   if(sort==='name')return a.s.displayTitle.localeCompare(b.s.displayTitle)
   if(sort==='bpm')return (parseFloat(b.s.bpm)||0)-(parseFloat(a.s.bpm)||0)
   if(sort==='high'||sort==='low')return (a.n-b.n)*(sort==='high'?-1:1)
+  if(!customMode&&sort==='new'){const pending=x=>String(x.s.id).startsWith('tba-')&&!x.date;const order=Number(pending(b))-Number(pending(a));if(order)return order}
   if(!a.date||!b.date)return Number(!a.date)-Number(!b.date)
   const order=(customMode?a.date.localeCompare(b.date):a.s.first.stamp-b.s.first.stamp)||Number(a.s.id)-Number(b.s.id)
   return order*(sort==='new'?-1:1)
