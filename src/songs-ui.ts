@@ -421,7 +421,7 @@ function renderSong(parent,s,row,initial){
 
   if(val('Description'))block(body,'Description').append(make('div','sb-prose',val('Description')))
  }
- for(const d of diffs(s))choices.append(chip(btn(names[d]+' '+level(s,d),()=>choose(d)),d))
+ for(const d of diffs(s))choices.append(chip(btn(level(s,d),()=>choose(d)),d))
  if(diffs(s).length)choose(diffs(s).includes(initial)?initial:diffs(s)[0]); 
  const info=block(parent,'Song information',true)
  parent.insertBefore(info,chart);if(!diffs(s).length)chart.remove()
