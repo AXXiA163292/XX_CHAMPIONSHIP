@@ -1290,6 +1290,25 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
     if(!env.COMMUNITY_BUCKET)return message(503,'Personal storage unavailable.')
     if(path==='/api/user/scores'){
         const bucket=env.COMMUNITY_BUCKET,prefix='personal/'+user.handle+'/scores/'
+        if(req.method==='DELETE'||req.method==='PATCH'){
+            if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
+            const id=url.searchParams.get('id')||''
+            if(!/^[a-f0-9-]{36}$/i.test(id))return message(400,'Invalid score ID.')
+            const key=prefix+id+'.json',object=await bucket.get(key)
+            if(!object)return message(404,'Score not found.')
+            const score=await object.json<Record<string,unknown>>()
+            if(score.source!=='manual')return message(403,'Only manual scores can be changed.')
+            if(req.method==='DELETE'){await bucket.delete(key);return json({ok:true})}
+            const raw=await req.text()
+            if(raw.length>8192)return message(413,'Score too large.')
+            let body:any
+            try{body=JSON.parse(raw)}catch{return message(400,'Invalid score.')}
+            if(!body||typeof body!=='object')return message(400,'Invalid score.')
+            if(typeof body.comment==='string')score.comment=body.comment.slice(0,1000)
+            if(body.playedAt!==undefined){const date=Date.parse(body.playedAt);if(!Number.isFinite(date)||date>Date.now()+60000)return message(400,'Invalid date.');score.playedAt=date}
+            await bucket.put(key,JSON.stringify(score))
+            return json(score)
+        }
         if(req.method==='POST'){
             if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
             const raw=await req.text()
