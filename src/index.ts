@@ -1298,7 +1298,7 @@ async function discordWebsiteSession(req:Request,env:WorkerEnv){
     const session=await verifyToken<DiscordWebsiteSession>(env.SESSION_SECRET,discordCookie(req,'xx_discord_session'))
     if(!session||session.kind!=='discord-website')return null
     const directory=await readUserDirectory(env)
-    const user=directory.users.find(u=>u.handle===session.handle&&u.discordId===session.discordId)
+    const user=directory.users.find(u=>u.handle===session.handle&&(session.discordId ? u.discordId===session.discordId : !u.discordId&&u.handle!==TOURNAMENT_HOST_HANDLE))
     return user||null
 }
 type PersonalAccount = {customAvatar?:boolean;displayName?:string;discordAvatar?:string;settings?:Record<string,unknown>;favorites?:string[];songTiers?:Record<string,string>}
@@ -1522,6 +1522,17 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
         return new Response(null,{status:303,headers})
     }
     const callback='https://xx.axxia163292.workers.dev/auth/discord/callback'
+    if(path==='/api/auth/handle'&&req.method==='POST'){
+        if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
+        const body=await req.json().catch(()=>null) as {handle?:unknown}|null
+        const handle=typeof body?.handle==='string'?body.handle.trim():''
+        if(!/^[0-9]{1,24}$/.test(handle))return message(400,'Invalid handle.')
+        const directory=await readUserDirectory(env)
+        const user=directory.users.find(u=>u.handle===handle&&!u.discordId&&u.handle!==TOURNAMENT_HOST_HANDLE)
+        if(!user)return message(403,'Handle login unavailable for this account.')
+        const token=await signToken(env.SESSION_SECRET,{kind:'discord-website',handle:user.handle,discordId:'',exp:Date.now()+DISCORD_SESSION_SECONDS*1000} satisfies DiscordWebsiteSession)
+        return new Response(JSON.stringify({ok:true}),{headers:{'Content-Type':'application/json','Cache-Control':'no-store','Set-Cookie':discordSetCookie('xx_discord_session',token,DISCORD_SESSION_SECONDS)}})
+    }
     if(path==='/auth/discord/login'&&req.method==='GET'){
         if(!env.DISCORD_CLIENT_ID||!env.DISCORD_CLIENT_SECRET||!env.DISCORD_GUILD_ID)return message(503,'Discord authentication unavailable: missing Worker configuration.')
         const state=crypto.randomUUID()+crypto.randomUUID()
