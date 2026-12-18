@@ -266,6 +266,12 @@ async function browse(next){
   $('Region').parentNode.classList.toggle('hidden',kind==='custom')
   select($('Flag'),[['','All'],kind==='custom'?['StaffPick','Staff picks']:['IsPlus','Plus levels']])
   filter()
+  const link=location.hash.split('/')
+  if(active&&link[0]==='#songs'&&link[1]===next&&link[2]){
+   const id=decodeURIComponent(link.slice(2).join('/'))
+   const song=songs.find(s=>String(s.id)===id)
+   if(song)openSong(song)
+  }
  }catch{if(token===view)message($('List'),'Could not load songs.',()=>browse(next))}
 }
 for(const k of filters)$(k).oninput=filter
@@ -363,12 +369,14 @@ function songBanner(s,d){
 }
 let focusCard
 function leave(){
+ if(location.hash.startsWith('#songs/'))history.replaceState(null,'','#songs')
  ++view;songBanner(null);stop();stop=()=>{}
  $('Detail').replaceChildren();$('Detail').classList.add('hidden');$('Browse').classList.remove('hidden')
  if(active){window.scrollTo({top:prior,behavior:'instant'});focusCard?.focus({preventScroll:true})}
 }
 async function openSong(s,initial,card){
  const token=++view,root=$('Detail')
+ if(s.id)history.replaceState(null,'','#songs/'+kind+'/'+encodeURIComponent(s.id))
  if(!$('Browse').classList.contains('hidden'))prior=scrollY
  focusCard=card;songBanner(s,initial)
  $('Browse').classList.add('hidden');root.classList.remove('hidden')
@@ -431,7 +439,7 @@ ${previewScript}
 const sourceMenu=select(make('select'),[['sbuga','Sbuga'],['sekai','Sekai Best']],sonolusSource());label($('Options'),'Sonolus source',sourceMenu);sourceMenu.onchange=()=>{try{localStorage.setItem('xx.sonolus.source',sourceMenu.value)}catch{}}
 window.addEventListener('xx-page',e=>{
  active=e.detail==='songs'
- if(active){if(!pools[kind]||Date.now()-pools[kind].loaded>300000)browse(kind)}
+ if(active){const link=location.hash.split('/');const next=link[0]==='#songs'&&['official','custom'].includes(link[1])?link[1]:kind;if(link[2]||!pools[next]||Date.now()-pools[next].loaded>300000)browse(next)}
  else if(!$('Detail').classList.contains('hidden'))leave()
 })
 document.addEventListener('keydown',e=>{if(active&&e.key==='Escape'&&!document.fullscreenElement&&!$('Detail').classList.contains('hidden'))leave()})
