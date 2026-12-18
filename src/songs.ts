@@ -559,7 +559,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
     const cache = caches.default
     const visible=(id:string)=>kind!=='custom'||!/^[WPSFU]\d{2}/i.test(id)||championshipVisible?.(id)===true
     try {
-        const hit = kind==='custom'||watch?null:await cache.match(key)
+        const hit = kind==='custom'||watch||preview?null:await cache.match(key)
         if (hit) return hit
         const stored=bucket&&!id?await snapshot(bucket,row,kind==='custom'):null
         if(stored&&!chart&&!cover&&kind!=='custom'){
@@ -587,14 +587,11 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
                 const [,folder,mode] = new URL(src).pathname.split('/').slice(-3)
                 candidates.unshift('https://storage.sekai.best/sekai-jp-assets/music/music_score/'+folder+'_rip/'+mode+'.txt')
             }
-            let response:Response|null=kind==='official'?await sonolusData(data[chart+'LevelLink']):null
+            let response:Response|null=kind==='official'?await sonolusData(data[chart+'LevelLink'])||await sonolusData(data[chart+'LevelLinkSbuga']):null
             for (const candidate of candidates) {
                 if (response) break
                 response = await chartFetch(new URL(candidate))
                 if (response) break
-            }
-            if (!response && kind==='official') {
-                response = await sonolusData(data[chart+'LevelLinkSbuga'])
             }
             if (!response?.ok || !response.body) return new Response(null,{status:502})
             result = new Response(response.body,{headers:{'Content-Type':'application/octet-stream','X-Content-Type-Options':'nosniff'}})
