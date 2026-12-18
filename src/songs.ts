@@ -171,6 +171,32 @@ export async function buildCatalog(){
         index.push({...item,...dates.get(item.id),row:i+2})
         chunks[i+2]=encoder.encode(JSON.stringify({...detail,...dates.get(item.id),...notes.get(item.id)}))
     }
+    // Fandom entries without an assigned game ID are upcoming songs.
+    const [fandomHeader,...fandomRows]=await csv('fandom',{})
+    const titleKey=(v:string)=>v.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
+    const seen=new Set<string>()
+    for(const entry of index)for(const k of ['displayTitle','title_jp','title_en','romanizedTitle','translatedTitle'])if(entry[k])seen.add(titleKey(entry[k]))
+    for(const source of fandomRows){
+        const get=(k:string)=>{const v=source[fandomHeader.indexOf(k)]?.trim()||'';return v==='-'?'':v}
+        if(get('id').toUpperCase()!=='TBA')continue
+        const title=get('fandomTitle')||get('romanizedTitle')
+        if(!title||seen.has(titleKey(title)))continue
+        const slug=get('url').split('/wiki/')[1]||title
+        const item:Fields={id:'tba-'+slug.slice(0,120),displayTitle:title,fandomUrl:get('url'),romanizedTitle:get('romanizedTitle'),translatedTitle:get('translatedTitle'),unit:get('unit'),type:get('type'),bpm:get('bpm'),intro:get('intro'),trivia:get('trivia'),fullLength:get('fullLength'),gameLength:get('gameLength')}
+        const artist=item.intro.match(/(?:song|track) by (.+?)\s*\./i)?.[1]
+        if(artist)item.displayCreatorArtist=artist.trim()
+        for(const region of regions){
+            const raw=get(region),ms=Date.parse(raw)
+            if(raw&&Number.isFinite(ms)){item['game_'+region]=new Date(ms).toISOString().slice(0,10);item['stamp_'+region]=String(ms)}
+            const ap=get('apRelease_'+region)
+            if(ap)item['apRelease_'+region]=ap
+        }
+        const row=chunks.length
+        if(row>=directorySize/8)throw Error('Catalog directory full')
+        index.push({...item,row})
+        chunks[row]=encoder.encode(JSON.stringify(item))
+        seen.add(titleKey(title))
+    }
     return pack(index,chunks)
 }
 
