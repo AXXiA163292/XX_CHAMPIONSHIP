@@ -26,3 +26,24 @@ assert.ok(script.includes("actions.append(edit,remove);meta.append(actions);deta
 assert.match(html,/\.personal-result-body \.personal-result-meta\{[^}]*flex-wrap:nowrap/)
 assert.match(html,/\.personal-result-card \.personal-result-actions\{[^}]*flex-shrink:0/)
 console.log('Manual score actions share the date, source and note-count row: PASS')
+
+const inputs=Object.fromEntries(['perfect','great','good','bad','miss','combo'].map(k=>[k,{value:['perfect','combo'].includes(k)?'1200':'0',attrs:{},setAttribute(k,v){this.attrs[k]=v},removeAttribute(k){delete this.attrs[k]}}]))
+inputs.good.value='2';inputs.miss.value='4'
+assert.equal(ctx.personalScoreSyncInputs(1200,inputs,'miss',true).valid,true)
+assert.equal(inputs.perfect.value,'1194');assert.equal(inputs.combo.value,'1194')
+inputs.combo.value='200'
+assert.equal(ctx.personalScoreSyncInputs(1200,inputs,'combo',false).valid,true)
+inputs.good.value='3'
+assert.equal(ctx.personalScoreSyncInputs(1200,inputs,'good',false).valid,true)
+assert.equal(inputs.combo.value,'200')
+inputs.combo.value='1201'
+assert.equal(ctx.personalScoreSyncInputs(1200,inputs,'combo',false).valid,false)
+assert.equal(inputs.combo.attrs['aria-invalid'],'true')
+inputs.combo.value='200';inputs.perfect.value='9999'
+assert.equal(ctx.personalScoreSyncInputs(1200,inputs,'perfect',false).valid,false)
+assert.equal(inputs.perfect.attrs['aria-invalid'],'true')
+inputs.perfect.value='1193'
+assert.equal(ctx.personalScoreSyncInputs(1200,inputs,'perfect',false).valid,true)
+assert.equal(inputs.perfect.attrs['aria-invalid'],undefined)
+assert.ok(html.includes('id="personalScorePerfect"'))
+console.log('Automatic combo, manual shorter combos, and per-field validation: PASS')
