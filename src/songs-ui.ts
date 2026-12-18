@@ -55,7 +55,7 @@ export const songStyle = `
 .sb-diffs,.sb-actions{display:flex;flex-wrap:wrap;gap:5px;margin:12px 0}
 .sb-diffs button,.sb-chip{font-size:11px;min-height:29px;font-weight:900;padding:4px 10px;border-radius:6px;flex:auto}
 .sb-diffs button[data-d]{background:color-mix(in srgb,var(--dc) 14%,var(--surface));color:color-mix(in srgb,var(--dc) 68%,var(--ink))}
-.sb-diffs button[data-d][aria-pressed=true],.sb-chip{background:var(--dc);color:white}
+.sb-diffs button[data-d][aria-pressed=true],.sb-chip{background:var(--dc);color:#292638}
 .sb-chip{display:inline-block;flex:none;min-height:0;padding:2px 6px;font-size:11px;white-space:nowrap;line-height:1.55}
 #sbList{display:grid;gap:9px;grid-template-columns:repeat(auto-fill,minmax(min(345px,100%),1fr))}
 .sb button.sb-card{display:flex;padding:0;text-align:left;background:var(--surface);overflow:hidden;gap:12px;align-items:center;transition:background .15s}
@@ -126,7 +126,7 @@ function safe(s){try{const u=new URL(s);return u.protocol==='https:'?u.href:''}c
 function addLink(box,label,url){if(!safe(url))return;const a=make('a','sb-link',label);a.href=safe(url);a.target='_blank';a.rel='noopener noreferrer';box.append(a)}
 function select(el,choices,value){el.replaceChildren(...choices.map(([key,label])=>new Option(label,key)));if(choices.some(c=>c[0]===value))el.value=value;return el}
 function label(box,title,control){const l=make('label','',title);l.append(control);box.append(l)}
-const colors={ez:'#68d600',nm:'#28b5e3',hr:'#ffad00',ex:'#ef4169',ms:'#b638ed',ap:'#ff79c5'}
+const colors={ez:'#a5c4f5',nm:'#b8d9a7',hr:'#facd9d',ex:'#e99999',ms:'#b6a7d5',ap:'#d5a7bb'}
 const names={ez:'EASY',nm:'NORMAL',hr:'HARD',ex:'EXPERT',ms:'MASTER',ap:'APPEND'}
 const modes=Object.keys(names).reverse()
 const yes=v=>/^(true|1|yes)$/i.test(v)
@@ -168,14 +168,14 @@ function message(box,msg,retry){
  box.replaceChildren(el);return el
 }
 function firstRelease(s){
- let stamp=Infinity,day=''
+ let stamp=Infinity,day='',server=''
  for(const region of ['jp','en','tc','kr','cn']){
   const value=Number(s['stamp_'+region])
   if(value>0&&value<stamp&&s['game_'+region]){
-   stamp=value;day=s['game_'+region]
+   stamp=value;day=s['game_'+region];server=region
   }
  }
- return {stamp,day}
+ return {stamp,day,server}
 }
 function release(s,d){
  if(kind==='official')return s.first.day
@@ -406,11 +406,13 @@ function renderSong(parent,s,row,initial){
  for(const d of diffs(s))choices.append(chip(btn(names[d]+' '+level(s,d),()=>choose(d)),d))
  choose(diffs(s).includes(initial)?initial:diffs(s)[0])
  const info=block(parent,'Song information',true)
- facts(info,[['BPM',s.bpm],['Game length',s.gameLength],['Full length',s.fullLength],['Song ID',s.id],['First release',!custom&&firstRelease(s).day]])
+ parent.insertBefore(info,chart)
+ const released=firstRelease(s)
+ facts(info,[['BPM',s.bpm],['Game length',s.gameLength],['Full length',s.fullLength],['Song ID',s.id],['Release',!custom&&released.day+(released.day&&released.server!=='jp'?' ('+released.server.toUpperCase()+')':'')]])
  if(s.intro)info.append(make('p','sb-prose',s.intro))
  data(info,[['Artist',s.displayCreatorArtist],['Composer',s.displayComposer],['Arranger',s.displayArranger],['Lyrics',s.displayLyricist],['Unit',s.unit],['Type',s.type],['Collaboration',s.musicCollaboration||s.musicCollaboration_jp],['Videos',[yes(s.has3dMv)&&'3D',yes(s.has2dMv)&&'2D',yes(s.hasOgMv||s.hasOgmv)&&'Original'].filter(Boolean).join(' · ')],['Exclusive to',s.exclusivity],['Japanese',s.title_jp],['Romaji',s.romanizedTitle],['English',s.title_en||s.translatedTitle],['Korean',s.title_kr],['Chinese',s.title_cn],['Taiwan',s.title_tc],['Published',s.publishedAt],['Released',s.releasedAt]])
  const regions=['jp','en','tc','kr','cn'].map(k=>[k.toUpperCase(),s['game_'+k],date(s['publishedAt_'+k]),date(s['apRelease_'+k])]).filter(r=>r.slice(1).some(Boolean))
- if(regions.length)table(block(parent,'Release dates'),['Region','In game','Song release','APPEND'],regions)
+ if(regions.length){info.append(make('h3','','Release'));table(info,['Region','In game','Song release','APPEND'],regions)}
  lyrics(parent,s)
  if(s.trivia)block(parent,'Trivia').append(make('div','sb-prose',s.trivia))
  const links=make('div','sb-actions');addLink(links,'Sekai Viewer',s.sekaiViewerUrl);addLink(links,'Wiki',s.fandomUrl);parent.append(links)
