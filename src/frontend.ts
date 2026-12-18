@@ -459,7 +459,7 @@ border-top:1px solid var(--accent);background:var(--accent);box-shadow:0 -5px 20
 </section>
 <main class="shell">
 <section class="page" id="homePage"><div class="page-heading"><h1>Home</h1></div><section class="panel"><h2 id="personalHomeName">Welcome to XX!</h2><p id="personalHomeSummary">Sign in to view your account.</p><div class="form-actions"><button class="button" type="button" id="personalHomeProfile">User</button><button class="button" type="button" id="personalHomeRanked">Ranked</button><button class="button" type="button" id="personalHomeChamp">XX!</button></div></section></section>
-<section class="page hidden" id="userPage"><div class="page-heading"><h1>User</h1></div><section class="panel" id="personalGuest"><button class="button primary" id="personalLogin">Sign in with Discord</button></section><div id="personalContent" class="hidden"><section class="panel"><div class="form-actions"><img id="personalAvatar" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:50%" hidden><div><h2 id="personalName"></h2><p id="personalHandle"></p></div></div><form id="personalNameForm"><div class="field"><label for="personalNameInput">Display Name</label><input id="personalNameInput" maxlength="48" required></div><button class="button primary" type="submit">Save</button></form><span id="personalStatus" class="status"></span></section><section class="panel"><h2>Favorites</h2><div id="personalFavorites"></div></section></div></section>
+<section class="page hidden" id="userPage"><div class="page-heading"><h1>User</h1></div><section class="panel" id="personalGuest"><button class="button primary" id="personalLogin">Sign in with Discord</button></section><div id="personalContent" class="hidden"><section class="panel"><div class="form-actions"><img id="personalAvatar" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:50%" hidden><div><h2 id="personalName"></h2><p id="personalHandle"></p></div></div><div class="field"><label for="personalAvatarInput">Profile picture</label><input id="personalAvatarInput" type="file" accept="image/png,image/jpeg,image/webp"></div><form id="personalNameForm"><div class="field"><label for="personalNameInput">Display Name</label><input id="personalNameInput" maxlength="48" required></div><button class="button primary" type="submit">Save</button></form><span id="personalStatus" class="status"></span></section><section class="panel"><h2>Favorites</h2><div id="personalFavorites"></div></section></div></section>
 <section class="page hidden" id="newsPage">
 <div class="page-heading"><div><h1>Latest updates</h1><p id="postTotal">Community updates</p></div><button class="button primary hidden" id="createPostOpen" type="button">＋ Create post</button></div>
 <div class="filters" id="postFilters">
@@ -805,14 +805,31 @@ if(!a)return;
 $('personalName').textContent=a.displayName;
 $('personalHandle').textContent='#'+a.handle;
 $('personalNameInput').value=a.displayName;
-$('personalAvatar').hidden=!a.discordAvatar;
-if(a.discordAvatar)$('personalAvatar').src=a.discordAvatar;
+$('personalAvatar').hidden=!a.discordAvatar&&!a.customAvatar;
+if(a.customAvatar)$('personalAvatar').src='/api/user/avatar?v='+Date.now();else if(a.discordAvatar)$('personalAvatar').src=a.discordAvatar;
 $('personalHomeName').textContent=a.displayName;
 $('personalHomeSummary').textContent=(a.favorites||[]).length+' favorite songs';
 var list=$('personalFavorites');list.textContent='';
 (a.favorites||[]).forEach(function(song){list.appendChild(make('div','',song));});
 }
 function patchPersonalAccount(body){return api('/api/user/account',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(a=>{personalAccount=a;renderPersonalAccount();return a;});}
+$('personalAvatarInput').onchange=async function(){
+var file=this.files&&this.files[0];if(!file)return;
+try{
+if(file.size>10000000)throw new Error('Choose an image under 10 MB.');
+var bitmap=await createImageBitmap(file);
+var canvas=document.createElement('canvas');canvas.width=canvas.height=256;
+var side=Math.min(bitmap.width,bitmap.height);
+canvas.getContext('2d').drawImage(bitmap,(bitmap.width-side)/2,(bitmap.height-side)/2,side,side,0,0,256,256);
+bitmap.close();
+var blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+if(!blob)throw new Error('Image conversion failed.');
+var response=await fetch('/api/user/avatar',{method:'PUT',headers:{'Content-Type':'image/png'},body:blob});
+if(!response.ok)throw new Error('Avatar upload failed.');
+await loadPersonalAccount();
+setStatus($('personalStatus'),'Profile picture saved.','success');
+}catch(e){setStatus($('personalStatus'),e.message,'error');}finally{this.value='';}
+};
 $('personalLogin').onclick=()=>location.assign('/auth/discord/login');
 $('personalHomeProfile').onclick=()=>setPage('user');
 $('personalHomeRanked').onclick=()=>setPage('ranked');
