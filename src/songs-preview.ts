@@ -150,7 +150,7 @@ function preview(parent,s,d,path,audio){
    if(token!==generation)return
    updateInputs();updatePlay()
    player.addEventListener('pause',updatePlay);player.addEventListener('ended',updatePlay);player.addEventListener('timeupdate',updateTime)
-   player.addEventListener('play',()=>{updatePlay();audio?.pause();for(const other of watchPlayers)if(other!==player)other.pause()})
+   player.addEventListener('play',()=>{window.xxPauseMusicForPreview?.();updatePlay();audio?.pause();for(const other of watchPlayers)if(other!==player)other.pause()})
    if(resume&&Number.isFinite(resume.time))await player.seek(resume.time)
    if(token!==generation)return
    if(resume?.playing&&active&&!document.hidden)player.play().catch(console.warn)
