@@ -82,6 +82,7 @@ html[data-theme="dark"] .sb-diffs button[data-d],html[data-theme="dark"] .sb-dif
 .sb-facts div{min-width:0;background:var(--surface2);padding:10px;border-radius:8px}
 .sb-facts b{display:block;font-size:16px}
 .sb .sb-actions>*{font-size:12px;display:inline-flex;align-items:center;justify-content:center;flex:1;text-align:center;min-width:90px}
+.sb-vocalists{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.sb-vocalist{font-size:11px;background:var(--surface2);border-radius:8px;padding:4px}.sb-vocalist img{width:36px;height:36px;object-fit:cover;display:block}
 .sb audio{width:100%;height:40px;margin-top:8px}
 .sb summary{cursor:pointer;font-size:16px;font-weight:900}
 .sb details[open] summary{margin-bottom:12px}
@@ -315,18 +316,19 @@ function lyrics(parent,s){
  paint()
 }
 function sound(parent,s){
- const tracks=[]
+ const tracks=[],singers=new Map()
  function add(title,src){if(safe(src)&&!tracks.some(t=>t[0]===src))tracks.push([src,title])}
  add('Full audio',s.audioLink);add('Preview',s.audioPreLink)
  for(let i=0;i<30;i++){
   const p='v'+String(i).padStart(2,'0')
-  add([s[p+'version'],s[p+'label'],s[p+'singers']].filter(Boolean).join(' · ')||'Track '+i,s[p+'url'])
+  add([s[p+'version'],s[p+'label']].filter(Boolean).join(' · ')||'Track '+i,s[p+'url']);if(safe(s[p+'url']))singers.set(s[p+'url'],s[p+'singers'])
  }
  if(!tracks.length)return null
  const el=make('div','sb-block'),menu=select(make('select'),tracks),audio=make('audio')
  audio.controls=true;audio.preload='none';menu.setAttribute('aria-label','Audio version')
- menu.onchange=()=>{audio.src=menu.value};menu.onchange()
- el.append(menu,audio);parent.append(el);return audio
+ const icons=make('div','sb-vocalists'),characters=["Hoshino Ichika","Tenma Saki","Mochizuki Honami","Hinomori Shiho","Hanasato Minori","Kiritani Haruka","Momoi Airi","Hinomori Shizuku","Azusawa Kohane","Shiraishi An","Shinonome Akito","Aoyagi Toya","Tenma Tsukasa","Otori Emu","Kusanagi Nene","Kamishiro Rui","Yoisaki Kanade","Asahina Mafuyu","Shinonome Ena","Akiyama Mizuki","Hatsune Miku","Kagamine Rin","Kagamine Len","Megurine Luka","MEIKO","KAITO"]
+ menu.onchange=()=>{audio.src=menu.value;icons.replaceChildren();for(const name of String(singers.get(menu.value)||'').split(/[,;、\n]+/).map(x=>x.trim()).filter(Boolean)){const id=characters.findIndex(n=>fold(n)===fold(name)||fold(n.split(' ').reverse().join(' '))===fold(name)||fold(n.split(' ').pop())===fold(name))+1;const item=make('span','sb-vocalist',name);item.title=name;if(id){const im=make('img');im.alt=name;im.src='https://storage.sekai.best/sekai-jp-assets/character/member_cutout/'+String(id).padStart(2,'0')+'/rip/character.png';im.onload=()=>item.replaceChildren(im);im.onerror=()=>im.remove()}icons.append(item)}};menu.onchange()
+ el.append(menu,icons,audio);parent.append(el);return audio
 }
 function facts(parent,entries){
  const grid=make('div','sb-facts')
