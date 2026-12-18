@@ -9,7 +9,8 @@ const watchDefaults={speed:10.5,mirror:0,skill:0,simline:1,judgment:0}
 let watchPrefs={...watchDefaults}
 try{const saved=JSON.parse(localStorage.getItem('xx.watch.options.v1')||'{}');for(const key of Object.keys(watchDefaults))if(Number.isFinite(saved[key]))watchPrefs[key]=key==='speed'?Math.max(1,Math.min(12,saved[key])):Number(!!saved[key])}catch{}
 const watchAliases={speed:['#NOTE_SPEED','Note Speed'],mirror:['#MIRROR','Mirror Mode'],skill:['Skill Effect','Display Skill','Skill Display','Skill','Show Skill','Skill Effect Display'],simline:['#SIMLINE','Simultaneous Line','Multi Tap Line','Simultaneous Note Line','Simultaneous Note Connection'],judgment:['Auto Judgment Display','Auto Judgement Display','Auto Judgment','Auto Judgement','Judgment Display','Judgement Display','Display Judgment','Show Judgment','Auto Judgment Text','#AUTO_JUDGMENT','#JUDGMENT','#JUDGMENT_DISPLAY']}
-function watchOptions(){return Object.fromEntries(Object.entries(watchAliases).flatMap(([key,names])=>names.map(name=>[name,watchPrefs[key]])))}
+const autoTagAliases=['Custom Tag','Auto Play Tag','Autoplay Tag','Auto Live Tag']
+function watchOptions(){return {...Object.fromEntries(Object.entries(watchAliases).flatMap(([key,names])=>names.map(name=>[name,watchPrefs[key]]))),...Object.fromEntries(autoTagAliases.map(name=>[name,1-watchPrefs.judgment]))}}
 function preview(parent,s,d,path,audio){
  const custom=kind==='custom'
  const difficulty={ez:'easy',nm:'normal',hr:'hard',ex:'expert',ms:'master',ap:'append'}[d]
@@ -30,42 +31,81 @@ function preview(parent,s,d,path,audio){
   clear();activate('watch');audio?.pause()
   const token=generation,abort=new AbortController()
   let player,applying=false
-  const panel=make('div','sb-watch'),status=make('div','sb-watch-status','Loading Sonolus engine…')
+  const panel=make('div','sb-watch sb-preview-box'),viewport=make('div','sb-watch-viewport'),status=make('div','sb-watch-status','Loading Sonolus engine…')
   const stage=make('div','sb-watch-stage')
-  const play=btn('▶',toggle,'sb-watch-play'),fullscreen=btn('⛶',()=>document.fullscreenElement?document.exitFullscreen():panel.requestFullscreen?.().catch(()=>{}),'sb-watch-full')
+  const play=btn('',toggle,'sb-watch-play'),fullscreen=btn('',()=>document.fullscreenElement?document.exitFullscreen():panel.requestFullscreen?.().catch(()=>{}),'sb-watch-full')
+  play.append(make('span','sb-play-icon'));fullscreen.append(make('span','sb-full-icon'))
   play.setAttribute('aria-label','Play preview');play.disabled=true
   fullscreen.setAttribute('aria-label','Fullscreen')
-  panel.append(stage,play);if(panel.requestFullscreen)panel.append(fullscreen)
+  const controls=make('div','sb-watch-controls'),timeline=make('input','sb-watch-timeline'),duration=make('span','sb-watch-time','0:00 / 0:00')
+  timeline.type='range';timeline.min='0';timeline.max='1';timeline.step='0.01';timeline.value='0';timeline.disabled=true;timeline.setAttribute('aria-label','Playback position')
+  controls.append(timeline,duration);if(panel.requestFullscreen)controls.append(fullscreen)
+  function formatTime(seconds){const n=Math.max(0,Math.floor(Number(seconds)||0));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')}
+  function updateTime(){
+   if(!player)return
+   const total=Math.max(0,player.duration||0),time=Math.max(0,Math.min(total,player.currentTime||0))
+   timeline.max=String(total||1);timeline.value=String(time);timeline.style.setProperty('--progress',total?100*time/total+'%':'0%')
+   duration.textContent=formatTime(time)+' / '+formatTime(total)
+   timeline.setAttribute('aria-valuetext',formatTime(time)+' of '+formatTime(total))
+  }
+  timeline.oninput=()=>{if(player&&!applying){player.seek(timeline.valueAsNumber).catch(console.warn);updateTime()}}
+  viewport.append(stage,play,status);panel.append(viewport,controls)
   const options=make('details','sb-watch-options'),fields=make('div','sb-watch-fields')
   options.append(make('summary','','Options'),fields)
-  const inputs={}
-  for(const [key,label] of [['speed','Note speed'],['mirror','Mirror Mode'],['skill','Display skill'],['simline','Multi tap line'],['judgment','Auto Judgement display']]){
-   const row=make('label','sb-watch-option'),input=make('input'),name=make('span','',label)
-   input.type=key==='speed'?'number':'checkbox';input.disabled=true
-   if(key==='speed'){input.min='1';input.max='12';input.step='0.1';input.value=String(watchPrefs[key])}else input.checked=!!watchPrefs[key]
-   inputs[key]=input;row.append(name,input);fields.append(row)
-   input.onchange=async()=>{
-    if(!player||applying)return
-    const previous=watchPrefs[key],value=key==='speed'?Number(input.value):Number(input.checked)
-    if(!Number.isFinite(value)||key==='speed'&&(value<1||value>12)){input.value=String(previous);return}
-    const name=optionName(key);if(!name)return
-    applying=true;watchPrefs[key]=value;updateInputs()
-    try{await player.setOptions({[name]:value});try{localStorage.setItem('xx.watch.options.v1',JSON.stringify(watchPrefs))}catch{}}
-    catch(error){watchPrefs[key]=previous;if(key==='speed')input.value=String(previous);else input.checked=!!previous;console.warn('Watch option',error)}
-    finally{applying=false;updateInputs()}
-   }
+  const inputs={},speedButtons=[]
+  for(const [key,label] of [['speed','Note speed'],['mirror','Mirror Mode'],['skill','Display skill'],['simline','Multi tap line'],['judgment','Auto display']]){
+   const row=make('div','sb-watch-option'),input=make('input'),name=make('label','',label)
+   input.type=key==='speed'?'number':'checkbox';input.disabled=true;input.setAttribute('aria-label',label)
+   name.append(input)
+   inputs[key]=input
+   if(key==='speed'){
+    input.min='1';input.max='12';input.step='0.1';input.value=watchPrefs[key].toFixed(1)
+    const group=make('div','sb-speed-control')
+    for(const [label,step] of [['−',-0.1],['+',0.1]]){
+     const button=btn(label,()=>applyOption(key,Math.max(1,Math.min(12,Math.round((watchPrefs.speed+step)*10)/10))),'sb-speed-step')
+     button.disabled=true;button.setAttribute('aria-label',step<0?'Decrease note speed':'Increase note speed');speedButtons.push(button)
+    }
+    group.append(speedButtons[0],input,speedButtons[1]);row.append(make('span','',label),group)
+   }else{input.checked=!!watchPrefs[key];row.append(name)}
+   fields.append(row)
+   input.onchange=()=>applyOption(key,key==='speed'?Number(input.value):Number(input.checked))
   }
-  function optionName(key){
+  async function applyOption(key,raw){
+   const input=inputs[key],previous=watchPrefs[key],value=key==='speed'?Math.round(raw*10)/10:raw
+   if(!player||applying||!optionName(key)||!Number.isFinite(value)||key==='speed'&&(value<1||value>12)){if(key==='speed')input.value=previous.toFixed(1);return}
+   applying=true;watchPrefs[key]=value;updateInputs()
+   try{
+    await player.setOptions(optionChanges(key,value))
+    try{localStorage.setItem('xx.watch.options.v1',JSON.stringify(watchPrefs))}catch{}
+   }catch(error){watchPrefs[key]=previous;console.warn('Watch option',error)}
+   finally{applying=false;updateInputs()}
+  }
+  function findOption(aliases,key){
    const normalize=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]/g,'').replace(/judgement/g,'judgment')
-   const aliases=watchAliases[key].map(normalize),actual=player?.engineOptions||[]
-   const match=actual.find(o=>aliases.includes(normalize(o.name))||aliases.includes(normalize(typeof o.title==='object'?o.title.en:o.title)))||actual.find(o=>key==='judgment'&&/auto.*judg|judg.*display|display.*judg/i.test(o.name))
+   const normalized=aliases.map(normalize),actual=player?.engineOptions||[]
+   const match=actual.find(o=>normalized.includes(normalize(o.name))||normalized.includes(normalize(typeof o.title==='object'?o.title.en:o.title)))||actual.find(o=>key==='judgment'&&/auto.*judg|judg.*display|display.*judg/i.test(o.name))
    return match?.name
   }
-  function updateInputs(){for(const key in inputs){inputs[key].disabled=applying||!optionName(key);inputs[key].title=!optionName(key)?'Not supported by this engine':''}play.disabled=applying||!player}
-  function updatePlay(){const paused=!player||player.paused;panel.classList.toggle('playing',!paused);play.textContent=paused?'▶':'Ⅱ';play.setAttribute('aria-label',paused?'Play preview':'Pause preview')}
+  function optionName(key){return findOption(watchAliases[key],key)}
+  function optionChanges(key,value){
+   const name=optionName(key),changes=name?{[name]:value}:{}
+   if(key==='judgment'){const tag=findOption(autoTagAliases);if(tag&&name)changes[tag]=1-value}
+   return changes
+  }
+  function updateInputs(){
+   for(const key in inputs){
+    const input=inputs[key],supported=!!optionName(key)
+    input.disabled=applying||!supported;input.title=supported?'':'Not supported by this engine'
+    if(key==='speed')input.value=watchPrefs.speed.toFixed(1);else input.checked=!!watchPrefs[key]
+   }
+   speedButtons[0].disabled=inputs.speed.disabled||watchPrefs.speed<=1
+   speedButtons[1].disabled=inputs.speed.disabled||watchPrefs.speed>=12
+   play.disabled=timeline.disabled=applying||!player
+  }
+  function updatePlay(){const paused=!player||player.paused;panel.classList.toggle('playing',!paused);play.setAttribute('aria-label',paused?'Play preview':'Pause preview');updateTime()}
   function toggle(){if(!player||applying)return;if(player.paused)player.play().catch(console.warn);else player.pause()}
   stage.addEventListener('click',toggle)
-  screen.append(panel,status,options)
+  screen.append(panel,options)
   function pause(){player?.pause()}
   function onAudio(){pause()}
   function onPage(e){if(e.detail!=='songs')pause()}
@@ -90,47 +130,43 @@ function preview(parent,s,d,path,audio){
    player=await runtime.mountWatchPreview(stage,files,{controls:false,settings:false,maxPixelRatio:2,locale:'en',onProgress:value=>{if(token===generation)status.textContent='Loading chart · '+Math.round(value*100)+'%'}})
    if(token!==generation){player.dispose();return}
    watchPlayers.add(player)
-   const correct=Object.fromEntries(Object.keys(inputs).map(key=>[optionName(key),watchPrefs[key]]).filter(([name,value])=>name&&player.getWatchOptions()[name]!==value))
+   const correct=Object.fromEntries(Object.keys(inputs).flatMap(key=>Object.entries(optionChanges(key,watchPrefs[key]))).filter(([name,value])=>player.getWatchOptions()[name]!==value))
    if(Object.keys(correct).length)await player.setOptions(correct)
    if(token!==generation)return
    updateInputs();updatePlay()
-   player.addEventListener('pause',updatePlay);player.addEventListener('ended',updatePlay)
+   player.addEventListener('pause',updatePlay);player.addEventListener('ended',updatePlay);player.addEventListener('timeupdate',updateTime)
    player.addEventListener('play',()=>{updatePlay();audio?.pause();for(const other of watchPlayers)if(other!==player)other.pause()})
    if(!active||document.hidden)player.pause()
-   if(files.bgm)status.remove();else status.textContent='Audio unavailable from this chart source.'
+   if(files.bgm)status.remove();else{status.textContent='Audio unavailable';status.classList.add('sb-watch-warning')}
   }catch(error){
    if(token!==generation)return
    cleanup();cleanup=()=>{};screen.replaceChildren()
-   message(screen,'3D Watch preview unavailable for this chart.',showWatch)
+   const errorPanel=make('div','sb-preview-box sb-preview-error');screen.append(errorPanel);message(errorPanel,'3D Watch preview unavailable for this chart.',showWatch)
    console.warn('Sonolus Watch preview',error)
   }
  }
  function showFlat(){
   clear();activate('preview')
   const token=generation
-  const wrap=make('div','sb-sheet'),tools=make('div','sb-actions')
-  const img=make('img'),zoom=select(make('select'),[25,50,75,100,125,150,200].map(z=>[String(z),z+'%']),'50')
-  const label=make('div','sb-muted','Loading chart…')
+  const wrap=make('div','sb-sheet sb-preview-box')
+  const img=make('img'),label=make('div','sb-sheet-loading','Loading chart…')
   let index=0
   img.alt='Full chart · '+names[d];img.hidden=true
-  zoom.setAttribute('aria-label','Chart zoom')
-  zoom.disabled=true
-  function resize(){const height=img.naturalHeight*Number(zoom.value)/100;img.style.height=Math.round(height)+'px';img.style.width='auto'}
   function failed(){
    if(token!==generation)return
    if(++index<images.length){img.src=images[index];return}
-   wrap.replaceChildren();tools.replaceChildren()
+   wrap.replaceChildren();wrap.classList.add('sb-preview-error')
    message(wrap,'Chart image unavailable.',showFlat)
   }
   img.onload=()=>{
    if(token!==generation)return
-   label.remove();img.hidden=false;zoom.disabled=false;resize()
+   label.remove();img.hidden=false
   }
-  img.onerror=failed;zoom.onchange=resize
-  window.addEventListener('resize',resize)
-  cleanup=()=>{window.removeEventListener('resize',resize);img.onload=null;img.onerror=null;img.removeAttribute('src')}
-  tools.append(zoom);wrap.append(label,img);screen.append(tools,wrap)
+  img.onerror=failed
+  cleanup=()=>{img.onload=null;img.onerror=null;img.removeAttribute('src')}
+  wrap.append(label,img);screen.append(wrap)
   if(images.length)img.src=images[0];else failed()
+
  }
  if(preferredPreview==='preview')showFlat();else showWatch()
  return clear

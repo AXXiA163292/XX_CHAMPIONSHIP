@@ -83,7 +83,21 @@ html[data-theme="dark"] .sb-diffs button[data-d],html[data-theme="dark"] .sb-dif
 .sb-facts div{min-width:0;background:var(--surface2);padding:10px;border-radius:8px}
 .sb-facts b{display:block;font-size:16px}
 .sb .sb-actions>*{font-size:12px;display:inline-flex;align-items:center;justify-content:center;flex:1;text-align:center;min-width:90px}
-.sb-vocalists{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.sb-vocalist{font-size:11px;background:var(--surface2);border-radius:8px;padding:4px}.sb-vocalist img{width:36px;height:36px;object-fit:cover;display:block}
+.sb-vocalists{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:9px}
+.sb-vocalists:empty{display:none}
+.sb-vocalist{display:inline-flex;align-items:center;min-height:34px;font-size:12px;font-weight:700;background:var(--surface2);border-radius:18px;padding:0 10px}
+.sb-vocalist.character{padding:0;min-height:0;border-radius:50%;overflow:hidden}
+.sb-vocalist img{width:38px;height:38px;object-fit:cover;border-radius:50%;display:block}
+.sb-chart-heading{display:flex;align-items:center;gap:7px;min-height:36px}
+.sb-chart-links{margin-left:auto;display:flex;align-items:center;gap:5px}
+.sb .sb-chart-link{display:grid;place-items:center;width:34px;height:34px;min-height:0;color:var(--ink);background:var(--surface2);border-radius:8px;padding:0;text-decoration:none}
+.sb-chart-link span{width:18px;height:18px;position:relative;display:block}
+.sb-download-icon:before{content:'';position:absolute;top:1px;left:8px;width:2px;height:10px;border-radius:1px;background:currentColor}
+.sb-download-icon:after{content:'';position:absolute;left:5px;top:5px;width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);border-radius:1px}
+.sb-download-icon{background:linear-gradient(currentColor,currentColor) center bottom/16px 2px no-repeat}
+.sb-open-icon:before{content:'';position:absolute;left:1px;bottom:1px;width:11px;height:11px;border:2px solid currentColor;border-top-color:transparent;border-right-color:transparent;border-radius:2px}
+.sb-open-icon:after{content:'';position:absolute;right:1px;top:1px;width:9px;height:9px;border-top:2px solid currentColor;border-right:2px solid currentColor;border-radius:1px}
+.sb-open-icon{background:linear-gradient(135deg,transparent 42%,currentColor 43%,currentColor 56%,transparent 57%) 5px 0/13px 13px no-repeat}
 .sb audio{width:100%;height:40px;margin-top:8px}
 .sb summary{cursor:pointer;font-size:16px;font-weight:900}
 .sb details[open] summary{margin-bottom:12px}
@@ -96,25 +110,47 @@ html[data-theme="dark"] .sb-diffs button[data-d],html[data-theme="dark"] .sb-dif
 .sb .sb-sonolus{background:#777984;color:#fff}
 .sb-lyrics td{min-width:147px;white-space:pre-line}
 .sb-prose{white-space:pre-line;line-height:1.6}
-.sb-sheet{overflow:auto;max-height:65vh;background:#111722;border-radius:8px}
-.sb-watch{position:relative;background:#10141e;color:#eef3ff;border-radius:10px;overflow:hidden;padding:0;--sonolus-preview-background:#10141e;--sonolus-preview-accent:#65dccc;--sonolus-preview-button-background:#273345;--sonolus-preview-border:transparent;--sonolus-preview-radius:7px;--sonolus-preview-controls-padding:8px;--sonolus-preview-font:12px 'Red Hat Display',sans-serif}
-.sb-watch-stage{height:clamp(280px,48vw,560px);min-height:0}
-.sb-watch-status{padding:10px;text-align:center;font-size:12px;color:#bdc8db}
-.sb .sb-watch-play,.sb .sb-watch-full{position:absolute;z-index:5;display:grid;place-items:center;background:rgba(16,20,30,.76);color:white;border:0;padding:0;line-height:1;min-height:0}
-.sb .sb-watch-play{top:50%;left:50%;transform:translate(-50%,-50%);width:60px;height:60px;border-radius:50%;font-size:26px}
-.sb .sb-watch-full{bottom:8px;right:8px;width:36px;height:36px;font-size:25px;border-radius:7px}
+.sb-preview-box{position:relative;height:clamp(280px,48vw,560px);box-sizing:border-box;background:#10141e;color:#eef3ff;border-radius:10px;overflow:hidden}
+.sb-watch{display:flex;flex-direction:column;padding:0;--sonolus-preview-background:#10141e;--sonolus-preview-accent:#65dccc;--sonolus-preview-button-background:#273345;--sonolus-preview-border:transparent;--sonolus-preview-radius:7px;--sonolus-preview-controls-padding:0;--sonolus-preview-font:12px 'Red Hat Display',sans-serif}
+.sb-watch-viewport{position:relative;flex:1;min-height:0;overflow:hidden}
+.sb-watch-stage{height:100%;width:100%;min-height:0}
+.sb-watch-status,.sb-sheet-loading{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:10px;font-size:12px;font-weight:600;color:#bdc8db;pointer-events:none}
+.sb-watch-status{background:#10141e;z-index:4}
+.sb-watch-status.sb-watch-warning{inset:0 0 auto;background:transparent;padding:5px;text-shadow:0 1px 5px #000}
+.sb .sb-watch-play,.sb .sb-watch-full{display:grid;place-items:center;color:white;background:transparent;border:0;padding:0;line-height:1;min-height:0;box-shadow:none}
+.sb .sb-watch-play{position:absolute;z-index:5;top:50%;left:50%;transform:translate(-50%,-50%);width:60px;height:60px}
+.sb-play-icon{display:block;width:35px;height:38px;background:currentColor;clip-path:polygon(15% 2%,96% 50%,15% 98%);filter:drop-shadow(0 2px 6px #000)}
 .sb-watch.playing .sb-watch-play{opacity:0}
 .sb-watch.playing .sb-watch-play:focus-visible{opacity:1}
+.sb-watch.playing .sb-play-icon{clip-path:none;background:linear-gradient(to right,transparent 16%,currentColor 16% 38%,transparent 38% 62%,currentColor 62% 84%,transparent 84%)}
+.sb-watch-play:disabled{visibility:hidden}
+.sb .sb-watch-full{flex:none;width:30px;height:30px}
+.sb-full-icon{display:block;width:18px;height:18px;background:linear-gradient(currentColor,currentColor) left top/7px 2px no-repeat,linear-gradient(currentColor,currentColor) left top/2px 7px no-repeat,linear-gradient(currentColor,currentColor) right top/7px 2px no-repeat,linear-gradient(currentColor,currentColor) right top/2px 7px no-repeat,linear-gradient(currentColor,currentColor) left bottom/7px 2px no-repeat,linear-gradient(currentColor,currentColor) left bottom/2px 7px no-repeat,linear-gradient(currentColor,currentColor) right bottom/7px 2px no-repeat,linear-gradient(currentColor,currentColor) right bottom/2px 7px no-repeat;border-radius:2px}
+.sb-watch-controls{display:flex;align-items:center;gap:9px;padding:2px 9px;min-height:36px;background:#10141e;flex:none}
+.sb .sb-watch-timeline{appearance:none;-webkit-appearance:none;display:block;flex:1;min-width:0;width:0;height:26px;min-height:0;margin:0;padding:0;border:0;background:transparent;cursor:pointer}
+.sb-watch-timeline::-webkit-slider-runnable-track{height:6px;border:0;border-radius:10px;background:linear-gradient(to right,#fff 0%,#fff var(--progress,0%),#ffffff38 var(--progress,0%),#ffffff38 100%)}
+.sb-watch-timeline::-moz-range-track{height:6px;border:0;border-radius:10px;background:linear-gradient(to right,#fff 0%,#fff var(--progress,0%),#ffffff38 var(--progress,0%),#ffffff38 100%)}
+.sb-watch-timeline::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:12px;height:12px;margin-top:-3px;background:white;border:0;border-radius:50%;cursor:grab}
+.sb-watch-timeline::-moz-range-thumb{width:12px;height:12px;background:white;border:0;border-radius:50%;cursor:grab}
+.sb-watch-time{font-size:10px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums;color:#eef3ff}
 .sb-watch-options{margin:8px 0;background:var(--surface2);border-radius:8px;padding:10px 12px}
 .sb-watch-options summary{font-weight:700;cursor:pointer}
 .sb-watch-fields{display:grid;gap:7px;padding-top:10px}
-.sb-watch-option{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;font-weight:600}
-.sb .sb-watch-option input[type=number]{width:75px;background:var(--surface);text-align:center;min-height:32px;padding:4px}
+.sb-watch-option,.sb-watch-option label{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;font-weight:600;color:var(--ink)}
+.sb-watch-option label{width:100%;cursor:pointer}
+.sb-speed-control{display:flex;align-items:center;gap:4px}
+.sb .sb-watch-option input[type=number]{width:60px;background:var(--surface);text-align:center;min-height:32px;padding:4px;appearance:textfield;-moz-appearance:textfield}
+.sb-watch-option input[type=number]::-webkit-inner-spin-button,.sb-watch-option input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.sb .sb-speed-step{display:grid;place-items:center;width:32px;height:32px;min-height:0;font-size:18px;line-height:1;padding:0;background:var(--surface)}
+.sb .sb-speed-step:disabled{opacity:.45}
 .sb .sb-watch-option input[type=checkbox]{width:19px;height:19px;min-height:0;accent-color:var(--accent);cursor:pointer}
 .sb-watch-option input:disabled{opacity:.5}
-.sb-watch:fullscreen{display:flex;flex-direction:column;justify-content:center;border-radius:0}
-.sb-watch:fullscreen .sb-watch-stage{flex:1;height:auto}
-.sb-sheet img{display:block;max-width:none;transform-origin:center}.sb-sheet img[hidden]{display:none}.sb-sheet .sb-muted{padding:10px}
+.sb-watch:fullscreen{height:100%;width:100%;border-radius:0}
+.sb-sheet{overflow:auto;overscroll-behavior:contain}
+.sb-sheet img{display:block;height:100%;width:auto;max-width:none;transform-origin:center}
+.sb-sheet img[hidden]{display:none}
+.sb-preview-error{display:grid;place-items:center;text-align:center}
+.sb-preview-error .sb-empty{padding:10px;margin:0}
 @media(max-width:600px){
 .sb-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
 .sb-tools{grid-template-columns:1fr auto 108px}
@@ -335,20 +371,50 @@ function lyrics(parent,s){
  for(const col of columns)switches.append(btn(col[0],()=>{if(shown.has(col)){if(shown.size>1)shown.delete(col)}else shown.add(col);paint()}))
  paint()
 }
-function sound(parent,s){
- const tracks=[],singers=new Map()
- function add(title,src){if(safe(src)&&!tracks.some(t=>t[0]===src))tracks.push([src,title])}
- add('Full audio',s.audioLink);add('Preview',s.audioPreLink)
- for(let i=0;i<30;i++){
-  const p='v'+String(i).padStart(2,'0')
-  add([s[p+'version'],s[p+'label']].filter(Boolean).join(' · ')||'Track '+i,s[p+'url']);if(safe(s[p+'url']))singers.set(s[p+'url'],s[p+'singers'])
+const singerCharacters=["Hoshino Ichika","Tenma Saki","Mochizuki Honami","Hinomori Shiho","Hanasato Minori","Kiritani Haruka","Momoi Airi","Hinomori Shizuku","Azusawa Kohane","Shiraishi An","Shinonome Akito","Aoyagi Toya","Tenma Tsukasa","Otori Emu","Kusanagi Nene","Kamishiro Rui","Yoisaki Kanade","Asahina Mafuyu","Shinonome Ena","Akiyama Mizuki","Hatsune Miku","Kagamine Rin","Kagamine Len","Megurine Luka","MEIKO","KAITO"]
+const singerIconBase='https://raw.githubusercontent.com/Sekai-World/sekai-viewer/2d2d5dc1cace22a575209c4df69f4389d8f83653/src/assets/chara_icons/chr_ts_'
+function singerNames(value){return [...new Set(String(value||'').split(/[,;、\n]+/).map(x=>x.trim()).filter(Boolean))]}
+function singerRow(icons,value){
+ icons.replaceChildren()
+ for(const name of singerNames(value)){
+  const id=singerCharacters.findIndex(n=>fold(n)===fold(name)||fold(n.split(' ').reverse().join(' '))===fold(name))+1
+  const item=make('span','sb-vocalist',name)
+  if(id){
+   const im=make('img');im.alt=name;im.title=name;im.loading='lazy';im.decoding='async'
+   im.onload=()=>{item.classList.add('character');item.replaceChildren(im)}
+   im.onerror=()=>{item.classList.remove('character');item.textContent=name}
+   item.classList.add('character');item.replaceChildren(im);im.src=singerIconBase+id+'.png'
+  }
+  item.title=name;icons.append(item)
  }
- if(!tracks.length)return null
- const el=make('div','sb-block'),menu=select(make('select'),tracks),audio=make('audio')
+}
+function sound(parent,s){
+ const tracks=[],singers=new Map(),versions=[]
+ function add(title,src){if(safe(src)&&!tracks.some(t=>t[0]===src))tracks.push([src,title])}
+ for(let i=0;i<30;i++){
+  const p='v'+String(i).padStart(2,'0'),src=s[p+'url'],label=s[p+'label'],version=s[p+'version']
+  if(safe(src))versions.push({src,label,version,names:s[p+'singers'],index:i})
+ }
+ for(const v of versions){
+  add([v.version,v.label].filter(Boolean).join(' · ')||'Track '+v.index,v.src)
+  const same=[...new Set(versions.filter(other=>other.names&&v.label&&fold(other.label)===fold(v.label)).map(other=>other.names))]
+  const related=v.names||(same.length===1?same[0]:'')
+  if(related)singers.set(v.src,related)
+ }
+ add('Full audio',s.audioLink);add('Preview',s.audioPreLink)
+ const icons=make('div','sb-vocalists')
+ if(!tracks.length){singerRow(icons,vocalists(s));if(icons.childElementCount){const box=make('div','sb-block');box.append(icons);parent.append(box)}return null}
+ const first=tracks.find(t=>singers.has(t[0]))?.[0]||tracks[0][0]
+ const el=make('div','sb-block'),menu=select(make('select'),tracks,first),audio=make('audio')
  audio.controls=true;audio.preload='none';menu.setAttribute('aria-label','Audio version')
- const icons=make('div','sb-vocalists'),characters=["Hoshino Ichika","Tenma Saki","Mochizuki Honami","Hinomori Shiho","Hanasato Minori","Kiritani Haruka","Momoi Airi","Hinomori Shizuku","Azusawa Kohane","Shiraishi An","Shinonome Akito","Aoyagi Toya","Tenma Tsukasa","Otori Emu","Kusanagi Nene","Kamishiro Rui","Yoisaki Kanade","Asahina Mafuyu","Shinonome Ena","Akiyama Mizuki","Hatsune Miku","Kagamine Rin","Kagamine Len","Megurine Luka","MEIKO","KAITO"]
- menu.onchange=()=>{audio.src=menu.value;icons.replaceChildren();for(const name of String(singers.get(menu.value)||'').split(/[,;、\n]+/).map(x=>x.trim()).filter(Boolean)){const id=characters.findIndex(n=>fold(n)===fold(name)||fold(n.split(' ').reverse().join(' '))===fold(name)||fold(n.split(' ').pop())===fold(name))+1;const item=make('span','sb-vocalist',name);item.title=name;if(id){const im=make('img');im.alt=name;im.src='https://storage.sekai.best/sekai-jp-assets/character/member_cutout/'+String(id).padStart(2,'0')+'/rip/character.png';im.onload=()=>item.replaceChildren(im);im.onerror=()=>im.remove()}icons.append(item)}};menu.onchange()
+ menu.onchange=()=>{audio.src=menu.value;singerRow(icons,singers.get(menu.value)||(!singers.size?vocalists(s):''))};menu.onchange()
  el.append(menu,icons,audio);parent.append(el);return audio
+}
+function chartIconLink(box,label,url,download=false){
+ if(!safe(url))return
+ const a=make('a','sb-chart-link');a.href=safe(url);a.target='_blank';a.rel='noopener noreferrer';a.title=label;a.setAttribute('aria-label',label)
+ a.append(make('span',download?'sb-download-icon':'sb-open-icon'));if(download)a.download=''
+ box.append(a)
 }
 function facts(parent,entries){
  const grid=make('div','sb-facts')
@@ -425,16 +491,17 @@ function renderSong(parent,s,row,initial){
   const val=k=>s[d+k],tier=val('Judgment_en')||val('Judgment')
   const base=Number(custom?val('Constant'):val('Ranked'))
   const modified=d==='ap'&&base>0?base*Math.pow(1+((39-base)/13)**2,1/13.06):0
-  body.append(chip(make('span','sb-chip',names[d]+' Lvl.'+level(s,d)),d))
-  if(yes(val('StaffPick')))body.append(make('b','','  ★ Staff Pick'))
+  const heading=make('div','sb-chart-heading'),links=make('div','sb-chart-links')
+  heading.append(chip(make('span','sb-chip',names[d]+' Lvl.'+level(s,d)),d))
+  if(yes(val('StaffPick')))heading.append(make('b','','★ Staff Pick'))
+  chartIconLink(links,custom?'Open chart page':'Open Sonolus',custom?val('LevelLink'):sonolusSource()==='sekai'?val('LevelLink')||val('LevelLinkSbuga'):val('LevelLinkSbuga')||val('LevelLink'))
+  chartIconLink(links,'Download SUS',val('ChartSus'),true)
+  if(links.childElementCount)heading.append(links)
+  body.append(heading)
   facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',tier],[custom?'Constant':'39S',Number(val('Constant'))>0?Number(val('Constant')).toFixed(2):''],['XX!',val('Ranked')&&(modified||base).toFixed(2)]])
   data(body,[['Charters',val('Charters')],['Published',val('PublishedAt')],['Likes',val('Likes')],['Comments',custom&&val('Comments')],['Elements',val('Elements_en')||val('Elements')],['Analysis',val('Comments_en')||(!custom&&val('Comments'))],['History',val('History_en')||val('History')]])
   const player=make('div');body.append(player)
   destroy=preview(player,s,d,url(row,s.id),audio)
-  const links=make('div','sb-actions')
-  addLink(links,custom?'Chart page':'Sonolus',custom?val('LevelLink'):sonolusSource()==='sekai'?val('LevelLink')||val('LevelLinkSbuga'):val('LevelLinkSbuga')||val('LevelLink'))
-  addLink(links,'SUS',val('ChartSus'))
-  if(links.childElementCount)body.append(links)
 
   if(val('Description'))block(body,'Description').append(make('div','sb-prose',val('Description')))
  }
