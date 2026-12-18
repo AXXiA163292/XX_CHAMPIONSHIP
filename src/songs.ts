@@ -258,7 +258,7 @@ async function serveWatch(song:Fields,d:string,custom:boolean,url:URL,field:stri
 
 // One atomic R2 object. First 64 KiB holds little-endian byte offsets and lengths.
 // Node builds the snapshot off the Worker, which reads just the requested range.
-const catalogKey=(custom:boolean)=>custom?'songs/custom-v1.bin':'songs/official-v1.bin'
+const catalogKey=(custom:boolean)=>custom?'songs/custom-v2.bin':'songs/official-v1.bin'
 const directorySize=65536
 const regions=['jp','en','tc','kr','cn']
 
@@ -394,10 +394,18 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
         eligible.add(id)
         const fields:Fields={LevelLink:'input',PlayLevel:'playLevel',ChartData:'levelData',Charters:'charter',
             Description:'description',StaffPick:'staffPick',Likes:'likes',Comments:'comments',PublishedAt:'publishedAt',
-            TotalNoteCount:'TotalNoteCount',Judgment_en:'Judgement_en',Constant:'Constant',Elements_en:'Elements_en'}
+            TotalNoteCount:'TotalNoteCount',Judgment_en:'Tier',IsPlus:'isPlus',Elements_en:'Elements_en'}
         for(const [key,col] of Object.entries(fields)){
             const val=get(col)
             if(val&&val!=='-'&&!val.startsWith('#'))item[d+key]=val
+        }
+        delete item[d+'Constant']
+        delete item[d+'Judgment']
+        item[d+'Judgment_en']=get('Tier').replace(/\*/g,'').trim()
+        item[d+'IsPlus']=String(/^(true|1)$/i.test(get('isPlus')))
+        if(d==='hr'||d==='ex'||d==='ms'||d==='ap'){
+            const level=Number(item[d+'PlayLevel']),plus=item[d+'IsPlus']==='true'
+            item[d+'Ranked']=String(judgmentConstant(level,item[d+'Judgment_en'],d,plus)??level+(plus?0.5:0))
         }
         item[d+'Privacy']='Public'
         item[d+'RankedEligible']='true'
