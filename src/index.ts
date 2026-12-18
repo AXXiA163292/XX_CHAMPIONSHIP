@@ -1284,10 +1284,31 @@ async function readPersonalAccount(env:WorkerEnv,handle:string):Promise<Personal
     return object?await object.json<PersonalAccount>():{}
 }
 async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:URL):Promise<Response|null>{
-    if(path!=='/api/user/account'&&path!=='/api/user/avatar')return null
+    if(path!=='/api/user/account'&&path!=='/api/user/avatar'&&path!=='/api/user/scores')return null
     const user=await discordWebsiteSession(req,env)
     if(!user)return message(401,'Not authenticated.')
     if(!env.COMMUNITY_BUCKET)return message(503,'Personal storage unavailable.')
+    if(path==='/api/user/scores'){
+        const bucket=env.COMMUNITY_BUCKET,prefix='personal/'+user.handle+'/scores/'
+        if(req.method==='POST'){
+            if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
+            const raw=await req.text()
+            if(raw.length>8192)return message(413,'Score too large.')
+            let b:any
+            try{b=JSON.parse(raw)}catch{return message(400,'Invalid score.')}
+            const chart=String(b.chart||'').trim(),difficulty=String(b.difficulty||'').toUpperCase(),rating=Number(b.rating),noteCount=Number(b.noteCount),combo=Number(b.combo),great=Number(b.great||0),good=Number(b.good||0),bad=Number(b.bad||0),miss=Number(b.miss||0)
+            const playedAt=Date.parse(b.playedAt||new Date().toISOString())
+            if(!chart||chart.length>512||!['EASY','NORMAL','HARD','EXPERT','MASTER','APPEND'].includes(difficulty)||!Number.isFinite(rating)||rating<=0||rating>60||![noteCount,combo,great,good,bad,miss].every(n=>Number.isSafeInteger(n)&&n>=0)||noteCount<1||noteCount>100000||combo>noteCount||great+good+bad+miss>noteCount||!Number.isFinite(playedAt)||playedAt>Date.now()+60000)return message(400,'Invalid score values.')
+            const result=calculatePP({rating,noteCount,combo,great,good,bad,miss,difficulty})
+            const id=crypto.randomUUID(),score={id,chart,difficulty,rating,noteCount,combo,great,good,bad,miss,perfect:result.perfect,pp:result.pp,playedAt,comment:String(b.comment||'').slice(0,1000),source:'manual'}
+            await bucket.put(prefix+id+'.json',JSON.stringify(score))
+            return json(score,201)
+        }
+        if(req.method!=='GET')return message(405,'Method not allowed.')
+        const page=await bucket.list({prefix,limit:100,cursor:url.searchParams.get('cursor')||undefined})
+        const scores=await Promise.all(page.objects.map(async o=>{const obj=await bucket.get(o.key);return obj?await obj.json():null}))
+        return json({scores:scores.filter(Boolean),cursor:page.truncated?page.cursor:null})
+    }
     const account=await readPersonalAccount(env,user.handle)
     if(path==='/api/user/avatar'){
         const key='personal/'+user.handle+'/avatar.png'
