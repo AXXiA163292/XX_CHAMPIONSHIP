@@ -126,7 +126,7 @@ html[data-theme="dark"] .sb-chart-difficulty{color:var(--dl)}
 .sb .sb-sonolus{background:#777984;color:#fff}
 .sb-lyrics td{min-width:147px;white-space:pre-line}
 .sb-prose{white-space:pre-line;line-height:1.6}
-.sb-element-tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px}
+.sb-element-tags{display:flex;flex-wrap:wrap;gap:5px;margin:0}
 .sb .sb-element-tag{border:1px solid currentColor;border-radius:6px;padding:4px 8px;font-size:12px;line-height:1.3;background:transparent;color:var(--ink);min-height:0;cursor:pointer}
 .sb-data-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;margin:6px 0;padding:8px;background:var(--surface2);border-radius:8px}
 .sb-data-row img{width:44px;height:44px;object-fit:cover;border-radius:5px}
@@ -192,7 +192,7 @@ html[data-theme="dark"] .sb-chart-difficulty{color:var(--dl)}
 .sb-block{padding:12px}
 .sb-diffs{gap:4px}
 .sb-diffs button{padding:5px 4px;font-size:clamp(9px,2.55vw,11px);min-height:34px}
-.sb-diffs button[data-d]{height:34px;line-height:1;flex:1 1 0;min-width:0;font-size:16px;padding:5px 4px}
+.sb-chart-picker button[data-d]{height:34px;line-height:1;flex:1 1 0;min-width:0;font-size:16px;padding:5px 4px}
 .sb-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
 .sb-hero{gap:11px}
 .sb-hero h2{font-size:19px}
@@ -380,7 +380,7 @@ function table(parent,header,rows,cls=''){
  const clip=make('div','sb-scroll'+(cls==='sb-region-table'?' sb-region-wrap':'')),t=make('table',cls)
  if(header){const tr=t.createTHead().insertRow();for(const key of header)tr.append(make('th','',key))}
  const body=t.createTBody()
- for(const row of rows){const tr=body.insertRow();for(const v of row)tr.insertCell().textContent=pretty(v)||'–'}
+ for(const row of rows){const tr=body.insertRow();for(const v of row){const cell=tr.insertCell();if(v instanceof Node)cell.append(v);else cell.textContent=pretty(v)||'–'}}
  clip.append(t);parent.append(clip)
 }
 function pretty(v){return String(v||'').replace(/\b(\d{4})[./-](\d{1,2})[./-](\d{1,2})\b/g,(all,y,m,d)=>+m>=1&&+m<=12?Number(d)+' '+new Date(Date.UTC(+y,+m-1,1)).toLocaleString('en-GB',{month:'long',timeZone:'UTC'})+' '+y:all)}
@@ -548,7 +548,7 @@ async function openSong(s,initial,card,restore=false){
 }
 function renderPatterns(section,s,d){
  section.replaceChildren();section.hidden=true
- const notes=s[d+'PatternNotes_en']||s[d+'PatternNotes']||''
+ const notes=s[d+'PatternNotes_en']||s[d+'PatternNotes']||s.patternNotes||''
  let entries=[]
  try{const parsed=JSON.parse(s[d+'Patterns_en']||s[d+'Patterns']||'[]');if(Array.isArray(parsed))entries=parsed.filter(p=>p&&typeof p==='object'&&(safe(p.image)||typeof p.explanation==='string'||typeof p.title==='string'))}catch{}
  if(!notes&&!entries.length)return
@@ -570,7 +570,7 @@ function renderPatterns(section,s,d){
 }
 function renderSong(parent,s,row,initial){
  const custom=kind==='custom',audio=sound(parent,s)
- const chart=make('section','sb-block'),choices=make('div','sb-diffs'),body=make('div')
+ const chart=make('section','sb-block'),choices=make('div','sb-diffs sb-chart-picker'),body=make('div')
  chart.append(make('h3','','Charts'),choices,body);parent.append(chart)
  const patterns=make('section','sb-block sb-patterns');patterns.hidden=true
  let destroy=()=>{}
@@ -589,9 +589,8 @@ function renderSong(parent,s,row,initial){
   if(links.childElementCount)heading.append(links)
   body.append(heading)
   facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',tier],[custom?'Constant':'39S',Number(String(val('Constant')||'').replace(',','.'))>0?Number(String(val('Constant')).replace(',','.')).toFixed(1):'–'],['XX!',val('Ranked')&&(modified||base).toFixed(modified?2:1)]])
-  data(body,[['Charters',val('Charters')],['Published',val('PublishedAt')],['Likes',val('Likes')],['Comments',custom&&val('Comments')],['Comments',val('Comments_en')||(!custom&&val('Comments'))],['History',val('History_en')||val('History')]])
-  const elements=String(val('Elements_en')||val('Elements')||'').split(/[,;|\n、]+/).map(x=>x.trim()).filter(Boolean)
-  if(elements.length){const tags=make('div','sb-element-tags');for(const element of new Set(elements))tags.append(btn(element,()=>openData(element),'sb-element-tag'));body.append(make('strong','','Elements'),tags)}
+  const elements=dataElements(s,d),tags=make('div','sb-element-tags');for(const element of new Set(elements))tags.append(btn(element,()=>openData(element),'sb-element-tag'))
+  data(body,[['Charters',val('Charters')],['Published',val('PublishedAt')],['Likes',val('Likes')],['Elements',elements.length?tags:null],['Comments',custom&&val('Comments')],['Comments',val('Comments_en')||(!custom&&val('Comments'))],['History',val('History_en')||val('History')]])
   const player=make('div');body.append(player)
   destroy=preview(player,s,d,url(row,s.id),audio)
 
