@@ -552,7 +552,6 @@ async function openSong(s,initial,card,restore=false){
  const hero=make('div','sb-block sb-hero'),caption=make('div')
  caption.append(make('h2','',s.displayTitle),make('div','',artist(s)))
  hero.append(jacket(s),caption)
- const favoriteKey=kind+':'+String(s.id||s.row)+':'+encodeURIComponent(s.displayTitle||'');const accountWindow=window as unknown as {xxIsFavorite?:(key:string)=>boolean;xxToggleFavorite?:(key:string)=>Promise<boolean>};const favorite=btn(accountWindow.xxIsFavorite?.(favoriteKey)?'★ Favorite':'☆ Favorite',async()=>{try{const selected=await accountWindow.xxToggleFavorite?.(favoriteKey);favorite.textContent=selected?'★ Favorite':'☆ Favorite'}catch{favorite.textContent='Try again'}});hero.append(favorite)
  const content=make('div')
  root.replaceChildren(back,hero,content);window.scrollTo({top:0,behavior:'instant'});back.focus({preventScroll:true})
  message(content,'Loading chart details…')
