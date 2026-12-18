@@ -35,7 +35,7 @@ body:has(#songsPage:not(.hidden)) .hero-banner.has-song img:not(.song-back){disp
 body:has(#songsPage.hidden) .hero-banner .song-back{display:none}
 .hero-banner .song-back{object-position:50% 40%}
 .hero-banner .jacket-back{filter:blur(8px) brightness(.76);transform:scale(1.09)}
-.bottom-nav{grid-template-columns:1fr 1fr 1.48fr 1fr 1fr}
+.bottom-nav{grid-template-columns:1fr 1fr 1fr 1.48fr 1fr 1fr}
 .bottom-tab{min-width:0;padding:0}
 .sb{font:500 14px/1.45 'Red Hat Display',var(--body);color:var(--ink);overflow-wrap:anywhere}
 .sb button,.sb input,.sb select,.sb-link{border:0;background:var(--surface2);color:var(--ink);font:inherit;font-weight:700;min-width:0;border-radius:8px;min-height:38px;padding:7px 11px;cursor:pointer}
@@ -115,7 +115,11 @@ html[data-theme="dark"] .sb-chart-difficulty{color:var(--dl)}
 .sb-audio-menu summary::-webkit-details-marker{display:none}
 .sb-audio-menu a{position:absolute;right:0;top:100%;z-index:5;white-space:nowrap;background:var(--surface);color:var(--ink);border:1px solid var(--muted);border-radius:8px;padding:10px;text-decoration:none}
 .sb summary{cursor:pointer;font-size:16px;font-weight:900}
-.sb details[open] summary{margin-bottom:12px}
+.sb details[open]:not(.sb-audio-menu) summary{margin-bottom:12px}
+.sb .sb-audio-menu summary{margin:0;font-size:20px;line-height:1;height:32px;box-sizing:border-box;display:grid;place-items:center}
+.sb .sb-audio-menu{height:32px;margin:0;padding:0;border:0;background:transparent}
+.sb .sb-audio-bar{overflow:visible;flex-wrap:nowrap}
+.sb .sb-audio-menu a{top:auto;bottom:100%;margin-bottom:4px}
 .sb-scroll{overflow:auto;max-height:62vh;border-radius:6px}
 .sb-region-wrap{margin-top:12px}
 .sb table{width:100%;border-collapse:collapse;font-size:13px;text-align:left}
@@ -290,7 +294,7 @@ function filter(){
   if(ds.length||!customMode&&!diff&&!min&&max===Infinity&&!tier&&!flag&&!diffs(s).length)matches.push({s,ds,date:release(s,customMode?ds[0]:diff),n:Math.max(...ds.map(d=>+s[d+'PlayLevel']+(yes(s[d+'IsPlus'])?.5:0)))})
  }
  matches.sort((a,b)=>{
-  if(sort==='name')return a.s.displayTitle.localeCompare(b.s.displayTitle)
+  if(sort==='name')return String(a.s.displayTitle||'').localeCompare(String(b.s.displayTitle||''))
   if(sort==='bpm')return (parseFloat(b.s.bpm)||0)-(parseFloat(a.s.bpm)||0)
   if(sort==='high'||sort==='low')return (a.n-b.n)*(sort==='high'?-1:1)
   if(!customMode&&sort==='new'){const pending=x=>String(x.s.id).startsWith('tba-')&&!x.date;const order=Number(pending(b))-Number(pending(a));if(order)return order}
@@ -626,7 +630,7 @@ async function renderData(){
  const controls=make('div','sb-block'),results=make('div','sb-block')
  root.append(controls,results);results.textContent='Loading charts…'
  try{
-  if(!dataCatalog)dataCatalog=await get('/api/songs?v=5&kind=official')
+  if(!dataCatalog){const loaded=await get('/api/songs?v=5&kind=official');if(!Array.isArray(loaded))throw Error('Invalid catalog');dataCatalog=loaded}
   if(token!==dataVersion)return
   const charts=dataCatalog.flatMap(s=>diffs(s).map(d=>({s,d,n:Number(s[d+'PlayLevel']),tier:s[d+'Judgment_en']||s[d+'Judgment']||'',elements:dataElements(s,d)})))
   const allElements=[...new Set(charts.flatMap(x=>x.elements))].sort((a,b)=>a.localeCompare(b))
@@ -637,7 +641,7 @@ async function renderData(){
   const refreshLevels=()=>select(levels,[['','All levels'],...[...new Set(charts.filter(x=>!mode.value||x.d===mode.value).map(x=>x.n))].sort((a,b)=>b-a).map(n=>[String(n),String(n)])],'')
   refreshLevels();controls.append(make('strong','','Difficulty'),mode,make('strong','','Level'),levels,make('strong','','Element'),element)
   const order=['top+','top','high','unclear','appropriate','lower','last place','lowest-']
-  const rank=t=>{const i=order.indexOf(t.trim().toLowerCase());return i<0?order.length:i}
+  const rank=t=>{const i=order.indexOf(String(t).trim().toLowerCase());return i<0?order.length:i}
   function paint(){
    const list=charts.filter(x=>(!mode.value||x.d===mode.value)&&(!levels.value||x.n===Number(levels.value))&&(!element.value||x.elements.includes(element.value))).sort((a,b)=>b.n-a.n||rank(a.tier)-rank(b.tier)||a.s.displayTitle.localeCompare(b.s.displayTitle))
    results.replaceChildren(make('h3','',list.length+' charts'))
@@ -664,11 +668,11 @@ window.addEventListener('xx-page',e=>{
  active=e.detail==='songs'
  if(active){
   const link=location.hash.split('/'),next=['official','custom'].includes(link[1])?link[1]:'official'
-  let id='';try{id=decodeURIComponent(link.slice(2).join('/'))}catch{}
+  let id='';try{id=decodeURIComponent(link.slice(2).join('/').split('?')[0])}catch{}
   if(next!==kind){if(openedId)leave(true);changeSongKind(next);return}
   if(!id&&openedId){leave(true);return}
   if(!pools[next]){browse(next);return}
-  if(id&&id!==openedId){const song=pools[next].find(s=>String(s.id)===id);if(song)openSong(song,undefined,undefined,true)}
+  if(id&&id!==openedId){const song=pools[next].find(s=>String(s.id)===id);if(song)openSong(song,new URLSearchParams(location.hash.split('?')[1]||'').get('difficulty'),undefined,true)}
  }
  else {pauseWatchPlayers();for(const audio of $('Detail').querySelectorAll('audio,video'))audio.pause()}
 })
