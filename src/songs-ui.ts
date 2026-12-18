@@ -35,7 +35,7 @@ body:has(#songsPage:not(.hidden)) .hero-banner.has-song img:not(.song-back){disp
 body:has(#songsPage.hidden) .hero-banner .song-back{display:none}
 .hero-banner .song-back{object-position:50% 40%}
 .hero-banner .jacket-back{filter:blur(8px) brightness(.76);transform:scale(1.09)}
-.bottom-nav{grid-template-columns:1fr 1fr 1fr 1.48fr 1fr 1fr}
+.bottom-nav{grid-template-columns:repeat(6,minmax(0,1fr))}
 .bottom-tab{min-width:0;padding:0}
 .sb{font:500 14px/1.45 'Red Hat Display',var(--body);color:var(--ink);overflow-wrap:anywhere}
 .sb button,.sb input,.sb select,.sb-link{border:0;background:var(--surface2);color:var(--ink);font:inherit;font-weight:700;min-width:0;border-radius:8px;min-height:38px;padding:7px 11px;cursor:pointer}
@@ -646,7 +646,7 @@ async function renderData(){
  const parts=location.hash.split('/'),source=parts[1]==='custom'?'custom':'official',tab=parts[2]==='filters'?'filters':'rankings'
  let selected='';try{selected=decodeURIComponent(parts.slice(3).join('/'))}catch{}
  const navigate=(s,t)=>{songRoute('#data/'+s+'/'+t);renderData()}
- root.replaceChildren(make('h2','','Data'))
+ const heading=make('div','page-heading');heading.append(make('h1','','Data'));root.replaceChildren(heading)
  const switcher=make('div','sb-data-source'),tabs=make('div','rank-tabs')
  for(const [key,title] of [['official','Official'],['custom','Custom']])switcher.append(btn(title,()=>navigate(key,tab),'rank-tab'+(source===key?' active':'')))
  for(const [key,title] of [['rankings','Tiers'],['filters','Filters']])tabs.append(btn(title,()=>navigate(source,key),'rank-tab'+(tab===key?' active':'')))
@@ -686,7 +686,7 @@ async function renderData(){
      const row=btn('',()=>{history.pushState({},'','#songs/'+source+'/'+encodeURIComponent(x.s.id)+'?difficulty='+x.d);window.dispatchEvent(new PopStateEvent('popstate'))},'sb-data-card')
      const cover=make('img');cover.loading='lazy';cover.alt='';cover.src=safe(x.s.jacketUrl)||(source==='official'?'/api/songs?v=5&kind=official&row='+x.s.row+'&id='+encodeURIComponent(x.s.id)+'&cover=1':unknown);cover.onerror=()=>{cover.onerror=null;cover.src=unknown}
      const copy=make('span','sb-data-copy'),individual=x.elements.some(e=>/individual differences?/i.test(e)),judgement=String(x.tier||'').replace(/\*$/,'')
-     const palette={'lowest-':['#eeeeee','#222222'],'last place':['#ffffd9','#222222'],'lower':['#e6fbe8','#222222'],'appropriate':['#e3fbfc','#222222'],'high':['#fce8f1','#222222'],'top':['#c9b8f5','#222222'],'top+':['#8265d8','#ffffff'],'unclear':['#bdbdbd','#222222']}
+     const palette={'lowest-':['#eeeeee','#222222'],'last place':['#ffffd9','#222222'],'lower':['#e6fbe8','#222222'],'appropriate':['#e3fbfc','#222222'],'high':['#fce8f1','#222222'],'top':['#c9b8f5','#222222'],'top+':['#8265d8','#ffeb66'],'unclear':['#bdbdbd','#222222']}
      const tint=palette[judgement.toLowerCase()];if(tint){row.style.setProperty('--tier-bg',tint[0]);row.style.setProperty('--tier-ink',tint[1])}
      if(judgement)copy.append(make('small','',judgement+(individual||String(x.tier).endsWith('*')?'*':'')))
      row.title=x.s.displayTitle;row.setAttribute('aria-label',x.s.displayTitle+' '+level(x.s,x.d));row.append(cover,copy);grid.append(row)
