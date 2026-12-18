@@ -14,6 +14,38 @@ try{const saved=JSON.parse(localStorage.getItem('xx.watch.options.v1')||'{}');fo
 const watchAliases={speed:['#NOTE_SPEED','Note Speed'],mirror:['#MIRROR','Mirror Mode'],skill:['Skill Effect','Display Skill','Skill Display','Skill','Show Skill','Skill Effect Display'],simline:['#SIMLINE','Simultaneous Line','Multi Tap Line','Simultaneous Note Line','Simultaneous Note Connection'],judgment:['Auto Judgment Display','Auto Judgement Display','Auto Judgment','Auto Judgement','Judgment Display','Judgement Display','Display Judgment','Show Judgment','Auto Judgment Text','#AUTO_JUDGMENT','#JUDGMENT','#JUDGMENT_DISPLAY']}
 const autoTagAliases=['Custom Tag','Auto Play Tag','Autoplay Tag','Auto Live Tag']
 function watchOptions(){return {...Object.fromEntries(Object.entries(watchAliases).flatMap(([key,names])=>names.map(name=>[name,watchPrefs[key]]))),...Object.fromEntries(autoTagAliases.map(name=>[name,watchPrefs.judgment]))}}
+window.xxMountPersonalReplay=function(host,id){
+ const panel=make('div','sb-watch sb-preview-box'),viewport=make('div','sb-watch-viewport'),stage=make('div','sb-watch-stage'),status=make('div','sb-watch-status','Loading replay…'),controls=make('div','sb-watch-controls'),timeline=make('input','sb-watch-timeline'),duration=make('span','sb-watch-time','0:00 / 0:00')
+ let player=null,generation=0,disposed=false,abort
+ const play=btn('',()=>{if(player){if(player.paused)player.play().catch(console.warn);else player.pause()}},'sb-watch-play'),fullscreen=btn('',()=>document.fullscreenElement?document.exitFullscreen():panel.requestFullscreen?.().catch(()=>{}),'sb-watch-full')
+ play.append(make('span','sb-play-icon'));fullscreen.append(make('span','sb-full-icon'));play.setAttribute('aria-label','Play replay');fullscreen.setAttribute('aria-label','Fullscreen')
+ play.disabled=true;timeline.type='range';timeline.min='0';timeline.max='1';timeline.step='0.01';timeline.value='0';timeline.disabled=true;timeline.setAttribute('aria-label','Replay playback position')
+ controls.append(timeline,duration);if(panel.requestFullscreen)controls.append(fullscreen);viewport.append(stage,play,status);panel.append(viewport,controls);host.replaceChildren(panel)
+ const format=s=>{const n=Math.max(0,Math.floor(s||0));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')}
+ function update(){if(!player)return;const total=Math.max(0,player.duration||0),time=Math.max(0,Math.min(total,player.currentTime||0));timeline.max=String(total||1);timeline.value=String(time);timeline.style.setProperty('--progress',total?100*time/total+'%':'0%');duration.textContent=format(time)+' / '+format(total);panel.classList.toggle('playing',!player.paused);play.setAttribute('aria-label',player.paused?'Play replay':'Pause replay')}
+ timeline.oninput=()=>player?.seek(timeline.valueAsNumber).catch(console.warn)
+ stage.onclick=()=>play.click()
+ function pause(){player?.pause()}
+ const onPage=()=>pause(),onHidden=()=>{if(document.hidden)pause()},onToggle=e=>{if(e.target instanceof HTMLDetailsElement&&!e.target.open&&e.target.contains(host))pause()}
+ window.addEventListener('xx-page',onPage);document.addEventListener('visibilitychange',onHidden);document.addEventListener('toggle',onToggle,true)
+ const observer=new MutationObserver(()=>{if(!host.isConnected)dispose()});observer.observe(document.body,{childList:true,subtree:true})
+ function dispose(){if(disposed)return;disposed=true;generation++;abort?.abort();observer.disconnect();window.removeEventListener('xx-page',onPage);document.removeEventListener('visibilitychange',onHidden);document.removeEventListener('toggle',onToggle,true);if(player){watchPlayers.delete(player);player.dispose();player=null}host.replaceChildren()}
+ async function load(){
+  const token=++generation;abort?.abort();abort=new AbortController();status.textContent='Loading replay…';if(!status.isConnected)viewport.append(status);play.disabled=timeline.disabled=true
+  try{
+   const [runtime,files]=await Promise.all([import('/watch-runtime/index.js'),fetch('/api/user/scores?id='+encodeURIComponent(id)+'&replay=manifest',{signal:abort.signal}).then(async r=>{if(!r.ok)throw Error('Replay unavailable');return r.json()})])
+   if(disposed||token!==generation)return
+   if(!files.replay?.data||!files.replay?.configuration)throw Error('Recorded gameplay unavailable')
+   const mounted=await runtime.mountWatchPreview(stage,files,{controls:false,settings:false,maxPixelRatio:2,locale:'en',overrideReplayOptions:false,onProgress:value=>{if(!disposed&&token===generation)status.textContent='Loading replay · '+Math.round(value*100)+'%'}})
+   if(disposed||token!==generation){mounted.dispose();return}
+   player=mounted;if(!player.isReplay){player.dispose();player=null;throw Error('Recorded gameplay unavailable')}
+   watchPlayers.add(player);for(const event of ['play','pause','ended','timeupdate','seeked'])player.addEventListener(event,update)
+   player.addEventListener('play',()=>{window.xxStopSorterPreview?.();window.xxPauseMusicForPreview?.();stopSongPreview();for(const audio of $('Detail').querySelectorAll('audio,video'))audio.pause();for(const other of watchPlayers)if(other!==player)other.pause()})
+   status.remove();play.disabled=timeline.disabled=false;update()
+  }catch(error){if(disposed||token!==generation)return;stage.replaceChildren();status.replaceChildren(make('span','','Replay unavailable'),btn('Retry',load));status.style.pointerEvents='auto';console.warn('Personal replay',error)}
+ }
+ load();return dispose
+}
 function preview(parent,s,d,path,audio){
  const custom=kind==='custom'
  const difficulty={ez:'easy',nm:'normal',hr:'hard',ex:'expert',ms:'master',ap:'append'}[d]
@@ -150,7 +182,7 @@ function preview(parent,s,d,path,audio){
    if(token!==generation)return
    updateInputs();updatePlay()
    player.addEventListener('pause',updatePlay);player.addEventListener('ended',updatePlay);player.addEventListener('timeupdate',updateTime)
-   player.addEventListener('play',()=>{window.xxPauseMusicForPreview?.();updatePlay();audio?.pause();for(const other of watchPlayers)if(other!==player)other.pause()})
+   player.addEventListener('play',()=>{window.xxStopSorterPreview?.();window.xxPauseMusicForPreview?.();stopSongPreview();updatePlay();audio?.pause();for(const other of watchPlayers)if(other!==player)other.pause()})
    if(resume&&Number.isFinite(resume.time))await player.seek(resume.time)
    if(token!==generation)return
    if(resume?.playing&&active&&!document.hidden)player.play().catch(console.warn)

@@ -1,7 +1,7 @@
 import { readRatingComparison, listRatingComparisonUsers } from './rating-comparison.ts'
 import { recoverFavoriteRanks } from './favorite-ranking.ts'
 import { personalScoreJudgements } from './personal-score.ts'
-import { songRoute, storeCatalog, previewJobs, storePreview } from './songs.ts'
+import { songRoute, storeCatalog, previewJobs, storePreview, replayRoute, replayEndpoint } from './songs.ts'
 import {
     SERVER_TITLE,
     STAFF_CHAT_HANDLES,
@@ -1346,6 +1346,14 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
     }
     if(path==='/api/user/scores'){
         const bucket=env.COMMUNITY_BUCKET,prefix='personal/'+user.handle+'/scores/'
+        if(req.method==='GET'&&url.searchParams.has('replay')){
+            const id=url.searchParams.get('id')||''
+            if(!/^[a-f0-9-]{36}$/i.test(id))return message(400,'Invalid score ID.')
+            const object=await bucket.get(prefix+id+'.json')
+            if(!object)return message(404,'Score not found.')
+            const score=await object.json<Record<string,unknown>>()
+            return replayRoute(url,score.replayUrl)
+        }
         if(req.method==='DELETE'||req.method==='PATCH'){
             if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
             const id=url.searchParams.get('id')||''
@@ -1368,7 +1376,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             if(body.replayUrl!==undefined){
                 if(score.kind!=='custom'&&!String(score.chart||'').startsWith('custom:'))return message(400,'Replay URL is available for custom charts only.')
                 if(!body.replayUrl)score.replayUrl=''
-                else try{const replay=new URL(String(body.replayUrl));if(replay.protocol!=='https:'||replay.username||replay.password||replay.href.length>2048)throw Error();score.replayUrl=replay.href}catch{return message(400,'Invalid replay URL.')}
+                else{if(!replayEndpoint(body.replayUrl))return message(400,'Enter an UntitledCharts replay URL.');score.replayUrl=new URL(String(body.replayUrl)).href}
             }
             if(typeof body.comment==='string')score.comment=body.comment.slice(0,1000)
             if(body.playedAt!==undefined){const date=Date.parse(body.playedAt);if(!Number.isFinite(date)||date>Date.now()+60000)return message(400,'Invalid date.');score.playedAt=date}
@@ -1387,7 +1395,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             const custom=b.kind==='custom'
             if(!mode||!(custom?/^[\w.-]{1,128}$/:/^\d+$/).test(chart)||!env.SONOLUS_ASSETS_BUCKET)return message(400,'Select a chart.')
             let replayUrl=''
-            if(custom&&b.replayUrl){try{const replay=new URL(String(b.replayUrl));if(replay.protocol!=='https:'||replay.username||replay.password||replay.href.length>2048)throw Error();replayUrl=replay.href}catch{return message(400,'Invalid replay URL.')}}
+            if(custom&&b.replayUrl){if(!replayEndpoint(b.replayUrl))return message(400,'Enter an UntitledCharts replay URL.');replayUrl=new URL(String(b.replayUrl)).href}
             const catalogUrl=new URL('/api/songs',url.origin)
             catalogUrl.searchParams.set('kind',custom?'custom':'official')
             catalogUrl.searchParams.set('row','2')

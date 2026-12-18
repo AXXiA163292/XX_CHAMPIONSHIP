@@ -233,8 +233,8 @@ async function resolveWatch(song:Fields,d:string,custom:boolean,server:string,or
     }
     return silent
 }
-export function watchSource(files:WatchFiles,request:URL){
-    const src=(field:WatchField)=>{if(!files[field])return undefined;const url=new URL(request);url.searchParams.set('watch',field);return url.pathname+url.search}
+export function watchSource(files:WatchFiles,request:URL,parameter='watch'){
+    const src=(field:WatchField)=>{if(!files[field])return undefined;const url=new URL(request);url.searchParams.set(parameter,field);return url.pathname+url.search}
     const atlas=(data:WatchField,texture:WatchField)=>src(data)&&src(texture)?{data:src(data),texture:src(texture)}:undefined
     return {
         assetChoices:files.assetProfile&&watchAssetPresets[files.assetProfile]?{skin:true,sfx:true}:undefined,
@@ -254,6 +254,47 @@ async function serveWatch(song:Fields,d:string,custom:boolean,url:URL,field:stri
     const response=await chartFetch(new URL(target))
     if(!response?.body)return new Response(null,{status:502})
     return new Response(response.body,{headers:{'Content-Type':'application/octet-stream','X-Content-Type-Options':'nosniff','Cache-Control':custom?'no-store':'public,max-age=600'}})
+}
+
+type ReplayFiles=WatchFiles&{replayData:string,replayConfiguration?:string}
+export function replayEndpoint(value:unknown){
+    try{
+        const u=new URL(String(value))
+        if(u.href.length>2048||u.protocol!=='https:'||u.hostname!=='untitledcharts.com'||u.port||u.username||u.password||!/^\/(?:sonolus\/)?replays\/[\w.-]{1,200}\/?$/.test(u.pathname))return null
+        u.pathname=u.pathname.replace(/^\/replays\//,'/sonolus/replays/').replace(/\/$/,'')
+        u.search='';u.hash='';return u
+    }catch{return null}
+}
+async function resolveReplay(endpoint:URL,origin:string):Promise<ReplayFiles|null>{
+    const key=new Request(origin+'/api/internal/replay-manifest?url='+encodeURIComponent(endpoint.href))
+    try{
+        const cached=await caches.default.match(key)
+        if(cached)return await cached.json<ReplayFiles>()
+        const response=await chartFetch(endpoint)
+        if(!response)return null
+        const {item}=await response.json<{item?:WatchItem}>()
+        if(!item||!item.level||typeof item.level!=='object')return null
+        const files=watchFiles(item.level as WatchItem,endpoint),replayData=resourceUrl(item.data,endpoint),replayConfiguration=resourceUrl(item.configuration,endpoint)
+        if(!files||!replayData||!replayConfiguration)return null
+        const replay={...files,replayData,replayConfiguration}
+        await caches.default.put(key,Response.json(replay,{headers:{'Cache-Control':'public,max-age=600'}})).catch(()=>{})
+        return replay
+    }catch{return null}
+}
+export async function replayRoute(url:URL,raw:unknown){
+    const endpoint=replayEndpoint(raw),field=url.searchParams.get('replay')||''
+    if(!endpoint||!['manifest',...watchFields,'replayData','replayConfiguration'].includes(field))return new Response(null,{status:400})
+    const files=await resolveReplay(endpoint,url.origin)
+    if(!files)return Response.json({error:'Replay data unavailable.'},{status:404})
+    if(field==='manifest'){
+        const src=(field:string)=>{const u=new URL(url);u.searchParams.set('replay',field);return u.pathname+u.search}
+        return Response.json({...watchSource(files,url,'replay'),replay:{data:src('replayData'),configuration:src('replayConfiguration')}},{headers:{'Cache-Control':'private, no-store'}})
+    }
+    const target=files[field as keyof ReplayFiles]
+    if(!target)return new Response(null,{status:404})
+    const response=await chartFetch(new URL(target))
+    if(!response?.body)return new Response(null,{status:502})
+    return new Response(response.body,{headers:{'Content-Type':'application/octet-stream','X-Content-Type-Options':'nosniff','Cache-Control':'private, no-store'}})
 }
 
 // One atomic R2 object. First 64 KiB holds little-endian byte offsets and lengths.

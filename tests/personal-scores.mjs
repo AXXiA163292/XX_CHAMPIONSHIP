@@ -47,3 +47,11 @@ assert.equal(ctx.personalScoreSyncInputs(1200,inputs,'perfect',false).valid,true
 assert.equal(inputs.perfect.attrs['aria-invalid'],undefined)
 assert.ok(html.includes('id="personalScorePerfect"'))
 console.log('Automatic combo, manual shorter combos, and per-field validation: PASS')
+
+assert.ok(script.includes("details.append(replay)"))
+assert.ok(script.includes("window.xxMountPersonalReplay(host,s.id)"))
+assert.ok(html.includes('.xx-preview-cover[data-playing="preview"]::before'))
+assert.ok(script.includes("button.addEventListener('click',fadeChampionshipPreviews)"))
+assert.ok(html.includes("overrideReplayOptions:false"))
+assert.ok(html.includes("cover.dataset.playing='preview'"))
+console.log('Replay below score details, overlay highlights and championship launch fade: PASS')

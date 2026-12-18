@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { songRoute, previewJobs, storePreview } from '../src/songs.ts'
+import { songRoute, previewJobs, storePreview, replayRoute, replayEndpoint } from '../src/songs.ts'
 
 const savedFetch = globalThis.fetch
 const cached = new Map()
@@ -24,6 +24,7 @@ const fetched=[]
 globalThis.fetch=async (input,init)=>{
     const u=new URL(input);fetched.push(u.href)
     if(u.pathname.startsWith('/sonolus/levels/'))return Response.json(level(u.hostname))
+    if(u.pathname.startsWith('/sonolus/replays/'))return Response.json({item:{level:level(u.hostname).item,data:file('replayData'),configuration:file('replayConfiguration')}})
     if(u.pathname.endsWith('/bgm')&&u.hostname==='sonolus.sekai.best')return new Response('unavailable',{status:403})
     return new Response(new Uint8Array([1,2,3]),{headers:{'Content-Type':'application/octet-stream'}})
 }
@@ -78,6 +79,19 @@ try {
     assert.equal((await songRoute(request('custom','60001'),publicSong,()=>true)).status,200)
     const unverified=bucket({id:'60002',msPlayLevel:'32',msLevelLink:'https://untitledcharts.com/levels/example'})
     assert.equal((await songRoute(request('custom','60002'),unverified,()=>true)).status,404)
+    const replayLink='https://untitledcharts.com/replays/UnCh-b0a815cc62cb4fce9a4d6c59f285a711-97842'
+    assert.equal(replayEndpoint(replayLink).pathname,'/sonolus/replays/UnCh-b0a815cc62cb4fce9a4d6c59f285a711-97842')
+    const replayRequest=new URL('https://xx.example/api/user/scores?id=score-id&replay=manifest')
+    const recorded=await (await replayRoute(replayRequest,replayLink)).json()
+    assert.ok(recorded.watch&&recorded.level&&recorded.replay.data&&recorded.replay.configuration)
+    assert.equal(new URL(recorded.replay.data,replayRequest).searchParams.get('id'),'score-id')
+    assert.equal((await replayRoute(new URL(recorded.replay.data,replayRequest),replayLink)).status,200)
+    assert.ok(fetched.at(-1).endsWith('/replayData'))
+    assert.equal((await replayRoute(new URL(recorded.replay.configuration,replayRequest),replayLink)).status,200)
+    assert.ok(fetched.at(-1).endsWith('/replayConfiguration'))
+    assert.equal((await replayRoute(replayRequest,'https://evil.example/replays/demo')).status,400)
+    assert.equal((await replayRoute(replayRequest,'https://untitledcharts.com/levels/demo')).status,400)
+    console.log('Recorded replay engine, data, configuration and host restriction passed')
     console.log('Watch manifests, resource proxy, provider fallback and championship visibility passed')
 }finally{globalThis.fetch=savedFetch}
 
@@ -128,7 +142,7 @@ const { previewScript } = await import('../src/songs-preview.ts')
 const { songScript } = await import('../src/songs-ui.ts')
 new Function(songScript)
 const optionSource=previewScript.slice(0,previewScript.indexOf('function preview('))
-const options=new Function('localStorage',optionSource+'\nreturn {watchOptions,watchPrefs,watchAssets}')({getItem:()=>null})
+const options=new Function('localStorage','window',optionSource+'\nreturn {watchOptions,watchPrefs,watchAssets}')({getItem:()=>null},{})
 assert.deepEqual(options.watchAssets,{skin:'default',sfx:'default'})
 assert.equal(options.watchOptions()['#NOTE_SPEED'],10.5)
 assert.equal(options.watchOptions()['Auto Judgment Display'],0)
