@@ -1381,7 +1381,11 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
         await env.COMMUNITY_BUCKET.put('personal/'+user.handle+'/profile.json',JSON.stringify(account))
         return json({ok:true})
     }
-    if(req.method==='GET')return json({...account,handle:user.handle,displayName:account.displayName||user.displayName})
+    if(req.method==='GET'){
+        const sorter=await env.COMMUNITY_BUCKET.get('personal/'+user.handle+'/sorter.json')
+        if(sorter){const state=await sorter.json<{ranked?:string[]}>();if(Array.isArray(state.ranked))account.favorites=state.ranked}
+        return json({...account,handle:user.handle,displayName:account.displayName||user.displayName})
+    }
     if(req.method!=='PATCH')return message(405,'Method not allowed.')
     if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
     if(Number(req.headers.get('Content-Length')||0)>65536)return message(413,'Account data too large.')
@@ -1396,7 +1400,11 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
         account.displayName=name
     }
     if(body.settings&&typeof body.settings==='object'&&!Array.isArray(body.settings))account.settings={...account.settings,...body.settings}
-    if(Array.isArray(body.favorites))account.favorites=[...new Set<string>(body.favorites.filter((x:unknown)=>typeof x==='string'&&x.length<=512))].slice(0,1000)
+    if(Array.isArray(body.favorites)){
+        account.favorites=[...new Set<string>(body.favorites.filter((x:unknown)=>typeof x==='string'&&x.length<=512))].slice(0,20000)
+        const key='personal/'+user.handle+'/sorter.json',object=await env.COMMUNITY_BUCKET.get(key)
+        if(object){const state=await object.json<Record<string,unknown>>();state.ranked=account.favorites;state.current=null;state.lo=0;state.hi=0;delete state.undo;await env.COMMUNITY_BUCKET.put(key,JSON.stringify(state))}
+    }
     await env.COMMUNITY_BUCKET.put('personal/'+user.handle+'/profile.json',JSON.stringify(account),{httpMetadata:{contentType:'application/json'}})
     return json({...account,handle:user.handle,displayName:account.displayName||user.displayName})
 }
