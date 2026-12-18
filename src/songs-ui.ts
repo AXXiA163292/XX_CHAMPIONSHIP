@@ -134,9 +134,15 @@ html[data-theme="dark"] .sb-chart-difficulty{color:var(--dl)}
 .sb .sb-element-tag{border:1px solid currentColor;border-radius:6px;padding:4px 8px;font-size:12px;line-height:1.3;background:transparent;color:var(--ink);min-height:0;cursor:pointer}
 .sb-data-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;margin:6px 0;padding:8px;background:var(--surface2);border-radius:8px}
 .sb-data-row img{width:44px;height:44px;object-fit:cover;border-radius:5px}
-.sb-data-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:6px}
-.sb .sb-data-card{display:flex;align-items:center;text-align:left;gap:6px;padding:5px;min-height:48px}
-.sb-data-card img{width:38px;height:38px;object-fit:cover;border-radius:4px;flex:none}
+.sb-data-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+@media(min-width:760px){.sb-data-grid{grid-template-columns:repeat(8,minmax(0,1fr))}}
+.sb-data-heading{margin:14px 0 7px;font-size:15px;color:var(--dc)}
+html[data-theme="dark"] .sb-data-heading{color:var(--dl)}
+.sb .sb-data-card{display:flex;flex-direction:column;align-items:stretch;text-align:center;gap:0;padding:3px;min-height:0;background:var(--tier-bg,var(--surface2));color:var(--tier-ink,var(--ink));overflow:hidden;border-radius:6px}
+.sb-data-card .sb-data-copy{padding:3px 0;min-height:34px}
+.sb-data-card .sb-data-copy strong{font-size:10px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb-data-card .sb-data-copy small{font-size:10px;color:inherit;line-height:1.2}
+.sb-data-card img{width:100%;height:auto;aspect-ratio:1;object-fit:cover;border-radius:4px;flex:none}
 .sb-data-card .sb-chip{flex:none;padding:4px 6px;min-height:0}
 .sb-data-copy{flex:1;min-width:0}
 .sb-data-copy strong,.sb-data-copy small{display:block}
@@ -147,7 +153,7 @@ html[data-theme="dark"] .sb-chart-difficulty{color:var(--dl)}
 .sb-pattern-note{background:var(--surface2);border-radius:8px;padding:10px;margin-bottom:10px}
 .sb-pattern-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px}
 .sb-pattern-card{background:var(--surface2);border-radius:10px;overflow:hidden;margin:0}
-.sb-pattern-card img{display:block;width:100%;max-height:420px;object-fit:contain}
+.sb-pattern-card img{display:block;width:100%;height:180px;object-fit:contain}
 .sb-pattern-card figcaption{padding:10px}
 .sb-pattern-card strong{display:block;margin-bottom:4px}
 .sb-preview-box{position:relative;height:clamp(280px,48vw,560px);box-sizing:border-box;background:#10141e;color:#eef3ff;border-radius:10px;overflow:hidden}
@@ -639,7 +645,7 @@ async function renderData(){
  root.replaceChildren(make('h2','','Data'))
  const switcher=make('div','rank-tabs'),tabs=make('div','rank-tabs')
  for(const [key,title] of [['official','Official'],['custom','Custom']])switcher.append(btn(title,()=>navigate(key,tab),'rank-tab'+(source===key?' active':'')))
- for(const [key,title] of [['rankings','Rankings'],['filters','Filters']])tabs.append(btn(title,()=>navigate(source,key),'rank-tab'+(tab===key?' active':'')))
+ for(const [key,title] of [['rankings','Tiers'],['filters','Filters']])tabs.append(btn(title,()=>navigate(source,key),'rank-tab'+(tab===key?' active':'')))
  const controls=make('div','sb-block'),results=make('div','sb-block')
  root.append(switcher,tabs,controls,results);results.textContent='Loading charts…'
  try{
@@ -651,7 +657,7 @@ async function renderData(){
   controls.append(picker)
   function choices(){
    const subset=charts.filter(x=>!mode||x.d===mode)
-   select(levels,[['','All levels'],...[...new Set(subset.map(x=>x.n))].sort((a,b)=>b-a).map(n=>[String(n),String(n)])],levels.value)
+   select(levels,[['','All levels'],...[...new Set(subset.map(x=>x.n))].sort((a,b)=>b-a).map(n=>[String(n),Number.isInteger(n)?String(n):Math.floor(n)+'+'])],levels.value)
    const elements=[...new Set(subset.flatMap(x=>x.elements))].sort((a,b)=>a.localeCompare(b))
    select(element,[['','All elements'],...elements.map(x=>[x,x])],element.value||selected)
    select(tier,[['','All judgements'],...[...new Set(subset.map(x=>x.tier).filter(Boolean))].map(x=>[x,x])],tier.value)
@@ -667,17 +673,22 @@ async function renderData(){
   const order=['top+','top','high','unclear','appropriate','lower','last place','lowest-']
   const rank=t=>{const i=order.indexOf(String(t).trim().toLowerCase());return i<0?order.length:i}
   function paint(){
-   const list=charts.filter(x=>(!mode||x.d===mode)&&(tab!=='filters'||((!levels.value||x.n===Number(levels.value))&&(!tier.value||x.tier===tier.value)&&(!element.value||x.elements.includes(element.value))))).sort((a,b)=>b.n-a.n||rank(a.tier)-rank(b.tier)||String(a.s.displayTitle||'').localeCompare(String(b.s.displayTitle||'')))
+   const list=charts.filter(x=>(!mode||x.d===mode)&&(tab!=='filters'||((!levels.value||x.n===Number(levels.value))&&(!tier.value||x.tier===tier.value)&&(!element.value||x.elements.includes(element.value))))).sort((a,b)=>b.n-a.n||dataModes.indexOf(b.d)-dataModes.indexOf(a.d)||rank(a.tier)-rank(b.tier)||String(a.s.displayTitle||'').localeCompare(String(b.s.displayTitle||'')))
    results.replaceChildren(make('h3','',list.length+' charts'))
-   const grid=make('div','sb-data-grid');results.append(grid)
+   let grid=null,group=''
    let offset=0
    function more(){
     results.querySelector('.sb-data-more')?.remove()
     for(const x of list.slice(offset,offset+100)){
+     const key=x.d+':'+x.n
+     if(key!==group){group=key;const heading=chip(make('h3','sb-data-heading',names[x.d][0]+names[x.d].slice(1).toLowerCase()+' Lvl.'+level(x.s,x.d)),x.d);grid=make('div','sb-data-grid');results.append(heading,grid)}
      const row=btn('',()=>{history.pushState({},'','#songs/'+source+'/'+encodeURIComponent(x.s.id)+'?difficulty='+x.d);window.dispatchEvent(new PopStateEvent('popstate'))},'sb-data-card')
      const cover=make('img');cover.loading='lazy';cover.alt='';cover.src=safe(x.s.jacketUrl)||(source==='official'?'/api/songs?v=5&kind=official&row='+x.s.row+'&id='+encodeURIComponent(x.s.id)+'&cover=1':unknown);cover.onerror=()=>{cover.onerror=null;cover.src=unknown}
-     const copy=make('span','sb-data-copy');copy.append(make('strong','',x.s.displayTitle),make('small','',x.tier||'Unjudged'))
-     row.append(cover,copy,chip(make('span','sb-chip',level(x.s,x.d)),x.d));grid.append(row)
+     const copy=make('span','sb-data-copy'),individual=x.elements.some(e=>/individual differences?/i.test(e)),judgement=String(x.tier||'').replace(/\*$/,'')
+     const palette={'lowest-':['#eeeeee','#222222'],'last place':['#ffffd9','#222222'],'lower':['#e6fbe8','#222222'],'appropriate':['#e3fbfc','#222222'],'high':['#fce8f1','#222222'],'top':['#c9b8f5','#222222'],'top+':['#8265d8','#ffffff'],'unclear':['#bdbdbd','#222222']}
+     const tint=palette[judgement.toLowerCase()];if(tint){row.style.setProperty('--tier-bg',tint[0]);row.style.setProperty('--tier-ink',tint[1])}
+     copy.append(make('strong','',x.s.displayTitle));if(judgement)copy.append(make('small','',judgement+(individual||String(x.tier).endsWith('*')?'*':'')))
+     row.title=x.s.displayTitle;row.append(cover,copy);grid.append(row)
     }
     offset+=100;if(offset<list.length)results.append(btn('Show more',more,'sb-data-more'))
    }
