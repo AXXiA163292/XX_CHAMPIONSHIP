@@ -12,7 +12,7 @@ const REFRESH_CACHE_MS = 2 * 60 * 60 * 1000
 const rankedTierKey = (tier: RankedTier) =>
     `ranked-match/${tier.toUpperCase()}/pool.json`
 
-const R2_RANKED_CUSTOM_KEY = 'ranked-match/CUSTOM/pool-v2.json'
+const R2_RANKED_CUSTOM_KEY = 'ranked-match/CUSTOM/pool-v3.json'
 const R2_CUSTOM_JACKETS_KEY = 'ranked-match/custom-jackets.json'
 const DAY_MS = 24 * 60 * 60 * 1000
 const SHEET_FETCH_TIMEOUT_MS = 90000
@@ -1184,7 +1184,6 @@ function buildAllCustomRanked(
     for (const row of rows) {
         if (!isCustomLevelId(row.id)) continue
         if (row.ranked.toLowerCase() !== 'true') continue
-        if (!isPublicLevel(row)) continue
 
         const diffLower =
             row.difficulty.trim().toLowerCase()
