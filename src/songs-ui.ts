@@ -595,7 +595,7 @@ function renderSong(parent,s,row,initial){
   destroy();body.replaceChildren();renderPatterns(patterns,s,d);if(custom)songBanner(s,d)
   for(const button of choices.children)button.setAttribute('aria-pressed',String(button.dataset.d===d))
   const val=k=>s[d+k],tier=val('Judgment_en')||val('Judgment')
-  const base=Number(custom?val('Constant'):val('Ranked'))
+  const base=Number(val('Ranked'))
   const modified=d==='ap'&&base>0?base*Math.pow(1+((39-base)/13)**2,1/13.06):0
   const heading=make('div','sb-chart-heading'),links=make('div','sb-chart-links')
   heading.append(chip(make('span','sb-chart-difficulty',names[d]+' Lvl.'+level(s,d)),d))
@@ -604,7 +604,7 @@ function renderSong(parent,s,row,initial){
   chartIconLink(links,'Download SUS',val('ChartSus'),true)
   if(links.childElementCount)heading.append(links)
   body.append(heading)
-  facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',tier],[custom?'Constant':'39S',Number(String(val('Constant')||'').replace(',','.'))>0?Number(String(val('Constant')).replace(',','.')).toFixed(1):(['ez','nm'].includes(d)?'':'–')],['XX!',val('Ranked')&&(modified||base).toFixed(modified?2:1)]])
+  facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',tier],['39S',custom?'':Number(String(val('Constant')||'').replace(',','.'))>0?Number(String(val('Constant')).replace(',','.')).toFixed(1):(['ez','nm'].includes(d)?'':'–')],['XX!',val('Ranked')&&(modified||base).toFixed(modified?2:1)]])
   const elements=dataElements(s,d),tags=make('div','sb-element-tags');for(const element of new Set(elements))tags.append(btn(element,()=>openData(element),'sb-element-tag'))
   data(body,[['Charters',val('Charters')],['Published',val('PublishedAt')],['Likes',val('Likes')],['Elements',elements.length?tags:null],['Comments',custom&&val('Comments')],['Comments',val('Comments_en')||(!custom&&val('Comments'))],['History',val('History_en')||val('History')]])
   const best=make('section','song-personal-best');best.hidden=true;body.append(best);window.xxRefreshSongPersonalBest=()=>{if(best.isConnected)window.xxRenderPersonalBest?.(best,s,kind,d)};window.xxRefreshSongPersonalBest()
