@@ -394,18 +394,23 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
         eligible.add(id)
         const fields:Fields={LevelLink:'input',PlayLevel:'playLevel',ChartData:'levelData',Charters:'charter',
             Description:'description',StaffPick:'staffPick',Likes:'likes',Comments:'comments',PublishedAt:'publishedAt',
-            TotalNoteCount:'TotalNoteCount',Judgment_en:'Tier',IsPlus:'isPlus',Elements_en:'Elements_en'}
+            TotalNoteCount:'TotalNoteCount',IsPlus:'isPlus',Elements_en:'Elements_en'}
         for(const [key,col] of Object.entries(fields)){
             const val=get(col)
             if(val&&val!=='-'&&!val.startsWith('#'))item[d+key]=val
         }
         delete item[d+'Constant']
+        // The custom source calls this Judgement_en (with an extra e).
+        // Keep matching metadata as a fallback, but never inherit a replaced chart's tier.
+        const judgment=[get('Judgement_en'),get('Judgment_en'),get('Tier'),item[d+'Judgment_en'],item[d+'Judgment']]
+            .find(value=>value&&!/^(?:-|N\/A|#.*)$/i.test(value))
+        if(judgment)item[d+'Judgment_en']=judgment.trim().replace(/\s*\*+$/,'*')
+        else delete item[d+'Judgment_en']
         delete item[d+'Judgment']
-        item[d+'Judgment_en']=get('Tier').replace(/\*/g,'').trim()
         item[d+'IsPlus']=String(/^(true|1)$/i.test(get('isPlus')))
         if(d==='hr'||d==='ex'||d==='ms'||d==='ap'){
             const level=Number(item[d+'PlayLevel']),plus=item[d+'IsPlus']==='true'
-            item[d+'Ranked']=String(judgmentConstant(level,item[d+'Judgment_en'],d,plus)??level+(plus?0.5:0))
+            item[d+'Ranked']=String(judgmentConstant(level,(item[d+'Judgment_en']||'').replace(/\*+$/,'').trim(),d,plus)??level+(plus?0.5:0))
         }
         item[d+'Privacy']=privacy||'-'
         item[d+'RankedEligible']='true'
