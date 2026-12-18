@@ -1,6 +1,7 @@
 import { readRatingComparison, listRatingComparisonUsers } from './rating-comparison.ts'
 import { recoverFavoriteRanks } from './favorite-ranking.ts'
 import { personalScoreJudgements } from './personal-score.ts'
+import { bestRankedImports, saveImportedScore, scanUnchScore, importDifficulties } from './score-import.ts'
 import { songRoute, storeCatalog, previewJobs, storePreview, replayRoute, replayEndpoint } from './songs.ts'
 import {
     SERVER_TITLE,
@@ -1346,6 +1347,49 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
     }
     if(path==='/api/user/scores'){
         const bucket=env.COMMUNITY_BUCKET,prefix='personal/'+user.handle+'/scores/'
+        const importSource=url.searchParams.get('import')
+        if(importSource){
+            const registered=user.rankedMatch&&Boolean(user.discordId)
+            if(importSource==='ranked'&&req.method==='GET'){
+                return json({available:registered&&await rankingStub(env).hasPersonalImportScores(user.handle)})
+            }
+            if(req.method!=='POST'||req.headers.get('Origin')!==url.origin)return message(403,'Invalid import request.')
+            if(!env.SONOLUS_ASSETS_BUCKET)return message(503,'Song catalog unavailable.')
+            const getCatalog=async(custom:boolean,id?:string)=>{
+                const query=new URL('/api/songs',url.origin);query.searchParams.set('kind',custom?'custom':'official')
+                if(id){query.searchParams.set('row','2');query.searchParams.set('id',id)}
+                const released=await releasedScoreCharts(env,custom)
+                return songRoute(query,env.SONOLUS_ASSETS_BUCKET,chart=>released.has(chart.slice(0,3).toUpperCase()))
+            }
+            if(importSource==='ranked'){
+                if(!registered)return message(403,'Ranked Match registration required.')
+                const offset=Number(url.searchParams.get('offset')||0)
+                if(!Number.isSafeInteger(offset)||offset<0)return message(400,'Invalid import offset.')
+                try{
+                    const [rows,official,custom]=await Promise.all([rankingStub(env).personalImportRows(user.handle),getCatalog(false),getCatalog(true)])
+                    if(!official.ok||!custom.ok)return message(503,'Song catalog unavailable.')
+                    const scores=bestRankedImports(rows,await official.json<Record<string,unknown>[]>(),await custom.json<Record<string,unknown>[]>())
+                    const batch=scores.slice(offset,offset+20),counts={added:0,updated:0,unchanged:0}
+                    for(let i=0;i<batch.length;i+=5){const results=await Promise.all(batch.slice(i,i+5).map(score=>saveImportedScore(bucket,user.handle,score)));for(const result of results)counts[result]++}
+                    const next=offset+batch.length
+                    return json({...counts,total:scores.length,processed:next,nextOffset:next<scores.length?next:null})
+                }catch(error){console.warn('Ranked score import',error);return message(503,'Ranked score import temporarily unavailable.')}
+            }
+            if(importSource==='sonolus'){
+                const id=url.searchParams.get('chart')||'',d=url.searchParams.get('difficulty')||'',page=Number(url.searchParams.get('page')||0)
+                if(!/^[\w.-]{1,128}$/.test(id)||!Object.hasOwn(importDifficulties,d)||!Number.isSafeInteger(page)||page<0||page>1000000)return message(400,'Invalid chart or leaderboard page.')
+                try{
+                    const response=await getCatalog(true,id)
+                    if(!response.ok)return message(response.status,'Custom chart unavailable.')
+                    const song=await response.json<Record<string,unknown>>()
+                    if(String(song.id)!==id||!Number(song[d+'PlayLevel'])||!(song[d+'RankedEligible']===true||String(song[d+'RankedEligible'])==='true'))return message(404,'Custom chart unavailable.')
+                    const result=await scanUnchScore(song,d,user.handle,page)
+                    const saved=result.score?await saveImportedScore(bucket,user.handle,result.score):null
+                    return json({done:result.done,nextPage:result.nextPage,unsupported:result.unsupported,saved})
+                }catch(error){console.warn('Sonolus score import',id,d,error);return message(503,'Leaderboard or replay temporarily unavailable.')}
+            }
+            return message(400,'Unknown import source.')
+        }
         if(req.method==='GET'&&url.searchParams.has('replay')){
             const id=url.searchParams.get('id')||''
             if(!/^[a-f0-9-]{36}$/i.test(id))return message(400,'Invalid score ID.')
@@ -1447,7 +1491,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
     if(req.method==='GET'){
         const sorter=await env.COMMUNITY_BUCKET.get('personal/'+user.handle+'/sorter.json')
         if(sorter){const state=await sorter.json<{ranked?:string[];tierAssignments?:Record<string,string>}>();if(Array.isArray(state.ranked))account.favorites=recoverFavoriteRanks(state);if(state.tierAssignments&&typeof state.tierAssignments==='object'&&!Array.isArray(state.tierAssignments))account.songTiers=state.tierAssignments}
-        return json({...account,handle:user.handle,displayName:account.displayName||user.displayName})
+        return json({...account,handle:user.handle,displayName:account.displayName||user.displayName,rankedMatch:user.rankedMatch})
     }
     if(req.method!=='PATCH')return message(405,'Method not allowed.')
     if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
@@ -1469,7 +1513,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
         if(object){const state=await object.json<Record<string,unknown>>();state.ranked=account.favorites;state.current=null;state.lo=0;state.hi=0;delete state.undo;await env.COMMUNITY_BUCKET.put(key,JSON.stringify(state))}
     }
     await env.COMMUNITY_BUCKET.put('personal/'+user.handle+'/profile.json',JSON.stringify(account),{httpMetadata:{contentType:'application/json'}})
-    return json({...account,handle:user.handle,displayName:account.displayName||user.displayName})
+    return json({...account,handle:user.handle,displayName:account.displayName||user.displayName,rankedMatch:user.rankedMatch})
 }
 async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):Promise<Response|null>{
     const redirect=(location:string,cookies:string[]=[])=>{

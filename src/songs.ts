@@ -106,7 +106,7 @@ async function metadata(custom:boolean, row:number) {
 // Some score hosts redirect to their CDN. Never follow a redirect outside these asset hosts.
 const chartHosts = new Set(['storage.sekai.best','sonolus.sekai.best','sonolus.sbuga.com',
     'sbugaisthemostsbuga.sbuga.com','sbugasbugasbuga.sbuga.com','cdn.sbuga.com','untitledcharts.com','cdn.untitledcharts.com','cdn.sonolus.com','asset3.pjsekai.moe','asset.pjsekai.moe'])
-async function chartFetch(url:URL, remaining=2, range?:string):Promise<Response|null> {
+export async function chartFetch(url:URL, remaining=2, range?:string):Promise<Response|null> {
     if (url.protocol!=='https:' || !chartHosts.has(url.hostname) || url.port || url.username || url.password) return null
     try {
         const response=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(9000),headers:range?{Range:range}:undefined})
@@ -170,7 +170,7 @@ function selectedWatchFiles(files:WatchFiles,url:URL):WatchFiles{
     if(sfx){selected.effectData=sfx[0];selected.effectAudio=sfx[1]}
     return selected
 }
-function resourceUrl(raw:unknown,base:URL){
+export function resourceUrl(raw:unknown,base:URL){
     try{
         const value=(raw as WatchResource|undefined)?.url
         if(!value)return undefined

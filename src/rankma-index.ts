@@ -74,6 +74,7 @@ export class Ranking extends DurableObject<Env> {
 
         sql.exec(`CREATE INDEX IF NOT EXISTS performance_rank ON performances(season,generation,pp DESC,played_at,id)`)
         sql.exec(`CREATE INDEX IF NOT EXISTS performance_player ON performances(season,generation,handle,pp DESC)`)
+        sql.exec(`CREATE INDEX IF NOT EXISTS performance_import ON performances(handle,chart_key,difficulty,pp DESC)`)
     }
 
     private generation(season: string) {
@@ -243,6 +244,19 @@ export class Ranking extends DurableObject<Env> {
             })
             throw error
         }
+    }
+
+    async hasPersonalImportScores(handle:string) {
+        return this.ctx.storage.sql.exec(`SELECT 1 FROM performances p LEFT JOIN seasons s ON s.season=p.season
+            WHERE p.handle=? AND p.generation=COALESCE(s.generation,0) AND p.perfect IS NOT NULL AND p.great IS NOT NULL AND p.good IS NOT NULL AND p.miss IS NOT NULL AND p.combo IS NOT NULL AND p.total_count IS NOT NULL LIMIT 1`,handle).toArray().length>0
+    }
+
+    async personalImportRows(handle:string) {
+        return this.ctx.storage.sql.exec(`SELECT * FROM (
+            SELECT p.*, ROW_NUMBER() OVER (PARTITION BY chart_key,difficulty ORDER BY pp DESC,played_at DESC,id ASC) AS best
+            FROM performances p LEFT JOIN seasons s ON s.season=p.season
+            WHERE p.handle=? AND p.generation=COALESCE(s.generation,0) AND p.perfect IS NOT NULL AND p.great IS NOT NULL AND p.good IS NOT NULL AND p.miss IS NOT NULL AND p.combo IS NOT NULL AND p.total_count IS NOT NULL
+        ) WHERE best=1 ORDER BY pp DESC,played_at DESC,id ASC`,handle).toArray()
     }
 
     async availableSeasons() {

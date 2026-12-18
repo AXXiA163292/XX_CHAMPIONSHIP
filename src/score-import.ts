@@ -1,0 +1,133 @@
+import { calculatePP } from './pp.ts'
+import { chartFetch, replayEndpoint, resourceUrl } from './songs.ts'
+
+export const importDifficulties:Record<string,string>={ez:'EASY',nm:'NORMAL',hr:'HARD',ex:'EXPERT',ms:'MASTER',ap:'APPEND'}
+type Catalog=Record<string,unknown>
+type ImportScore=Record<string,unknown>&{chart:string;difficulty:string;source:string;playedAt:number;pp:number}
+
+function normalizedLink(value:unknown){
+    return String(value||'').trim().toLowerCase().replace(/\/+$|[?#].*$/g,'').replace(/\/sonolus\/levels\//,'/levels/').replace(/^(https?:\/\/sonolus\.sbuga\.com\/levels\/[^/]+-\d+)-\d+(-(easy|normal|hard|expert|master|append))$/,'$1$2')
+}
+
+export function bestRankedImports(rows:Record<string,unknown>[],official:Catalog[],custom:Catalog[]){
+    const links=new Map<string,{kind:string,song:Catalog}>()
+    for(const [kind,catalog] of [['official',official],['custom',custom]] as const)for(const song of catalog)for(const d of Object.keys(importDifficulties))if(Number(song[d+'PlayLevel'])>0){
+        for(const label of ['LevelLink','LevelLinkSbuga']){const link=normalizedLink(song[d+label]);if(link&&!links.has(link))links.set(link,{kind,song})}
+    }
+    const best=new Map<string,ImportScore>()
+    for(const r of rows){
+        const difficulty=String(r.difficulty||'').toUpperCase(),d=Object.keys(importDifficulties).find(k=>importDifficulties[k]===difficulty)
+        const nc=Number(r.total_count),perfect=Number(r.perfect),great=Number(r.great),good=Number(r.good),miss=Number(r.miss),combo=Number(r.combo),pp=Number(r.pp),playedAt=Number(r.played_at),rating=Number(r.base_constant)
+        if(!d||[r.total_count,r.perfect,r.great,r.good,r.miss,r.combo,r.pp,r.played_at,r.base_constant].some(v=>v==null)||![nc,perfect,great,good,miss,combo].every(n=>Number.isSafeInteger(n)&&n>=0)||nc<1||perfect+great+good+miss!==nc||combo>nc||!Number.isFinite(pp)||pp<0||!Number.isFinite(rating)||rating<=0||!Number.isFinite(playedAt)||playedAt<=0)continue
+        const raw=String(r.chart_key||''),[address,...parts]=raw.split('::'),link=normalizedLink(address.replace(/\/+$/,'')+'/levels/'+parts.join('::'))
+        if(!raw)continue
+        let item=links.get(link)
+        if(!item&&/^https?:\/\/sonolus\.(?:sekai\.best|sbuga\.com)(?:\/|$)/i.test(address)){
+            const id=parts.join('::').match(/^music-(\d+)(?:-\d+){0,2}-(?:easy|normal|hard|expert|master|append)$/i)?.[1]
+            const song=id&&official.find(s=>String(Number(s.id))===String(Number(id))&&Number(s[d+'PlayLevel'])>0)
+            if(song)item={kind:'official',song}
+            else{
+                const title=String(r.title||'').normalize('NFKC').toLowerCase()
+                const matching=official.filter(s=>title&&String(s.displayTitle||'').normalize('NFKC').toLowerCase()===title&&Number(s[d+'PlayLevel'])>0)
+                if(matching.length===1)item={kind:'official',song:matching[0]}
+            }
+        }
+        const chart=item?(item.kind==='custom'?'custom:':'')+String(item.song.id):raw,kind=item?.kind||(/^https?:\/\/untitledcharts\.com(?:\/|$)/i.test(address)?'custom':'official')
+        const score:ImportScore={chart,kind,difficulty,title:String(item?.song.displayTitle||r.title||chart),jacketUrl:String(item?.song.jacketUrl||r.jacket_url||''),level:Number(r.play_level||item?.song[d+'PlayLevel']||rating),rating,noteCount:nc,perfect,great,good,bad:0,miss,combo,pp,grade:String(r.grade||''),playedAt,source:'ranked',comment:''}
+        const key=chart+':'+difficulty,old=best.get(key)
+        if(!old||pp>old.pp||pp===old.pp&&playedAt>old.playedAt)best.set(key,score)
+    }
+    return [...best.values()].sort((a,b)=>(b.pp-a.pp)||a.chart.localeCompare(b.chart)||a.difficulty.localeCompare(b.difficulty))
+}
+
+export async function saveImportedScore(bucket:R2Bucket,handle:string,score:ImportScore){
+    const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode([score.source,score.chart,score.difficulty].join('|'))))
+    const hex=Array.from(digest.slice(0,16),b=>b.toString(16).padStart(2,'0')).join(''),id=[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-')
+    const key='personal/'+handle+'/scores/'+id+'.json',previous=await bucket.get(key),old=previous?await previous.json<ImportScore>():null
+    if(old){
+        if(score.source==='sonolus'){
+            // UntitledCharts replaces the replay at the same record URL when a player
+            // improves its leaderboard entry. Keep the saved counts in sync with it.
+            if(Number(old.playedAt)>score.playedAt||Number(old.playedAt)===score.playedAt&&Number(old.pp)===score.pp)return 'unchanged'
+        }else if(Number(old.pp)>score.pp||Number(old.pp)===score.pp&&Number(old.playedAt)>=score.playedAt)return 'unchanged'
+    }
+    await bucket.put(key,JSON.stringify({...score,id}))
+    return old?'updated':'added'
+}
+
+function unchLevelEndpoint(value:unknown){
+    try{
+        const u=new URL(String(value))
+        if(u.protocol!=='https:'||u.hostname!=='untitledcharts.com'||u.port||u.username||u.password||!/^\/(?:sonolus\/)?levels\/[\w.-]{1,200}\/?$/.test(u.pathname))return null
+        u.pathname=u.pathname.replace(/^\/levels\//,'/sonolus/levels/').replace(/\/$/,'')
+        u.search='';u.hash='';return u
+    }catch{return null}
+}
+
+async function limitedBytes(stream:ReadableStream<Uint8Array>,limit:number){
+    const reader=stream.getReader(),chunks:Uint8Array[]=[];let size=0
+    try{
+        while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>limit)throw Error('Replay is too large.');chunks.push(value)}
+        const bytes=new Uint8Array(size);let offset=0
+        for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}
+        return bytes
+    }finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
+}
+
+async function replayPayload(url:URL){
+    const response=await chartFetch(url)
+    if(!response?.body)throw Error('Replay data unavailable.')
+    let bytes=await limitedBytes(response.body,16*1024*1024)
+    if(bytes[0]===31&&bytes[1]===139)bytes=await limitedBytes(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip')),32*1024*1024)
+    return JSON.parse(new TextDecoder().decode(bytes)) as Record<string,unknown>
+}
+
+export function scoreFromReplay(song:Catalog,d:string,replay:Record<string,unknown>,payload:Record<string,unknown>,speed=1):ImportScore|null{
+    const difficulty=importDifficulties[d],result=payload.result as Record<string,unknown>|undefined
+    if(!difficulty||!result)return null
+    if(['perfect','great','good','miss','combo','totalCount'].some(k=>result[k]==null))return null
+    const perfect=Number(result.perfect),great=Number(result.great),good=Number(result.good),miss=Number(result.miss),combo=Number(result.combo),noteCount=Number(result.totalCount)
+    const rating=Number(song[d+'Ranked']||song[d+'Constant']||song[d+'PlayLevel']),level=Number(song[d+'PlayLevel'])
+    let playedAt=Number(payload.saveTime??payload.startTime)
+    if(playedAt>0&&playedAt<1e12)playedAt*=1000
+    const grade=String(result.grade||'')
+    if(!['allPerfect','fullCombo','pass','fail'].includes(grade)||![perfect,great,good,miss,combo,noteCount].every(n=>Number.isSafeInteger(n)&&n>=0)||noteCount<1||noteCount>100000||perfect+great+good+miss!==noteCount||combo>noteCount||!Number.isFinite(rating)||rating<=0||rating>60||!Number.isFinite(playedAt)||playedAt<Date.UTC(2000,0,1)||playedAt>Date.now()+60000||!Number.isFinite(speed)||speed<0.5||speed>2)return null
+    const replayUrl='https://untitledcharts.com/replays/'+encodeURIComponent(String(replay.name||''))
+    if(!replayEndpoint(replayUrl))return null
+    const {pp}=calculatePP({rating,noteCount,combo,perfect,great,good,bad:0,miss,difficulty,speed})
+    return {chart:'custom:'+String(song.id),kind:'custom',difficulty,title:String(song.displayTitle||''),jacketUrl:String(song.jacketUrl||''),level,rating,noteCount,perfect,great,good,bad:0,miss,combo,pp,grade,playedAt,speed,source:'sonolus',replayUrl,comment:''}
+}
+
+// Public leaderboard pages contain one retained score per player. Use the actual handle,
+// never display names, and request only the matching player's replay data.
+export async function scanUnchScore(song:Catalog,d:string,handle:string,startPage=0){
+    const endpoint=unchLevelEndpoint(song[d+'LevelLink'])
+    if(!endpoint)return {done:true,unsupported:true,score:null,nextPage:null}
+    const leaderboard=endpoint.href+'/leaderboards/arcade_score_speed/records/'
+    for(let page=startPage;page<startPage+4;page++){
+        const url=new URL(leaderboard+'list');url.searchParams.set('page',String(page))
+        const response=await chartFetch(url)
+        if(!response)throw Error('Leaderboard unavailable.')
+        const data=await response.json<{pageCount:number;records:Record<string,unknown>[]}>()
+        if(!Array.isArray(data.records)||!Number.isSafeInteger(data.pageCount)||data.pageCount<0)throw Error('Unexpected leaderboard format.')
+        const match=data.records.find(r=>String((r.playerUser as Record<string,unknown>|undefined)?.handle??'')===handle)
+        if(match){
+            const name=String(match.name||'')
+            if(!/^[\w.-]{1,250}$/.test(name))throw Error('Invalid leaderboard record.')
+            const detail=await chartFetch(new URL(leaderboard+encodeURIComponent(name)))
+            if(!detail)throw Error('Replay unavailable.')
+            const records=await detail.json<{replays?:Record<string,unknown>[]}>()
+            const replay=records.replays?.find(r=>String((r.authorUser as Record<string,unknown>|undefined)?.handle??'')===handle)
+            if(!replay||String(replay.name)!==name)throw Error('Replay owner could not be verified.')
+            const raw=resourceUrl(replay.data,endpoint)
+            if(!raw)throw Error('Replay data unavailable.')
+            const payload=await replayPayload(new URL(raw))
+            const speed=Number(String(match.value||'').match(/\|\s*(\d+(?:\.\d+)?)x\s*$/i)?.[1]||1)
+            const score=scoreFromReplay(song,d,replay,payload,speed)
+            if(!score)throw Error('Replay result is incomplete or unsupported.')
+            return {done:true,unsupported:false,score,nextPage:null}
+        }
+        if(page+1>=data.pageCount||!data.records.length)return {done:true,unsupported:false,score:null,nextPage:null}
+    }
+    return {done:false,unsupported:false,score:null,nextPage:startPage+4}
+}
