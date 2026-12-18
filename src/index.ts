@@ -1297,7 +1297,7 @@ async function discordWebsiteSession(req:Request,env:WorkerEnv){
     const user=directory.users.find(u=>u.handle===session.handle&&u.discordId===session.discordId)
     return user||null
 }
-type PersonalAccount = {customAvatar?:boolean;displayName?:string;discordAvatar?:string;settings?:Record<string,unknown>;favorites?:string[]}
+type PersonalAccount = {customAvatar?:boolean;displayName?:string;discordAvatar?:string;settings?:Record<string,unknown>;favorites?:string[];songTiers?:Record<string,string>}
 async function readPersonalAccount(env:WorkerEnv,handle:string):Promise<PersonalAccount>{
     const object=await env.COMMUNITY_BUCKET?.get('personal/'+handle+'/profile.json')
     return object?await object.json<PersonalAccount>():{}
@@ -1320,6 +1320,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
         let state:any
         try{state=JSON.parse(raw)}catch{return message(400,'Invalid sorter data.')}
         if(!state||!Array.isArray(state.ranked)||!Array.isArray(state.pending)||state.ranked.length+state.pending.length>20000||![...state.ranked,...state.pending].every(k=>typeof k==='string'&&k.length<=512))return message(400,'Invalid sorter data.')
+        if(state.tierVersion===1){const tiers=state.tierAssignments;if(!tiers||typeof tiers!=='object'||Array.isArray(tiers)||Object.keys(tiers).length>20000||!Object.entries(tiers).every(([key,value])=>key.length<=512&&typeof value==='string'&&['SSS','SS','S','A','B','C','D','E'].includes(value))||!state.sessions||typeof state.sessions!=='object'||Array.isArray(state.sessions))return message(400,'Invalid song tiers.') }
         await bucket.put(key,JSON.stringify(state))
         return json({ok:true})
     }
@@ -1406,7 +1407,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
     }
     if(req.method==='GET'){
         const sorter=await env.COMMUNITY_BUCKET.get('personal/'+user.handle+'/sorter.json')
-        if(sorter){const state=await sorter.json<{ranked?:string[]}>();if(Array.isArray(state.ranked))account.favorites=state.ranked}
+        if(sorter){const state=await sorter.json<{ranked?:string[];tierAssignments?:Record<string,string>}>();if(Array.isArray(state.ranked))account.favorites=state.ranked;if(state.tierAssignments&&typeof state.tierAssignments==='object'&&!Array.isArray(state.tierAssignments))account.songTiers=state.tierAssignments}
         return json({...account,handle:user.handle,displayName:account.displayName||user.displayName})
     }
     if(req.method!=='PATCH')return message(405,'Method not allowed.')
