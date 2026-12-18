@@ -172,6 +172,7 @@ html[data-theme="dark"] .sb-chart-difficulty{color:var(--dl)}
 .sb-block{padding:12px}
 .sb-diffs{gap:4px}
 .sb-diffs button{padding:5px 4px;font-size:clamp(9px,2.55vw,11px);min-height:34px}
+.sb-diffs button[data-d]{height:34px;line-height:1;flex:1 1 0;min-width:0;font-size:16px;padding:5px 4px}
 .sb-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
 .sb-hero{gap:11px}
 .sb-hero h2{font-size:19px}
@@ -536,7 +537,7 @@ function renderSong(parent,s,row,initial){
   chartIconLink(links,'Download SUS',val('ChartSus'),true)
   if(links.childElementCount)heading.append(links)
   body.append(heading)
-  facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',tier],[custom?'Constant':'39S',Number(val('Constant'))>0?Number(val('Constant')).toFixed(2):''],['XX!',val('Ranked')&&(modified||base).toFixed(2)]])
+  facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',tier],[custom?'Constant':'39S',Number(String(val('Constant')||'').replace(',','.'))>0?Number(String(val('Constant')).replace(',','.')).toFixed(2):''],['XX!',val('Ranked')&&(modified||base).toFixed(2)]])
   data(body,[['Charters',val('Charters')],['Published',val('PublishedAt')],['Likes',val('Likes')],['Comments',custom&&val('Comments')],['Elements',val('Elements_en')||val('Elements')],['Comments',val('Comments_en')||(!custom&&val('Comments'))],['History',val('History_en')||val('History')]])
   const player=make('div');body.append(player)
   destroy=preview(player,s,d,url(row,s.id),audio)
