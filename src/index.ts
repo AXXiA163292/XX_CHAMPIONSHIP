@@ -1,3 +1,4 @@
+import { readRatingComparison, listRatingComparisonUsers } from './rating-comparison.ts'
 import { recoverFavoriteRanks } from './favorite-ranking.ts'
 import { personalScoreJudgements } from './personal-score.ts'
 import { songRoute, storeCatalog, previewJobs, storePreview } from './songs.ts'
@@ -1311,16 +1312,18 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
     if(!env.COMMUNITY_BUCKET)return message(503,'Personal storage unavailable.')
     if(path==='/api/user/rating-comparison'){
         if(req.method!=='GET')return message(405,'Method not allowed.')
-        const handle=url.searchParams.get('handle')||''
+        const handle=url.searchParams.get('handle')
+        const users=(await readUserDirectory(env)).users
+        if(handle===null){
+            const offset=Number(url.searchParams.get('offset')||0)
+            if(!Number.isSafeInteger(offset)||offset<0)return message(400,'Invalid page.')
+            return json(await listRatingComparisonUsers(env.COMMUNITY_BUCKET,user,users,offset))
+        }
         if(!/^[0-9]{1,24}$/.test(handle)||handle===user.handle)return message(400,'Choose another user.')
-        const target=(await readUserDirectory(env)).users.find(u=>u.handle===handle)
-        if(!target)return message(404,'User or shared ratings unavailable.')
-        const profile=await readPersonalAccount(env,handle)
-        if(profile.settings?.shareSongRatings!==true)return message(404,'User or shared ratings unavailable.')
-        const stored=await env.COMMUNITY_BUCKET.get('personal/'+handle+'/sorter.json')
-        const ratings=stored?await stored.json<{tierAssignments?:Record<string,string>}>():null
-        const songTiers=Object.fromEntries(Object.entries(ratings?.tierAssignments||{}).filter(([key,tier])=>/^(official|custom):[^:]+$/.test(key)&&['SSS','SS','S','A','B','C','D','E'].includes(tier)))
-        return json({displayName:profile.displayName||target.displayName||handle,songTiers})
+        const target=users.find(u=>u.handle===handle)
+        const comparison=target?await readRatingComparison(env.COMMUNITY_BUCKET,user,target):null
+        if(!comparison)return message(404,'User or shared ratings unavailable.')
+        return json(comparison)
     }
     if(path==='/api/user/sorter'){
         const bucket=env.COMMUNITY_BUCKET,key='personal/'+user.handle+'/sorter.json'
