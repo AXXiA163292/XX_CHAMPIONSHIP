@@ -402,7 +402,7 @@ function renderSong(parent,s,row,initial){
   body.append(chip(make('span','sb-chip',names[d]+' Lvl.'+level(s,d)),d))
   if(yes(val('StaffPick')))body.append(make('b','','  ★ Staff Pick'))
   facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',tier],[custom?'Constant':'39S',Number(val('Constant'))>0?Number(val('Constant')).toFixed(2):''],['XX!',val('Ranked')&&(modified||base).toFixed(2)]])
-  data(body,[['Charters',val('Charters')],['Published',val('PublishedAt')],['Likes',val('Likes')],['Comments',custom&&val('Comments')],['Patterns',val('Elements_en')||val('Elements')],['Analysis',val('Comments_en')||(!custom&&val('Comments'))],['History',val('History_en')||val('History')]])
+  data(body,[['Charters',val('Charters')],['Published',val('PublishedAt')],['Likes',val('Likes')],['Comments',custom&&val('Comments')],['Elements',val('Elements_en')||val('Elements')],['Analysis',val('Comments_en')||(!custom&&val('Comments'))],['History',val('History_en')||val('History')]])
   const player=make('div');body.append(player)
   destroy=preview(player,s,d,url(row,s.id),audio)
   const links=make('div','sb-actions')
