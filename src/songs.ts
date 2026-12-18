@@ -55,7 +55,7 @@ function record(header:string[], row:string[], custom:boolean, detail:boolean, i
             item[d+'Ranked'] = String(judgmentConstant(level,item[d+'Judgment_en']||item[d+'Judgment']||'',d,plus) ?? level+(plus?0.5:0))
         }
     }
-    return visible || includeEmpty ? item : undefined
+    return visible || includeEmpty || !custom ? item : undefined
 }
 
 const schema = new Map<string,{expires:number, names:string[]}>()
