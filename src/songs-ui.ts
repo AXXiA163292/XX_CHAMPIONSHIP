@@ -432,7 +432,7 @@ function renderSong(parent,s,row,initial){
  const regions=['jp','en','tc','kr','cn'].map(k=>[k.toUpperCase(),s['game_'+k],date(s['apRelease_'+k])]).filter(r=>r.slice(1).some(Boolean))
  if(regions.length){const append=regions.some(r=>r[2]);table(info,append?['Region','Release','APPEND']:['Region','Release'],append?regions:regions.map(r=>r.slice(0,2)))}
  lyrics(parent,s)
- if(s.trivia)block(parent,'Trivia').append(make('div','sb-prose',s.trivia))
+ if(s.trivia){const list=make('ul','sb-prose');list.style.cssText='list-style:disc;padding-left:1.4em;margin:0';for(const entry of new Set(s.trivia.split('|').map(t=>t.trim()).filter(Boolean))){const li=make('li','',entry);li.style.marginBottom='0.5em';list.append(li)}block(parent,'Trivia').append(list)}
  const links=make('div','sb-actions');addLink(links,'Sekai Viewer',s.sekaiViewerUrl);addLink(links,'Fandom',s.fandomUrl);parent.append(links)
 }
 ${previewScript}
