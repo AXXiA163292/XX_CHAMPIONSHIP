@@ -57,7 +57,7 @@ export const songStyle = `
 .sb-diffs button[data-d]{background:var(--dc);color:var(--dl)}
 .sb-diffs button[data-d][aria-pressed=true],.sb-chip{background:var(--dc);color:var(--dl)}
 .sb-diffs button[data-d][aria-pressed=true]{box-shadow:inset 0 0 0 2px currentColor}
-@media(prefers-color-scheme:dark){.sb-diffs button[data-d],.sb-diffs button[data-d][aria-pressed=true],.sb-chip{background:var(--dl);color:var(--dc)}}
+html[data-theme="dark"] .sb-diffs button[data-d],html[data-theme="dark"] .sb-diffs button[data-d][aria-pressed=true],html[data-theme="dark"] .sb-chip{background:var(--dl);color:var(--dc)}
 .sb-chip{display:inline-block;flex:none;min-height:0;padding:2px 6px;font-size:11px;white-space:nowrap;line-height:1.55}
 #sbList{display:grid;gap:9px;grid-template-columns:repeat(auto-fill,minmax(min(345px,100%),1fr))}
 .sb button.sb-card{display:flex;padding:0;text-align:left;background:var(--surface);overflow:hidden;gap:12px;align-items:center;transition:background .15s}
