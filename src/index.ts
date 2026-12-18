@@ -1284,10 +1284,26 @@ async function readPersonalAccount(env:WorkerEnv,handle:string):Promise<Personal
     return object?await object.json<PersonalAccount>():{}
 }
 async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:URL):Promise<Response|null>{
-    if(path!=='/api/user/account'&&path!=='/api/user/avatar'&&path!=='/api/user/scores')return null
+    if(path!=='/api/user/account'&&path!=='/api/user/avatar'&&path!=='/api/user/scores'&&path!=='/api/user/sorter')return null
     const user=await discordWebsiteSession(req,env)
     if(!user)return message(401,'Not authenticated.')
     if(!env.COMMUNITY_BUCKET)return message(503,'Personal storage unavailable.')
+    if(path==='/api/user/sorter'){
+        const bucket=env.COMMUNITY_BUCKET,key='personal/'+user.handle+'/sorter.json'
+        if(req.method==='GET'){
+            const object=await bucket.get(key)
+            return json(object?await object.json():null)
+        }
+        if(req.method!=='PUT'||req.headers.get('Origin')!==url.origin)return message(403,'Invalid request.')
+        if(Number(req.headers.get('Content-Length')||0)>2097152)return message(413,'Sorter data too large.')
+        const raw=await req.text()
+        if(raw.length>2097152)return message(413,'Sorter data too large.')
+        let state:any
+        try{state=JSON.parse(raw)}catch{return message(400,'Invalid sorter data.')}
+        if(!state||!Array.isArray(state.ranked)||!Array.isArray(state.pending)||state.ranked.length+state.pending.length>20000||![...state.ranked,...state.pending].every(k=>typeof k==='string'&&k.length<=512))return message(400,'Invalid sorter data.')
+        await bucket.put(key,JSON.stringify(state))
+        return json({ok:true})
+    }
     if(path==='/api/user/scores'){
         const bucket=env.COMMUNITY_BUCKET,prefix='personal/'+user.handle+'/scores/'
         if(req.method==='DELETE'||req.method==='PATCH'){
