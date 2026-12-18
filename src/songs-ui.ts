@@ -413,15 +413,15 @@ function renderSong(parent,s,row,initial){
   if(val('Description'))block(body,'Description').append(make('div','sb-prose',val('Description')))
  }
  for(const d of diffs(s))choices.append(chip(btn(names[d]+' '+level(s,d),()=>choose(d)),d))
- if(diffs(s).length)choose(diffs(s).includes(initial)?initial:diffs(s)[0]);else chart.remove()
+ if(diffs(s).length)choose(diffs(s).includes(initial)?initial:diffs(s)[0]); 
  const info=block(parent,'Song information',true)
- parent.insertBefore(info,chart)
+ parent.insertBefore(info,chart);if(!diffs(s).length)chart.remove()
  const released=firstRelease(s)
- facts(info,[['BPM',s.bpm],['Game length',s.gameLength],['Full length',s.fullLength],['Song ID',s.id],['Release',!custom&&released.day+(released.day&&released.server!=='jp'?' ('+released.server.toUpperCase()+')':'')]])
+ facts(info,[['BPM',s.bpm],['Game length',s.gameLength],['Full length',s.fullLength],['Song ID',String(s.id).startsWith('tba-')?'':s.id],['Release',!custom&&released.day+(released.day&&released.server!=='jp'?' ('+released.server.toUpperCase()+')':'')]])
  if(s.intro)info.append(make('p','sb-prose',s.intro))
  data(info,[['Artist',s.displayCreatorArtist],['Composer',s.displayComposer],['Arranger',s.displayArranger],['Lyrics',s.displayLyricist],['Unit',s.unit],['Type',s.type],['Collaboration',s.musicCollaboration||s.musicCollaboration_jp],['Videos',[yes(s.has3dMv)&&'3D',yes(s.has2dMv)&&'2D',yes(s.hasOgMv||s.hasOgmv)&&'Original'].filter(Boolean).join(' · ')],['Exclusive to',s.exclusivity],['Japanese',s.title_jp],['Romaji',s.romanizedTitle],['English',s.title_en||s.translatedTitle],['Korean',s.title_kr],['Chinese',s.title_cn],['Taiwan',s.title_tc],['Published',s.publishedAt],['Released',s.releasedAt]])
  const regions=['jp','en','tc','kr','cn'].map(k=>[k.toUpperCase(),s['game_'+k],date(s['apRelease_'+k])]).filter(r=>r.slice(1).some(Boolean))
- if(regions.length){table(info,['Region','Release','APPEND'],regions)}
+ if(regions.length){const append=regions.some(r=>r[2]);table(info,append?['Region','Release','APPEND']:['Region','Release'],append?regions:regions.map(r=>r.slice(0,2)))}
  lyrics(parent,s)
  if(s.trivia)block(parent,'Trivia').append(make('div','sb-prose',s.trivia))
  const links=make('div','sb-actions');addLink(links,'Sekai Viewer',s.sekaiViewerUrl);addLink(links,'Fandom',s.fandomUrl);parent.append(links)
