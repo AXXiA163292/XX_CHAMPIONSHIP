@@ -160,7 +160,7 @@ export async function buildCatalog(){
         current[d+'TotalNoteCount']=count
         notes.set(id,current)
     }
-    const [names,...rows]=await csv('METADATA_RAW',{range:'A1:ZZ2000'})
+    const [names,...rows]=await csv('METADATA_RAW',{})
     const index:(Fields & {row:number})[]=[],chunks:Uint8Array[]=[]
     const encoder=new TextEncoder()
     for(const [i,row] of rows.entries()){
