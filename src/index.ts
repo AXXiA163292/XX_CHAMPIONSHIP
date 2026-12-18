@@ -1296,11 +1296,23 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             if(raw.length>8192)return message(413,'Score too large.')
             let b:any
             try{b=JSON.parse(raw)}catch{return message(400,'Invalid score.')}
-            const chart=String(b.chart||'').trim(),difficulty=String(b.difficulty||'').toUpperCase(),rating=Number(b.rating),noteCount=Number(b.noteCount),combo=Number(b.combo),great=Number(b.great||0),good=Number(b.good||0),bad=Number(b.bad||0),miss=Number(b.miss||0)
+            const chart=String(b.chart||'').trim(),difficulty=String(b.difficulty||'').toUpperCase(),combo=Number(b.combo),great=Number(b.great||0),good=Number(b.good||0),bad=Number(b.bad||0),miss=Number(b.miss||0)
+            const modes:Record<string,string>={EASY:'ez',NORMAL:'nm',HARD:'hr',EXPERT:'ex',MASTER:'ms',APPEND:'ap'}
+            const mode=modes[difficulty]
+            if(!mode||!/^\d+$/.test(chart)||!env.SONOLUS_ASSETS_BUCKET)return message(400,'Select an official chart.')
+            const catalogUrl=new URL('/api/songs',url.origin)
+            catalogUrl.searchParams.set('kind','official')
+            catalogUrl.searchParams.set('row','2')
+            catalogUrl.searchParams.set('id',chart)
+            const response=await songRoute(catalogUrl,env.SONOLUS_ASSETS_BUCKET)
+            if(!response.ok)return message(404,'Chart unavailable.')
+            const song=await response.json<Record<string,string>>()
+            const rating=Number(song[mode+'Ranked']),noteCount=Number(song[mode+'TotalNoteCount'])
+            if(!song[mode+'PlayLevel'])return message(400,'Difficulty unavailable.')
             const playedAt=Date.parse(b.playedAt||new Date().toISOString())
             if(!chart||chart.length>512||!['EASY','NORMAL','HARD','EXPERT','MASTER','APPEND'].includes(difficulty)||!Number.isFinite(rating)||rating<=0||rating>60||![noteCount,combo,great,good,bad,miss].every(n=>Number.isSafeInteger(n)&&n>=0)||noteCount<1||noteCount>100000||combo>noteCount||great+good+bad+miss>noteCount||!Number.isFinite(playedAt)||playedAt>Date.now()+60000)return message(400,'Invalid score values.')
             const result=calculatePP({rating,noteCount,combo,great,good,bad,miss,difficulty})
-            const id=crypto.randomUUID(),score={id,chart,difficulty,rating,noteCount,combo,great,good,bad,miss,perfect:result.perfect,pp:result.pp,playedAt,comment:String(b.comment||'').slice(0,1000),source:'manual'}
+            const id=crypto.randomUUID(),score={id,chart,title:song.displayTitle||chart,difficulty,rating,noteCount,combo,great,good,bad,miss,perfect:result.perfect,pp:result.pp,playedAt,comment:String(b.comment||'').slice(0,1000),source:'manual'}
             await bucket.put(prefix+id+'.json',JSON.stringify(score))
             return json(score,201)
         }
