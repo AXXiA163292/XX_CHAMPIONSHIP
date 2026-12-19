@@ -3,7 +3,7 @@ import {attachRoundReplay,type RoundReplay} from './live-replays.ts'
 import {canWatchLive,requestReplayMode,type LiveSession} from './live-session.ts'
 import {applyStudioAction,positionAt,updateTimeline,type StudioAction,type LiveTimeline} from './live-timeline.ts'
 export type BroadcastState={session:LiveSession;timeline:LiveTimeline;revision:number;replays?:Record<string,RoundReplay>;roundChart?:ChampionshipChart;roundEndsAt?:number;sceneStartedAt?:number;priorPoints?:Record<string,number>}
-export type BroadcastCommand={type:'studio';action:StudioAction}|{type:'replay'}|{type:'playback';playing?:boolean;positionMs?:number}|{type:'advance'}
+export type BroadcastCommand={type:'studio';action:StudioAction}|{type:'replay'}|{type:'playback';playing?:boolean;positionMs?:number}|{type:'advance'}|{type:'next-round';next:BroadcastState}
 export interface BroadcastStorage {
  get<T>(key:string):Promise<T|undefined>
  put<T>(key:string,value:T):Promise<void>
@@ -35,6 +35,14 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  let {session,timeline}=state
  switch(command.type){
  case 'studio':session=applyStudioAction(session,actor,command.action);break
+ case 'next-round': {
+ if(actor!==session.host||!['results','standings','intermission'].includes(session.scene))throw Error('Round not finished')
+ const next=command.next
+ if(next.session.edition!==session.edition||next.session.stage!==session.stage||next.session.group!==session.group||next.session.host!==session.host||next.session.test!==session.test)throw Error('Invalid next round')
+ const priorPoints=Object.fromEntries(session.handles.map(h=>[h,(state.priorPoints?.[h]??0)+(state.replays?.[h]?.score.pp??0)]))
+ const updated={...next,priorPoints,revision:revision+1,session:{...next.session,automatic:session.automatic,musicVolume:session.musicVolume,mode:session.mode}}
+ await tx.put(key,updated);return updated
+ }
  case 'advance': {
  if(actor!==session.host||!session.automatic||session.mode!=='replay')throw Error('Automatic replay advance unavailable')
  const elapsed=now-(state.sceneStartedAt??now)
