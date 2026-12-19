@@ -34,7 +34,7 @@ export function bestRankedImports(rows:Record<string,unknown>[],official:Catalog
             }
         }
         const chart=item?(item.kind==='custom'?'custom:':'')+String(item.song.id):raw,kind=item?.kind||(/^https?:\/\/untitledcharts\.com(?:\/|$)/i.test(address)?'custom':'official')
-        const currentRating=Number(item?.song[d+'Ranked']||item?.song[d+'Constant']||item?.song[d+'PlayLevel']||rating)
+        const currentRating=Number(item?.song[d+'Ranked']||(kind==='official'&&item?.song[d+'Constant'])||item?.song[d+'PlayLevel']||rating)
         const currentPP=calculatePP({rating:currentRating,noteCount:nc,perfect,great,good,bad:0,miss,combo,difficulty}).pp
         const score:ImportScore={chart,kind,chartUrl:kind==='custom'?link:undefined,difficulty,title:String(item?.song.displayTitle||r.title||chart),jacketUrl:String(item?.song.jacketUrl||r.jacket_url||''),level:Number(r.play_level||item?.song[d+'PlayLevel']||rating),rating:currentRating,noteCount:nc,perfect,great,good,bad:0,miss,combo,pp:currentPP,grade:String(r.grade||''),playedAt,source:'ranked',comment:''}
         const key=chart+':'+difficulty,old=best.get(key)
@@ -188,7 +188,7 @@ export function scoreFromReplay(song:Catalog,d:string,replay:Record<string,unkno
     if(!difficulty||!result||speed!==1)return null
     if(['perfect','great','good','miss','combo','totalCount'].some(k=>result[k]==null))return null
     const perfect=Number(result.perfect),great=Number(result.great),good=Number(result.good),miss=Number(result.miss),combo=Number(result.combo),noteCount=Number(result.totalCount)
-    const rating=Number(song[d+'Ranked']||song[d+'Constant']||song[d+'PlayLevel']),level=Number(song[d+'PlayLevel'])
+    const rating=Number(song[d+'Ranked']||song[d+'PlayLevel']),level=Number(song[d+'PlayLevel'])
     let playedAt=Number(payload.saveTime??payload.startTime)
     if(playedAt>0&&playedAt<1e12)playedAt*=1000
     const grade=String(result.grade||'')

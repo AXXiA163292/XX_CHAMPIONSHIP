@@ -19,3 +19,9 @@ assert.equal(detailAt(judgmentRows[0]).msRanked,'32.8');
 assert.equal(detailAt(judgmentRows[1]).msRanked,'32.4');
 assert.equal(detailAt(judgmentRows[2]).msJudgment_en,undefined);
 console.log('Custom Judgement_en source, starred tiers, legacy fallback and stale-tier protection: PASS');
+const {rankedCustomOnly}=await import('../src/songs.ts')
+const cached=rankedCustomOnly({id:'60010',msRankedEligible:'true',msPlayLevel:'32',msJudgment_en:'Top*',msConstant:'99',msIsPlus:'true'})
+assert.equal(cached.msRanked,'33.3')
+assert.equal(cached.msConstant,undefined)
+assert.equal(rankedCustomOnly({...cached,msPrivacy:'Unlisted'}),null)
+assert.equal(rankedCustomOnly({...cached,id:'W27001',msPrivacy:'Unlisted'}).msRanked,'33.3')

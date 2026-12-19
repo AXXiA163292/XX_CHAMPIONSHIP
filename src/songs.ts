@@ -9,7 +9,7 @@ const summary = new Set([
     'id','displayTitle','title_en','title_jp','romanizedTitle','translatedTitle','jacketUrl',
     'displayCreatorArtist','displayArranger','fandomUrl','musicVocalIds','unit','type','bpm','gameLength','publishedAt','releasedAt',
     ...['jp','en','tc','kr','cn'].flatMap(region => ['publishedAt_','apRelease_'].map(k => k + region)),
-    ...modes.flatMap(d => ['PlayLevel','TotalNoteCount','IsPlus','Privacy','StaffPick','Charters','PublishedAt','Judgment_en','Judgment','Elements_en','Elements','Constant','RankedEligible','LevelLink','LevelLinkSbuga'].map(k => d+k)),
+    ...modes.flatMap(d => ['PlayLevel','TotalNoteCount','IsPlus','Privacy','StaffPick','Charters','PublishedAt','Judgment_en','Judgment','Elements_en','Elements','Constant','Ranked','RankedEligible','LevelLink','LevelLinkSbuga'].map(k => d+k)),
 ])
 
 const summaryField = (name:string) => summary.has(name) || isSongTitleField(name) || /^(?:v\d+(?:singers|musicVocalType|version|label|url)|vocalists|singers)$/i.test(name)
@@ -424,6 +424,7 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
         const id=get('id'),privacy=get('privacy'),desc=get('description')
         const item=groups.get(id)
         if(get('ranked').toLowerCase()!=='true')continue
+        if(!/^[WPSFU]\d{2}/i.test(id)&&/^(unlisted|private)$/i.test(privacy))continue
         if(!item||!get('serverId')||get('serverId')==='-'||
             /^\s*\[?archived/i.test(desc)||/custom tags:.*\barchive(?:d)?\b/i.test(desc))continue
         const mode=[get('difficultyOverride'),get('difficulty'),desc.match(/(?:^|\n)\s*Difficulty\s*[•:]\s*(\w+)/i)?.[1],
@@ -481,7 +482,15 @@ function clearCustomDifficulty(item:Record<string,string|number>,d:string){
 // have no verifiable eligibility and must not expose unranked difficulty data.
 export function rankedCustomOnly<T extends Record<string,string|number>>(item:T):T|null {
     const clean={...item}
-    for(const d of modes)if(clean[d+'RankedEligible']!=='true'||!(Number(clean[d+'PlayLevel'])>0))clearCustomDifficulty(clean,d)
+    for(const d of modes){
+        delete clean[d+'Constant']
+        const hidden=!/^[WPSFU]\d{2}/i.test(String(clean.id))&&/^(unlisted|private)$/i.test(String(clean[d+'Privacy']||'').trim())
+        if(hidden||clean[d+'RankedEligible']!=='true'||!(Number(clean[d+'PlayLevel'])>0)){clearCustomDifficulty(clean,d);continue}
+        if(!clean[d+'Ranked']&&(d==='hr'||d==='ex'||d==='ms'||d==='ap')){
+            const level=Number(clean[d+'PlayLevel']),plus=/^(true|1)$/i.test(String(clean[d+'IsPlus']))
+            Object.assign(clean,{[d+'Ranked']:String(judgmentConstant(level,String(clean[d+'Judgment_en']||''),d,plus)??level+(plus?0.5:0))})
+        }
+    }
     return modes.some(d=>clean[d+'RankedEligible']==='true'&&Number(clean[d+'PlayLevel'])>0)?clean:null
 }
 

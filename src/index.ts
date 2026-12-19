@@ -1498,7 +1498,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             const response=await songRoute(catalogUrl,env.SONOLUS_ASSETS_BUCKET,id=>released.has(id.slice(0,3).toUpperCase()))
             if(!response.ok)return message(404,'Chart unavailable.')
             const song=await response.json<Record<string,string>>()
-            const rating=Number(song[mode+'Ranked']||song[mode+'Constant']||song[mode+'PlayLevel']),noteCount=Number(song[mode+'TotalNoteCount'])
+            const rating=Number(song[mode+'Ranked']||(!custom&&song[mode+'Constant'])||song[mode+'PlayLevel']),noteCount=Number(song[mode+'TotalNoteCount'])
             if(!song[mode+'PlayLevel'])return message(400,'Difficulty unavailable.')
             const playedAt=Date.parse(b.playedAt||new Date().toISOString())
             if(!chart||chart.length>512||!['EASY','NORMAL','HARD','EXPERT','MASTER','APPEND'].includes(difficulty)||!Number.isFinite(rating)||rating<=0||rating>60||![noteCount,combo,great,good,bad,miss].every(n=>Number.isSafeInteger(n)&&n>=0)||noteCount<1||noteCount>100000||combo>noteCount||great+good+bad+miss>noteCount||!Number.isFinite(playedAt)||playedAt>Date.now()+60000)return message(400,'Invalid score values.')
@@ -1526,7 +1526,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                     const song=lookup.get(String(score.chart)),d=Object.keys(importDifficulties).find(k=>importDifficulties[k]===score.difficulty)
                     if(String(score.chart).startsWith('custom:')&&catalogs[1].length&&(!song||!d||Number(song[d+'TotalNoteCount'])!==Number(score.noteCount)||Boolean(score.chartUrl)&&normalizedLink(score.chartUrl)!==normalizedLink(song[d+'LevelLink'])||!/^https:\/\/untitledcharts\.com\/(?:sonolus\/)?levels\//i.test(String(song[d+'LevelLink']||'')))){score.invalidChart=true;continue}
                     if(score.source!=='ranked'||!song||!d)continue
-                    const rating=Number(song[d+'Ranked']||song[d+'Constant']||song[d+'PlayLevel'])
+                    const rating=Number(song[d+'Ranked']||(!String(score.chart).startsWith('custom:')&&song[d+'Constant'])||song[d+'PlayLevel'])
                     if(!Number.isFinite(rating)||rating<=0||rating>60)continue
                     const result=calculatePP({rating,noteCount:Number(score.noteCount),perfect:Number(score.perfect),great:Number(score.great),good:Number(score.good),bad:Number(score.bad||0),miss:Number(score.miss),combo:Number(score.combo),difficulty:String(score.difficulty),speed:Number(score.speed??1)})
                     score.rating=rating;score.pp=result.pp

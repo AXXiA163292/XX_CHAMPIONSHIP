@@ -36,7 +36,7 @@ window.xxMountPersonalReplay=function(host,id){
    const [runtime,files]=await Promise.all([import('/watch-runtime/index.js'),fetch('/api/user/scores?id='+encodeURIComponent(id)+'&replay=manifest',{signal:abort.signal}).then(async r=>{if(!r.ok)throw Error('Replay unavailable');return r.json()})])
    if(disposed||token!==generation)return
    if(!files.replay?.data||!files.replay?.configuration)throw Error('Recorded gameplay unavailable')
-   const mounted=await runtime.mountWatchPreview(stage,files,{controls:false,settings:false,maxPixelRatio:2,locale:'en',overrideReplayOptions:false,onProgress:value=>{if(!disposed&&token===generation)status.textContent='Loading replay · '+Math.round(value*100)+'%'}})
+   const mounted=await runtime.mountWatchPreview(stage,files,{controls:false,settings:false,maxPixelRatio:2,locale:'en',tapIndicators:{size:1.3,opacity:0.9},overrideReplayOptions:false,onProgress:value=>{if(!disposed&&token===generation)status.textContent='Loading replay · '+Math.round(value*100)+'%'}})
    if(disposed||token!==generation){mounted.dispose();return}
    player=mounted;if(!player.isReplay){player.dispose();player=null;throw Error('Recorded gameplay unavailable')}
    watchPlayers.add(player);for(const event of ['play','pause','ended','timeupdate','seeked'])player.addEventListener(event,update)

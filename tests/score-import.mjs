@@ -9,19 +9,20 @@ const date=Date.UTC(2026,1,1,12)
 const row={chart_key:'https://sonolus.sbuga.com::music-17-2-master',title:'Example',difficulty:'MASTER',pp:200,played_at:date,base_constant:31.2,play_level:31,total_count:1200,perfect:1190,great:8,good:1,miss:1,combo:800,grade:'P'}
 const rows=bestRankedImports([row,{...row,chart_key:'https://sonolus.sekai.best::music-17-master',pp:300,played_at:date+1000},{...row,chart_key:'https://untitledcharts.com::'+name.toLowerCase(),pp:250},{...row,chart_key:'bad',perfect:null}],official,[song])
 assert.equal(rows.length,2)
-assert.equal(rows[0].chart,'17');assert.equal(rows[0].pp,300);assert.equal(rows[0].playedAt,date+1000)
+assert.equal(rows[0].chart,'custom:60017');assert.ok(rows[0].pp>rows[1].pp);rows.reverse();assert.equal(rows[0].chart,'17');assert.equal(rows[0].rating,31);assert.equal(rows[0].playedAt,date+1000)
 assert.equal(rows[0].combo,800);assert.equal(rows[1].chart,'custom:60017');assert.equal(rows[1].source,'ranked')
-const records=new Map(),bucket={get:async k=>records.has(k)?{json:async()=>JSON.parse(records.get(k))}:null,put:async(k,v)=>records.set(k,v)}
+const records=new Map(),bucket={list:async({prefix})=>({objects:[...records.keys()].filter(k=>k.startsWith(prefix)).map(key=>({key})),truncated:false}),get:async k=>records.has(k)?{json:async()=>JSON.parse(records.get(k))}:null,put:async(k,v)=>records.set(k,v)}
 assert.equal(await saveImportedScore(bucket,'163292',rows[0]),'added')
 assert.equal(await saveImportedScore(bucket,'163292',rows[0]),'unchanged')
-assert.equal(await saveImportedScore(bucket,'163292',{...rows[0],pp:400}),'updated')
+assert.equal(await saveImportedScore(bucket,'163292',{...rows[0],pp:rows[0].pp+1}),'updated')
 assert.equal(records.size,1)
 assert.equal(await saveImportedScore(bucket,'2',rows[0]),'added')
 assert.equal(records.size,2)
 const replay={name:name+'-97842',authorUser:{handle:'163292'},data:{url:'https://cdn.untitledcharts.com/replay-data'}}
 const payload={saveTime:date/1000,result:{grade:'pass',perfect:1190,great:7,good:2,miss:1,combo:800,totalCount:1200}}
-const score=scoreFromReplay(song,'ms',replay,payload,1.1)
-assert.equal(score.playedAt,date);assert.equal(score.combo,800);assert.equal(score.source,'sonolus');assert.equal(score.rating,32.5);assert.equal(score.speed,1.1)
+assert.equal(scoreFromReplay(song,'ms',replay,payload,1.1),null)
+const score=scoreFromReplay(song,'ms',replay,payload,1)
+assert.equal(score.playedAt,date);assert.equal(score.combo,800);assert.equal(score.source,'sonolus');assert.equal(score.rating,32.5);assert.equal(score.speed,1)
 assert.equal(score.replayUrl,'https://untitledcharts.com/replays/'+replay.name)
 assert.equal(await saveImportedScore(bucket,'163292',score),'added')
 assert.equal(await saveImportedScore(bucket,'163292',{...score,pp:score.pp-1,playedAt:date+1000}),'updated')
@@ -32,7 +33,7 @@ globalThis.fetch=async input=>{
  const u=new URL(input);requests.push(u.href)
  if(u.pathname.endsWith('/records/list')){
   const page=Number(u.searchParams.get('page'))
-  return Response.json({pageCount:6,records:page===5?[{name:replay.name,player:'Same display name',playerUser:{handle:'163292'},value:'P | 123 | 1.1x'}]:[{name:'other',player:'Same display name',playerUser:{handle:'1'},value:'AP | 1000000'}]})
+  return Response.json({pageCount:6,records:page===5?[{name:replay.name,player:'Same display name',playerUser:{handle:'163292'},value:'P | 123 | 1.00x'}]:[{name:'other',player:'Same display name',playerUser:{handle:'1'},value:'AP | 1000000'}]})
  }
  if(u.pathname.endsWith('/records/'+replay.name))return Response.json({replays:[replay]})
  if(u.pathname==='/replay-data')return new Response(gzipSync(JSON.stringify(payload)))

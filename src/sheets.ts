@@ -281,7 +281,7 @@ function parseCustomRows(values: string[][]): Row[] {
     const rankedIndex = col('ranked')
     const playLevelIndex = col('playlevel')
     const difficultyIndex = col('difficulty')
-    const tierIndex = col('tier')
+    const tierIndexes = ['judgement_en', 'judgment_en', 'tier'].map(col).filter(i => i >= 0)
     const plusIndex = col('isplus')
 
     return values
@@ -297,7 +297,7 @@ function parseCustomRows(values: string[][]): Row[] {
                 ? normalizeId(cells[playLevelIndex]) : '',
             difficulty: difficultyIndex >= 0
                 ? normalizeId(cells[difficultyIndex]) : '',
-            tier: normalizeId(cells[tierIndex]).replace(/\*/g, '').trim(),
+            tier: tierIndexes.map(i => normalizeId(cells[i]).replace(/\*/g, '').trim()).find(t => t && !/^(?:-|N\/A|#.*)$/i.test(t)) || '',
             isPlus: /^(true|1)$/i.test(normalizeId(cells[plusIndex])),
         }))
         .filter(row => row.id && row.input)
