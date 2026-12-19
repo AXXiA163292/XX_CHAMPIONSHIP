@@ -1910,7 +1910,9 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         if (path === '/api/live/state') {
             const id=url.searchParams.get('id')||''
             if(!/^[a-zA-Z0-9_-]{1,100}$/.test(id))return message(400,'Invalid broadcast ID.')
-            const actor=(await sessionOf(req,env))?.user.handle
+            const websiteUser=await discordWebsiteSession(req,env)
+            if(!['GET','HEAD'].includes(req.method)&&websiteUser&&req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
+            const actor=websiteUser?.handle??(await sessionOf(req,env))?.user.handle
             const stub=env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('live:'+id))
             if(req.method==='GET'){
                 const state=await stub.liveRead(actor)
