@@ -1,9 +1,9 @@
 import type {ChampionshipChart} from './championship.ts'
 import {attachRoundReplay,type RoundReplay} from './live-replays.ts'
 import {canWatchLive,requestReplayMode,type LiveSession} from './live-session.ts'
-import {applyStudioAction,updateTimeline,type StudioAction,type LiveTimeline} from './live-timeline.ts'
-export type BroadcastState={session:LiveSession;timeline:LiveTimeline;revision:number;replays?:Record<string,RoundReplay>;roundChart?:ChampionshipChart;roundEndsAt?:number}
-export type BroadcastCommand={type:'studio';action:StudioAction}|{type:'replay'}|{type:'playback';playing?:boolean;positionMs?:number}
+import {applyStudioAction,positionAt,updateTimeline,type StudioAction,type LiveTimeline} from './live-timeline.ts'
+export type BroadcastState={session:LiveSession;timeline:LiveTimeline;revision:number;replays?:Record<string,RoundReplay>;roundChart?:ChampionshipChart;roundEndsAt?:number;sceneStartedAt?:number}
+export type BroadcastCommand={type:'studio';action:StudioAction}|{type:'replay'}|{type:'playback';playing?:boolean;positionMs?:number}|{type:'advance'}
 export interface BroadcastStorage {
  get<T>(key:string):Promise<T|undefined>
  put<T>(key:string,value:T):Promise<void>
@@ -12,7 +12,7 @@ export interface BroadcastStorage {
 const key='broadcast'
 export function initialBroadcast(session:LiveSession,durationMs:number,now:number):BroadcastState{
  if(!Number.isFinite(durationMs)||durationMs<=0||!Number.isFinite(now))throw Error('Invalid timeline')
- return {session,revision:0,timeline:{revision:0,anchorMs:now,positionMs:0,playing:false,durationMs}}
+ return {session,sceneStartedAt:now,revision:0,timeline:{revision:0,anchorMs:now,positionMs:0,playing:false,durationMs}}
 }
 export async function initializeBroadcast(storage:BroadcastStorage,state:BroadcastState,actor:string){
  if(actor!==state.session.host)throw Error('Host only')
@@ -35,6 +35,16 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  let {session,timeline}=state
  switch(command.type){
  case 'studio':session=applyStudioAction(session,actor,command.action);break
+ case 'advance': {
+ if(actor!==session.host||!session.automatic||session.mode!=='replay')throw Error('Automatic replay advance unavailable')
+ const elapsed=now-(state.sceneStartedAt??now)
+ if(session.scene==='new-music'&&elapsed>=15000&&session.slots.length){session=applyStudioAction(session,actor,{type:'scene',scene:'gameplay'});timeline=updateTimeline(timeline,now,{playing:true,positionMs:0})}
+ else if(session.scene==='gameplay'&&timeline.playing&&positionAt(timeline,now)>=timeline.durationMs)session=applyStudioAction(session,actor,{type:'scene',scene:'results'})
+ else if(session.scene==='results'&&elapsed>=15000)session=applyStudioAction(session,actor,{type:'scene',scene:'standings'})
+ else if(session.scene==='standings'&&elapsed>=15000)session=applyStudioAction(session,actor,{type:'scene',scene:'intermission'})
+ else throw Error('Not ready to advance')
+ break
+ }
  case 'replay':session=requestReplayMode(session,actor,now);break
  case 'playback':
  if(actor!==session.host)throw Error('Host only')
@@ -43,7 +53,7 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  default:throw Error('Unknown command')
  }
  if(session.scene!=='gameplay'&&timeline.playing)timeline=updateTimeline(timeline,now,{playing:false})
- const next={...state,session,timeline,revision:revision+1}
+ const next={...state,session,timeline,sceneStartedAt:session.scene===state.session.scene?state.sceneStartedAt:now,revision:revision+1}
  await tx.put(key,next)
  return next
  })
