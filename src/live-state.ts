@@ -73,7 +73,7 @@ export async function persistRoundReplay(storage:BroadcastStorage,actor:string,r
 
 export function broadcastResults(state:BroadcastState){
  if(!['results','standings','intermission'].includes(state.session.scene))return []
- return Object.values(state.replays??{}).map(({handle,score})=>({handle,pp:score.pp,perfect:score.perfect,great:score.great,good:score.good,bad:score.bad,miss:score.miss,combo:score.combo,grade:score.grade})).sort((a,b)=>b.pp-a.pp||b.perfect-a.perfect||b.combo-a.combo)
+ return Object.values(state.replays??{}).map(({handle,score})=>({handle,pp:score.pp,perfect:score.perfect,great:score.great,good:score.good,bad:score.bad,miss:score.miss,combo:score.combo,grade:score.grade})).sort((a,b)=>b.pp-a.pp||Number(b.perfect)-Number(a.perfect)||Number(b.combo)-Number(a.combo))
 }
 
 export function broadcastMusic(state:BroadcastState){
