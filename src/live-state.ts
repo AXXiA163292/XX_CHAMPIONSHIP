@@ -1,9 +1,9 @@
 import type {ChampionshipChart} from './championship.ts'
 import {attachRoundReplay,type RoundReplay} from './live-replays.ts'
-import {canWatchLive,requestReplayMode,type LiveSession} from './live-session.ts'
+import {canWatchLive,registerLiveSource,unregisterLiveSource,requestReplayMode,type LiveSession} from './live-session.ts'
 import {applyStudioAction,positionAt,updateTimeline,type StudioAction,type LiveTimeline} from './live-timeline.ts'
 export type BroadcastState={session:LiveSession;timeline:LiveTimeline;revision:number;replays?:Record<string,RoundReplay>;roundChart?:ChampionshipChart;roundEndsAt?:number;sceneStartedAt?:number;priorPoints?:Record<string,number>}
-export type BroadcastCommand={type:'studio';action:StudioAction}|{type:'replay'}|{type:'playback';playing?:boolean;positionMs?:number}|{type:'duration';durationMs:number}|{type:'advance'}|{type:'next-round';next:BroadcastState}
+export type BroadcastCommand={type:'studio';action:StudioAction}|{type:'replay'}|{type:'capture';id:string;kind:'screen'|'handcam'}|{type:'disconnect-capture';id:string}|{type:'playback';playing?:boolean;positionMs?:number}|{type:'duration';durationMs:number}|{type:'advance'}|{type:'next-round';next:BroadcastState}
 export interface BroadcastStorage {
  get<T>(key:string):Promise<T|undefined>
  put<T>(key:string,value:T):Promise<void>
@@ -56,6 +56,8 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  else throw Error('Not ready to advance')
  break
  }
+ case 'capture':session=registerLiveSource(session,actor,command.id,command.kind,now);break
+ case 'disconnect-capture':session=unregisterLiveSource(session,actor,command.id);break
  case 'replay':session=requestReplayMode(session,actor,now);break
  case 'playback':
  if(actor!==session.host)throw Error('Host only')
