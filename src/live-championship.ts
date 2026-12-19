@@ -14,6 +14,7 @@ export function championshipLiveRound(edition:ChampionshipEdition,stage:LiveStag
  if(!chart)throw Error('Unknown round chart')
  const handles=test?testHandles:edition.participants.filter(p=>stage==='group'?p.groupId===group:p.finalsBracket===stage).map(p=>p.handle)
  const session=createLiveSession({edition:edition.code,stage,group:stage==='group'?group:undefined,test,public:!test&&(stage!=='group'||groups.at(-1)?.id===group),handles,host,startsAt,round:(stage==='group'?'G':'F')+(roundIndex+1)})
+ session.displayNames=Object.fromEntries(handles.map(handle=>[handle,edition.participants.find(p=>p.handle===handle)?.displayName||handle]))
  return {session,chart,endsAt}
 }
 export function liveStandings(edition:ChampionshipEdition,handles:string[],group:string){
