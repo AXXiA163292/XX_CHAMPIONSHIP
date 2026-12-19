@@ -364,7 +364,7 @@ export async function buildCatalog(){
         if(!item)continue
         if(i+2>=directorySize/8)throw Error('Catalog directory full')
         const detail=record(names,row,false,true)
-        index.push({...item,...dates.get(item.id),id:item.id,row:i+2})
+        index.push({...item,...dates.get(item.id),...notes.get(item.id),id:item.id,row:i+2})
         chunks[i+2]=encoder.encode(JSON.stringify({...detail,...dates.get(item.id),...notes.get(item.id),...patterns(detail||item)}))
     }
     // Fandom entries without an assigned game ID are upcoming songs.
