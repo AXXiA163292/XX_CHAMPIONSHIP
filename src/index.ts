@@ -1,7 +1,7 @@
 import {collectRoundReplay} from './live-replays.ts'
 import {livePage} from './live-page.ts'
 import {championshipLiveRound} from './live-championship.ts'
-import {initialBroadcast,type BroadcastCommand} from './live-state.ts'
+import {initialBroadcast,type BroadcastState,type BroadcastCommand} from './live-state.ts'
 import type {LiveStage} from './live-session.ts'
 import {chartRating,ratingIndex} from './chart-ratings.ts'
 import { readRatingComparison, listRatingComparisonUsers } from './rating-comparison.ts'
@@ -1922,7 +1922,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const actor=websiteUser?.handle??(await sessionOf(req,env))?.user.handle
             const stub=env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('live:'+id))
             if(req.method==='GET'&&url.searchParams.has('replay')){
-                const state=await stub.liveRead(actor)
+                const state=await stub.liveRead(actor) as unknown as BroadcastState|null
                 const handle=url.searchParams.get('handle')||''
                 if(!state||state.session.scene!=='gameplay'||state.session.mode!=='replay'||!state.session.slots.includes('replay:'+handle))return message(404,'Replay unavailable.')
                 const replay=state.replays?.[handle]
@@ -1930,7 +1930,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 return replayRoute(url,replay.score.replayUrl)
             }
             if(req.method==='GET'){
-                const state=await stub.liveRead(actor)
+                const state=await stub.liveRead(actor) as unknown as BroadcastState|null
                 if(!state)return message(404,'Broadcast unavailable.')
                 if(actor===state.session.host)return json({state,serverTime:Date.now()})
                 const {roundChart,replays,...visible}=state
@@ -1953,7 +1953,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 if(actor!==TOURNAMENT_HOST_HANDLE)return message(403,'Host only.')
                 try{
                     const b=await req.json<{handle:string;page?:number}>()
-                    const state=await stub.liveRead(actor)
+                    const state=await stub.liveRead(actor) as unknown as BroadcastState|null
                     if(!state||!state.roundChart||state.roundEndsAt===undefined||state.session.mode!=='replay'||!state.session.handles.includes(b.handle)||state.session.scene==='gameplay')return message(400,'Replay collection unavailable.')
                     const chart=state.roundChart
                     const d=Object.keys(importDifficulties).find(k=>importDifficulties[k]===String(chart.difficulty).toUpperCase())
