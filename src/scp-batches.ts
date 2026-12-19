@@ -56,7 +56,7 @@ async function* scpBatches(file,maxItems=100,resumeAt=0){
     if(entry&&!chosen.has(entry)&&entry.raw<=16*MiB&&entry.size<=17*MiB)refs.add(entry);
    }
    const extra=Array.from(refs).reduce((sum,e)=>sum+e.size,0);
-   if(batch.length&&size+extra>4*MiB)break;
+   if(batch.length&&size+extra>16*MiB)break;
    size+=extra;batch.push(item);for(const entry of refs)chosen.add(entry);
   }
   const bytes=encoder.encode(JSON.stringify({pageCount:1,items:batch}));
