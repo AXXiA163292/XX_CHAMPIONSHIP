@@ -316,7 +316,7 @@ function filter(){
   if(q&&!Number.isFinite(window.xxSongSearch.score(s.searchIndex,q))||$('Unit').value&&s.unit!==$('Unit').value||$('Type').value&&s.type!==$('Type').value)continue
   const ds=diffs(s).filter(d=>{
    const n=+s[d+'PlayLevel']
-   if(diff&&diff!==d||n<min||n>max||tier&&tier!==judgementKey(s[d+'Judgment_en']||s[d+'Judgment']))return false
+   if(diff&&diff!==d||n<min||n>max||tier&&tier!==(judgementKey(s[d+'Judgment_en']||s[d+'Judgment'])||'none'))return false
    if(staff&&!yes(s[d+'StaffPick']))return false
    if(status&&!matchesClearStatus(status,progressBySong.get(String(s.id))?.[d]))return false
    return !charter||fold(s[d+'Charters']).includes(charter)
@@ -389,7 +389,7 @@ async function browse(next){
   for(const s of songs)s.searchIndex=window.xxSongSearch.index(s,[artist(s),s.unit,vocalists(s)])
   for(const k of ['Unit','Type','Tier']){
    const values=[...new Set(songs.flatMap(s=>k==='Tier'?diffs(s).map(d=>s[d+'Judgment_en']||s[d+'Judgment']):[s[k.toLowerCase()]]).filter(Boolean))].sort()
-   select($(k),[['','All'],...(k==='Tier'?judgementOptions():values.map(v=>[v,v]))]);$(k).parentNode.classList.toggle('hidden',!values.length)
+   select($(k),[['','All'],...(k==='Tier'?[...judgementOptions(),['none','None']]:values.map(v=>[v,v]))]);$(k).parentNode.classList.toggle('hidden',k!=='Tier'&&!values.length)
   }
   $('Charter').parentNode.classList.toggle('hidden',kind!=='custom')
   $('Region').parentNode.classList.toggle('hidden',kind==='custom')
