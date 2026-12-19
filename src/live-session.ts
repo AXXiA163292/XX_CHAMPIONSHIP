@@ -34,3 +34,16 @@ export function selectLiveSlots(s:LiveSession, ids:string[]):LiveSession {
 export function liveArchiveKey(s:LiveSession, handle:string):string {
   return ['xx-live',s.test?'test':'official',s.edition,s.stage,s.group??'',s.round,handle].map(encodeURIComponent).join('/')
 }
+
+export function registerLiveSource(s:LiveSession,handle:string,id:string,kind:'screen'|'handcam',now:number):LiveSession{
+ if(!canJoinLive(s,handle,now)||s.stage==='group'||s.mode!=='live'||!['countdown','new-music','gameplay'].includes(s.scene))throw Error('Live capture unavailable')
+ if(!/^[a-zA-Z0-9_-]{1,80}$/.test(id)||!['screen','handcam'].includes(kind))throw Error('Invalid capture source')
+ const key='capture:'+handle+':'+id
+ const previous=s.sources.find(x=>x.handle===handle)
+ const source:LiveSource={id:key,handle,kind,volume:previous?.volume??1,muted:previous?.muted??false,offsetMs:previous?.offsetMs??0}
+ return {...s,sources:[...s.sources.filter(x=>x.handle!==handle),source],slots:s.slots.map(x=>x===previous?.id?key:x)}
+}
+export function unregisterLiveSource(s:LiveSession,handle:string,id:string):LiveSession{
+ const key='capture:'+handle+':'+id
+ return {...s,sources:s.sources.filter(x=>x.id!==key||x.handle!==handle),slots:s.slots.filter(x=>x!==key)}
+}
