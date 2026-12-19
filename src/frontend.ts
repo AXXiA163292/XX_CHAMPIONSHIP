@@ -2731,28 +2731,31 @@ async function showPublicPlayer(handle){
  try{
   const data=await api(url);
   if(!view.isConnected||!dialog.open)return;
-  view.replaceChildren(make('h2','',data.displayName+' #'+handle));
-  if(data.ranked)view.append(make('p','', 'Ranked Match · #'+data.ranked.rank+' · '+intText(data.ranked.index)+' !NDEX'));
-  const best=make('section',''),songs=make('section','');view.append(best,songs);
+  const profile=make('section','panel home-profile'),main=make('div','form-actions profile-main'),name=make('div','profile-name-wrap');
+  if(data.avatar){const wrap=make('div','profile-avatar-wrap'),img=make('img');img.src=data.avatar;img.alt='';img.style.cssText='width:72px;height:72px;object-fit:cover;border-radius:50%';wrap.append(img);main.append(wrap);}
+  name.append(make('h2','',data.displayName),make('p','','#'+handle));main.append(name);profile.append(main);view.replaceChildren(profile);
+  if(data.ranked){const rank=make('section','panel');rank.append(make('h3','','Ranked Match'),make('p','','#'+data.ranked.rank+' · '+intText(data.ranked.index)+' !NDEX'));view.append(rank);}
+  const best=make('section','panel');view.append(best);best.textContent='Loading B39…';
   await sorterLoad('all');
-  if(data.favorites){
-   const list=make('ol','');songs.append(make('h3','','Favorite songs'),list);
-   for(const key of sorterNormalizeRanks(data.favorites)){
-    const song=sorterCatalog.get(key)?.song;if(song)list.append(make('li','',song.displayTitle));
-   }
-   if(!list.children.length)songs.append(make('p','','No ranked favorites yet.'));
+  if(!view.isConnected||!dialog.open)return;
+  if(data.favorites||data.songTiers){
+   const ranked=sorterNormalizeRanks(data.favorites||[]),assignments=sorterNormalizeAssignments(data.songTiers||{}),songs=make('section','panel'),list=make('div','public-favorite-grid');
+   list.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px';
+   const keys=sorterUnique([...ranked,...Array.from(sorterCatalog.keys()).filter(k=>sorterTiers.includes(assignments[sorterIdentity(k)]))].map(sorterCanonicalKey));
+   for(const key of keys){const item=sorterCatalog.get(key);if(!item)continue;const pos=ranked.findIndex(k=>sorterIdentity(k)===sorterIdentity(key));list.append(favoriteCard({key,position:pos<0?null:pos+1},item,assignments[sorterIdentity(key)],false,ranked,assignments));}
+   if(list.children.length){songs.append(make('h2','','Favorite Songs'),list);view.append(songs);}
   }
-  best.textContent='Loading B39…';
   let cursor=null;const records=[];
   do{
    if(!view.isConnected||!dialog.open)return;
    const page=await api(url+'/scores'+(cursor?'?cursor='+encodeURIComponent(cursor):''));
    records.push(...page.scores);cursor=page.cursor;
   }while(cursor);
-  const rows=personalScoreOrder(records,personalScoreCatalogIndex(sorterCatalog.values())).best.slice(0,39);
+  const index=personalScoreCatalogIndex(sorterCatalog.values()),rows=personalScoreOrder(records,index).best.slice(0,39);
   const total=rows.reduce((sum,r,i)=>sum+Number(r.pp)*Math.pow(0.9,i),0);
-  const list=make('ol','');best.replaceChildren(make('h3','','B39 · '+Math.round(total)+'pp'),list);
-  for(const row of rows)list.append(make('li','',row.title+' · '+row.difficulty+' · '+numberText(row.pp,1)+'pp'));
+  if(!rows.length){best.remove();return;}
+  const header=make('div','personal-score-header'),copy=make('div'),value=make('p','',String(Math.round(total)));value.style.cssText='font-size:28px;font-weight:900;margin:0';copy.append(value,make('small','','B39'));header.append(copy);best.replaceChildren(header);
+  for(const [i,row] of rows.entries()){const card=personalScoreRow(row,i+1,index),summary=card.querySelector('summary');if(summary){const readOnly=make('div','personal-result-card');const head=make('div','personal-result-summary');head.append(...summary.childNodes);readOnly.style.cssText=card.style.cssText;readOnly.append(head);best.append(readOnly);}}
  }catch(e){if(!view.children.length)view.textContent='';else view.querySelector('section')?.replaceChildren();view.append(make('p','',e.message||'Profile unavailable.'));}
 }
 if(profilePath())showPublicPlayer(profilePath());
