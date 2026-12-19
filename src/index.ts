@@ -1488,7 +1488,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                 }
             }catch(error){console.warn('Personal ranked constant sync',error)}
         }
-        return json({scores:scores.filter(Boolean),cursor:page.truncated?page.cursor:null})
+        return json({scores:scores.filter(s=>s&&Number(s.speed??1)===1),cursor:page.truncated?page.cursor:null})
     }
     const account=await readPersonalAccount(env,user.handle)
     if(path==='/api/user/avatar'){
