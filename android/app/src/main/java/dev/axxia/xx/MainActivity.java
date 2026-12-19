@@ -9,7 +9,18 @@ public class MainActivity extends Activity {
  private WebView web;
  private static final String HOME="https://xx.axxia163292.workers.dev";
  @Override public void onCreate(Bundle state){
-  super.onCreate(state); web=new WebView(this); setContentView(web);
+  super.onCreate(state); web=new WebView(this);
+  getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
+  getWindow().getDecorView().setSystemUiVisibility(0);
+  android.widget.FrameLayout root=new android.widget.FrameLayout(this);
+  root.addView(web,new android.widget.FrameLayout.LayoutParams(-1,-1));
+  if(android.os.Build.VERSION.SDK_INT>=35){
+   root.setOnApplyWindowInsetsListener((v,insets)->{
+    android.graphics.Insets bars=insets.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout());
+    v.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;
+   });
+  }
+  setContentView(root);root.requestApplyInsets();
   web.getSettings().setJavaScriptEnabled(true); web.getSettings().setDomStorageEnabled(true);
   web.getSettings().setMediaPlaybackRequiresUserGesture(false);
   web.getSettings().setAllowFileAccess(false); web.getSettings().setAllowContentAccess(false);
