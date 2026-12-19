@@ -1975,8 +1975,10 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     const b=await req.json<{revision:number;command:BroadcastCommand}>()
                     if(!Number.isSafeInteger(b.revision)||!b.command)return message(400,'Invalid command.')
                     if(b.command.type!=='replay'&&actor!==TOURNAMENT_HOST_HANDLE)return message(403,'Host only.')
-                    const state=await stub.liveChange(actor,b.revision,b.command)
-                    return json({state,serverTime:Date.now()})
+                    const state=await stub.liveChange(actor,b.revision,b.command) as unknown as BroadcastState
+                    if(actor===state.session.host)return json({state,serverTime:Date.now()})
+                    const {roundChart,replays,...visible}=state
+                    return json({state:{...visible,session:{...visible.session,replayRequests:[]}},serverTime:Date.now()})
                 }catch{return message(409,'Command rejected. Refresh broadcast state.')}
             }
             return message(405,'Method not allowed.')
