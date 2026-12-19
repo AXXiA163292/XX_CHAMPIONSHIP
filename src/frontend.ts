@@ -1277,7 +1277,7 @@ $('personalScpFile').onchange=async function(){
  try{
  var response=await fetch('/api/user/scores?import=scp',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file});
  var result=await response.json();if(!response.ok)throw Error(result.message||result.error||'SCP import failed.');
- if(personalAccount?.handle===viewer){await loadPersonalScores();status.textContent='Import complete · '+result.added+' added · '+result.updated+' updated · '+result.unchanged+' unchanged · '+result.rejected+' rejected';}
+ if(personalAccount?.handle===viewer){await loadPersonalScores();status.textContent='Import complete · '+result.added+' added · '+result.updated+' updated · '+result.unchanged+' unchanged · '+result.rejected+' rejected'+(result.reasons?.length?' · '+result.reasons.join(' | '):'');}
  }catch(e){if(personalAccount?.handle===viewer)status.textContent=e.message||'SCP import failed.';}
  finally{button.disabled=false;}
 };
