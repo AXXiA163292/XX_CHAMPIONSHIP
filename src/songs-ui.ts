@@ -16,7 +16,8 @@ export const songPage = `
 <label class="hidden">Charter<input type="search" id="sbCharter" placeholder="Name or handle"></label>
 <label>Region<select id="sbRegion"><option value="">All servers</option><option value="jp">Japan</option><option value="en">Global</option><option value="tc">Taiwan</option><option value="kr">Korea</option><option value="cn">China</option></select></label>
 <label>Unit<select id="sbUnit"></select></label><label>Type<select id="sbType"></select></label>
-<label>Tier<select id="sbTier"></select></label><label>Chart<select id="sbFlag"></select></label>
+<label>Tier<select id="sbTier"></select></label><label class="hidden">Staff picks<select id="sbStaff"><option value="">All</option><option value="yes">Staff picks only</option></select></label>
+<label class="hidden">Clear Status<select id="sbClearStatus"><option value="">All</option><option value="ap">No All Perfect</option><option value="fc">No Full Combo</option><option value="pass">No Pass</option><option value="unplayed">Not Played</option></select></label>
 <button id="sbReset">Clear filters</button>
 </div>
 <div id="sbList"></div><div id="sbMore" class="hidden" aria-hidden="true"></div>
@@ -266,8 +267,8 @@ function jacket(s){
  return slot
 }
 function chip(el,d){el.style.setProperty('--dc',colors[d]);el.style.setProperty('--dl',lightColors[d]);el.dataset.d=d;return el}
-const pools={},filters=['Query','Sort','Min','Max','Charter','Region','Unit','Type','Tier','Flag']
-let gallery=false;let kind='official',diff='',limit=36,matches=[],view=0,stop=()=>{},prior=0,active=false,openedId=''
+const pools={},filters=['Query','Sort','Min','Max','Charter','Region','Unit','Type','Tier','Staff','ClearStatus']
+let gallery=false,progressBySong=new Map();let kind='official',diff='',limit=36,matches=[],view=0,stop=()=>{},prior=0,active=false,openedId=''
 function url(row,id){return '/api/songs?v=5&kind='+kind+(row?'&row='+row:'')+(id?'&id='+encodeURIComponent(id):'')}
 async function get(path){const r=await fetch(path);if(!r.ok)throw Error('Request failed');return r.json()}
 function message(box,msg,retry){
@@ -293,11 +294,19 @@ const judgementLabels=['Top+','Top','High','Appropriate','Lower','Last Place','L
 const judgementKey=value=>String(value||'').trim().replace(/\s*\*+$/,'').toLowerCase()
 function judgementOptions(){return judgementLabels.map(label=>[judgementKey(label),label])}
 function judgementResultRank(value){const key=judgementKey(value);if(key==='unclear')return 0;const i=judgementLabels.findIndex(label=>judgementKey(label)===key);return i<0?judgementLabels.length:i+1}
+function matchesClearStatus(status,grade){
+ if(!status)return true
+ if(status==='unplayed')return !grade
+ if(status==='pass')return !grade||grade==='fail'
+ if(status==='fc')return grade!=='ap'&&grade!=='fc'
+ return grade!=='ap'
+}
 function filter(){
  const q=$('Query').value,sort=$('Sort').value,charter=kind==='custom'?fold($('Charter').value):''
- const flag=$('Flag').value,tier=$('Tier').value,min=+$('Min').value,max=+$('Max').value||Infinity
+ const status=gallery?$('ClearStatus').value:'',staff=kind==='custom'&&$('Staff').value,tier=$('Tier').value,min=+$('Min').value,max=+$('Max').value||Infinity
  const all=pools[kind],customMode=kind==='custom'
  if(!all)return
+ if(gallery)progressBySong=window.xxGalleryProgress?.(all,kind)||new Map()
  limit=36
  const count=filters.slice(2).filter(k=>$(k).selectedIndex>0||($(k).tagName==='INPUT'&&$(k).value)).length
  $('Filter').textContent='Filters'+(count?' · '+count:'')
@@ -308,10 +317,11 @@ function filter(){
   const ds=diffs(s).filter(d=>{
    const n=+s[d+'PlayLevel']
    if(diff&&diff!==d||n<min||n>max||tier&&tier!==judgementKey(s[d+'Judgment_en']||s[d+'Judgment']))return false
-   if(flag&&!yes(s[d+flag]))return false
+   if(staff&&!yes(s[d+'StaffPick']))return false
+   if(status&&!matchesClearStatus(status,progressBySong.get(String(s.id))?.[d]))return false
    return !charter||fold(s[d+'Charters']).includes(charter)
   })
-  if(ds.length||!customMode&&!diff&&!min&&max===Infinity&&!tier&&!flag&&!diffs(s).length)matches.push({s,ds,date:release(s,customMode?ds[0]:diff),n:Math.max(...ds.map(d=>+s[d+'PlayLevel']+(yes(s[d+'IsPlus'])?.5:0)))})
+  if(ds.length||!customMode&&!diff&&!min&&max===Infinity&&!tier&&!diffs(s).length)matches.push({s,ds,date:release(s,customMode?ds[0]:diff),n:Math.max(...ds.map(d=>+s[d+'PlayLevel']+(yes(s[d+'IsPlus'])?.5:0)))})
  }
  matches.sort((a,b)=>{
   if(sort==='name')return String(a.s.displayTitle||'').localeCompare(String(b.s.displayTitle||''))
@@ -332,7 +342,7 @@ function cards(start){
  const fragment=document.createDocumentFragment()
  for(const {s,ds,date:dt} of matches.slice(start,limit)){
   const card=btn('',()=>openSong(s,ds[0],card),'sb-card')
-  if(gallery){const d=ds[0],source=kind,cover=jacket(s),badge=make('span','score-jacket-level',level(s,d));badge.dataset.diff=d;cover.append(badge);const progress=make('span','sb-gallery-progress');const update=()=>{const grades=window.xxGalleryProgress?.(s,kind)||{};progress.replaceChildren(...Object.keys(names).map(k=>{const mark=make('span','sb-gallery-mark');mark.dataset.d=k;mark.dataset.grade=diffs(s).includes(k)?grades[k]||'unplayed':'missing';mark.title=names[k]+': '+mark.dataset.grade;return mark}))};update();card.xxUpdateProgress=update;cover.append(progress);card.append(cover);card.setAttribute('aria-label',s.displayTitle+' '+names[d]+' '+level(s,d));let timer,held=false,x=0,y=0;const cancel=()=>clearTimeout(timer);card.addEventListener('pointerdown',e=>{if(e.button!==0)return;held=false;x=e.clientX;y=e.clientY;timer=setTimeout(()=>{held=true;window.xxGalleryAddScore?.(s,source,d)},550)});card.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)cancel()});for(const event of ['pointerup','pointercancel','pointerleave'])card.addEventListener(event,cancel);card.addEventListener('contextmenu',e=>e.preventDefault());card.addEventListener('click',e=>{if(held){e.preventDefault();e.stopImmediatePropagation();held=false}},true);fragment.append(card);continue}
+  if(gallery){const d=ds[0],source=kind,cover=jacket(s),badge=make('span','score-jacket-level',level(s,d));badge.dataset.diff=d;cover.append(badge);const progress=make('span','sb-gallery-progress');const update=()=>{const grades=progressBySong.get(String(s.id))||{};progress.replaceChildren(...Object.keys(names).map(k=>{const mark=make('span','sb-gallery-mark');mark.dataset.d=k;mark.dataset.grade=diffs(s).includes(k)?grades[k]||'unplayed':'missing';mark.title=names[k]+': '+mark.dataset.grade;return mark}))};update();card.xxUpdateProgress=update;cover.append(progress);card.append(cover);card.setAttribute('aria-label',s.displayTitle+' '+names[d]+' '+level(s,d));let timer,held=false,x=0,y=0;const cancel=()=>clearTimeout(timer);card.addEventListener('pointerdown',e=>{if(e.button!==0)return;held=false;x=e.clientX;y=e.clientY;timer=setTimeout(()=>{held=true;window.xxGalleryAddScore?.(s,source,d)},550)});card.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)cancel()});for(const event of ['pointerup','pointercancel','pointerleave'])card.addEventListener(event,cancel);card.addEventListener('contextmenu',e=>e.preventDefault());card.addEventListener('click',e=>{if(held){e.preventDefault();e.stopImmediatePropagation();held=false}},true);fragment.append(card);continue}
   const copy=make('span','sb-copy'),row=make('span','sb-levels')
   for(const d of diffs(s)){
    const badge=chip(make('span','sb-chip'+(ds.includes(d)?'':' dim'),level(s,d)),d)
@@ -350,13 +360,20 @@ function cards(start){
  $('List').append(fragment);more.unobserve($('More'));if(limit<matches.length)more.observe($('More'));$('More').classList.toggle('hidden',matches.length<=limit)
 }
 function tabs(){
+ $('ClearStatus').parentNode.classList.toggle('hidden',!gallery)
+ if(!gallery)$('ClearStatus').value=''
  if(gallery&&!diff)diff='ap';$('Gallery').setAttribute('aria-pressed',String(gallery));$('Gallery').textContent=gallery?'☰':'▦';
  $('Diff').replaceChildren(...['',...modes].map(d=>{
   const b=btn(names[d]||'ALL',()=>{diff=d;tabs();filter()})
   b.setAttribute('aria-pressed',String(diff===d));b.disabled=gallery&&!d;return d?chip(b,d):b
  }))
 }
-$('Gallery').onclick=()=>{gallery=!gallery;if(gallery){$('Sort').value='high';if(!diff)diff='ap'}tabs();filter()};window.xxRefreshGalleryProgress=()=>{for(const card of $('List').children)card.xxUpdateProgress?.()};
+$('Gallery').onclick=()=>{gallery=!gallery;if(gallery){$('Sort').value='high';if(!diff)diff='ap'}tabs();filter()};window.xxRefreshGalleryProgress=()=>{
+ if(!gallery||!pools[kind])return
+ if($('ClearStatus').value){filter();return}
+ progressBySong=window.xxGalleryProgress?.(pools[kind],kind)||new Map()
+ for(const card of $('List').children)card.xxUpdateProgress?.()
+};
 function reset(){for(const k of filters){const el=$(k);if(el.tagName==='SELECT')el.selectedIndex=0;else el.value=''}diff='';tabs();filter()}
 async function browse(next){
  const token=++view;kind=next
@@ -376,7 +393,8 @@ async function browse(next){
   }
   $('Charter').parentNode.classList.toggle('hidden',kind!=='custom')
   $('Region').parentNode.classList.toggle('hidden',kind==='custom')
-  select($('Flag'),[['','All'],kind==='custom'?['StaffPick','Staff picks']:['IsPlus','Plus levels']])
+  $('Staff').parentNode.classList.toggle('hidden',kind!=='custom')
+  $('Staff').value=''
   filter()
   const link=location.hash.split('/')
   if(active&&link[0]==='#songs'&&link[1]===next&&link[2]){
