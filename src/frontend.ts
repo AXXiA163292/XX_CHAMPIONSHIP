@@ -1455,7 +1455,7 @@ $('personalScpFile').onchange=async function(){
   status.textContent='Retrying upload · '+doneCount+' processed';
   await new Promise(resolve=>setTimeout(resolve,1500*Math.pow(2,depth)));
   if(!overall||batch.count===1)return upload(batch,depth+1);
-  for await(const sub of scpBatches(batch.body,Math.ceil(batch.count/4))){
+  for await(const sub of scpBatches(batch.body,1)){
    await upload({...sub,start:base+sub.start,total:overall},depth+1);
   }
   return;
