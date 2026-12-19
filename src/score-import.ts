@@ -5,7 +5,7 @@ export const importDifficulties:Record<string,string>={ez:'EASY',nm:'NORMAL',hr:
 type Catalog=Record<string,unknown>
 type ImportScore=Record<string,unknown>&{chart:string;difficulty:string;source:string;playedAt:number;pp:number}
 
-function normalizedLink(value:unknown){
+export function normalizedLink(value:unknown){
     return String(value||'').trim().toLowerCase().replace(/\/+$|[?#].*$/g,'').replace(/\/sonolus\/levels\//,'/levels/').replace(/^(https?:\/\/sonolus\.sbuga\.com\/levels\/[^/]+-\d+)-\d+(-(easy|normal|hard|expert|master|append))$/,'$1$2')
 }
 
@@ -35,7 +35,7 @@ export function bestRankedImports(rows:Record<string,unknown>[],official:Catalog
         }
         const chart=item?(item.kind==='custom'?'custom:':'')+String(item.song.id):raw,kind=item?.kind||(/^https?:\/\/untitledcharts\.com(?:\/|$)/i.test(address)?'custom':'official')
         const currentRating=Number(item?.song[d+'Ranked']||item?.song[d+'Constant']||item?.song[d+'PlayLevel']||rating)
-        const currentPP=calculatePP({rating:currentRating,noteCount:nc,perfect,great,good,bad:0,miss,combo,difficulty}).pp
+        const currentPP=calculatePP({chartUrl:kind==='custom'?link:undefined,rating:currentRating,noteCount:nc,perfect,great,good,bad:0,miss,combo,difficulty}).pp
         const score:ImportScore={chart,kind,difficulty,title:String(item?.song.displayTitle||r.title||chart),jacketUrl:String(item?.song.jacketUrl||r.jacket_url||''),level:Number(r.play_level||item?.song[d+'PlayLevel']||rating),rating:currentRating,noteCount:nc,perfect,great,good,bad:0,miss,combo,pp:currentPP,grade:String(r.grade||''),playedAt,source:'ranked',comment:''}
         const key=chart+':'+difficulty,old=best.get(key)
         if(!old||score.pp>old.pp||score.pp===old.pp&&playedAt>old.playedAt)best.set(key,score)
@@ -98,7 +98,7 @@ export function scoreFromReplay(song:Catalog,d:string,replay:Record<string,unkno
     const replayUrl='https://untitledcharts.com/replays/'+encodeURIComponent(String(replay.name||''))
     if(!replayEndpoint(replayUrl))return null
     const {pp}=calculatePP({rating,noteCount,combo,perfect,great,good,bad:0,miss,difficulty,speed})
-    return {chart:'custom:'+String(song.id),kind:'custom',difficulty,title:String(song.displayTitle||''),jacketUrl:String(song.jacketUrl||''),level,rating,noteCount,perfect,great,good,bad:0,miss,combo,pp,grade,playedAt,speed,source:'sonolus',replayUrl,comment:''}
+    return {chart:'custom:'+String(song.id),kind:'custom',difficulty,title:String(song.displayTitle||''),jacketUrl:String(song.jacketUrl||''),level,chartUrl:normalizedLink(song[d+'LevelLink']),rating,noteCount,perfect,great,good,bad:0,miss,combo,pp,grade,playedAt,speed,source:'sonolus',replayUrl,comment:''}
 }
 
 // Public leaderboard pages contain one retained score per player. Use the actual handle,
