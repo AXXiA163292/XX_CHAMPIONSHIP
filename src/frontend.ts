@@ -1449,6 +1449,9 @@ $('personalScpFile').onchange=async function(){
   xhr.onerror=xhr.onabort=()=>reject(Error('SCP connection interrupted.'));
   xhr.send(batch.body);
  });}catch(error){
+  if(personalAccount?.handle===viewer&&overall&&batch.count===1&&depth>=2&&/Missing final response|connection interrupted|timed out|413|SCP server error/.test(error.message)){
+   result.rejected++;result.reasons.push('Replay '+(base+1)+' skipped after two individual attempts: '+error.message);doneCount++;checkpoint();bar.value=base+1;return;
+  }
   if(depth>=4||personalAccount?.handle!==viewer||!/Missing final response|connection interrupted|timed out|413|SCP server error/.test(error.message)){
    throw Error((overall?'Replays '+(base+1)+'–'+(base+batch.count)+' · ':'')+error.message);
   }
