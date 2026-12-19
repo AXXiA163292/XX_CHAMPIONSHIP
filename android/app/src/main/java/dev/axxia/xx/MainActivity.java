@@ -7,6 +7,7 @@ import android.net.Uri;
 import android.view.View;
 public class MainActivity extends Activity {
  private WebView web;
+ private NativeMusic nativeMusic;
  private static final String HOME="https://xx.axxia163292.workers.dev";
  @Override public void onCreate(Bundle state){
   super.onCreate(state); web=new WebView(this);
@@ -24,6 +25,8 @@ public class MainActivity extends Activity {
   web.getSettings().setJavaScriptEnabled(true); web.getSettings().setDomStorageEnabled(true);
   web.getSettings().setMediaPlaybackRequiresUserGesture(false);
   web.getSettings().setAllowFileAccess(false); web.getSettings().setAllowContentAccess(false);
+  nativeMusic=new NativeMusic(this,web);
+  web.addJavascriptInterface(nativeMusic,"XXNativeMusic");
   web.setWebChromeClient(new WebChromeClient());
   web.setWebViewClient(new WebViewClient(){
    @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
@@ -62,7 +65,7 @@ public class MainActivity extends Activity {
   pm.setComponentEnabledSetting(target,android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,android.content.pm.PackageManager.DONT_KILL_APP);
   for(String other:codes)if(!other.equals(code))pm.setComponentEnabledSetting(new android.content.ComponentName(this,getPackageName()+".Icon"+other),android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,android.content.pm.PackageManager.DONT_KILL_APP);
  }
- @Override protected void onDestroy(){iconExecutor.shutdownNow();super.onDestroy();}
+ @Override protected void onDestroy(){iconExecutor.shutdownNow();if(nativeMusic!=null)nativeMusic.close();super.onDestroy();}
  @Override protected void onSaveInstanceState(Bundle state){web.saveState(state);super.onSaveInstanceState(state);}
  @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
 }
