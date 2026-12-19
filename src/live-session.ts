@@ -2,7 +2,7 @@
 export type LiveStage = 'group' | 'upper' | 'lower'
 export type LiveMode = 'replay' | 'live'
 export type LiveScene = 'countdown' | 'new-music' | 'gameplay' | 'results' | 'standings' | 'intermission'
-export type LiveSource = { id: string; handle: string; kind: 'screen' | 'handcam' | 'replay'; volume: number; muted: boolean; offsetMs: number }
+export type LiveSource = { id: string; handle: string; kind: 'screen' | 'handcam' | 'replay'; volume: number; muted: boolean; offsetMs: number; media?: {sessionId:string;tracks:string[]} }
 export type LiveSession = {
   edition: string; stage: LiveStage; group?: string; test: boolean;
   public: boolean; handles: string[]; host: string; startsAt: number;
