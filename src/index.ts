@@ -1468,7 +1468,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
         if(req.method!=='GET')return message(405,'Method not allowed.')
         const page=await bucket.list({prefix,limit:100,cursor:url.searchParams.get('cursor')||undefined})
         const scores=await Promise.all(page.objects.map(async o=>{const obj=await bucket.get(o.key);return obj?await obj.json<Record<string,unknown>>():null}))
-        if(env.SONOLUS_ASSETS_BUCKET&&scores.some(s=>s?.source==='ranked')){
+        if(env.SONOLUS_ASSETS_BUCKET&&scores.some(s=>s?.source==='ranked'||String(s?.chart||'').startsWith('custom:'))){
             try{
                 const catalogs=await Promise.all([false,true].map(async custom=>{
                     const query=new URL('/api/songs',url.origin);query.searchParams.set('kind',custom?'custom':'official')
@@ -1478,9 +1478,10 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                 }))
                 const lookup=new Map(catalogs.flatMap((rows,i)=>rows.map(s=>[(i?'custom:':'')+String(s.id),s] as const)))
                 for(const score of scores){
-                    if(!score||score.source!=='ranked')continue
+                    if(!score)continue
                     const song=lookup.get(String(score.chart)),d=Object.keys(importDifficulties).find(k=>importDifficulties[k]===score.difficulty)
-                    if(!song||!d)continue
+                    if(String(score.chart).startsWith('custom:')&&catalogs[1].length&&(!song||!d||Number(song[d+'TotalNoteCount'])!==Number(score.noteCount)||!/^https:\/\/untitledcharts\.com\/(?:sonolus\/)?levels\//i.test(String(song[d+'LevelLink']||'')))){score.invalidChart=true;continue}
+                    if(score.source!=='ranked'||!song||!d)continue
                     const rating=Number(song[d+'Ranked']||song[d+'Constant']||song[d+'PlayLevel'])
                     if(!Number.isFinite(rating)||rating<=0||rating>60)continue
                     const result=calculatePP({rating,noteCount:Number(score.noteCount),perfect:Number(score.perfect),great:Number(score.great),good:Number(score.good),bad:Number(score.bad||0),miss:Number(score.miss),combo:Number(score.combo),difficulty:String(score.difficulty),speed:Number(score.speed??1)})
@@ -1488,7 +1489,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                 }
             }catch(error){console.warn('Personal ranked constant sync',error)}
         }
-        return json({scores:scores.filter(s=>s&&Number(s.speed??1)===1),cursor:page.truncated?page.cursor:null})
+        return json({scores:scores.filter(s=>s&&!s.invalidChart&&Number(s.speed??1)===1),cursor:page.truncated?page.cursor:null})
     }
     const account=await readPersonalAccount(env,user.handle)
     if(path==='/api/user/avatar'){
