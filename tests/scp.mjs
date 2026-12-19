@@ -105,3 +105,43 @@ assert.equal(await createScpScoreSaver(optimized,'123').save({...best,pp:best.pp
 assert.deepEqual([...optimized.objects.entries()],[...old.objects.entries()])
 assert.equal(optimized.ops.put,1)
 console.log('SCP validation, 307 complete rejection logs, lazy resources, progress, replay payloads, reimports and storage batching passed')
+
+import {scpBatchScript} from '../src/scp-batches.ts'
+import {isDefaultScpSpeed} from '../src/scp-import.ts'
+const batches=new Function(scpBatchScript+';return scpBatches')()
+const resources=new Map([['unused',Buffer.alloc(5*1024*1024)]])
+for(const item of opened.items.slice(0,4)){
+ for(const key of ['data','configuration']){
+  const value=await opened[key](item)
+  resources.set(item[key].url.slice(1),gzipSync(JSON.stringify(value)))
+ }
+}
+resources.set('sonolus/replays/list',gzipSync(JSON.stringify({items:opened.items})))
+const large=new Blob([archive(resources)])
+const gathered=[]
+for await(const batch of batches(large)){
+ assert.equal(batch.start,gathered.length)
+ assert.equal(batch.total,311)
+ assert.ok(batch.body.size<4*1024*1024)
+ const part=await openScp(new Uint8Array(await batch.body.arrayBuffer()))
+ for(const item of part.items){
+  if(gathered.length<4){
+   assert.deepEqual(await part.data(item),await opened.data(item))
+   assert.deepEqual(await part.configuration(item),await opened.configuration(item))
+  }
+  gathered.push(item)
+ }
+}
+assert.deepEqual(gathered,opened.items)
+const host='https://sonolus.sekai.best'
+assert.equal(match(host,'sekai-best-42-557-master',100).song.id,'42')
+assert.equal(match(host,'sekai-best-42-557-master',101),null)
+for(const [name,count] of [['next-sekai',25],['next-sekai',23],['pjsekai',23]]){
+ const level={source:host,engine:{name,version:13}}
+ const options=Array(count).fill(0);options[0]=1
+ assert.equal(isDefaultScpSpeed(undefined,options,level),true)
+ assert.equal(isDefaultScpSpeed(undefined,options,{...level,engine:{name,version:12}}),false)
+ options[0]=0.75
+ assert.equal(isDefaultScpSpeed(undefined,options,level),false)
+}
+console.log('Large SCP splitting, payload integrity and legacy speed checks passed')

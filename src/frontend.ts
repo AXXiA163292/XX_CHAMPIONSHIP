@@ -1,3 +1,4 @@
+import { scpBatchScript } from './scp-batches.ts'
 import { favoritePlayerScript } from './favorite-player.ts'
 import { songCoverScript } from './song-cover.ts'
 import { songPatternBrowserScript } from './song-patterns.ts'
@@ -1275,19 +1276,31 @@ $('personalScpFile').onchange=async function(){
  if(!viewer)return;
  if(!/\.scp$/i.test(file.name)||(String(viewer)!=='163292'&&file.size>32*1024*1024)){status.textContent='Select an SCP file under 32 MB.';return;}
  var job={source:'scp',viewer,cancelled:false};personalImportJob=job;renderScoreImportControls();status.textContent='Uploading SCP…';
+ var result={added:0,updated:0,unchanged:0,rejected:0,reasons:[]},doneCount=0;
  try{
+ ${scpBatchScript}
  var bar=$('scpProgress');bar.hidden=false;bar.max=100;bar.value=0;bar.setAttribute('aria-label','SCP upload');
- var result=await new Promise((resolve,reject)=>{
+ if(file.size>4194304){status.textContent='Reading SCP…';bar.removeAttribute('value');}
+ for await(const batch of scpBatches(file)){
+ if(personalAccount?.handle!==viewer)throw Error('Account changed.');
+ var overall=batch.total,base=batch.start;
+ if(overall){bar.max=overall;bar.value=base;status.textContent='Uploading · '+base+'/'+overall+' replays';}
+ var part=await new Promise((resolve,reject)=>{
   var xhr=new XMLHttpRequest(),offset=0,complete=null;
   xhr.open('POST','/api/user/scores?import=scp&progress=1');
   xhr.setRequestHeader('Content-Type','application/octet-stream');
+  xhr.timeout=180000;
+  xhr.ontimeout=()=>reject(Error('SCP batch timed out. Retry the file to continue.'));
   xhr.upload.onprogress=e=>{
    if(personalAccount?.handle!==viewer)return;
-   bar.value=Math.min(100,100*e.loaded/(e.total||file.size||1));
+   var percent=Math.min(100,100*e.loaded/(e.total||batch.body.size||1));
+   if(overall){status.textContent='Uploading batch · '+Math.floor(percent)+'% · '+base+'/'+overall+' replays processed';return;}
+   bar.value=percent;
    status.textContent='Uploading SCP · '+Math.floor(bar.value)+'%';
   };
-  xhr.upload.onload=()=>{if(personalAccount?.handle===viewer){bar.removeAttribute('value');bar.setAttribute('aria-label','Processing replays');status.textContent='Reading SCP…';}};
+  xhr.upload.onload=()=>{if(personalAccount?.handle===viewer){if(!overall)bar.removeAttribute('value');bar.setAttribute('aria-label','Processing replays');status.textContent=overall?'Processing · '+base+'/'+overall:'Reading SCP…';}};
   function consume(final){
+   if(xhr.status===413)throw Error('Server rejected the upload size (413).');
    var data=xhr.responseText,end=final?data.length:data.lastIndexOf('\\n')+1;
    if(end<=offset)return;
    for(var line of data.slice(offset,end).split('\\n')){
@@ -1296,19 +1309,24 @@ $('personalScpFile').onchange=async function(){
     if(event.type==='error'||xhr.status>=400)throw Error(event.message||event.error||'SCP import failed.');
     if(event.type==='complete'||(!event.type&&event.added!=null))complete=event;
     if(event.type==='progress'&&personalAccount?.handle===viewer){
-     bar.max=Math.max(1,event.total);bar.value=event.processed;
-     status.textContent='Importing · '+event.processed+'/'+event.total+' · '+(event.added+event.updated)+' saved · '+event.unchanged+' unchanged · '+event.rejected+' rejected';
+     bar.max=Math.max(1,overall||event.total);bar.value=base+event.processed;
+     status.textContent='Importing · '+(base+event.processed)+'/'+(overall||event.total)+' · '+(result.added+result.updated+event.added+event.updated)+' saved · '+ (result.unchanged+event.unchanged)+' unchanged · '+ (result.rejected+event.rejected)+' rejected';
     }
    }
    offset=end;
   }
   xhr.onprogress=()=>{try{consume(false);}catch(error){reject(error);xhr.abort();}};
-  xhr.onload=()=>{try{consume(true);if(!complete)throw Error('SCP import interrupted before completion.');bar.value=bar.max;resolve(complete);}catch(error){reject(error);}};
+  xhr.onload=()=>{try{consume(true);if(!complete)throw Error('SCP import interrupted before completion.');bar.value=overall?base+batch.count:bar.max;resolve(complete);}catch(error){reject(error);}};
   xhr.onerror=xhr.onabort=()=>reject(Error('SCP connection interrupted.'));
-  xhr.send(file);
+  xhr.send(batch.body);
  });
+ for(const key of ['added','updated','unchanged','rejected'])result[key]+=part[key];
+ for(const reason of part.reasons||[])result.reasons.push(reason);
+ doneCount+=batch.count;
+ }
  if(personalAccount?.handle===viewer){status.textContent='Import complete · '+result.added+' added · '+result.updated+' updated · '+result.unchanged+' unchanged · '+result.rejected+' rejected'+(result.reasons?.length?' · '+result.reasons.join(' | '):'');await loadPersonalScores();}
- }catch(e){if(personalAccount?.handle===viewer)status.textContent=e.message||'SCP import failed.';}
+ }catch(e){if(personalAccount?.handle===viewer)status.textContent=(doneCount?doneCount+' replays processed · ':'')+(e.message||'SCP import failed.')+(result.reasons.length?' · '+result.reasons.join(' | '):'');
+ if(doneCount&&personalAccount?.handle===viewer)await loadPersonalScores();}
  finally{if(personalImportJob===job){$('scpProgress').hidden=true;personalImportJob=null;}renderScoreImportControls();}
 };
 $('personalScoreOpen').onclick=function(){$('personalScorePicker').classList.toggle('hidden');var open=!$('personalScorePicker').classList.contains('hidden');this.textContent=open?'−':'+';this.setAttribute('aria-expanded',String(open));this.setAttribute('aria-label',open?'Close score catalog':'Add scores');if(open){if(!personalScoreCatalog.length)loadPersonalScorePicker();if(!personalImportJob)refreshRankedImport();renderScoreImportControls();}};

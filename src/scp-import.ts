@@ -24,7 +24,7 @@ export function createScpMatcher(official:Row[],custom:Row[]){
         const counts=customIndex.get(link),entry=noteCount===undefined?counts?.values().next().value:counts?.get(noteCount)
         return entry?{...entry,kind:'custom',link}:null
     }
-    const hosts:Record<string,RegExp>={'sekairush.com':/^sekai-rush-(\d+)(?:-\d+){0,2}-(easy|normal|hard|expert|master|append)$/i,'sonolus.sbuga.com':/^(?:sss|music)-(\d+)(?:-\d+){0,2}-(easy|normal|hard|expert|master|append)$/i,'sonolus.sekai.best':/^music-(\d+)(?:-\d+){0,2}-(easy|normal|hard|expert|master|append)$/i}
+    const hosts:Record<string,RegExp>={'sekairush.com':/^sekai-rush-(\d+)(?:-\d+){0,2}-(easy|normal|hard|expert|master|append)$/i,'sonolus.sbuga.com':/^(?:sss|music)-(\d+)(?:-\d+){0,2}-(easy|normal|hard|expert|master|append)$/i,'sonolus.sekai.best':/^(?:music|sekai-best)-(\d+)(?:-\d+){0,2}-(easy|normal|hard|expert|master|append)$/i}
     const match=hosts[u.hostname]?.exec(name)
     if(!match)return null
     const d=Object.keys(importDifficulties).find(k=>importDifficulties[k]===match[2].toUpperCase())
@@ -41,6 +41,10 @@ export function isDefaultScpSpeed(names:unknown,options:unknown,level?:Row){
     if(!Array.isArray(options))return false
     if(Array.isArray(names)&&names.length)return names.length===options.length&&names.filter(n=>n==='#SPEED').length===1&&options[names.indexOf('#SPEED')]===1
     const engine=level?.engine as Row|undefined
+    if(level?.source==='https://sonolus.sekai.best'&&engine?.version===13){
+        if(engine.name==='next-sekai'&&[23,25].includes(options.length))return options[0]===1
+        if(engine.name==='pjsekai'&&options.length===23)return options[0]===1
+    }
     return level?.source==='https://untitledcharts.com'&&engine?.name==='NextRUSH_P'&&engine.version===13&&[25,43].includes(options.length)&&options[0]===1
 }
 
