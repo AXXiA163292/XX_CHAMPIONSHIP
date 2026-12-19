@@ -1532,41 +1532,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             }
             return message(400,'Unknown import source.')
         }
-        if(req.method==='POST'&&url.searchParams.has('media')){
-                if(!realtimeConfigured(env))return message(503,'Media relay not configured.')
-                const state=await stub.liveRead(actor) as unknown as BroadcastState|null
-                if(!state||state.session.mode!=='live')return message(404,'Live media unavailable.')
-                try{
-                    const b=await req.json<{action:string;sourceId?:string;token?:string;description?:SessionDescription;tracks?:LocalTrack[];sourceIds?:string[]}>()
-                    const relay=new LiveSFU(env),secret=env.REALTIME_APP_SECRET!
-                    const source=state.session.sources.find(x=>x.id===b.sourceId&&x.handle===actor&&x.kind!=='replay')
-                    if(b.action==='create'){
-                        if(b.sourceId&&!source)return message(403,'Capture unavailable.')
-                        if(!b.sourceId&&state.session.scene!=='gameplay'&&actor!==state.session.host)return message(403,'Broadcast not active.')
-                        const result=await relay.createSession()
-                        if(!result.sessionId)throw Error('Missing media session')
-                        const token=await signToken(secret,{exp:Date.now()+3600000,id,round:state.session.round,actor:actor??'',sourceId:source?.id??'',sessionId:result.sessionId})
-                        return json({sessionId:result.sessionId,token})
-                    }
-                    const t=await verifyToken<{exp:number;id:string;round:string;actor:string;sourceId:string;sessionId:string}>(secret,b.token??'')
-                    if(!t||t.id!==id||t.round!==state.session.round||t.actor!==(actor??''))return message(403,'Invalid media session.')
-                    if(t.sourceId&&!state.session.sources.some(x=>x.id===t.sourceId&&x.handle===actor))return message(403,'Capture replaced.')
-                    if(b.action==='publish'&&t.sourceId&&actor&&b.description&&b.tracks){
-                        if(b.tracks.some(x=>!/^[-a-zA-Z0-9_]{1,80}$/.test(x.trackName)))return message(400,'Invalid tracks.')
-                        const result=await relay.publish(t.sessionId,b.description,b.tracks)
-                        await stub.liveChange(actor,state.revision,{type:'media-published',sourceId:t.sourceId,sessionId:t.sessionId,tracks:b.tracks.map(x=>x.trackName)})
-                        return json(result)
-                    }
-                    if(b.action==='subscribe'&&!t.sourceId&&Array.isArray(b.sourceIds)){
-                        const sources=state.session.sources.filter(x=>b.sourceIds!.includes(x.id)&&state.session.slots.includes(x.id)&&x.media)
-                        if(!sources.length||state.session.scene!=='gameplay'&&actor!==state.session.host)return message(403,'No selected media.')
-                        return json(await relay.subscribe(t.sessionId,sources.flatMap(x=>x.media!.tracks.map(trackName=>({location:'remote' as const,sessionId:x.media!.sessionId,trackName})))))
-                    }
-                    if(b.action==='answer'&&b.description)return json(await relay.renegotiate(t.sessionId,b.description))
-                    return message(400,'Invalid media action.')
-                }catch{return message(409,'Media negotiation failed.')}
-            }
-            if(req.method==='GET'&&url.searchParams.has('replay')){
+        if(req.method==='GET'&&url.searchParams.has('replay')){
             const id=url.searchParams.get('id')||''
             if(!/^[a-f0-9-]{36}$/i.test(id))return message(400,'Invalid score ID.')
             const object=await bucket.get(prefix+id+'.json')
@@ -1958,6 +1924,40 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(!['GET','HEAD'].includes(req.method)&&websiteUser&&req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
             const actor=websiteUser?.handle??(await sessionOf(req,env))?.user.handle
             const stub=env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('live:'+id))
+            if(req.method==='POST'&&url.searchParams.has('media')){
+                if(!realtimeConfigured(env))return message(503,'Media relay not configured.')
+                const state=await stub.liveRead(actor) as unknown as BroadcastState|null
+                if(!state||state.session.mode!=='live')return message(404,'Live media unavailable.')
+                try{
+                    const b=await req.json<{action:string;sourceId?:string;token?:string;description?:SessionDescription;tracks?:LocalTrack[];sourceIds?:string[]}>()
+                    const relay=new LiveSFU(env),secret=env.REALTIME_APP_SECRET!
+                    const source=state.session.sources.find(x=>x.id===b.sourceId&&x.handle===actor&&x.kind!=='replay')
+                    if(b.action==='create'){
+                        if(b.sourceId&&!source)return message(403,'Capture unavailable.')
+                        if(!b.sourceId&&state.session.scene!=='gameplay'&&actor!==state.session.host)return message(403,'Broadcast not active.')
+                        const result=await relay.createSession()
+                        if(!result.sessionId)throw Error('Missing media session')
+                        const token=await signToken(secret,{exp:Date.now()+3600000,id,round:state.session.round,actor:actor??'',sourceId:source?.id??'',sessionId:result.sessionId})
+                        return json({sessionId:result.sessionId,token})
+                    }
+                    const t=await verifyToken<{exp:number;id:string;round:string;actor:string;sourceId:string;sessionId:string}>(secret,b.token??'')
+                    if(!t||t.id!==id||t.round!==state.session.round||t.actor!==(actor??''))return message(403,'Invalid media session.')
+                    if(t.sourceId&&!state.session.sources.some(x=>x.id===t.sourceId&&x.handle===actor))return message(403,'Capture replaced.')
+                    if(b.action==='publish'&&t.sourceId&&actor&&b.description&&b.tracks){
+                        if(b.tracks.some(x=>!/^[-a-zA-Z0-9_]{1,80}$/.test(x.trackName)))return message(400,'Invalid tracks.')
+                        const result=await relay.publish(t.sessionId,b.description,b.tracks)
+                        await stub.liveChange(actor,state.revision,{type:'media-published',sourceId:t.sourceId,sessionId:t.sessionId,tracks:b.tracks.map(x=>x.trackName)})
+                        return json(result)
+                    }
+                    if(b.action==='subscribe'&&!t.sourceId&&Array.isArray(b.sourceIds)){
+                        const sources=state.session.sources.filter(x=>b.sourceIds!.includes(x.id)&&state.session.slots.includes(x.id)&&x.media)
+                        if(!sources.length||state.session.scene!=='gameplay'&&actor!==state.session.host)return message(403,'No selected media.')
+                        return json(await relay.subscribe(t.sessionId,sources.flatMap(x=>x.media!.tracks.map(trackName=>({location:'remote' as const,sessionId:x.media!.sessionId,trackName})))))
+                    }
+                    if(b.action==='answer'&&b.description)return json(await relay.renegotiate(t.sessionId,b.description))
+                    return message(400,'Invalid media action.')
+                }catch{return message(409,'Media negotiation failed.')}
+            }
             if(req.method==='GET'&&url.searchParams.has('replay')){
                 const state=await stub.liveRead(actor) as unknown as BroadcastState|null
                 const handle=url.searchParams.get('handle')||''
