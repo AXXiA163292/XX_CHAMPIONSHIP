@@ -1,7 +1,7 @@
 import { readRatingComparison, listRatingComparisonUsers } from './rating-comparison.ts'
 import { recoverFavoriteRanks } from './favorite-ranking.ts'
 import { personalScoreJudgements } from './personal-score.ts'
-import { bestRankedImports, saveImportedScore, scanUnchScore, importDifficulties, normalizedLink } from './score-import.ts'
+import { bestRankedImports, saveImportedScore, scanUnchScore, importDifficulties, normalizedLink, retainPersonalBest } from './score-import.ts'
 import { songRoute, storeCatalog, previewJobs, storePreview, replayRoute, replayEndpoint } from './songs.ts'
 import {
     SERVER_TITLE,
@@ -1432,7 +1432,8 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             if(typeof body.comment==='string')score.comment=body.comment.slice(0,1000)
             if(body.playedAt!==undefined){const date=Date.parse(body.playedAt);if(!Number.isFinite(date)||date>Date.now()+60000)return message(400,'Invalid date.');score.playedAt=date}
             await bucket.put(key,JSON.stringify(score))
-            return json(score)
+            const retained=await retainPersonalBest(bucket,user.handle,score,key)
+            return json(retained||score)
         }
         if(req.method==='POST'){
             if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
@@ -1463,7 +1464,8 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             if(!result)return message(400,'Judgements must sum to the note count and combo cannot exceed the remaining notes.')
             const id=crypto.randomUUID(),score={id,chart:custom?'custom:'+chart:chart,kind:custom?'custom':'official',chartUrl:custom?normalizedLink(song[mode+'LevelLink']):undefined,replayUrl,title:song.displayTitle||chart,jacketUrl:song.jacketUrl||'',level:Number(song[mode+'PlayLevel']),difficulty,rating,noteCount,combo,great,good,bad,miss,perfect:result.perfect,pp:result.pp,playedAt,comment:String(b.comment||'').slice(0,1000),source:'manual'}
             await bucket.put(prefix+id+'.json',JSON.stringify(score))
-            return json(score,201)
+            const retained=await retainPersonalBest(bucket,user.handle,score,prefix+id+'.json')
+            return json(retained||score,201)
         }
         if(req.method!=='GET')return message(405,'Method not allowed.')
         const page=await bucket.list({prefix,limit:100,cursor:url.searchParams.get('cursor')||undefined})
