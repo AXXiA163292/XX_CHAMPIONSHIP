@@ -1733,7 +1733,7 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
 async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         const url = new URL(req.url)
         const path = url.pathname.replace(/\/+$/, '') || '/'
-        const profile=path.match(/^\/api\/profile\/([0-9]{1,24})(\/scores|avatar)?$/)
+        const profile=path.match(/^\/api\/profile\/([0-9]{1,24})(\/(?:scores|avatar))?$/)
         if(profile&&req.method==='GET')return publicProfile(env,url,profile[1],Boolean(profile[2]))
         const personalAccount=await personalAccountRoute(req,env,path,url)
         if(personalAccount)return personalAccount
