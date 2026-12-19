@@ -3,7 +3,7 @@ import { recoverFavoriteRanks } from './favorite-ranking.ts'
 import { readScp, matchScpReplay, isDefaultScpSpeed } from './scp-import.ts'
 import { personalScoreJudgements } from './personal-score.ts'
 import { bestRankedImports, saveImportedScore, scanUnchScore, importDifficulties, normalizedLink, retainPersonalBest } from './score-import.ts'
-import { songRoute, storeCatalog, previewJobs, storePreview, replayRoute, replayEndpoint } from './songs.ts'
+import { songRoute, storeCatalog, previewJobs, storePreview, replayRoute, replayEndpoint, uploadedReplayRoute } from './songs.ts'
 import {
     SERVER_TITLE,
     STAFF_CHAT_HANDLES,
@@ -1436,6 +1436,17 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             const object=await bucket.get(prefix+id+'.json')
             if(!object)return message(404,'Score not found.')
             const score=await object.json<Record<string,unknown>>()
+            if(score.uploadedReplay){
+                const custom=String(score.chart).startsWith('custom:'),id=String(score.chart).replace(/^custom:/,''),d=Object.keys(importDifficulties).find(k=>importDifficulties[k]===score.difficulty)
+                if(!d)return message(400,'Invalid chart difficulty.')
+                const query=new URL('/api/songs',url.origin);query.searchParams.set('kind',custom?'custom':'official');query.searchParams.set('id',id);query.searchParams.set('row','2')
+                const released=await releasedScoreCharts(env,custom)
+                const response=await songRoute(query,env.SONOLUS_ASSETS_BUCKET,chart=>released.has(chart.slice(0,3).toUpperCase()))
+                if(!response.ok)return message(404,'Chart unavailable.')
+                const song=await response.json<Record<string,string>>()
+                if(String(song.id)!==id||Number(song[d+'TotalNoteCount'])!==Number(score.noteCount)||custom&&normalizedLink(song[d+'LevelLink'])!==normalizedLink(score.chartUrl))return message(404,'Chart has changed.')
+                return uploadedReplayRoute(url,score,song,d)
+            }
             return replayRoute(url,score.replayUrl)
         }
         if(req.method==='DELETE'||req.method==='PATCH'){
@@ -1538,9 +1549,9 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                 const winner=await retainPersonalBest(bucket,user.handle,score,prefix+id+'.json')
                 if(!winner||winner.id===score.id)retained.push(score)
             }
-            return json({scores:retained,cursor:page.truncated?page.cursor:null})
+            return json({scores:retained.map(s=>{const {uploadedReplay,...rest}=s;return {...rest,hasUploadedReplay:Boolean(uploadedReplay)}}),cursor:page.truncated?page.cursor:null})
         }
-        return json({scores:valid,cursor:page.truncated?page.cursor:null})
+        return json({scores:valid.map(s=>{const {uploadedReplay,...rest}=s;return {...rest,hasUploadedReplay:Boolean(uploadedReplay)}}),cursor:page.truncated?page.cursor:null})
     }
     const account=await readPersonalAccount(env,user.handle)
     if(path==='/api/user/avatar'){
