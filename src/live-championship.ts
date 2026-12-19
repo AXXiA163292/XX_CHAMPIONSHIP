@@ -7,7 +7,7 @@ export function championshipLiveRound(edition:ChampionshipEdition,stage:LiveStag
  if(stage==='group'&&!selected)throw Error('Unknown group')
  if(stage==='group'&&!test&&selected&&!groups.includes(selected))throw Error('Test group')
  const period=stage==='group'?selected!.period:stage==='lower'?(edition.periods.finals.lowerBracket??edition.periods.finals):edition.periods.finals
- const startsAt=Date.parse(period.startsAt),endsAt=Date.parse(period.endsAt)
+ const startsAt=test?Date.now():Date.parse(period.startsAt),endsAt=test?startsAt+3600000:Date.parse(period.endsAt)
  if(!Number.isFinite(startsAt)||!Number.isFinite(endsAt)||endsAt<startsAt)throw Error('Invalid period')
  const charts=stage==='group'?edition.groupStage[selected!.set]:edition.finalsCharts.separateBrackets?edition.finalsCharts[stage]:edition.finalsCharts.standard
  const chart=charts[roundIndex]
