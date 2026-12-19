@@ -35,8 +35,8 @@ export function bestRankedImports(rows:Record<string,unknown>[],official:Catalog
         }
         const chart=item?(item.kind==='custom'?'custom:':'')+String(item.song.id):raw,kind=item?.kind||(/^https?:\/\/untitledcharts\.com(?:\/|$)/i.test(address)?'custom':'official')
         const currentRating=Number(item?.song[d+'Ranked']||item?.song[d+'Constant']||item?.song[d+'PlayLevel']||rating)
-        const currentPP=calculatePP({chartUrl:kind==='custom'?link:undefined,rating:currentRating,noteCount:nc,perfect,great,good,bad:0,miss,combo,difficulty}).pp
-        const score:ImportScore={chart,kind,difficulty,title:String(item?.song.displayTitle||r.title||chart),jacketUrl:String(item?.song.jacketUrl||r.jacket_url||''),level:Number(r.play_level||item?.song[d+'PlayLevel']||rating),rating:currentRating,noteCount:nc,perfect,great,good,bad:0,miss,combo,pp:currentPP,grade:String(r.grade||''),playedAt,source:'ranked',comment:''}
+        const currentPP=calculatePP({rating:currentRating,noteCount:nc,perfect,great,good,bad:0,miss,combo,difficulty}).pp
+        const score:ImportScore={chart,kind,chartUrl:kind==='custom'?link:undefined,difficulty,title:String(item?.song.displayTitle||r.title||chart),jacketUrl:String(item?.song.jacketUrl||r.jacket_url||''),level:Number(r.play_level||item?.song[d+'PlayLevel']||rating),rating:currentRating,noteCount:nc,perfect,great,good,bad:0,miss,combo,pp:currentPP,grade:String(r.grade||''),playedAt,source:'ranked',comment:''}
         const key=chart+':'+difficulty,old=best.get(key)
         if(!old||score.pp>old.pp||score.pp===old.pp&&playedAt>old.playedAt)best.set(key,score)
     }
