@@ -96,7 +96,7 @@ assert.ok(foreignResult.reasons.every(x=>x.includes('author handle does not matc
 const second=await importScpScores(bytes,false,official,custom,b,'123')
 assert.equal(second.unchanged,4);assert.equal(b.ops.put,3);assert.equal(b.ops.list,2);assert.equal(b.ops.get,2)
 const admin=bucket(),adminResult=await importScpScores(fixtures('163292'),true,official,custom,admin,'163292')
-assert.equal(adminResult.rejected,307);assert.equal(admin.ops.list,0);assert.equal(admin.ops.get,2)
+assert.equal(adminResult.rejected,307);assert.equal(admin.ops.list,1);assert.equal(admin.ops.get,2)
 assert.deepEqual([...admin.objects.values()].map(JSON.parse).sort((a,b)=>a.id.localeCompare(b.id)),stored.sort((a,b)=>a.id.localeCompare(b.id)))
 
 // A stronger manual PB must never be overwritten by a weaker import.
