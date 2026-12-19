@@ -19,8 +19,11 @@ export function matchScpReplay(source:string,name:string,official:Row[],custom:R
     const song=official.find(s=>Number(s.id)===Number(match[1])&&Number(s[d+'TotalNoteCount'])===noteCount&&Number(s[d+'PlayLevel'])>0)
     return song?{song,d,kind:'official',link}:null
 }
-export function isDefaultScpSpeed(names:unknown,options:unknown){
-    return Array.isArray(names)&&Array.isArray(options)&&names.length===options.length&&names.filter(n=>n==='#SPEED').length===1&&options[names.indexOf('#SPEED')]===1
+export function isDefaultScpSpeed(names:unknown,options:unknown,level?:Row){
+    if(!Array.isArray(options))return false
+    if(Array.isArray(names)&&names.length)return names.length===options.length&&names.filter(n=>n==='#SPEED').length===1&&options[names.indexOf('#SPEED')]===1
+    const engine=level?.engine as Row|undefined
+    return level?.source==='https://untitledcharts.com'&&engine?.name==='NextRUSH_P'&&engine.version===13&&[25,43].includes(options.length)&&options[0]===1
 }
 
 async function inflateBounded(bytes:Uint8Array,format:'gzip'|'deflate-raw',limit:number){
