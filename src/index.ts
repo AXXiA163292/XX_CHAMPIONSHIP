@@ -1934,7 +1934,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 if(!state)return message(404,'Broadcast unavailable.')
                 if(actor===state.session.host)return json({state,serverTime:Date.now()})
                 const {roundChart,replays,...visible}=state
-                return json({state:{...visible,session:{...visible.session,replayRequests:[]}},serverTime:Date.now()})
+                return json({state:{...visible,session:{...visible.session,replayRequests:[],viewerEligible:!!actor&&state.session.handles.includes(actor)}},serverTime:Date.now()})
             }
             if(!actor)return message(401,'Sign in required.')
             if(req.method==='POST'){
@@ -1978,7 +1978,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     const state=await stub.liveChange(actor,b.revision,b.command) as unknown as BroadcastState
                     if(actor===state.session.host)return json({state,serverTime:Date.now()})
                     const {roundChart,replays,...visible}=state
-                    return json({state:{...visible,session:{...visible.session,replayRequests:[]}},serverTime:Date.now()})
+                    return json({state:{...visible,session:{...visible.session,replayRequests:[],viewerEligible:!!actor&&state.session.handles.includes(actor)}},serverTime:Date.now()})
                 }catch{return message(409,'Command rejected. Refresh broadcast state.')}
             }
             return message(405,'Method not allowed.')
