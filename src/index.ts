@@ -1,3 +1,4 @@
+import {collectRoundReplay} from './live-replays.ts'
 import {livePage} from './live-page.ts'
 import {championshipLiveRound} from './live-championship.ts'
 import {initialBroadcast,type BroadcastCommand} from './live-state.ts'
@@ -1936,6 +1937,29 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     const state=await stub.liveInitialize({...initialBroadcast(session,b.durationMs,Date.now()),roundChart:chart,roundEndsAt:endsAt},actor)
                     return json({state,serverTime:Date.now()},201)
                 }catch{return message(400,'Unable to initialize broadcast.')}
+            }
+            if(req.method==='PUT'){
+                if(actor!==TOURNAMENT_HOST_HANDLE)return message(403,'Host only.')
+                try{
+                    const b=await req.json<{handle:string;page?:number}>()
+                    const state=await stub.liveRead(actor)
+                    if(!state||!state.roundChart||state.roundEndsAt===undefined||state.session.mode!=='replay'||!state.session.handles.includes(b.handle)||state.session.scene==='gameplay')return message(400,'Replay collection unavailable.')
+                    const chart=state.roundChart
+                    const d=Object.keys(importDifficulties).find(k=>importDifficulties[k]===String(chart.difficulty).toUpperCase())
+                    if(!d)return message(400,'Unknown chart difficulty.')
+                    const response=await getCatalog(true)
+                    if(!response.ok)return message(503,'Custom catalog unavailable.')
+                    const songs=await response.json<Record<string,unknown>[]>()
+                    const song=songs.find(s=>normalizedLink(s[d+'LevelLink'])===normalizedLink(chart.url)&&Boolean(chart.url))
+                    if(!song)return message(404,'Assigned chart unavailable in custom catalog.')
+                    const progress=await collectRoundReplay(state.session,song,d,b.handle,state.session.startsAt,state.roundEndsAt,b.page??0)
+                    if(progress.replay){
+                        if(chart.noteCount&&progress.replay.score.noteCount!==chart.noteCount)return message(409,'Replay note count mismatch.')
+                        const next=await stub.livePersistReplay(actor,state.revision,progress.replay)
+                        return json({progress,state:next,serverTime:Date.now()})
+                    }
+                    return json({progress,state,serverTime:Date.now()})
+                }catch(error){console.warn('Live replay collection',error);return message(409,'Replay collection failed. Refresh and retry.')}
             }
             if(req.method==='PATCH'){
                 try{
