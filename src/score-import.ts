@@ -87,6 +87,11 @@ export async function saveImportedScore(bucket:R2Bucket,handle:string,score:Impo
 type ScoreMetadata=Record<string,unknown>
 type ScoreEntry={key:string;score:ScoreMetadata}
 const scoreGroup=(score:ScoreMetadata)=>JSON.stringify([score.chart,score.difficulty])
+function attemptFingerprint(score:ScoreMetadata){
+    const time=Number(score.playedAt),counts=['noteCount','perfect','great','good','bad','miss','combo'].map(k=>Number(score[k]??(k==='bad'?0:NaN)))
+    if(!Number.isFinite(time)||time<=0||!counts.every(Number.isSafeInteger))return null
+    return JSON.stringify([score.chart,score.difficulty,time<1e12?time*1000:time,Number(score.speed??1),...counts])
+}
 function scoreMetadata(score:ScoreMetadata){
     const {uploadedReplay,...metadata}=score
     return metadata
@@ -101,7 +106,6 @@ export function createScpScoreSaver(bucket:R2Bucket,handle:string){
         return g
     }
     function initialize(){
-        if(keepAttempts)return Promise.resolve()
         return ready??=(async()=>{
             let cursor:string|undefined
             do{
@@ -109,11 +113,26 @@ export function createScpScoreSaver(bucket:R2Bucket,handle:string){
                 for(let i=0;i<page.objects.length;i+=4)await Promise.all(page.objects.slice(i,i+4).map(async entry=>{
                     const object=await bucket.get(entry.key)
                     if(!object)return
-                    const score=scoreMetadata(await object.json<ScoreMetadata>())
+                    const raw=await object.json<ScoreMetadata>(),score=scoreMetadata(raw)
+                    score.hasUploadedReplay=Boolean(raw.uploadedReplay)
                     known.set(entry.key,score);group(score).set(entry.key,{key:entry.key,score})
                 }))
                 cursor=page.truncated?page.cursor:undefined
             }while(cursor)
+            if(keepAttempts){
+                for(const entries of groups.values()){
+                    const seen=new Map<string,ScoreEntry>()
+                    for(const entry of entries.values()){
+                        const fingerprint=attemptFingerprint(entry.score)
+                        if(!fingerprint)continue
+                        const prior=seen.get(fingerprint)
+                        if(!prior){seen.set(fingerprint,entry);continue}
+                        const quality=(s:ScoreMetadata)=>s.hasUploadedReplay?2:s.replayUrl?1:0
+                        const winner=quality(entry.score)>quality(prior.score)?entry:prior,loser=winner===entry?prior:entry
+                        await bucket.delete(loser.key);known.delete(loser.key);entries.delete(loser.key);seen.set(fingerprint,winner)
+                    }
+                }
+            }
         })()
     }
     async function save(score:ImportScore):Promise<'added'|'updated'|'unchanged'>{
@@ -123,12 +142,14 @@ export function createScpScoreSaver(bucket:R2Bucket,handle:string){
             const previous=await bucket.get(key)
             known.set(key,previous?scoreMetadata(await previous.json<ScoreMetadata>()):null)
         }
+        const fingerprint=attemptFingerprint(score)
+        if(fingerprint&&[...group(score).values()].some(entry=>attemptFingerprint(entry.score)===fingerprint))return 'unchanged'
         const old=known.get(key)
         if(old)syncAttempt(old,score)
         if(old&&Number(old.rating)===Number(score.rating)&&(Number(old.pp)>score.pp||Number(old.pp)===score.pp&&Number(old.playedAt)>=score.playedAt))return 'unchanged'
         const metadata=scoreMetadata({...score,id})
         if(keepAttempts){
-            await bucket.put(key,JSON.stringify({...score,id}));known.set(key,metadata)
+            await bucket.put(key,JSON.stringify({...score,id}));known.set(key,metadata);group(score).set(key,{key,score:metadata})
             return old?'updated':'added'
         }
         const entries=group(score),candidate={key,score:metadata}
@@ -149,7 +170,7 @@ export function createScpScoreSaver(bucket:R2Bucket,handle:string){
         }
         return old?'updated':'added'
     }
-    return {save}
+    return {save,initialize}
 }
 
 function unchLevelEndpoint(value:unknown){
