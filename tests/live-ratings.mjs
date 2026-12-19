@@ -73,3 +73,15 @@ await nodes.personalScpFile.onchange()
 assert.match(nodes.personalImportStatus.textContent,/Import complete.*bad replay/)
 assert.equal(bar.hidden,true)
 console.log('Live Ranked, frozen history, B39, imports and upload progress passed')
+let attempts=0
+class Dropped extends XHR{
+ send(){
+  if(++attempts>1)return super.send()
+  this.responseText='{"type":"progress","processed":1,"total":8}\n'
+  this.onload()
+ }
+}
+new Function('$','XMLHttpRequest','setTimeout',"var personalImportJob=null,personalAccount={handle:'1'},renderScoreImportControls=()=>{},loadPersonalScores=async()=>{};"+script)(id=>nodes[id],Dropped,fn=>fn())
+await nodes.personalScpFile.onchange()
+assert.equal(attempts,2)
+assert.match(nodes.personalImportStatus.textContent,/Import complete.*bad replay/)

@@ -27,3 +27,11 @@ const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);f
 assert.match(html,/<select id="favoriteCompareHandle" class="favorite-compare-select"/);assert.doesNotMatch(html,/<input id="favoriteCompareHandle"/);assert.ok(!html.includes('Administrators can view ratings even when sharing is off.'))
 const script=scripts.find(s=>s.includes('function favoriteComparisonRows'));const c=vm.createContext({sorterCatalog:new Map(),sorterTiers:['SSS','SS','S','A','B','C','D','E'],sorterNormalizeAssignments:x=>x,sorterCanonicalKey:x=>x,sorterUnique:x=>[...new Set(x)],sorterIdentity:x=>x});vm.runInContext(script.slice(script.indexOf('function favoriteComparisonRows'),script.indexOf('async function loadFavoriteComparisonUsers')),c);const rows=c.favoriteComparisonRows(['official:1','official:2','official:3'],{'official:1':'S','official:3':'B'},{'official:1':'A','official:2':'SS'},true);assert.equal(rows.length,2);assert.equal(rows[0].diff,1);assert.equal(rows[1].mine,null);assert.equal(rows[1].theirs,'SS');assert.equal(rows[1].diff,null)
 console.log('Admin-only private ratings, shared-only regular users, rated-only pagination, dropdown and unmatched tiers: PASS')
+const group=c.groupRatingRows(['official:1','official:2'],{'official:1':'S'},[
+ {songTiers:{'official:1':'S'}},{songTiers:{'official:1':'E'}},{songTiers:{'official:1':'A','official:2':'SS'}}
+])
+assert.deepEqual(Array.from(group[0].values),['S','S','E','A'])
+assert.equal(group[0].complete,true)
+assert.equal(group[0].spread,5)
+assert.equal(group[1].complete,false)
+assert.deepEqual(Array.from(group[1].values),[null,null,null,'SS'])

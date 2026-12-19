@@ -1315,6 +1315,75 @@ async function readPersonalAccount(env:WorkerEnv,handle:string):Promise<Personal
     const object=await env.COMMUNITY_BUCKET?.get('personal/'+handle+'/profile.json')
     return object?await object.json<PersonalAccount>():{}
 }
+async function scorePage(env:WorkerEnv,url:URL,bucket:R2Bucket,prefix:string,publicView:boolean){
+        const page=await bucket.list({prefix,limit:publicView?24:100,cursor:url.searchParams.get('cursor')||undefined})
+        const scores:(Record<string,unknown>|null)[]=[]
+        for(let i=0;i<page.objects.length;i+=4){
+            scores.push(...await Promise.all(page.objects.slice(i,i+4).map(async o=>{
+                const obj=await bucket.get(o.key)
+                if(!obj)return null
+                const score=await obj.json<Record<string,unknown>>()
+                score.hasUploadedReplay=Boolean(score.uploadedReplay)
+                delete score.uploadedReplay
+                return score
+            })))
+        }
+        if(env.SONOLUS_ASSETS_BUCKET&&scores.some(Boolean)){
+            try{
+                const catalogs=await Promise.all([false,true].map(async custom=>{
+                    const query=new URL('/api/songs',url.origin);query.searchParams.set('kind',custom?'custom':'official')
+                    if(!custom){
+                        const latest=await snapshot(env.SONOLUS_ASSETS_BUCKET!,0,false)
+                        if(latest)return latest.json<Record<string,unknown>[]>()
+                    }
+                    const released=await releasedScoreCharts(env,custom)
+                    const response=await songRoute(query,env.SONOLUS_ASSETS_BUCKET!,chart=>released.has(chart.slice(0,3).toUpperCase()))
+                    return response.ok?await response.json<Record<string,unknown>[]>():[]
+                }))
+                const lookup=ratingIndex(catalogs[0],catalogs[1])
+                for(const score of scores){
+                    if(!score)continue
+                    const item=lookup(score.chart,score.difficulty),song=item?.song,d=item?.d
+                    if(String(score.chart).startsWith('custom:')&&catalogs[1].length&&(!song||!d||Number(song[d+'TotalNoteCount'])!==Number(score.noteCount)||Boolean(score.chartUrl)&&normalizedLink(score.chartUrl)!==normalizedLink(song[d+'LevelLink'])||!/^https:\/\/untitledcharts\.com\/(?:sonolus\/)?levels\//i.test(String(song[d+'LevelLink']||'')))){score.invalidChart=true;continue}
+                    if(!item||!song||!d)continue
+                    const rating=item.rating
+                    if(!Number.isFinite(rating)||rating<=0||rating>60)continue
+                    const result=calculatePP({rating,noteCount:Number(score.noteCount),perfect:Number(score.perfect),great:Number(score.great),good:Number(score.good),bad:Number(score.bad||0),miss:Number(score.miss),combo:Number(score.combo),difficulty:String(score.difficulty),speed:Number(score.speed??1)})
+                    score.rating=rating;score.pp=result.pp;score.level=Number(song[d+'PlayLevel'])
+                }
+            }catch(error){console.warn('Personal ranked constant sync',error)}
+        }
+        const valid=scores.filter((s):s is Record<string,unknown>=>Boolean(s&&!s.invalidChart&&Number(s.speed??1)===1))
+        return {page,valid}
+}
+
+async function publicProfile(env:WorkerEnv,url:URL,handle:string,scores:boolean){
+    const bucket=env.COMMUNITY_BUCKET
+    if(!bucket)return message(503,'Profile storage unavailable.')
+    const account=await readPersonalAccount(env,handle)
+    const shareScores=account.settings?.publicBestScores===true
+    if(scores){
+        if(!shareScores)return message(404,'Scores are private.')
+        const {page,valid}=await scorePage(env,url,bucket,'personal/'+handle+'/scores/',true)
+        const best=new Map<string,Record<string,unknown>>()
+        for(const {chart,difficulty,title,pp} of valid){
+            const key=JSON.stringify([chart,difficulty])
+            if(Number(pp)>Number(best.get(key)?.pp??-1))best.set(key,{chart,difficulty,title,pp})
+        }
+        return json({scores:[...best.values()],cursor:page.truncated?page.cursor:null})
+    }
+    const target=(await readUserDirectory(env)).users.find(u=>u.handle===handle)
+    const ranked=target?.rankedMatch===false?null:await rankingStub(env).bestPerformances(handle).catch(()=>null)
+    if(!target&&!ranked&&!account.displayName)return message(404,'Profile unavailable.')
+    let favorites:string[]|null=null
+    if(account.settings?.publicFavorites===true){
+        const sorter=await bucket.get('personal/'+handle+'/sorter.json')
+        favorites=(sorter?recoverFavoriteRanks(await sorter.json()):account.favorites||[]).map(k=>k.split(':').slice(0,2).join(':')).filter(k=>/^(official|custom):[^:]+$/.test(k))
+    }
+    return json({handle,displayName:account.displayName||target?.displayName||ranked?.name||handle,
+        ranked:ranked?{rank:ranked.rank,index:ranked.index}:null,shareScores,favorites})
+}
+
 async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:URL):Promise<Response|null>{
     if(path!=='/api/user/account'&&path!=='/api/user/avatar'&&path!=='/api/user/scores'&&path!=='/api/user/sorter'&&path!=='/api/user/rating-comparison')return null
     const user=await effectiveWebsiteUser(req,env)
@@ -1515,34 +1584,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             return json(retained||score,201)
         }
         if(req.method!=='GET')return message(405,'Method not allowed.')
-        const page=await bucket.list({prefix,limit:100,cursor:url.searchParams.get('cursor')||undefined})
-        const scores=await Promise.all(page.objects.map(async o=>{const obj=await bucket.get(o.key);return obj?await obj.json<Record<string,unknown>>():null}))
-        if(env.SONOLUS_ASSETS_BUCKET&&scores.some(Boolean)){
-            try{
-                const catalogs=await Promise.all([false,true].map(async custom=>{
-                    const query=new URL('/api/songs',url.origin);query.searchParams.set('kind',custom?'custom':'official')
-                    if(!custom){
-                        const latest=await snapshot(env.SONOLUS_ASSETS_BUCKET!,0,false)
-                        if(latest)return latest.json<Record<string,unknown>[]>()
-                    }
-                    const released=await releasedScoreCharts(env,custom)
-                    const response=await songRoute(query,env.SONOLUS_ASSETS_BUCKET!,chart=>released.has(chart.slice(0,3).toUpperCase()))
-                    return response.ok?await response.json<Record<string,unknown>[]>():[]
-                }))
-                const lookup=ratingIndex(catalogs[0],catalogs[1])
-                for(const score of scores){
-                    if(!score)continue
-                    const item=lookup(score.chart,score.difficulty),song=item?.song,d=item?.d
-                    if(String(score.chart).startsWith('custom:')&&catalogs[1].length&&(!song||!d||Number(song[d+'TotalNoteCount'])!==Number(score.noteCount)||Boolean(score.chartUrl)&&normalizedLink(score.chartUrl)!==normalizedLink(song[d+'LevelLink'])||!/^https:\/\/untitledcharts\.com\/(?:sonolus\/)?levels\//i.test(String(song[d+'LevelLink']||'')))){score.invalidChart=true;continue}
-                    if(!item||!song||!d)continue
-                    const rating=item.rating
-                    if(!Number.isFinite(rating)||rating<=0||rating>60)continue
-                    const result=calculatePP({rating,noteCount:Number(score.noteCount),perfect:Number(score.perfect),great:Number(score.great),good:Number(score.good),bad:Number(score.bad||0),miss:Number(score.miss),combo:Number(score.combo),difficulty:String(score.difficulty),speed:Number(score.speed??1)})
-                    score.rating=rating;score.pp=result.pp;score.level=Number(song[d+'PlayLevel'])
-                }
-            }catch(error){console.warn('Personal ranked constant sync',error)}
-        }
-        const valid=scores.filter((s):s is Record<string,unknown>=>Boolean(s&&!s.invalidChart&&Number(s.speed??1)===1))
+        const {page,valid}=await scorePage(env,url,bucket,prefix,false)
         if(!['163292','283420'].includes(user.handle)){
             const retained:Record<string,unknown>[]=[]
             const groups=new Map<string,Record<string,unknown>>()
@@ -1552,9 +1594,9 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             }
             // Reads must never delete a personal best using stale, persisted PP.
             retained.push(...groups.values())
-            return json({scores:retained.map(s=>{const {uploadedReplay,...rest}=s;return {...rest,hasUploadedReplay:Boolean(uploadedReplay)}}),cursor:page.truncated?page.cursor:null})
+            return json({scores:retained,cursor:page.truncated?page.cursor:null})
         }
-        return json({scores:valid.map(s=>{const {uploadedReplay,...rest}=s;return {...rest,hasUploadedReplay:Boolean(uploadedReplay)}}),cursor:page.truncated?page.cursor:null})
+        return json({scores:valid,cursor:page.truncated?page.cursor:null})
     }
     const account=await readPersonalAccount(env,user.handle)
     if(path==='/api/user/avatar'){
@@ -1688,6 +1730,8 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
 async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         const url = new URL(req.url)
         const path = url.pathname.replace(/\/+$/, '') || '/'
+        const profile=path.match(/^\/api\/profile\/([0-9]{1,24})(\/scores)?$/)
+        if(profile&&req.method==='GET')return publicProfile(env,url,profile[1],Boolean(profile[2]))
         const personalAccount=await personalAccountRoute(req,env,path,url)
         if(personalAccount)return personalAccount
         const discordAuth=await discordAuthRoute(req,env,path,url)

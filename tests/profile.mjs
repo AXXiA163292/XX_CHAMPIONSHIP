@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {stripTypeScriptTypes} from 'node:module'
+import {handleSiteRoute,DEFAULT_SITE_CONFIG} from '../src/frontend.ts'
+import {recoverFavoriteRanks} from '../src/favorite-ranking.ts'
+
+const deps={base:'https://test',readConfig:async()=>DEFAULT_SITE_CONFIG,getImage:async()=>null}
+assert.equal((await handleSiteRoute('/profile/163292','GET',deps)).status,200)
+assert.equal(await handleSiteRoute('/profile/not-a-handle','GET',deps),null)
+const source=readFileSync(new URL('../src/index.ts',import.meta.url),'utf8')
+const methods=stripTypeScriptTypes(source.slice(source.indexOf('async function readPersonalAccount'),source.indexOf('async function personalAccountRoute')))
+const profile=new Function('json','message','rankingStub','readUserDirectory','recoverFavoriteRanks',methods+';return publicProfile')(
+ value=>value,status=>status,()=>({bestPerformances:async()=>({rank:2,index:3900,secret:true})}),
+ async()=>({users:[{handle:'123',displayName:'Song fan',discordId:'secret',rankedMatch:true}]}),recoverFavoriteRanks)
+const settings={shareSongRatings:true}
+const items={'profile.json':{settings},'sorter.json':{ranked:['official:2:Title'],pending:['custom:1']},
+ 'scores/test.json':{chart:'2',difficulty:'MASTER',pp:200,title:'Song',comment:'private',uploadedReplay:{private:true}}}
+const env={COMMUNITY_BUCKET:{
+ get:async key=>({json:async()=>structuredClone(items[key.replace('personal/123/','')])}),
+ list:async({prefix})=>({objects:[{key:prefix+'test.json'}],truncated:false})
+}}
+const get=scores=>profile(env,new URL('https://test/api/profile/123'),'123',scores)
+assert.deepEqual(await get(false),{handle:'123',displayName:'Song fan',ranked:{rank:2,index:3900},shareScores:false,favorites:null})
+assert.equal(await get(true),404)
+settings.publicFavorites=true
+settings.publicBestScores=true
+assert.deepEqual((await get(false)).favorites,['official:2'])
+assert.deepEqual(await get(true),{scores:[{chart:'2',title:'Song',pp:200,difficulty:'MASTER'}],cursor:null})

@@ -122,6 +122,15 @@ const gathered=[]
 for await(const batch of batches(large)){
  assert.equal(batch.start,gathered.length)
  assert.equal(batch.total,311)
+ assert.ok(batch.count<=32)
+ if(!batch.start){
+  const split=[]
+  for await(const sub of batches(batch.body,8)){
+   assert.ok(sub.count<=8)
+   split.push(...(await openScp(new Uint8Array(await sub.body.arrayBuffer()))).items)
+  }
+  assert.deepEqual(split,opened.items.slice(0,batch.count))
+ }
  assert.ok(batch.body.size<4*1024*1024)
  const part=await openScp(new Uint8Array(await batch.body.arrayBuffer()))
  for(const item of part.items){

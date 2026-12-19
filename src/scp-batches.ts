@@ -1,8 +1,8 @@
 // Read only the ZIP directory and replay list. Compressed gameplay stays in File slices.
 export const scpBatchScript=String.raw`
-async function* scpBatches(file){
+async function* scpBatches(file,maxItems=32){
  const MiB=1024*1024;
- if(file.size<=4*MiB){yield {body:file,start:0,total:0,count:0};return;}
+ if(maxItems===32&&file.size<=4*MiB){yield {body:file,start:0,total:0,count:0};return;}
  const tail=new DataView(await file.slice(-65557).arrayBuffer());
  let end=tail.byteLength-22;
  while(end>=0&&tail.getUint32(end,true)!==0x06054b50)end--;
@@ -48,7 +48,7 @@ async function* scpBatches(file){
  for(let first=0;first<items.length;){
   const chosen=new Set(),batch=[];
   let size=0;
-  while(first+batch.length<items.length&&batch.length<80){
+  while(first+batch.length<items.length&&batch.length<maxItems){
    const item=items[first+batch.length],refs=new Set();
    for(const ref of [item?.configuration,item?.data]){
     if(!/^[a-f0-9]{40}$/i.test(ref?.hash)||ref.url!=='/sonolus/repository/'+ref.hash)continue;
