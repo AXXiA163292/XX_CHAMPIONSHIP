@@ -6,14 +6,15 @@ import android.content.Intent;
 import android.net.Uri;
 import android.view.View;
 public class MainActivity extends Activity {
- private WebView web;
+ private WebView web, authWeb;
+ private android.widget.FrameLayout root;
  private NativeMusic nativeMusic;
  private static final String HOME="https://xx.axxia163292.workers.dev";
  @Override public void onCreate(Bundle state){
   super.onCreate(state); web=new WebView(this);
   getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
   getWindow().getDecorView().setSystemUiVisibility(0);
-  android.widget.FrameLayout root=new android.widget.FrameLayout(this);
+  root=new android.widget.FrameLayout(this);
   root.addView(web,new android.widget.FrameLayout.LayoutParams(-1,-1));
   if(android.os.Build.VERSION.SDK_INT>=35){
    root.setOnApplyWindowInsetsListener((v,insets)->{
@@ -30,12 +31,41 @@ public class MainActivity extends Activity {
   web.setWebChromeClient(new WebChromeClient());
   web.setWebViewClient(new WebViewClient(){
    @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
-    Uri u=r.getUrl(); if("https".equals(u.getScheme())&&"xx.axxia163292.workers.dev".equals(u.getHost()))return false;
+    Uri u=r.getUrl(); if("https".equals(u.getScheme())&&"xx.axxia163292.workers.dev".equals(u.getHost())){if(r.isForMainFrame()&&"/auth/discord/login".equals(u.getPath())){openDiscordLogin(u.toString());return true;}return false;}
     if(r.isForMainFrame()&&("https".equals(u.getScheme())||"sonolus".equals(u.getScheme()))){try{startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(Exception ignored){}}
     return true;
    }
   });
   if(state==null||web.restoreState(state)==null)web.loadUrl(HOME);
+ }
+ private void openDiscordLogin(String url){
+  if(authWeb!=null)return;
+  authWeb=new WebView(this);
+  authWeb.getSettings().setJavaScriptEnabled(true);
+  authWeb.getSettings().setDomStorageEnabled(true);
+  authWeb.getSettings().setAllowFileAccess(false);
+  authWeb.getSettings().setAllowContentAccess(false);
+  authWeb.setWebChromeClient(new WebChromeClient());
+  authWeb.setWebViewClient(new WebViewClient(){
+   @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
+    Uri u=r.getUrl();String host=u.getHost();
+    if(!"https".equals(u.getScheme()))return true;
+    if("xx.axxia163292.workers.dev".equals(host)){
+     if(r.isForMainFrame()&&!u.getPath().startsWith("/auth/discord/")){
+      CookieManager.getInstance().flush();
+      closeDiscordLogin();web.loadUrl(u.toString());return true;
+     }
+     return false;
+    }
+    return !("discord.com".equals(host)||"discordapp.com".equals(host)||"hcaptcha.com".equals(host)||(host!=null&&host.endsWith(".hcaptcha.com")));
+   }
+  });
+  root.addView(authWeb,new android.widget.FrameLayout.LayoutParams(-1,-1));
+  authWeb.loadUrl(url);
+ }
+ private void closeDiscordLogin(){
+  if(authWeb==null)return;
+  WebView old=authWeb;authWeb=null;root.removeView(old);old.stopLoading();old.destroy();
  }
  private final java.util.concurrent.ExecutorService iconExecutor=java.util.concurrent.Executors.newSingleThreadExecutor();
  @Override protected void onResume(){super.onResume();iconExecutor.execute(()->{
@@ -65,7 +95,7 @@ public class MainActivity extends Activity {
   pm.setComponentEnabledSetting(target,android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,android.content.pm.PackageManager.DONT_KILL_APP);
   for(String other:codes)if(!other.equals(code))pm.setComponentEnabledSetting(new android.content.ComponentName(this,getPackageName()+".Icon"+other),android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,android.content.pm.PackageManager.DONT_KILL_APP);
  }
- @Override protected void onDestroy(){iconExecutor.shutdownNow();if(nativeMusic!=null)nativeMusic.close();super.onDestroy();}
+ @Override protected void onDestroy(){closeDiscordLogin();iconExecutor.shutdownNow();if(nativeMusic!=null)nativeMusic.close();super.onDestroy();}
  @Override protected void onSaveInstanceState(Bundle state){web.saveState(state);super.onSaveInstanceState(state);}
- @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
+ @Override public void onBackPressed(){if(authWeb!=null){closeDiscordLogin();return;}if(web.canGoBack())web.goBack();else super.onBackPressed();}
 }
