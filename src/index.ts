@@ -1932,8 +1932,8 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     if(!['group','upper','lower'].includes(b.stage)||typeof b.group!=='string'||(b.testHandles!==undefined&&(!Array.isArray(b.testHandles)||b.testHandles.length>30||b.testHandles.some(h=>typeof h!=='string'||!/^\\d{1,20}$/.test(h)))))return message(400,'Invalid broadcast configuration.')
                     const edition=(await readChampionshipStore(env)).editions.find(e=>e.code===b.edition)
                     if(!edition)return message(404,'Edition unavailable.')
-                    const {session}=championshipLiveRound(edition,b.stage,b.group,b.roundIndex,actor,b.test===true,b.testHandles)
-                    const state=await stub.liveInitialize(initialBroadcast(session,b.durationMs,Date.now()),actor)
+                    const {session,chart,endsAt}=championshipLiveRound(edition,b.stage,b.group,b.roundIndex,actor,b.test===true,b.testHandles)
+                    const state=await stub.liveInitialize({...initialBroadcast(session,b.durationMs,Date.now()),roundChart:chart,roundEndsAt:endsAt},actor)
                     return json({state,serverTime:Date.now()},201)
                 }catch{return message(400,'Unable to initialize broadcast.')}
             }
