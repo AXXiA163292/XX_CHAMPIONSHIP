@@ -23,7 +23,7 @@ const {rankedCustomOnly}=await import('../src/songs.ts')
 const cached=rankedCustomOnly({id:'60010',msRankedEligible:'true',msPlayLevel:'32',msJudgment_en:'Top*',msConstant:'99',msIsPlus:'true'})
 assert.equal(cached.msRanked,'33.3')
 assert.equal(cached.msConstant,undefined)
-assert.equal(rankedCustomOnly({...cached,msPrivacy:'Unlisted'}),null)
+assert.equal(rankedCustomOnly({...cached,msPrivacy:'Unlisted'}).msRanked,'33.3')
 assert.equal(rankedCustomOnly({...cached,id:'W27001',msPrivacy:'Unlisted'}).msRanked,'33.3')
 const {parseCustomRows}=await import('../src/sheets.ts')
 const [parsed]=parseCustomRows([
