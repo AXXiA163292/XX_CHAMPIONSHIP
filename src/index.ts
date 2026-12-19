@@ -1360,10 +1360,7 @@ async function scorePage(env:WorkerEnv,url:URL,bucket:R2Bucket,prefix:string,pub
 async function publicProfile(env:WorkerEnv,url:URL,handle:string,scores:boolean){
     const bucket=env.COMMUNITY_BUCKET
     if(!bucket)return message(503,'Profile storage unavailable.')
-    const account=await readPersonalAccount(env,handle)
-    const shareScores=account.settings?.publicBestScores===true
     if(scores){
-        if(!shareScores)return message(404,'Scores are private.')
         const {page,valid}=await scorePage(env,url,bucket,'personal/'+handle+'/scores/',true)
         const best=new Map<string,Record<string,unknown>>()
         for(const {chart,difficulty,title,pp} of valid){
@@ -1372,6 +1369,7 @@ async function publicProfile(env:WorkerEnv,url:URL,handle:string,scores:boolean)
         }
         return json({scores:[...best.values()],cursor:page.truncated?page.cursor:null})
     }
+    const account=await readPersonalAccount(env,handle)
     const target=(await readUserDirectory(env)).users.find(u=>u.handle===handle)
     const ranked=target?.rankedMatch===false?null:await rankingStub(env).bestPerformances(handle).catch(()=>null)
     if(!target&&!ranked&&!account.displayName)return message(404,'Profile unavailable.')
@@ -1381,7 +1379,7 @@ async function publicProfile(env:WorkerEnv,url:URL,handle:string,scores:boolean)
         favorites=(sorter?recoverFavoriteRanks(await sorter.json()):account.favorites||[]).map(k=>k.split(':').slice(0,2).join(':')).filter(k=>/^(official|custom):[^:]+$/.test(k))
     }
     return json({handle,displayName:account.displayName||target?.displayName||ranked?.name||handle,
-        ranked:ranked?{rank:ranked.rank,index:ranked.index}:null,shareScores,favorites})
+        ranked:ranked?{rank:ranked.rank,index:ranked.index}:null,shareScores:true,favorites})
 }
 
 async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:URL):Promise<Response|null>{
