@@ -15,7 +15,8 @@ export function championshipLiveRound(edition:ChampionshipEdition,stage:LiveStag
  const handles=test?testHandles:edition.participants.filter(p=>stage==='group'?p.groupId===group:p.finalsBracket===stage).map(p=>p.handle)
  const session=createLiveSession({edition:edition.code,stage,group:stage==='group'?group:undefined,test,public:!test&&(stage!=='group'||groups.at(-1)?.id===group),handles,host,startsAt,round:(stage==='group'?'G':'F')+(roundIndex+1)})
  session.displayNames=Object.fromEntries(handles.map(handle=>[handle,edition.participants.find(p=>p.handle===handle)?.displayName||handle]))
- return {session,chart,endsAt}
+ const priorPoints=Object.fromEntries(handles.map(handle=>[handle,test?0:edition.rounds.filter(row=>row.handle===handle&&row.grade!=='X'&&row.group!=='Q'&&row.chartId!==chart.id&&(stage==='group'?row.group===group:row.group.toLowerCase()===stage)).reduce((sum,row)=>sum+row.points,0)]))
+ return {session,chart,endsAt,priorPoints}
 }
 export function liveStandings(edition:ChampionshipEdition,handles:string[],group:string){
  const totals=new Map(handles.map(handle=>[handle,0]))
