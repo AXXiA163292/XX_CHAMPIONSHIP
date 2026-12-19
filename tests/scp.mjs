@@ -20,7 +20,7 @@ function archive(entries){
     end.writeUInt32LE(0x06054b50);end.writeUInt16LE(entries.size,8);end.writeUInt16LE(entries.size,10);end.writeUInt32LE(dir.length,12);end.writeUInt32LE(offset,16)
     return Buffer.concat([...files,dir,end])
 }
-function fixtures(){
+function fixtures(handle='123'){
     const entries=new Map(),items=[]
     const resource=value=>{
         const bytes=gzipSync(JSON.stringify(value)),hash=createHash('sha1').update(bytes).digest('hex')
@@ -33,7 +33,7 @@ function fixtures(){
     const base={source:'https://untitledcharts.com',name:'UnCh-a',engine:{name:'NextRUSH_P',version:13}}
     const time=Date.UTC(2025,0,1)
     const result={totalCount:100,perfect:95,great:5,good:0,miss:0,combo:100}
-    const add=(title,level,configuration,data)=>items.push({title,level,configuration,data})
+    const add=(title,level,configuration,data)=>items.push({title,author:'Player#'+handle,level,configuration,data})
     add('Valid',base,config,resource({result,saveTime:time,events:[1,2,3]}))
     add('Better',base,legacy,resource({result:{...result,perfect:100,great:0},saveTime:time+1,events:[4,5]}))
     add('Lower',base,config,resource({result,saveTime:time+2}))
@@ -89,9 +89,13 @@ for(const [field,payload] of [['replayData',best.uploadedReplay.data],['replayCo
     assert.equal(response.status,200)
     assert.deepEqual(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json(),payload)
 }
+const foreign=bucket(),foreignResult=await importScpScores(bytes,false,official,custom,foreign,'999')
+assert.equal(foreignResult.rejected,311)
+assert.equal(foreign.ops.put,0)
+assert.ok(foreignResult.reasons.every(x=>x.includes('author handle does not match')))
 const second=await importScpScores(bytes,false,official,custom,b,'123')
 assert.equal(second.unchanged,4);assert.equal(b.ops.put,3);assert.equal(b.ops.list,2);assert.equal(b.ops.get,2)
-const admin=bucket(),adminResult=await importScpScores(bytes,true,official,custom,admin,'163292')
+const admin=bucket(),adminResult=await importScpScores(fixtures('163292'),true,official,custom,admin,'163292')
 assert.equal(adminResult.rejected,307);assert.equal(admin.ops.list,0);assert.equal(admin.ops.get,2)
 assert.deepEqual([...admin.objects.values()].map(JSON.parse).sort((a,b)=>a.id.localeCompare(b.id)),stored.sort((a,b)=>a.id.localeCompare(b.id)))
 
