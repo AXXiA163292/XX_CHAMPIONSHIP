@@ -1365,12 +1365,31 @@ async function publicProfile(env:WorkerEnv,url:URL,handle:string,scores:boolean)
         const object=account.customAvatar?await bucket.get('personal/'+handle+'/avatar.png'):null
         return object?new Response(object.body,{headers:{'Content-Type':'image/png','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}}):message(404,'No custom avatar.')
     }
+    if(scores&&url.searchParams.has('replay')){
+            const id=url.searchParams.get('id')||''
+            if(!/^[a-f0-9-]{36}$/i.test(id))return message(400,'Invalid score ID.')
+            const object=await bucket.get('personal/'+handle+'/scores/'+id+'.json')
+            if(!object)return message(404,'Score not found.')
+            const score=await object.json<Record<string,unknown>>()
+            if(score.uploadedReplay){
+                const custom=String(score.chart).startsWith('custom:'),id=String(score.chart).replace(/^custom:/,''),d=Object.keys(importDifficulties).find(k=>importDifficulties[k]===score.difficulty)
+                if(!d)return message(400,'Invalid chart difficulty.')
+                const query=new URL('/api/songs',url.origin);query.searchParams.set('kind',custom?'custom':'official');query.searchParams.set('id',id);query.searchParams.set('row','2')
+                const released=await releasedScoreCharts(env,custom)
+                const response=await songRoute(query,env.SONOLUS_ASSETS_BUCKET,chart=>released.has(chart.slice(0,3).toUpperCase()))
+                if(!response.ok)return message(404,'Chart unavailable.')
+                const song=await response.json<Record<string,string>>()
+                if(String(song.id)!==id||Number(song[d+'TotalNoteCount'])!==Number(score.noteCount)||custom&&normalizedLink(song[d+'LevelLink'])!==normalizedLink(score.chartUrl))return message(404,'Chart has changed.')
+                return uploadedReplayRoute(url,score,song,d)
+            }
+            return replayRoute(url,score.replayUrl)
+    }
     if(scores){
         const {page,valid}=await scorePage(env,url,bucket,'personal/'+handle+'/scores/',true)
         const best=new Map<string,Record<string,unknown>>()
-        for(const {chart,difficulty,title,pp,rating,level,noteCount,perfect,great,good,bad,miss,combo} of valid){
+        for(const {chart,difficulty,title,pp,rating,level,noteCount,perfect,great,good,bad,miss,combo,id,playedAt,source,replayUrl,hasUploadedReplay} of valid){
             const key=JSON.stringify([chart,difficulty])
-            if(Number(pp)>Number(best.get(key)?.pp??-1))best.set(key,{chart,difficulty,title,pp,rating,level,noteCount,perfect,great,good,bad,miss,combo})
+            if(Number(pp)>Number(best.get(key)?.pp??-1))best.set(key,{chart,difficulty,title,pp,rating,level,noteCount,perfect,great,good,bad,miss,combo,id,playedAt,source,replayUrl,hasUploadedReplay,publicHandle:handle})
         }
         return json({scores:[...best.values()],cursor:page.truncated?page.cursor:null})
     }
