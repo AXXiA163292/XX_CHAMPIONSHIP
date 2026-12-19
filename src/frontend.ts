@@ -1366,7 +1366,7 @@ $('personalScpFile').onchange=async function(){
  var file=this.files?.[0];this.value='';if(!file||personalImportJob)return;
  var viewer=personalAccount?.handle,status=$('personalImportStatus');
  if(!viewer)return;
- if(!/\.scp$/i.test(file.name)||(String(viewer)!=='163292'&&file.size>32*1024*1024)){status.textContent='Select an SCP file under 32 MB.';return;}
+ if(!/\.scp$/i.test(file.name)||file.size>200*1024*1024){status.textContent='Select an SCP file up to 200 MB.';return;}
  var job={source:'scp',viewer,cancelled:false};personalImportJob=job;renderScoreImportControls();status.textContent='Uploading SCP…';
  var result={added:0,updated:0,unchanged:0,rejected:0,reasons:[]},doneCount=0;
  try{
