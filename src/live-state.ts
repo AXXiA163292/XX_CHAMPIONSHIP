@@ -65,3 +65,9 @@ export function broadcastResults(state:BroadcastState){
  if(!['results','standings','intermission'].includes(state.session.scene))return []
  return Object.values(state.replays??{}).map(({handle,score})=>({handle,pp:score.pp,perfect:score.perfect,great:score.great,good:score.good,bad:score.bad,miss:score.miss,combo:score.combo,grade:score.grade})).sort((a,b)=>b.pp-a.pp||b.perfect-a.perfect||b.combo-a.combo)
 }
+
+export function broadcastMusic(state:BroadcastState){
+ if(!['new-music','gameplay','results','standings','intermission'].includes(state.session.scene)||!state.roundChart)return null
+ const {title,jacketUrl,difficulty,rating,author,artists,previewUrl}=state.roundChart
+ return {title,jacketUrl,difficulty,rating,author,artists,previewUrl}
+}
