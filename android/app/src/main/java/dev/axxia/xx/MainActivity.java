@@ -9,6 +9,8 @@ public class MainActivity extends Activity {
  private WebView web, authWeb;
  private android.widget.FrameLayout root;
  private NativeMusic nativeMusic;
+ private ValueCallback<Uri[]> fileCallback;
+ private static final int PICK_FILE=418;
  private static final String HOME="https://xx.axxia163292.workers.dev";
  @Override public void onCreate(Bundle state){
   super.onCreate(state); web=new WebView(this);
@@ -26,11 +28,21 @@ public class MainActivity extends Activity {
   setContentView(root);root.requestApplyInsets();
   web.getSettings().setJavaScriptEnabled(true); web.getSettings().setDomStorageEnabled(true);
   web.getSettings().setMediaPlaybackRequiresUserGesture(false);
-  web.getSettings().setAllowFileAccess(false); web.getSettings().setAllowContentAccess(false);
+  web.getSettings().setAllowFileAccess(false); web.getSettings().setAllowContentAccess(true);
   nativeMusic=new NativeMusic(this,web);
   web.addJavascriptInterface(nativeMusic,"XXNativeMusic");
   web.addJavascriptInterface(new Object(){@JavascriptInterface public void setColor(String color){try{int value=android.graphics.Color.parseColor(color);runOnUiThread(()->applyBarColor(value));}catch(Exception ignored){}}},"XXNativeBars");
-  web.setWebChromeClient(new WebChromeClient());
+  web.setWebChromeClient(new WebChromeClient(){
+   @Override public boolean onShowFileChooser(WebView view,ValueCallback<Uri[]> callback,FileChooserParams params){
+    if(fileCallback!=null)fileCallback.onReceiveValue(null);
+    fileCallback=callback;
+    Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+    String[] types=params.getAcceptTypes();
+    if(types!=null&&types.length==1&&types[0].startsWith("image/"))intent.setType(types[0]);
+    try{startActivityForResult(intent,PICK_FILE);}catch(Exception e){fileCallback=null;callback.onReceiveValue(null);}
+    return true;
+   }
+  });
   web.setWebViewClient(new WebViewClient(){
    @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
     Uri u=r.getUrl(); if("https".equals(u.getScheme())&&"xx.axxia163292.workers.dev".equals(u.getHost())){if(r.isForMainFrame()&&"/auth/discord/login".equals(u.getPath())){openDiscordLogin(u.toString());return true;}return false;}
@@ -39,6 +51,13 @@ public class MainActivity extends Activity {
    }
   });
   if(state==null||web.restoreState(state)==null)web.loadUrl(HOME);
+ }
+ @Override protected void onActivityResult(int request,int result,Intent data){
+  super.onActivityResult(request,result,data);
+  if(request!=PICK_FILE||fileCallback==null)return;
+  ValueCallback<Uri[]> callback=fileCallback;fileCallback=null;
+  Uri uri=result==RESULT_OK&&data!=null?data.getData():null;
+  callback.onReceiveValue(uri!=null&&"content".equals(uri.getScheme())?new Uri[]{uri}:null);
  }
  private void applyBarColor(int color){
   root.setBackgroundColor(color);
@@ -104,7 +123,7 @@ public class MainActivity extends Activity {
   pm.setComponentEnabledSetting(target,android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,android.content.pm.PackageManager.DONT_KILL_APP);
   for(String other:codes)if(!other.equals(code))pm.setComponentEnabledSetting(new android.content.ComponentName(this,getPackageName()+".Icon"+other),android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,android.content.pm.PackageManager.DONT_KILL_APP);
  }
- @Override protected void onDestroy(){closeDiscordLogin();iconExecutor.shutdownNow();if(nativeMusic!=null)nativeMusic.close();super.onDestroy();}
+ @Override protected void onDestroy(){if(fileCallback!=null){fileCallback.onReceiveValue(null);fileCallback=null;}closeDiscordLogin();iconExecutor.shutdownNow();if(nativeMusic!=null)nativeMusic.close();super.onDestroy();}
  @Override protected void onSaveInstanceState(Bundle state){web.saveState(state);super.onSaveInstanceState(state);}
  @Override public void onBackPressed(){if(authWeb!=null){closeDiscordLogin();return;}if(web.canGoBack())web.goBack();else super.onBackPressed();}
 }
