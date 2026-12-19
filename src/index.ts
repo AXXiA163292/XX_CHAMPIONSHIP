@@ -1,5 +1,6 @@
 import { readRatingComparison, listRatingComparisonUsers } from './rating-comparison.ts'
 import { recoverFavoriteRanks } from './favorite-ranking.ts'
+import { readScp, matchScpReplay, isDefaultScpSpeed } from './scp-import.ts'
 import { personalScoreJudgements } from './personal-score.ts'
 import { bestRankedImports, saveImportedScore, scanUnchScore, importDifficulties, normalizedLink, retainPersonalBest } from './score-import.ts'
 import { songRoute, storeCatalog, previewJobs, storePreview, replayRoute, replayEndpoint } from './songs.ts'
@@ -1367,6 +1368,35 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                 if(id){query.searchParams.set('row','2');query.searchParams.set('id',id)}
                 const released=await releasedScoreCharts(env,custom)
                 return songRoute(query,env.SONOLUS_ASSETS_BUCKET,chart=>released.has(chart.slice(0,3).toUpperCase()))
+            }
+            if(importSource==='scp'){
+                try{
+                    const length=Number(req.headers.get('Content-Length')||0)
+                    if(length>32*1024*1024)return message(413,'SCP too large.')
+                    const reader=req.body?.getReader()
+                    if(!reader)return message(400,'Missing SCP.')
+                    const chunks:Uint8Array[]=[];let size=0
+                    try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>32*1024*1024)return message(413,'SCP too large.');chunks.push(value)}}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
+                    const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}
+                    const [entries,official,custom]=await Promise.all([readScp(bytes),getCatalog(false),getCatalog(true)])
+                    if(!official.ok||!custom.ok)return message(503,'Song catalog unavailable.')
+                    const a=await official.json<Record<string,unknown>[]>(),b=await custom.json<Record<string,unknown>[]>()
+                    const counts={added:0,updated:0,unchanged:0,rejected:0}
+                    for(const {replay,data,configuration} of entries){
+                        const r=data.result,nc=Number(r?.totalCount)
+                        if(!isDefaultScpSpeed(configuration.optionNames,configuration.options)||!r||!Number.isSafeInteger(nc)||nc<1||nc>100000||![r.perfect,r.great,r.good,r.miss,r.combo].every(n=>Number.isSafeInteger(n)&&n>=0)||r.perfect+r.great+r.good+r.miss!==nc||r.combo>nc){counts.rejected++;continue}
+                        const match=matchScpReplay(replay.level?.source,replay.level?.name,a,b,nc)
+                        if(!match){counts.rejected++;continue}
+                        const {song,d,kind,link}=match,difficulty=importDifficulties[d],rating=Number(song[d+'Ranked']||song[d+'Constant']||song[d+'PlayLevel']),playedAt=Number(data.saveTime??data.startTime)
+                        if(!Number.isFinite(rating)||rating<=0||rating>60||!Number.isFinite(playedAt)||playedAt<Date.UTC(2000,0,1)||playedAt>Date.now()+60000){counts.rejected++;continue}
+                        const result=personalScoreJudgements({rating,noteCount:nc,difficulty},{perfect:r.perfect,great:r.great,good:r.good,bad:0,miss:r.miss,combo:r.combo})
+                        if(!result){counts.rejected++;continue}
+                        const score={chart:(kind==='custom'?'custom:':'')+String(song.id),kind,chartUrl:link,difficulty,title:String(song.displayTitle||''),jacketUrl:String(song.jacketUrl||''),level:Number(song[d+'PlayLevel']),rating,noteCount:nc,perfect:r.perfect,great:r.great,good:r.good,bad:0,miss:r.miss,combo:r.combo,pp:result.pp,playedAt,speed:1,source:'scp',comment:'',uploadedReplay:{data,configuration}}
+                        const saved=await saveImportedScore(bucket,user.handle,score)
+                        counts[saved]++
+                    }
+                    return json(counts)
+                }catch(error){console.warn('SCP import',error);return message(400,'Invalid or unsupported SCP file.')}
             }
             if(importSource==='ranked'){
                 if(!registered)return message(403,'Ranked Match registration required.')
