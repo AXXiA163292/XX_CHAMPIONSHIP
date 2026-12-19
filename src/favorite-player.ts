@@ -78,6 +78,7 @@ async function musicToggle(){var p=musicPlayer;if(musicNativeActive&&!musicNativ
 function musicToggleShuffle(){var p=musicPlayer;if(p.order.length<2)return;p.shuffle=!p.shuffle;try{localStorage.setItem('xx.favorites.shuffle',String(p.shuffle));}catch{}if(p.shuffle){var played=p.order.slice(0,p.index+1),remaining=p.order.slice(p.index+1);p.order=[...played,...sorterShuffle(remaining)];}else{p.order=p.keys.slice();p.index=p.order.indexOf(p.key);}musicRender();}
 function musicPrevious(){var p=musicPlayer;if(p.audio&&p.audio.currentTime>3){p.audio.currentTime=0;musicProgress();return;}if(p.index>0)musicStartTrack(p.index-1);else if(p.audio){p.audio.currentTime=0;musicProgress();}}
 function musicNext(){var p=musicPlayer;if(p.index<p.order.length-1)musicStartTrack(p.index+1);else if(p.repeat==='all'&&p.order.length)musicStartTrack(0);}
+for(var tierButton of Array.from($('favoritePlaylistTier').children||[])){tierButton.onclick=function(){favoriteToggleTier(this.dataset.tier);};}
 $('favoritePlaylistPlay').onclick=function(){var keys=updateFavoritePlaylist();if(keys.length)musicStart(keys);};
 $('musicQueue').onclick=()=>musicSetPanel('queue');$('musicLyrics').onclick=()=>musicSetPanel('lyrics');$('musicSleep').onclick=()=>musicSetPanel('sleep');$('musicRepeat').onclick=musicCycleRepeat;
 $('musicSleepStart').onclick=function(){var h=Math.max(0,Math.min(23,Math.floor(Number($('musicSleepHours').value)||0))),m=Math.max(0,Math.min(59,Math.floor(Number($('musicSleepMinutes').value)||0)));if(h||m){musicSleepSet(h*3600+m*60);musicSetPanel('sleep');}};
