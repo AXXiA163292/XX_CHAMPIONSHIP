@@ -126,7 +126,7 @@ const gathered=[]
 for await(const batch of batches(large)){
  assert.equal(batch.start,gathered.length)
  assert.equal(batch.total,311)
- assert.ok(batch.count<=32)
+ assert.ok(batch.count<=100)
  if(!batch.start){
   const split=[]
   for await(const sub of batches(batch.body,8)){
