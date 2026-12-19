@@ -1974,7 +1974,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 try{
                     const b=await req.json<{revision:number;command:BroadcastCommand}>()
                     if(!Number.isSafeInteger(b.revision)||!b.command)return message(400,'Invalid command.')
-                    if(b.command.type!=='replay'&&actor!==TOURNAMENT_HOST_HANDLE)return message(403,'Host only.')
+                    if(!['replay','capture','disconnect-capture'].includes(b.command.type)&&actor!==TOURNAMENT_HOST_HANDLE)return message(403,'Host only.')
                     if(b.command.type==='next-round'){
                         const current=await stub.liveRead(actor) as unknown as BroadcastState|null
                         if(!current)return message(404,'Broadcast unavailable.')
