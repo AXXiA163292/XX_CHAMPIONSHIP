@@ -40,7 +40,7 @@ assert.deepEqual(getRows(true),ranks)
 assert.deepEqual(getRows(false),[manageKeys[0]])
 for(const id of ['favoriteKindSwitch','favoriteUnit'])assert.ok(script.includes("$('"+id+"').classList.toggle('hidden',managing)"))
 assert.ok(script.includes('if(!managing){rows=rows.filter(x=>favoriteTierVisible(assignments[sorterIdentity(x.key)]));updateFavoritePlaylist(rows,assignments);}'))
-const tierButtons=[...html.matchAll(/<button type="button" data-tier="(SSS|SS|S|A|B|C|D|E)" aria-pressed="true" onclick="favoriteToggleTier\('[^']+'\)">/g)]
+const tierButtons=[...html.matchAll(/<button type="button" data-tier="(SSS|SS|S|A|B|C|D|E)" aria-pressed="true">/g)]
 assert.deepEqual(tierButtons.map(m=>m[1]),['SSS','SS','S','A','B','C','D','E'])
 const tierScript=scripts.find(s=>s.includes('function favoriteTierVisible'))
 const tierCtx=vm.createContext({})
