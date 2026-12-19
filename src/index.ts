@@ -1975,6 +1975,16 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     const b=await req.json<{revision:number;command:BroadcastCommand}>()
                     if(!Number.isSafeInteger(b.revision)||!b.command)return message(400,'Invalid command.')
                     if(b.command.type!=='replay'&&actor!==TOURNAMENT_HOST_HANDLE)return message(403,'Host only.')
+                    if(b.command.type==='next-round'){
+                        const current=await stub.liveRead(actor) as unknown as BroadcastState|null
+                        if(!current)return message(404,'Broadcast unavailable.')
+                        const s=current.session
+                        const edition=(await readChampionshipStore(env)).editions.find(e=>e.code===s.edition)
+                        if(!edition)return message(404,'Edition unavailable.')
+                        const next=championshipLiveRound(edition,s.stage,s.group??'',Number(s.round.slice(1)),actor,s.test,s.handles)
+                        const now=Date.now()
+                        b.command.next={...initialBroadcast({...next.session,startsAt:now},current.timeline.durationMs,now),roundChart:next.chart,roundEndsAt:next.endsAt}
+                    }
                     const state=await stub.liveChange(actor,b.revision,b.command) as unknown as BroadcastState
                     if(actor===state.session.host)return json({state:{...state,standings:broadcastStandings(state),music:broadcastMusic(state),results:broadcastResults(state)},serverTime:Date.now()})
                     const {roundChart,replays,priorPoints,...visible}=state
