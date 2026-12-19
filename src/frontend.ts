@@ -1467,7 +1467,7 @@ $('personalScpFile').onchange=async function(){
  for(const reason of part.reasons||[])result.reasons.push(reason);
  doneCount+=batch.count;checkpoint();
  }
- for await(const batch of scpBatches(file,32,doneCount))await upload(batch,0);
+ for await(const batch of scpBatches(file,100,doneCount))await upload(batch,0);
  try{localStorage.removeItem(checkpointKey);}catch{}
  if(personalAccount?.handle===viewer){status.textContent='Import complete · '+result.added+' added · '+result.updated+' updated · '+result.unchanged+' unchanged · '+result.rejected+' rejected'+(result.reasons?.length?' · '+result.reasons.join(' | '):'');await loadPersonalScores();}
  }catch(e){if(personalAccount?.handle===viewer)status.textContent=(doneCount?doneCount+' replays processed · ':'')+(e.message||'SCP import failed.')+(result.reasons.length?' · '+result.reasons.join(' | '):'');
