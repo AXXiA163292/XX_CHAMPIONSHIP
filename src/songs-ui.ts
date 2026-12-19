@@ -780,9 +780,11 @@ async function renderData(){
     if(d)chip(b,d);b.setAttribute('aria-pressed',String(mode===d));picker.append(b)
    }
   }
-  if(filterOpen){const fields=make('div','sb-data-filter-fields');fields.id='sbDataFilterFields';const range=make('div','sb-data-level-range');for(const [input,label] of [[minLevel,'Min lvl'],[maxLevel,'Max lvl']]){input.type='number';input.min='0';input.step='0.5';input.placeholder=label;input.setAttribute('aria-label',label);range.append(input)}fields.append(range,tier,element);controls.append(fields)}
+  if(filterOpen){const fields=make('div','sb-data-filter-fields');fields.id='sbDataFilterFields';const range=make('div','sb-data-level-range');for(const [input,label] of [[minLevel,'Min lvl'],[maxLevel,'Max lvl']]){input.type='text';input.placeholder=label;input.maxLength=4;input.autocomplete='off';input.setAttribute('aria-label',label);range.append(input)}fields.append(range,tier,element);controls.append(fields)}
+  const parseLevel=value=>{const match=/^([0-9]+)([+])?$/.exec(value.trim());return match?Number(match[1])+(match[2]?0.5:0):null}
   function paint(){
-   const list=charts.filter(x=>(!mode||x.d===mode)&&(!filterOpen||((!minLevel.value||x.n>=Number(minLevel.value))&&(!maxLevel.value||x.n<=Number(maxLevel.value))&&(!tier.value||(judgementKey(x.tier)||'none')===tier.value)&&(!element.value||x.elements.includes(element.value))))).sort((a,b)=>b.n-a.n||dataModes.indexOf(a.d)-dataModes.indexOf(b.d)||judgementResultRank(a.tier)-judgementResultRank(b.tier)||String(a.s.displayTitle||'').localeCompare(String(b.s.displayTitle||'')))
+   const min=parseLevel(minLevel.value),max=parseLevel(maxLevel.value)
+   const list=charts.filter(x=>(!mode||x.d===mode)&&(!filterOpen||((min===null||x.n>=min)&&(max===null||x.n<=max)&&(!tier.value||(judgementKey(x.tier)||'none')===tier.value)&&(!element.value||x.elements.includes(element.value))))).sort((a,b)=>b.n-a.n||dataModes.indexOf(a.d)-dataModes.indexOf(b.d)||judgementResultRank(a.tier)-judgementResultRank(b.tier)||String(a.s.displayTitle||'').localeCompare(String(b.s.displayTitle||'')))
    results.replaceChildren(make('h3','',list.length+' charts'))
    let grid=null,group=''
    for(const x of list){
