@@ -8,7 +8,7 @@ export type LiveSession = {
   public: boolean; handles: string[]; host: string; startsAt: number;
   mode: LiveMode; scene: LiveScene; automatic: boolean; round: string;
   sources: LiveSource[]; slots: string[]; replayRequests: string[];
-  musicVolume: number; bufferMs: number;
+  musicVolume: number; bufferMs: number; displayNames?: Record<string,string>;
 }
 export function createLiveSession(input: Pick<LiveSession,'edition'|'stage'|'group'|'test'|'public'|'handles'|'host'|'startsAt'|'round'>): LiveSession {
   return {...input, handles: [...new Set(input.handles)], mode: input.stage === 'group' ? 'replay' : 'live', scene:'countdown', automatic:true, sources:[], slots:[], replayRequests:[], musicVolume:1, bufferMs:5000}
