@@ -120,7 +120,7 @@ assert.ok(q.sections('p').some(section=>section.title.includes('Round 1')))
 assert.equal(saved.participants[0].qualificationScores[0].chartId,'Q-A1')
 const skill=saved.participants[0].skill
 assert.ok(skill>0)
-assert.equal(q.sections('p')[0].scores[0].value,skill.toFixed(2)+' · Song best '+skill.toFixed(1)+'pp')
+assert.equal(q.sections('p')[0].scores[0].value,Math.round(skill)+' · Best • '+skill.toFixed(1)+'pp')
 await writer.submitRound('W27',[saved.rounds[0]])
 assert.equal((await read()).rounds.length,2)
 await assert.rejects(writeChampionshipStore(env,stale,stale.updatedAt),/CONFLICT/)
@@ -175,9 +175,13 @@ for(const visibility of ['private','locked','public']){
     sockets.pop()
     r.st.members.pop()
     await confirm(r)
+    assert.equal(r.st.level,null)
+    const {address,name}=r.st.poolCharts[0]
+    await r.handle('p',{type:'updateLevel',level:{address,name}})
+    await confirm(r)
     assert.equal(r.st.level.name,'Q-A1')
     await skip(r)
-    assert.equal(r.st.level.name,'alt')
+    assert.equal(r.st.level.name,'Q-A1')
     assert.equal(r.st.history.length,0)
 }
 await confirm(group)

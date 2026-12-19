@@ -25,3 +25,12 @@ assert.equal(cached.msRanked,'33.3')
 assert.equal(cached.msConstant,undefined)
 assert.equal(rankedCustomOnly({...cached,msPrivacy:'Unlisted'}),null)
 assert.equal(rankedCustomOnly({...cached,id:'W27001',msPrivacy:'Unlisted'}).msRanked,'33.3')
+const {parseCustomRows}=await import('../src/sheets.ts')
+const [parsed]=parseCustomRows([
+ ['id','input','serverId','privacy','difficulty','difficultyOverride','Judgement_en','Tier','IsPlus','Ranked'],
+ ['60001','https://untitledcharts.com/levels/test','test','Public','MASTER','APPEND','Top*','Lower','TRUE','TRUE']
+])
+assert.equal(parsed.difficulty,'APPEND')
+assert.equal(parsed.tier,'Top')
+assert.equal(parsed.isPlus,true)
+assert.equal(parsed.ranked,'TRUE')

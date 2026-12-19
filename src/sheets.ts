@@ -248,7 +248,7 @@ function compareIdDescending(
     })
 }
 
-function parseCustomRows(values: string[][]): Row[] {
+export function parseCustomRows(values: string[][]): Row[] {
     const headerIndex = values.findIndex(row => {
         const headers = row.map(
             cell => normalizeId(cell).toLowerCase(),
@@ -281,6 +281,7 @@ function parseCustomRows(values: string[][]): Row[] {
     const rankedIndex = col('ranked')
     const playLevelIndex = col('playlevel')
     const difficultyIndex = col('difficulty')
+    const overrideIndex = col('difficultyoverride')
     const tierIndexes = ['judgement_en', 'judgment_en', 'tier'].map(col).filter(i => i >= 0)
     const plusIndex = col('isplus')
 
@@ -295,8 +296,7 @@ function parseCustomRows(values: string[][]): Row[] {
                 ? normalizeId(cells[rankedIndex]) : '',
             playLevel: playLevelIndex >= 0
                 ? normalizeId(cells[playLevelIndex]) : '',
-            difficulty: difficultyIndex >= 0
-                ? normalizeId(cells[difficultyIndex]) : '',
+            difficulty: [overrideIndex,difficultyIndex].map(i=>normalizeId(cells[i])).find(value=>value&&value!=='-') || '',
             tier: tierIndexes.map(i => normalizeId(cells[i]).replace(/\*/g, '').trim()).find(t => t && !/^(?:-|N\/A|#.*)$/i.test(t)) || '',
             isPlus: /^(true|1)$/i.test(normalizeId(cells[plusIndex])),
         }))
@@ -322,7 +322,7 @@ function isPublicLevel(
     const privacy = normalizeId(row.privacy).toLowerCase()
     const serverId = normalizeId(row.serverId)
 
-    return privacy !== 'unlisted' &&
+    return privacy !== 'unlisted' && privacy !== 'private' && serverId !== '' &&
         serverId !== '-'
 }
 
@@ -1183,7 +1183,7 @@ function buildAllCustomRanked(
 
     for (const row of rows) {
         if (!isCustomLevelId(row.id)) continue
-        if (row.ranked.toLowerCase() !== 'true') continue
+        if (row.ranked.toLowerCase() !== 'true' || !isPublicLevel(row)) continue
 
         const diffLower =
             row.difficulty.trim().toLowerCase()

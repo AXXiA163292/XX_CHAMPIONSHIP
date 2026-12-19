@@ -26,5 +26,5 @@ jobs:
         run: npm install
       - name: TypeScript check
         run: npm run check
-      - name: Watch player integration tests
-        run: npm run test:watch
+      - name: Run all regression tests
+        run: node --test tests/*.mjs
