@@ -34,9 +34,11 @@ export function bestRankedImports(rows:Record<string,unknown>[],official:Catalog
             }
         }
         const chart=item?(item.kind==='custom'?'custom:':'')+String(item.song.id):raw,kind=item?.kind||(/^https?:\/\/untitledcharts\.com(?:\/|$)/i.test(address)?'custom':'official')
-        const score:ImportScore={chart,kind,difficulty,title:String(item?.song.displayTitle||r.title||chart),jacketUrl:String(item?.song.jacketUrl||r.jacket_url||''),level:Number(r.play_level||item?.song[d+'PlayLevel']||rating),rating,noteCount:nc,perfect,great,good,bad:0,miss,combo,pp,grade:String(r.grade||''),playedAt,source:'ranked',comment:''}
+        const currentRating=Number(item?.song[d+'Ranked']||item?.song[d+'Constant']||item?.song[d+'PlayLevel']||rating)
+        const currentPP=calculatePP({rating:currentRating,noteCount:nc,perfect,great,good,bad:0,miss,combo,difficulty}).pp
+        const score:ImportScore={chart,kind,difficulty,title:String(item?.song.displayTitle||r.title||chart),jacketUrl:String(item?.song.jacketUrl||r.jacket_url||''),level:Number(r.play_level||item?.song[d+'PlayLevel']||rating),rating:currentRating,noteCount:nc,perfect,great,good,bad:0,miss,combo,pp:currentPP,grade:String(r.grade||''),playedAt,source:'ranked',comment:''}
         const key=chart+':'+difficulty,old=best.get(key)
-        if(!old||pp>old.pp||pp===old.pp&&playedAt>old.playedAt)best.set(key,score)
+        if(!old||score.pp>old.pp||score.pp===old.pp&&playedAt>old.playedAt)best.set(key,score)
     }
     return [...best.values()].sort((a,b)=>(b.pp-a.pp)||a.chart.localeCompare(b.chart)||a.difficulty.localeCompare(b.difficulty))
 }
@@ -50,7 +52,7 @@ export async function saveImportedScore(bucket:R2Bucket,handle:string,score:Impo
             // UntitledCharts replaces the replay at the same record URL when a player
             // improves its leaderboard entry. Keep the saved counts in sync with it.
             if(Number(old.playedAt)>score.playedAt||Number(old.playedAt)===score.playedAt&&Number(old.pp)===score.pp)return 'unchanged'
-        }else if(Number(old.pp)>score.pp||Number(old.pp)===score.pp&&Number(old.playedAt)>=score.playedAt)return 'unchanged'
+        }else if(Number(old.rating)===Number(score.rating)&&(Number(old.pp)>score.pp||Number(old.pp)===score.pp&&Number(old.playedAt)>=score.playedAt))return 'unchanged'
     }
     await bucket.put(key,JSON.stringify({...score,id}))
     return old?'updated':'added'
