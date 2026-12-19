@@ -36,7 +36,6 @@ export async function* readScp(bytes:Uint8Array,unlimited=false){
     while(end>=Math.max(0,bytes.length-65557)&&u32(end)!==0x06054b50)end--
     if(end<0||u32(end)!==0x06054b50||u16(end+4)||u16(end+6))throw Error('Invalid SCP archive')
     const count=u16(end+10),entries=new Map<string,{offset:number;size:number;method:number;raw:number}>()
-    if(!unlimited&&count>4096)throw Error('Too many SCP resources')
     let p=u32(end+16)
     for(let i=0;i<count;i++){
         if(p+46>end||u32(p)!==0x02014b50)throw Error('Invalid SCP directory')
@@ -45,7 +44,6 @@ export async function* readScp(bytes:Uint8Array,unlimited=false){
         entries.set(name,{offset,size:u32(p+20),raw:u32(p+24),method:u16(p+10)})
         p+=46+n+extra+comment
     }
-    let budget=64*1024*1024
     async function read(name:string){
         const e=entries.get(name);if(!e||e.raw>16*1024*1024||e.offset+30>bytes.length||u32(e.offset)!==0x04034b50)throw Error('Missing or invalid SCP resource')
         const start=e.offset+30+u16(e.offset+26)+u16(e.offset+28)
@@ -55,11 +53,10 @@ export async function* readScp(bytes:Uint8Array,unlimited=false){
         else if(e.method!==0)throw Error('Unsupported SCP compression')
         if(data.length!==e.raw)throw Error('Invalid SCP resource length')
         if(data[0]===31&&data[1]===139)data=await inflateBounded(data,'gzip',16*1024*1024)
-        budget-=data.length;if(!unlimited&&budget<0)throw Error('SCP expanded size exceeded')
         return JSON.parse(new TextDecoder().decode(data))
     }
     const list=await read('sonolus/replays/list')
-    if(!Array.isArray(list.items)||(!unlimited&&list.items.length>100))throw Error('Invalid SCP replay list')
+    if(!Array.isArray(list.items))throw Error('Invalid SCP replay list')
     for(const replay of list.items){
         const resource=(r:any)=>{if(!/^[a-f0-9]{40}$/i.test(String(r?.hash))||r.url!=='/sonolus/repository/'+r.hash)throw Error('Invalid SCP resource reference');return 'sonolus/repository/'+r.hash}
         const data=await read(resource(replay.data)),configuration=await read(resource(replay.configuration))
