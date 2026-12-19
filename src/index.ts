@@ -1293,14 +1293,14 @@ async function proxyToUnch(
 }
 
 const DISCORD_SESSION_SECONDS = 30 * 24 * 60 * 60
- type DiscordWebsiteSession = {kind:'discord-website';handle:string;discordId:string;exp:number}
+ type DiscordWebsiteSession = {kind:'discord-website';handle:string;discordId:string;provider?:'sonolus';exp:number}
 const discordCookie = (req:Request,name:string) => (req.headers.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1)||''
 const discordSetCookie = (name:string,value:string,age:number) => name+'='+value+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+age
 async function discordWebsiteSession(req:Request,env:WorkerEnv){
     const session=await verifyToken<DiscordWebsiteSession>(env.SESSION_SECRET,discordCookie(req,'xx_discord_session'))
     if(!session||session.kind!=='discord-website')return null
     const directory=await readUserDirectory(env)
-    const user=directory.users.find(u=>u.handle===session.handle&&(session.discordId ? u.discordId===session.discordId : !u.discordId&&u.handle!==TOURNAMENT_HOST_HANDLE))
+    const user=directory.users.find(u=>u.handle===session.handle&&(session.provider==='sonolus' ? true : session.discordId ? u.discordId===session.discordId : false))
     return user||null
 }
 async function effectiveWebsiteUser(req:Request,env:WorkerEnv){
@@ -1679,16 +1679,38 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
         return new Response(null,{status:303,headers})
     }
     const callback='https://xx.axxia163292.workers.dev/auth/discord/callback'
-    if(path==='/api/auth/handle'&&req.method==='POST'){
+    if(path==='/api/auth/sonolus/start'&&req.method==='POST'){
         if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
-        const body=await req.json().catch(()=>null) as {handle?:unknown}|null
-        const handle=typeof body?.handle==='string'?body.handle.trim():''
-        if(!/^[0-9]{1,24}$/.test(handle))return message(400,'Invalid handle.')
-        const directory=await readUserDirectory(env)
-        const user=directory.users.find(u=>u.handle===handle&&!u.discordId&&u.handle!==TOURNAMENT_HOST_HANDLE)
-        if(!user)return message(403,'Handle login unavailable for this account.')
-        const token=await signToken(env.SESSION_SECRET,{kind:'discord-website',handle:user.handle,discordId:'',exp:Date.now()+DISCORD_SESSION_SECONDS*1000} satisfies DiscordWebsiteSession)
-        return new Response(JSON.stringify({ok:true}),{headers:{'Content-Type':'application/json','Cache-Control':'no-store','Set-Cookie':discordSetCookie('xx_discord_session',token,DISCORD_SESSION_SECONDS)}})
+        const nonce=crypto.randomUUID()+crypto.randomUUID(),exp=Date.now()+300000
+        const ticket=await signToken(env.SESSION_SECRET,{kind:'sonolus-login',nonce,exp})
+        return new Response(JSON.stringify({link:'sonolus://external-login/'+url.host+'/auth/sonolus/confirm?ticket='+encodeURIComponent(ticket)}),{headers:{'Content-Type':'application/json','Cache-Control':'no-store','Set-Cookie':discordSetCookie('xx_sonolus_pending',ticket,300)}})
+    }
+    if(path==='/auth/sonolus/confirm'&&req.method==='POST'){
+        const ticket=await verifyToken<{kind:string;nonce:string;exp:number}>(env.SESSION_SECRET,url.searchParams.get('ticket')||'')
+        if(!ticket||ticket.kind!=='sonolus-login'||!env.COMMUNITY_BUCKET)return message(401,'Login expired.')
+        const raw=new Uint8Array(await req.arrayBuffer()),sig=req.headers.get('Sonolus-Signature')
+        if(!sig||!await verifySonolusSignature(raw,sig))return message(401,'Invalid signature.')
+        let body:any;try{body=JSON.parse(new TextDecoder().decode(raw))}catch{return message(401,'Invalid request.')}
+        if(body.type!=='authenticateExternal'||body.url!==url.href||typeof body.time!=='number'||!Number.isFinite(body.time)||Math.abs(Date.now()-body.time)>60000||typeof body.userProfile?.handle!=='string')return message(401,'Invalid authentication.')
+        const user=(await readUserDirectory(env)).users.find(u=>u.handle===body.userProfile.handle)
+        if(!user)return message(401,'Your Sonolus handle is not registered.')
+        await env.COMMUNITY_BUCKET.put('auth/sonolus/'+ticket.nonce,JSON.stringify({handle:user.handle,exp:ticket.exp}),{onlyIf:{etagDoesNotMatch:'*'}})
+        return json({message:'Signed in. Return to XX! to continue.'})
+    }
+    if(path==='/api/auth/sonolus/poll'&&req.method==='POST'){
+        if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
+        const ticket=await verifyToken<{kind:string;nonce:string;exp:number}>(env.SESSION_SECRET,discordCookie(req,'xx_sonolus_pending'))
+        if(!ticket||ticket.kind!=='sonolus-login'||!env.COMMUNITY_BUCKET)return message(401,'Login expired.')
+        const key='auth/sonolus/'+ticket.nonce,obj=await env.COMMUNITY_BUCKET.get(key)
+        if(!obj)return json({ok:false})
+        const result=await obj.json<{handle:string;exp:number}>()
+        if(result.exp<Date.now()||!(await readUserDirectory(env)).users.some(u=>u.handle===result.handle))return message(401,'Login expired or unregistered.')
+        await env.COMMUNITY_BUCKET.delete(key)
+        const token=await signToken(env.SESSION_SECRET,{kind:'discord-website',provider:'sonolus',handle:result.handle,discordId:'',exp:Date.now()+DISCORD_SESSION_SECONDS*1000} satisfies DiscordWebsiteSession)
+        const headers=new Headers({'Content-Type':'application/json','Cache-Control':'no-store'})
+        headers.append('Set-Cookie',discordSetCookie('xx_sonolus_pending','',0))
+        headers.append('Set-Cookie',discordSetCookie('xx_discord_session',token,DISCORD_SESSION_SECONDS))
+        return new Response(JSON.stringify({ok:true}),{headers})
     }
     if(path==='/auth/discord/login'&&req.method==='GET'){
         if(!env.DISCORD_CLIENT_ID||!env.DISCORD_CLIENT_SECRET||!env.DISCORD_GUILD_ID)return message(503,'Discord authentication unavailable: missing Worker configuration.')
