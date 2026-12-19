@@ -1491,7 +1491,23 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                 }
             }catch(error){console.warn('Personal ranked constant sync',error)}
         }
-        return json({scores:scores.filter(s=>s&&!s.invalidChart&&Number(s.speed??1)===1),cursor:page.truncated?page.cursor:null})
+        const valid=scores.filter((s):s is Record<string,unknown>=>Boolean(s&&!s.invalidChart&&Number(s.speed??1)===1))
+        if(!['163292','283420'].includes(user.handle)){
+            const retained:Record<string,unknown>[]=[]
+            const groups=new Map<string,Record<string,unknown>>()
+            for(const score of valid){
+                const k=JSON.stringify([score.chart,score.difficulty]),old=groups.get(k)
+                if(!old||Number(score.pp)>Number(old.pp)||Number(score.pp)===Number(old.pp)&&Number(score.playedAt)>Number(old.playedAt))groups.set(k,score)
+            }
+            for(const score of groups.values()){
+                const id=String(score.id||'')
+                if(!/^[a-f0-9-]{36}$/i.test(id)){retained.push(score);continue}
+                const winner=await retainPersonalBest(bucket,user.handle,score,prefix+id+'.json')
+                if(!winner||winner.id===score.id)retained.push(score)
+            }
+            return json({scores:retained,cursor:page.truncated?page.cursor:null})
+        }
+        return json({scores:valid,cursor:page.truncated?page.cursor:null})
     }
     const account=await readPersonalAccount(env,user.handle)
     if(path==='/api/user/avatar'){
