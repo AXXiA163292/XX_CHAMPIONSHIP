@@ -1,7 +1,7 @@
 import {collectRoundReplay} from './live-replays.ts'
 import {livePage} from './live-page.ts'
 import {championshipLiveRound} from './live-championship.ts'
-import {broadcastMusic,broadcastResults,initialBroadcast,type BroadcastState,type BroadcastCommand} from './live-state.ts'
+import {broadcastStandings,broadcastMusic,broadcastResults,initialBroadcast,type BroadcastState,type BroadcastCommand} from './live-state.ts'
 import type {LiveStage} from './live-session.ts'
 import {chartRating,ratingIndex} from './chart-ratings.ts'
 import { readRatingComparison, listRatingComparisonUsers } from './rating-comparison.ts'
@@ -1932,9 +1932,9 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(req.method==='GET'){
                 const state=await stub.liveRead(actor) as unknown as BroadcastState|null
                 if(!state)return message(404,'Broadcast unavailable.')
-                if(actor===state.session.host)return json({state:{...state,music:broadcastMusic(state),results:broadcastResults(state)},serverTime:Date.now()})
-                const {roundChart,replays,...visible}=state
-                return json({state:{...visible,music:broadcastMusic(state),results:broadcastResults(state),session:{...visible.session,replayRequests:[],viewerEligible:!!actor&&state.session.handles.includes(actor)}},serverTime:Date.now()})
+                if(actor===state.session.host)return json({state:{...state,standings:broadcastStandings(state),music:broadcastMusic(state),results:broadcastResults(state)},serverTime:Date.now()})
+                const {roundChart,replays,priorPoints,...visible}=state
+                return json({state:{...visible,standings:broadcastStandings(state),music:broadcastMusic(state),results:broadcastResults(state),session:{...visible.session,replayRequests:[],viewerEligible:!!actor&&state.session.handles.includes(actor)}},serverTime:Date.now()})
             }
             if(!actor)return message(401,'Sign in required.')
             if(req.method==='POST'){
@@ -1944,8 +1944,8 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     if(!['group','upper','lower'].includes(b.stage)||typeof b.group!=='string'||(b.testHandles!==undefined&&(!Array.isArray(b.testHandles)||b.testHandles.length>30||b.testHandles.some(h=>typeof h!=='string'||!/^\\d{1,20}$/.test(h)))))return message(400,'Invalid broadcast configuration.')
                     const edition=(await readChampionshipStore(env)).editions.find(e=>e.code===b.edition)
                     if(!edition)return message(404,'Edition unavailable.')
-                    const {session,chart,endsAt}=championshipLiveRound(edition,b.stage,b.group,b.roundIndex,actor,b.test===true,b.testHandles)
-                    const state=await stub.liveInitialize({...initialBroadcast(session,b.durationMs,Date.now()),roundChart:chart,roundEndsAt:endsAt},actor)
+                    const {session,chart,endsAt,priorPoints}=championshipLiveRound(edition,b.stage,b.group,b.roundIndex,actor,b.test===true,b.testHandles)
+                    const state=await stub.liveInitialize({...initialBroadcast(session,b.durationMs,Date.now()),roundChart:chart,roundEndsAt:endsAt,priorPoints},actor)
                     return json({state,serverTime:Date.now()},201)
                 }catch{return message(400,'Unable to initialize broadcast.')}
             }
@@ -1976,9 +1976,9 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     if(!Number.isSafeInteger(b.revision)||!b.command)return message(400,'Invalid command.')
                     if(b.command.type!=='replay'&&actor!==TOURNAMENT_HOST_HANDLE)return message(403,'Host only.')
                     const state=await stub.liveChange(actor,b.revision,b.command) as unknown as BroadcastState
-                    if(actor===state.session.host)return json({state:{...state,music:broadcastMusic(state),results:broadcastResults(state)},serverTime:Date.now()})
-                    const {roundChart,replays,...visible}=state
-                    return json({state:{...visible,music:broadcastMusic(state),results:broadcastResults(state),session:{...visible.session,replayRequests:[],viewerEligible:!!actor&&state.session.handles.includes(actor)}},serverTime:Date.now()})
+                    if(actor===state.session.host)return json({state:{...state,standings:broadcastStandings(state),music:broadcastMusic(state),results:broadcastResults(state)},serverTime:Date.now()})
+                    const {roundChart,replays,priorPoints,...visible}=state
+                    return json({state:{...visible,standings:broadcastStandings(state),music:broadcastMusic(state),results:broadcastResults(state),session:{...visible.session,replayRequests:[],viewerEligible:!!actor&&state.session.handles.includes(actor)}},serverTime:Date.now()})
                 }catch{return message(409,'Command rejected. Refresh broadcast state.')}
             }
             return message(405,'Method not allowed.')
