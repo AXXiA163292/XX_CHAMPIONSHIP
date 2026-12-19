@@ -1931,7 +1931,10 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             }
             if(req.method==='GET'){
                 const state=await stub.liveRead(actor)
-                return state?json({state,serverTime:Date.now()}):message(404,'Broadcast unavailable.')
+                if(!state)return message(404,'Broadcast unavailable.')
+                if(actor===state.session.host)return json({state,serverTime:Date.now()})
+                const {roundChart,replays,...visible}=state
+                return json({state:{...visible,session:{...visible.session,replayRequests:[]}},serverTime:Date.now()})
             }
             if(!actor)return message(401,'Sign in required.')
             if(req.method==='POST'){
