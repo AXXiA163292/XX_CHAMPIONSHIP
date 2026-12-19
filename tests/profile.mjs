@@ -20,10 +20,10 @@ const env={COMMUNITY_BUCKET:{
  list:async({prefix})=>({objects:[{key:prefix+'test.json'}],truncated:false})
 }}
 const get=scores=>profile(env,new URL('https://test/api/profile/123'),'123',scores)
-assert.deepEqual(await get(false),{handle:'123',displayName:'Song fan',ranked:{rank:2,index:3900},shareScores:true,favorites:null})
+assert.deepEqual(await get(false),{handle:'123',displayName:'Song fan',ranked:{rank:2,index:3900},shareScores:true,favorites:null,songTiers:{},avatar:null})
 assert.equal((await get(true)).scores.length,1)
 assert.ok(!(await (await handleSiteRoute('/profile/123','GET',deps)).text()).includes('publicBestScores'))
 settings.publicFavorites=true
 settings.publicBestScores=false
 assert.deepEqual((await get(false)).favorites,['official:2'])
-assert.deepEqual(await get(true),{scores:[{chart:'2',title:'Song',pp:200,difficulty:'MASTER'}],cursor:null})
+const publicScores=await get(true);assert.equal(publicScores.cursor,null);assert.equal(publicScores.scores.length,1);const score=publicScores.scores[0];assert.deepEqual({chart:score.chart,title:score.title,pp:score.pp,difficulty:score.difficulty,publicHandle:score.publicHandle},{chart:'2',title:'Song',pp:200,difficulty:'MASTER',publicHandle:'123'});assert.equal(score.comment,undefined);assert.equal(score.uploadedReplay,undefined)
