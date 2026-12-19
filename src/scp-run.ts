@@ -42,8 +42,7 @@ export async function importScpScores(bytes:Uint8Array,unlimited:boolean,officia
             const structured=replay?.authorUser?.handle
             const legacy=typeof replay?.author==='string'?/#(\d+)$/.exec(replay.author)?.[1]:undefined
             const owner=structured==null||structured===''?legacy:String(structured)
-            if(!owner||!/^\d+$/.test(owner)){reject(index,label,'Missing replay author handle');continue}
-            if(owner!==String(handle)||(legacy!==undefined&&legacy!==owner)){reject(index,label,'Replay author handle does not match signed-in account');continue}
+            if((owner!==undefined&&owner!==String(handle))||(legacy!==undefined&&legacy!==String(handle))){reject(index,label,'Replay author handle does not match signed-in account');continue}
             const source=String(replay?.level?.source||''),name=String(replay?.level?.name||'')
             if(!['https://untitledcharts.com','https://sekairush.com','https://sonolus.sbuga.com','https://sonolus.sekai.best'].some(host=>source.replace(/\/(?:sonolus\/?)?$/,'')===host)){
                 reject(index,label,'Unsupported replay server: '+(source||'missing source'));continue
