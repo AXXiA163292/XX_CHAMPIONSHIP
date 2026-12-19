@@ -2,7 +2,7 @@ import type {ChampionshipChart} from './championship.ts'
 import {attachRoundReplay,type RoundReplay} from './live-replays.ts'
 import {canWatchLive,requestReplayMode,type LiveSession} from './live-session.ts'
 import {applyStudioAction,positionAt,updateTimeline,type StudioAction,type LiveTimeline} from './live-timeline.ts'
-export type BroadcastState={session:LiveSession;timeline:LiveTimeline;revision:number;replays?:Record<string,RoundReplay>;roundChart?:ChampionshipChart;roundEndsAt?:number;sceneStartedAt?:number}
+export type BroadcastState={session:LiveSession;timeline:LiveTimeline;revision:number;replays?:Record<string,RoundReplay>;roundChart?:ChampionshipChart;roundEndsAt?:number;sceneStartedAt?:number;priorPoints?:Record<string,number>}
 export type BroadcastCommand={type:'studio';action:StudioAction}|{type:'replay'}|{type:'playback';playing?:boolean;positionMs?:number}|{type:'advance'}
 export interface BroadcastStorage {
  get<T>(key:string):Promise<T|undefined>
@@ -80,4 +80,9 @@ export function broadcastMusic(state:BroadcastState){
  if(!['new-music','gameplay','results','standings','intermission'].includes(state.session.scene)||!state.roundChart)return null
  const {title,jacketUrl,difficulty,rating,author,artists,previewUrl}=state.roundChart
  return {title,jacketUrl,difficulty,rating,author,artists,previewUrl}
+}
+
+export function broadcastStandings(state:BroadcastState){
+ if(!['standings','intermission'].includes(state.session.scene))return []
+ return state.session.handles.map(handle=>({handle,pp:(state.priorPoints?.[handle]??0)+(state.replays?.[handle]?.score.pp??0)})).sort((a,b)=>b.pp-a.pp||a.handle.localeCompare(b.handle))
 }
