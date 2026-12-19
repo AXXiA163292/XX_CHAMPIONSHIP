@@ -1,23 +1,41 @@
 import { normalizedLink, importDifficulties } from './score-import.ts'
 type Row=Record<string,unknown>
-export function matchScpReplay(source:string,name:string,official:Row[],custom:Row[],noteCount:number){
+export function createScpMatcher(official:Row[],custom:Row[]){
+    const customIndex=new Map<string,Map<number,{song:Row,d:string}>>(),officialIndex=new Map<string,{song:Row,d:string}>()
+    for(const song of custom)for(const d of Object.keys(importDifficulties)){
+        const link=normalizedLink(song[d+'LevelLink']),nc=Number(song[d+'TotalNoteCount'])
+        if(!link||String(song[d+'RankedEligible'])!=='true')continue
+        let counts=customIndex.get(link);if(!counts)customIndex.set(link,counts=new Map())
+        if(!counts.has(nc))counts.set(nc,{song,d})
+    }
+    const officialCharts=new Map<string,{song:Row,d:string}>()
+    for(const song of official)for(const d of Object.keys(importDifficulties)){
+        if(!(Number(song[d+'PlayLevel'])>0))continue
+        const base=Number(song.id)+':'+d,key=base+':'+Number(song[d+'TotalNoteCount'])
+        if(!officialCharts.has(base))officialCharts.set(base,{song,d})
+        if(!officialIndex.has(key))officialIndex.set(key,{song,d})
+    }
+    return function match(source:string,name:string,noteCount?:number){
     let u:URL
     try{u=new URL(source)}catch{return null}
     if(u.protocol!=='https:'||u.port||u.username||u.password||!['','/','/sonolus','/sonolus/'].includes(u.pathname)||u.search||u.hash||! /^[\w.-]{1,200}$/.test(name))return null
     const link=normalizedLink(u.origin+'/levels/'+name)
     if(u.hostname==='untitledcharts.com'){
-        for(const song of custom)for(const d of Object.keys(importDifficulties)){
-            if(normalizedLink(song[d+'LevelLink'])===link&&Number(song[d+'TotalNoteCount'])===noteCount&&String(song[d+'RankedEligible'])==='true')return {song,d,kind:'custom',link}
-        }
-        return null
+        const counts=customIndex.get(link),entry=noteCount===undefined?counts?.values().next().value:counts?.get(noteCount)
+        return entry?{...entry,kind:'custom',link}:null
     }
     const hosts:Record<string,RegExp>={'sekairush.com':/^sekai-rush-(\d+)(?:-\d+){0,2}-(easy|normal|hard|expert|master|append)$/i,'sonolus.sbuga.com':/^(?:sss|music)-(\d+)(?:-\d+){0,2}-(easy|normal|hard|expert|master|append)$/i,'sonolus.sekai.best':/^music-(\d+)(?:-\d+){0,2}-(easy|normal|hard|expert|master|append)$/i}
     const match=hosts[u.hostname]?.exec(name)
     if(!match)return null
     const d=Object.keys(importDifficulties).find(k=>importDifficulties[k]===match[2].toUpperCase())
     if(!d)return null
-    const song=official.find(s=>Number(s.id)===Number(match[1])&&Number(s[d+'TotalNoteCount'])===noteCount&&Number(s[d+'PlayLevel'])>0)
-    return song?{song,d,kind:'official',link}:null
+    const base=Number(match[1])+':'+d
+    const entry=noteCount===undefined?officialCharts.get(base):officialIndex.get(base+':'+noteCount)
+    return entry?{...entry,kind:'official',link}:null
+    }
+}
+export function matchScpReplay(source:string,name:string,official:Row[],custom:Row[],noteCount:number){
+    return createScpMatcher(official,custom)(source,name,noteCount)
 }
 export function isDefaultScpSpeed(names:unknown,options:unknown,level?:Row){
     if(!Array.isArray(options))return false
@@ -32,7 +50,7 @@ async function inflateBounded(bytes:Uint8Array,format:'gzip'|'deflate-raw',limit
     try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit)throw Error('SCP resource too large');chunks.push(value)}}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
     const out=new Uint8Array(size);let offset=0;for(const chunk of chunks){out.set(chunk,offset);offset+=chunk.length}return out
 }
-export async function* readScp(bytes:Uint8Array,unlimited=false){
+export async function openScp(bytes:Uint8Array,unlimited=false){
     if((!unlimited&&bytes.length>32*1024*1024)||bytes.length<22)throw Error('Invalid SCP size')
     const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),u16=(p:number)=>view.getUint16(p,true),u32=(p:number)=>view.getUint32(p,true)
     let end=bytes.length-22
@@ -51,7 +69,7 @@ export async function* readScp(bytes:Uint8Array,unlimited=false){
         const e=entries.get(name);if(!e||e.raw>16*1024*1024||e.offset+30>bytes.length||u32(e.offset)!==0x04034b50)throw Error('Missing or invalid SCP resource')
         const start=e.offset+30+u16(e.offset+26)+u16(e.offset+28)
         if(start+e.size>bytes.length)throw Error('Truncated SCP resource')
-        let data=bytes.slice(start,start+e.size)
+        let data=bytes.subarray(start,start+e.size)
         if(e.method===8)data=await inflateBounded(data,'deflate-raw',16*1024*1024)
         else if(e.method!==0)throw Error('Unsupported SCP compression')
         if(data.length!==e.raw)throw Error('Invalid SCP resource length')
@@ -60,9 +78,27 @@ export async function* readScp(bytes:Uint8Array,unlimited=false){
     }
     const list=await read('sonolus/replays/list')
     if(!Array.isArray(list.items))throw Error('Invalid SCP replay list')
-    for(const replay of list.items){
-        const resource=(r:any)=>{if(!/^[a-f0-9]{40}$/i.test(String(r?.hash))||r.url!=='/sonolus/repository/'+r.hash)throw Error('Invalid SCP resource reference');return 'sonolus/repository/'+r.hash}
-        const data=await read(resource(replay.data)),configuration=await read(resource(replay.configuration))
-        yield {replay,data,configuration}
+    const resource=(r:any)=>{if(!/^[a-f0-9]{40}$/i.test(String(r?.hash))||r.url!=='/sonolus/repository/'+r.hash)throw Error('Invalid SCP resource reference');return 'sonolus/repository/'+r.hash}
+    // Small bounded cache: many attempts share the exact same configuration.
+    const configurations=new Map<string,any>()
+    return {
+        items:list.items as any[],
+        async configuration(replay:any){
+            const name=resource(replay.configuration)
+            if(configurations.has(name))return configurations.get(name)
+            const value=await read(name)
+            // Bound cache memory as well as entry count; large configs are never cached.
+            if(entries.get(name)!.raw<=65536&&JSON.stringify(value).length<=65536){
+                if(configurations.size>=32)configurations.delete(configurations.keys().next().value!)
+                configurations.set(name,value)
+            }
+            return value
+        },
+        data:(replay:any)=>read(resource(replay.data)),
     }
+}
+// Keep the original eager iterator available to existing consumers.
+export async function* readScp(bytes:Uint8Array,unlimited=false){
+    const archive=await openScp(bytes,unlimited)
+    for(const replay of archive.items)yield {replay,data:await archive.data(replay),configuration:await archive.configuration(replay)}
 }

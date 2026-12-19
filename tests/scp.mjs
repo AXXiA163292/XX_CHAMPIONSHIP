@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict'
+import { gzipSync, deflateRawSync } from 'node:zlib'
+import { createHash } from 'node:crypto'
+import { openScp, readScp, createScpMatcher } from '../src/scp-import.ts'
+import { importScpScores } from '../src/scp-run.ts'
+import { uploadedReplayRoute } from '../src/songs.ts'
+import { saveImportedScore } from '../src/score-import.ts'
+
+// Minimal ZIP fixture with both stored and deflated entries and inner gzip resources.
+function archive(entries){
+    const files=[],directory=[];let offset=0
+    for(const [name,value] of entries){
+        const n=Buffer.from(name),raw=Buffer.from(value),method=files.length%2?8:0,body=method?deflateRawSync(raw):raw
+        const local=Buffer.alloc(30),central=Buffer.alloc(46)
+        local.writeUInt32LE(0x04034b50);local.writeUInt16LE(method,8);local.writeUInt32LE(body.length,18);local.writeUInt32LE(raw.length,22);local.writeUInt16LE(n.length,26)
+        central.writeUInt32LE(0x02014b50);central.writeUInt16LE(method,10);central.writeUInt32LE(body.length,20);central.writeUInt32LE(raw.length,24);central.writeUInt16LE(n.length,28);central.writeUInt32LE(offset,42)
+        files.push(local,n,body);directory.push(central,n);offset+=local.length+n.length+body.length
+    }
+    const dir=Buffer.concat(directory),end=Buffer.alloc(22)
+    end.writeUInt32LE(0x06054b50);end.writeUInt16LE(entries.size,8);end.writeUInt16LE(entries.size,10);end.writeUInt32LE(dir.length,12);end.writeUInt32LE(offset,16)
+    return Buffer.concat([...files,dir,end])
+}
+function fixtures(){
+    const entries=new Map(),items=[]
+    const resource=value=>{
+        const bytes=gzipSync(JSON.stringify(value)),hash=createHash('sha1').update(bytes).digest('hex')
+        entries.set('sonolus/repository/'+hash,bytes);return {hash,url:'/sonolus/repository/'+hash}
+    }
+    const config=resource({optionNames:['#SPEED'],options:[1]})
+    const faster=resource({optionNames:['#SPEED'],options:[1.1]})
+    const legacy=resource({options:[1,...Array(24).fill(0)]})
+    const missing={hash:'0'.repeat(40),url:'/sonolus/repository/'+'0'.repeat(40)}
+    const base={source:'https://untitledcharts.com',name:'UnCh-a',engine:{name:'NextRUSH_P',version:13}}
+    const time=Date.UTC(2025,0,1)
+    const result={totalCount:100,perfect:95,great:5,good:0,miss:0,combo:100}
+    const add=(title,level,configuration,data)=>items.push({title,level,configuration,data})
+    add('Valid',base,config,resource({result,saveTime:time,events:[1,2,3]}))
+    add('Better',base,legacy,resource({result:{...result,perfect:100,great:0},saveTime:time+1,events:[4,5]}))
+    add('Lower',base,config,resource({result,saveTime:time+2}))
+    add('Official',{source:'https://sonolus.sekai.best',name:'music-42-master'},config,resource({result,saveTime:time}))
+    add('Speed',base,faster,missing)
+    add('Unknown chart',{...base,name:'UnCh-unknown'},missing,missing)
+    add('Incomplete',base,config,resource({result:{...result,perfect:90},saveTime:time}))
+    add('Wrong count',base,config,resource({result:{...result,totalCount:99,perfect:94,combo:99},saveTime:time}))
+    add('Timestamp',base,config,resource({result,saveTime:1}))
+    add('Bad combo',base,config,resource({result:{...result,perfect:94,good:1},saveTime:time}))
+    add('Missing resource',base,config,missing)
+    for(let i=0;i<300;i++)add('Unsupported '+i,{...base,source:'https://other.invalid'},missing,missing)
+    entries.set('sonolus/replays/list',JSON.stringify({items}))
+    return archive(entries)
+}
+function bucket(){
+    const objects=new Map(),ops={list:0,get:0,put:0,delete:0}
+    return {objects,ops,
+        async list({prefix}){ops.list++;return {objects:[...objects.keys()].filter(k=>k.startsWith(prefix)).map(key=>({key})),truncated:false}},
+        async get(key){ops.get++;return objects.has(key)?{json:async()=>JSON.parse(objects.get(key))}:null},
+        async put(key,value){ops.put++;objects.set(key,value)},
+        async delete(keys){ops.delete++;for(const key of [keys].flat())objects.delete(key)}
+    }
+}
+const custom=[{id:'a',displayTitle:'Custom',msLevelLink:'https://untitledcharts.com/levels/UnCh-a',msRankedEligible:true,msTotalNoteCount:100,msPlayLevel:32}]
+const official=[{id:'42',displayTitle:'Official',msTotalNoteCount:100,msPlayLevel:30}]
+const bytes=fixtures(),opened=await openScp(bytes)
+assert.equal(opened.items.length,311)
+assert.strictEqual(await opened.configuration(opened.items[0]),await opened.configuration(opened.items[2]))
+assert.equal((await opened.data(opened.items[0])).events.length,3)
+const match=createScpMatcher(official,custom)
+assert.equal(match('https://untitledcharts.com','UnCh-a',100).song.id,'a')
+assert.equal(match('https://untitledcharts.com','UnCh-a',99),null)
+assert.equal(match('https://sonolus.sekai.best/sonolus','music-42-master',100).song.id,'42')
+assert.equal(match('https://sonolus.sekai.best:123','music-42-master',100),null)
+const b=bucket(),progress=[]
+const result=await importScpScores(bytes,false,official,custom,b,'123',async value=>{progress.push(value)})
+assert.deepEqual([result.added,result.updated,result.unchanged,result.rejected],[2,1,1,307])
+assert.equal(result.reasons.length,result.rejected)
+for(const reason of ['Playback speed','Chart unavailable','Incomplete attempt','note count mismatch','timestamp','combo','Invalid replay resource','Unsupported 299'])assert.ok(result.reasons.some(x=>x.includes(reason)),reason)
+assert.equal(progress[0].processed,0)
+assert.ok(progress.every((p,i)=>!i||p.processed>=progress[i-1].processed))
+assert.equal(progress.at(-1).processed,311)
+assert.equal(b.ops.list,1)
+assert.equal(b.ops.get,0)
+assert.equal(b.ops.put,3)
+const stored=[...b.objects.values()].map(JSON.parse)
+const best=stored.find(s=>s.chart==='custom:a')
+assert.deepEqual(best.uploadedReplay.data.events,[4,5])
+assert.equal(best.uploadedReplay.configuration.options[0],1)
+for(const [field,payload] of [['replayData',best.uploadedReplay.data],['replayConfiguration',best.uploadedReplay.configuration]]){
+    const response=await uploadedReplayRoute(new URL('https://xx.example/api/user/scores?replay='+field),best,{},'ms')
+    assert.equal(response.status,200)
+    assert.deepEqual(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json(),payload)
+}
+const second=await importScpScores(bytes,false,official,custom,b,'123')
+assert.equal(second.unchanged,4);assert.equal(b.ops.put,3);assert.equal(b.ops.list,2);assert.equal(b.ops.get,2)
+const admin=bucket(),adminResult=await importScpScores(bytes,true,official,custom,admin,'163292')
+assert.equal(adminResult.rejected,307);assert.equal(admin.ops.list,0);assert.equal(admin.ops.get,2)
+assert.deepEqual([...admin.objects.values()].map(JSON.parse).sort((a,b)=>a.id.localeCompare(b.id)),stored.sort((a,b)=>a.id.localeCompare(b.id)))
+
+// A stronger manual PB must never be overwritten by a weaker import.
+// Compare optimized storage decisions with the unmodified single-save path.
+const old=bucket(),optimized=bucket(),manual={...best,id:'manual',source:'manual',pp:best.pp+100}
+for(const storage of [old,optimized])await storage.put('personal/123/scores/manual.json',JSON.stringify(manual))
+const reference=await saveImportedScore(old,'123',{...best,pp:best.pp-1})
+const {createScpScoreSaver}=await import('../src/score-import.ts')
+assert.equal(await createScpScoreSaver(optimized,'123').save({...best,pp:best.pp-1}),reference)
+assert.deepEqual([...optimized.objects.entries()],[...old.objects.entries()])
+assert.equal(optimized.ops.put,1)
+console.log('SCP validation, 307 complete rejection logs, lazy resources, progress, replay payloads, reimports and storage batching passed')

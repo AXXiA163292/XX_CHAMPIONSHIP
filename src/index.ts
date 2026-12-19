@@ -1,6 +1,6 @@
 import { readRatingComparison, listRatingComparisonUsers } from './rating-comparison.ts'
 import { recoverFavoriteRanks } from './favorite-ranking.ts'
-import { readScp, matchScpReplay, isDefaultScpSpeed } from './scp-import.ts'
+import { importScpScores } from './scp-run.ts'
 import { personalScoreJudgements } from './personal-score.ts'
 import { bestRankedImports, saveImportedScore, scanUnchScore, importDifficulties, normalizedLink, retainPersonalBest } from './score-import.ts'
 import { songRoute, storeCatalog, previewJobs, storePreview, replayRoute, replayEndpoint, uploadedReplayRoute } from './songs.ts'
@@ -1374,32 +1374,29 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                     const unlimited=String(user.handle)==='163292'
                     const length=Number(req.headers.get('Content-Length')||0)
                     if(!unlimited&&length>32*1024*1024)return message(413,'SCP too large.')
-                    const reader=req.body?.getReader()
-                    if(!reader)return message(400,'Missing SCP.')
-                    const chunks:Uint8Array[]=[];let size=0
-                    try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(!unlimited&&size>32*1024*1024)return message(413,'SCP too large.');chunks.push(value)}}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
-                    const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}
-                    const entries=readScp(bytes,unlimited)
+                    if(!req.body)return message(400,'Missing SCP.')
+                    let bytes:Uint8Array
+                    if(unlimited)bytes=new Uint8Array(await req.arrayBuffer())
+                    else{
+                        const reader=req.body.getReader(),chunks:Uint8Array[]=[];let size=0
+                        try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>32*1024*1024)return message(413,'SCP too large.');chunks.push(value)}}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
+                        bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}
+                        chunks.length=0
+                    }
                     const [official,custom]=await Promise.all([getCatalog(false),getCatalog(true)])
                     if(!official.ok||!custom.ok)return message(503,'Song catalog unavailable.')
-                    const a=await official.json<Record<string,unknown>[]>(),b=await custom.json<Record<string,unknown>[]>()
-                    const counts={added:0,updated:0,unchanged:0,rejected:0,reasons:[] as string[]}
-                    for await(const {replay,data,configuration} of entries){
-                        const r=data.result,nc=Number(r?.totalCount),reject=(reason:string)=>{counts.rejected++;counts.reasons.push(String(replay.title||replay.name||'Replay')+': '+reason)}
-                        if(!['https://untitledcharts.com','https://sekairush.com','https://sonolus.sbuga.com','https://sonolus.sekai.best'].some(source=>String(replay.level?.source||'').replace(/\/(?:sonolus\/?)?$/,'')===source)){reject('Unsupported replay server: '+String(replay.level?.source||'missing source'));continue}
-                        if(!isDefaultScpSpeed(configuration.optionNames,configuration.options,replay.level)){reject('Playback speed must be 1.00x');continue}
-                        if(!r||!Number.isSafeInteger(nc)||nc<1||nc>100000||![r.perfect,r.great,r.good,r.miss,r.combo].every(n=>Number.isSafeInteger(n)&&n>=0)||r.perfect+r.great+r.good+r.miss!==nc||r.combo>nc){reject(r&&Number(r.perfect)+Number(r.great)+Number(r.good)+Number(r.miss)<nc?'Incomplete attempt ('+(Number(r.perfect)+Number(r.great)+Number(r.good)+Number(r.miss))+'/'+nc+' judged notes)':'Invalid judgement counts');continue}
-                        const match=matchScpReplay(replay.level?.source,replay.level?.name,a,b,nc)
-                        if(!match){counts.rejected++;continue}
-                        const {song,d,kind,link}=match,difficulty=importDifficulties[d],rating=Number(song[d+'Ranked']||song[d+'Constant']||song[d+'PlayLevel']),playedAt=Number(data.saveTime??data.startTime)
-                        if(!Number.isFinite(rating)||rating<=0||rating>60||!Number.isFinite(playedAt)||playedAt<Date.UTC(2000,0,1)||playedAt>Date.now()+60000){counts.rejected++;continue}
-                        const result=personalScoreJudgements({rating,noteCount:nc,difficulty},{perfect:r.perfect,great:r.great,good:r.good,bad:0,miss:r.miss,combo:r.combo})
-                        if(!result){counts.rejected++;continue}
-                        const score={chart:(kind==='custom'?'custom:':'')+String(song.id),kind,chartUrl:link,difficulty,title:String(song.displayTitle||''),jacketUrl:String(song.jacketUrl||''),level:Number(song[d+'PlayLevel']),rating,noteCount:nc,perfect:r.perfect,great:r.great,good:r.good,bad:0,miss:r.miss,combo:r.combo,pp:result.pp,playedAt,speed:1,source:'scp',comment:'',uploadedReplay:{data,configuration}}
-                        const saved=await saveImportedScore(bucket,user.handle,score)
-                        counts[saved]++
-                    }
-                    return json(counts)
+                    const [a,b]=await Promise.all([official.json<Record<string,unknown>[]>(),custom.json<Record<string,unknown>[]>()])
+                    if(url.searchParams.get('progress')!=='1')return json(await importScpScores(bytes,unlimited,a,b,bucket,user.handle))
+                    const {readable,writable}=new TransformStream<Uint8Array,Uint8Array>(),writer=writable.getWriter(),encoder=new TextEncoder()
+                    const send=(event:Record<string,unknown>)=>writer.write(encoder.encode(JSON.stringify(event)+'\n'))
+                    void (async()=>{
+                        try{
+                            const result=await importScpScores(bytes,unlimited,a,b,bucket,user.handle,value=>send({type:'progress',...value}))
+                            await send({type:'complete',...result})
+                        }catch(error){console.warn('SCP import',error);await send({type:'error',message:'SCP import failed: '+(error instanceof Error?error.message:'Unknown error')}).catch(()=>{})}
+                        finally{await writer.close().catch(()=>{})}
+                    })()
+                    return new Response(readable,{headers:{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store'}})
                 }catch(error){console.warn('SCP import',error);return message(400,'SCP import failed: '+(error instanceof Error?error.message:'Unknown error'))}
             }
             if(importSource==='ranked'){

@@ -67,10 +67,14 @@ export async function retainPersonalBest(bucket:R2Bucket,handle:string,score:Rec
     return winner.score
 }
 
-export async function saveImportedScore(bucket:R2Bucket,handle:string,score:ImportScore){
+async function importedScoreId(score:ImportScore){
     const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode([score.source,score.chart,score.difficulty].join('|'))))
     const hex=Array.from(digest.slice(0,16),b=>b.toString(16).padStart(2,'0')).join(''),id=[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-')
-    const key='personal/'+handle+'/scores/'+id+'.json',previous=await bucket.get(key),old=previous?await previous.json<ImportScore>():null
+    return id
+}
+
+export async function saveImportedScore(bucket:R2Bucket,handle:string,score:ImportScore){
+    const id=await importedScoreId(score),key='personal/'+handle+'/scores/'+id+'.json',previous=await bucket.get(key),old=previous?await previous.json<ImportScore>():null
     if(old){
         if(score.source==='sonolus'){
             // UntitledCharts replaces the replay at the same record URL when a player
@@ -82,6 +86,74 @@ export async function saveImportedScore(bucket:R2Bucket,handle:string,score:Impo
     const retained=await retainPersonalBest(bucket,handle,{...score,id},key)
     if(retained&&retained.id!==id)return 'unchanged'
     return old?'updated':'added'
+}
+
+// SCP imports may contain hundreds of attempts. Snapshot only score metadata once,
+// then maintain the index as each chart is saved. Replay payloads remain on disk.
+type ScoreMetadata=Record<string,unknown>
+type ScoreEntry={key:string;score:ScoreMetadata}
+const scoreGroup=(score:ScoreMetadata)=>JSON.stringify([score.chart,score.difficulty])
+function scoreMetadata(score:ScoreMetadata){
+    const {uploadedReplay,...metadata}=score
+    return metadata
+}
+export function createScpScoreSaver(bucket:R2Bucket,handle:string){
+    const prefix='personal/'+handle+'/scores/',keepAttempts=['163292','283420'].includes(handle)
+    const groups=new Map<string,Map<string,ScoreEntry>>(),known=new Map<string,ScoreMetadata|null>()
+    let ready:Promise<void>|undefined
+    const group=(score:ScoreMetadata)=>{
+        const id=scoreGroup(score);let g=groups.get(id)
+        if(!g)groups.set(id,g=new Map())
+        return g
+    }
+    function initialize(){
+        if(keepAttempts)return Promise.resolve()
+        return ready??=(async()=>{
+            let cursor:string|undefined
+            do{
+                const page=await bucket.list({prefix,cursor,limit:100})
+                for(let i=0;i<page.objects.length;i+=4)await Promise.all(page.objects.slice(i,i+4).map(async entry=>{
+                    const object=await bucket.get(entry.key)
+                    if(!object)return
+                    const score=scoreMetadata(await object.json<ScoreMetadata>())
+                    known.set(entry.key,score);group(score).set(entry.key,{key:entry.key,score})
+                }))
+                cursor=page.truncated?page.cursor:undefined
+            }while(cursor)
+        })()
+    }
+    async function save(score:ImportScore):Promise<'added'|'updated'|'unchanged'>{
+        await initialize()
+        const id=await importedScoreId(score),key=prefix+id+'.json'
+        if(keepAttempts&&!known.has(key)){
+            const previous=await bucket.get(key)
+            known.set(key,previous?scoreMetadata(await previous.json<ScoreMetadata>()):null)
+        }
+        const old=known.get(key)
+        if(old&&Number(old.rating)===Number(score.rating)&&(Number(old.pp)>score.pp||Number(old.pp)===score.pp&&Number(old.playedAt)>=score.playedAt))return 'unchanged'
+        const metadata=scoreMetadata({...score,id})
+        if(keepAttempts){
+            await bucket.put(key,JSON.stringify({...score,id}));known.set(key,metadata)
+            return old?'updated':'added'
+        }
+        const entries=group(score),candidate={key,score:metadata}
+        const matches=[...entries.values()].filter(entry=>entry.key!==key).concat(candidate)
+        const eligible=matches.filter(x=>Number(x.score.speed??1)===1&&Number(x.score.noteCount)===Number(score.noteCount)&&(!score.chartUrl||!x.score.chartUrl||x.score.chartUrl===score.chartUrl))
+        eligible.sort((a,b)=>Number(b.score.pp)-Number(a.score.pp)||Number(b.score.playedAt)-Number(a.score.playedAt)||a.key.localeCompare(b.key))
+        const winner=eligible[0]
+        if(!winner||winner.key===key){
+            await bucket.put(key,JSON.stringify({...score,id}));known.set(key,metadata);entries.set(key,candidate)
+        }
+        if(winner){
+            const removed=matches.filter(entry=>entry.key!==winner.key&&known.has(entry.key))
+            // Delete only previously persisted entries, never write a losing candidate.
+            for(let i=0;i<removed.length;i+=1000)await bucket.delete(removed.slice(i,i+1000).map(entry=>entry.key))
+            for(const entry of removed){known.delete(entry.key);entries.delete(entry.key)}
+            if(winner.key!==key)return 'unchanged'
+        }
+        return old?'updated':'added'
+    }
+    return {save}
 }
 
 function unchLevelEndpoint(value:unknown){

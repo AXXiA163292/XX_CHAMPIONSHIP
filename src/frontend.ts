@@ -1236,8 +1236,9 @@ function renderScoreImportControls(){
  sonolus.classList.toggle('hidden',!custom&&job?.source!=='sonolus'||!!job&&job.source==='ranked');
  ranked.textContent=job?.source==='ranked'?'Cancel import':'Import Ranked Match';
  sonolus.textContent=job?.source==='sonolus'?'Cancel import':'Import Sonolus';
- ranked.disabled=!!job&&job.cancelled;
- sonolus.disabled=!!job&&job.cancelled||!job&&personalScoreCatalogKind!=='custom';
+ ranked.disabled=!!job&&(job.cancelled||job.source==='scp');
+ sonolus.disabled=!!job&&(job.cancelled||job.source==='scp')||!job&&personalScoreCatalogKind!=='custom';
+ $('personalImportScp').disabled=!!job;
 }
 async function refreshRankedImport(){
  var viewer=personalAccount?.handle;personalImportRankedAvailable=false;personalImportRankedViewer=viewer||'';renderScoreImportControls();if(!viewer||!personalAccount?.rankedMatch)return;
@@ -1270,16 +1271,33 @@ $('personalImportSonolus').onclick=()=>runScoreImport('sonolus');
 $('personalImportScp').onclick=()=>{if(!personalImportJob)$('personalScpFile').click()};
 $('personalScpFile').onchange=async function(){
  var file=this.files?.[0];this.value='';if(!file||personalImportJob)return;
- var viewer=personalAccount?.handle,button=$('personalImportScp'),status=$('personalImportStatus');
+ var viewer=personalAccount?.handle,status=$('personalImportStatus');
  if(!viewer)return;
  if(!/\.scp$/i.test(file.name)||(String(viewer)!=='163292'&&file.size>32*1024*1024)){status.textContent='Select an SCP file under 32 MB.';return;}
- button.disabled=true;status.textContent='Importing SCP…';
+ var job={source:'scp',viewer,cancelled:false};personalImportJob=job;renderScoreImportControls();status.textContent='Uploading SCP…';
  try{
- var response=await fetch('/api/user/scores?import=scp',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file});
- var result=await response.json();if(!response.ok)throw Error(result.message||result.error||'SCP import failed.');
- if(personalAccount?.handle===viewer){await loadPersonalScores();status.textContent='Import complete · '+result.added+' added · '+result.updated+' updated · '+result.unchanged+' unchanged · '+result.rejected+' rejected'+(result.reasons?.length?' · '+result.reasons.join(' | '):'');}
+ var response=await fetch('/api/user/scores?import=scp&progress=1',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file});
+ var result;
+ if(!response.ok||!response.body||!(response.headers.get('Content-Type')||'').includes('application/x-ndjson')){
+  result=await response.json();if(!response.ok)throw Error(result.message||result.error||'SCP import failed.');
+ }else{
+  var reader=response.body.getReader(),decoder=new TextDecoder(),buffer='';
+  function onEvent(line){
+   if(!line.trim())return;
+   var event=JSON.parse(line);
+   if(event.type==='error')throw Error(event.message||'SCP import failed.');
+   if(event.type==='complete')result=event;
+   if(event.type==='progress'&&personalAccount?.handle===viewer)status.textContent='Importing · '+event.processed+'/'+event.total+' · '+(event.added+event.updated)+' saved · '+event.unchanged+' unchanged · '+event.rejected+' rejected';
+  }
+  try{
+   for(;;){var chunk=await reader.read();if(chunk.done)break;buffer+=decoder.decode(chunk.value,{stream:true});var lines=buffer.split('\\n');buffer=lines.pop();for(var line of lines)onEvent(line);}
+   buffer+=decoder.decode();onEvent(buffer);
+  }finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
+  if(!result)throw Error('SCP import interrupted before completion.');
+ }
+ if(personalAccount?.handle===viewer){status.textContent='Import complete · '+result.added+' added · '+result.updated+' updated · '+result.unchanged+' unchanged · '+result.rejected+' rejected'+(result.reasons?.length?' · '+result.reasons.join(' | '):'');await loadPersonalScores();}
  }catch(e){if(personalAccount?.handle===viewer)status.textContent=e.message||'SCP import failed.';}
- finally{button.disabled=false;}
+ finally{if(personalImportJob===job)personalImportJob=null;renderScoreImportControls();}
 };
 $('personalScoreOpen').onclick=function(){$('personalScorePicker').classList.toggle('hidden');var open=!$('personalScorePicker').classList.contains('hidden');this.textContent=open?'−':'+';this.setAttribute('aria-expanded',String(open));this.setAttribute('aria-label',open?'Close score catalog':'Add scores');if(open){if(!personalScoreCatalog.length)loadPersonalScorePicker();if(!personalImportJob)refreshRankedImport();renderScoreImportControls();}};
 
