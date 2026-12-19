@@ -1,3 +1,6 @@
+import {championshipLiveRound} from './live-championship.ts'
+import {initialBroadcast,type BroadcastCommand} from './live-state.ts'
+import type {LiveStage} from './live-session.ts'
 import {chartRating,ratingIndex} from './chart-ratings.ts'
 import { readRatingComparison, listRatingComparisonUsers } from './rating-comparison.ts'
 import { recoverFavoriteRanks } from './favorite-ranking.ts'
@@ -1902,6 +1905,40 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         if (path === '/api/admin/registered-users' && req.method === 'PUT') {
             if (!(await isWebsiteAdmin(req, env))) return message(403, 'Administrator only.')
             return message(410, 'Manage users from the user directory. Only users with a Discord ID are included in Rankma.')
+        }
+
+        if (path === '/api/live/state') {
+            const id=url.searchParams.get('id')||''
+            if(!/^[a-zA-Z0-9_-]{1,100}$/.test(id))return message(400,'Invalid broadcast ID.')
+            const actor=(await sessionOf(req,env))?.user.handle
+            const stub=env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('live:'+id))
+            if(req.method==='GET'){
+                const state=await stub.liveRead(actor)
+                return state?json({state,serverTime:Date.now()}):message(404,'Broadcast unavailable.')
+            }
+            if(!actor)return message(401,'Sign in required.')
+            if(req.method==='POST'){
+                if(actor!==TOURNAMENT_HOST_HANDLE)return message(403,'Host only.')
+                try{
+                    const b=await req.json<{edition:string;stage:LiveStage;group:string;roundIndex:number;durationMs:number;test?:boolean;testHandles?:string[]}>()
+                    if(!['group','upper','lower'].includes(b.stage)||typeof b.group!=='string'||(b.testHandles!==undefined&&(!Array.isArray(b.testHandles)||b.testHandles.length>30||b.testHandles.some(h=>typeof h!=='string'||!/^\\d{1,20}$/.test(h)))))return message(400,'Invalid broadcast configuration.')
+                    const edition=(await readChampionshipStore(env)).editions.find(e=>e.code===b.edition)
+                    if(!edition)return message(404,'Edition unavailable.')
+                    const {session}=championshipLiveRound(edition,b.stage,b.group,b.roundIndex,actor,b.test===true,b.testHandles)
+                    const state=await stub.liveInitialize(initialBroadcast(session,b.durationMs,Date.now()),actor)
+                    return json({state,serverTime:Date.now()},201)
+                }catch{return message(400,'Unable to initialize broadcast.')}
+            }
+            if(req.method==='PATCH'){
+                try{
+                    const b=await req.json<{revision:number;command:BroadcastCommand}>()
+                    if(!Number.isSafeInteger(b.revision)||!b.command)return message(400,'Invalid command.')
+                    if(b.command.type!=='replay'&&actor!==TOURNAMENT_HOST_HANDLE)return message(403,'Host only.')
+                    const state=await stub.liveChange(actor,b.revision,b.command)
+                    return json({state,serverTime:Date.now()})
+                }catch{return message(409,'Command rejected. Refresh broadcast state.')}
+            }
+            return message(405,'Method not allowed.')
         }
 
         if (path === '/api/championship/revision' && req.method === 'GET') {
