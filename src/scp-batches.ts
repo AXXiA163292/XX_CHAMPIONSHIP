@@ -1,8 +1,8 @@
 // Read only the ZIP directory and replay list. Compressed gameplay stays in File slices.
 export const scpBatchScript=String.raw`
-async function* scpBatches(file,maxItems=32,resumeAt=0){
+async function* scpBatches(file,maxItems=100,resumeAt=0){
  const MiB=1024*1024;
- if(maxItems===32&&file.size<=4*MiB){yield {body:file,start:0,total:0,count:0};return;}
+ if(maxItems===100&&file.size<=4*MiB&&!resumeAt){yield {body:file,start:0,total:0,count:0};return;}
  const tail=new DataView(await file.slice(-65557).arrayBuffer());
  let end=tail.byteLength-22;
  while(end>=0&&tail.getUint32(end,true)!==0x06054b50)end--;
