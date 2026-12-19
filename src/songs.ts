@@ -772,3 +772,26 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
         return Response.json({error:'Song data unavailable'},{status:503})
     }
 }
+
+export async function uploadedReplayRoute(url:URL,score:Record<string,unknown>,song:Fields,d:string){
+    const payload=score.uploadedReplay as {data?:unknown,configuration?:unknown}|undefined
+    const field=url.searchParams.get('replay')||''
+    const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}
+    if(!payload?.data||!payload.configuration)return Response.json({error:'Uploaded replay unavailable.'},{status:404})
+    if(field==='replayData'||field==='replayConfiguration'){
+        const data=field==='replayData'?payload.data:payload.configuration
+        const stream=new Blob([JSON.stringify(data)]).stream().pipeThrough(new CompressionStream('gzip'))
+        return new Response(stream,{headers:{...headers,'Content-Type':'application/octet-stream'}})
+    }
+    const files=await resolveWatch(song,d,score.kind==='custom','',url.origin)
+    if(!files)return Response.json({error:'Chart playback resources unavailable.'},{status:404})
+    if(field==='manifest'){
+        const src=(name:string)=>{const u=new URL(url);u.searchParams.set('replay',name);return u.pathname+u.search}
+        return Response.json({...watchSource(files,url,'replay'),replay:{data:src('replayData'),configuration:src('replayConfiguration')}},{headers})
+    }
+    if(!watchFields.includes(field as WatchField))return new Response(null,{status:400})
+    const target=files[field as WatchField]
+    if(!target)return new Response(null,{status:404})
+    const response=await chartFetch(new URL(target))
+    return response?.body?new Response(response.body,{headers:{...headers,'Content-Type':'application/octet-stream'}}):new Response(null,{status:502})
+}
