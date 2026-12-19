@@ -43,6 +43,30 @@ export function bestRankedImports(rows:Record<string,unknown>[],official:Catalog
     return [...best.values()].sort((a,b)=>(b.pp-a.pp)||a.chart.localeCompare(b.chart)||a.difficulty.localeCompare(b.difficulty))
 }
 
+export async function retainPersonalBest(bucket:R2Bucket,handle:string,score:Record<string,unknown>,key:string){
+    if(['163292','283420'].includes(handle))return
+    const prefix='personal/'+handle+'/scores/'
+    let cursor:string|undefined
+    const matches:{key:string;score:Record<string,unknown>}[]=[{key,score}]
+    do{
+        const page=await bucket.list({prefix,cursor,limit:100})
+        for(const entry of page.objects){
+            if(entry.key===key)continue
+            const object=await bucket.get(entry.key)
+            if(!object)continue
+            const other=await object.json<Record<string,unknown>>()
+            if(other.chart===score.chart&&other.difficulty===score.difficulty)matches.push({key:entry.key,score:other})
+        }
+        cursor=page.truncated?page.cursor:undefined
+    }while(cursor)
+    const eligible=matches.filter(x=>Number(x.score.speed??1)===1&&Number(x.score.noteCount)===Number(score.noteCount)&&(!score.chartUrl||!x.score.chartUrl||x.score.chartUrl===score.chartUrl))
+    eligible.sort((a,b)=>Number(b.score.pp)-Number(a.score.pp)||Number(b.score.playedAt)-Number(a.score.playedAt)||a.key.localeCompare(b.key))
+    const winner=eligible[0]
+    if(!winner)return
+    for(const entry of matches)if(entry.key!==winner.key)await bucket.delete(entry.key)
+    return winner.score
+}
+
 export async function saveImportedScore(bucket:R2Bucket,handle:string,score:ImportScore){
     const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode([score.source,score.chart,score.difficulty].join('|'))))
     const hex=Array.from(digest.slice(0,16),b=>b.toString(16).padStart(2,'0')).join(''),id=[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-')
@@ -55,6 +79,8 @@ export async function saveImportedScore(bucket:R2Bucket,handle:string,score:Impo
         }else if(Number(old.rating)===Number(score.rating)&&(Number(old.pp)>score.pp||Number(old.pp)===score.pp&&Number(old.playedAt)>=score.playedAt))return 'unchanged'
     }
     await bucket.put(key,JSON.stringify({...score,id}))
+    const retained=await retainPersonalBest(bucket,handle,{...score,id},key)
+    if(retained&&retained.id!==id)return 'unchanged'
     return old?'updated':'added'
 }
 
