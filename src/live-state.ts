@@ -1,6 +1,7 @@
+import {attachRoundReplay,type RoundReplay} from './live-replays.ts'
 import {canWatchLive,requestReplayMode,type LiveSession} from './live-session.ts'
 import {applyStudioAction,updateTimeline,type StudioAction,type LiveTimeline} from './live-timeline.ts'
-export type BroadcastState={session:LiveSession;timeline:LiveTimeline;revision:number}
+export type BroadcastState={session:LiveSession;timeline:LiveTimeline;revision:number;replays?:Record<string,RoundReplay>}
 export type BroadcastCommand={type:'studio';action:StudioAction}|{type:'replay'}|{type:'playback';playing?:boolean;positionMs?:number}
 export interface BroadcastStorage {
  get<T>(key:string):Promise<T|undefined>
@@ -41,7 +42,19 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  default:throw Error('Unknown command')
  }
  if(session.scene!=='gameplay'&&timeline.playing)timeline=updateTimeline(timeline,now,{playing:false})
- const next={session,timeline,revision:revision+1}
+ const next={...state,session,timeline,revision:revision+1}
+ await tx.put(key,next)
+ return next
+ })
+}
+
+export async function persistRoundReplay(storage:BroadcastStorage,actor:string,revision:number,replay:RoundReplay){
+ return storage.transaction(async tx=>{
+ const state=await tx.get<BroadcastState>(key)
+ if(!state||actor!==state.session.host)throw Error('Host only')
+ if(state.revision!==revision)throw Error('Broadcast changed; refresh state')
+ const session=attachRoundReplay(state.session,replay)
+ const next={...state,session,replays:{...state.replays,[replay.handle]:replay},revision:state.revision+1}
  await tx.put(key,next)
  return next
  })
