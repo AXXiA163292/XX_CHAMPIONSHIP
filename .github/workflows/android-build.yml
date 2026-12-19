@@ -19,10 +19,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Fetch current edition icon
+      - name: Fetch 2027 edition icons
         run: |
           mkdir -p android/app/src/main/res/drawable-nodpi
-          curl --fail --retry 3 -L https://xx.axxia163292.workers.dev/sonolus/rooms/cover/W27 -o android/app/src/main/res/drawable-nodpi/edition_icon.png
+          for code in W27 P27 S27 F27 U27; do
+            curl --fail --retry 3 -L "https://xx.axxia163292.workers.dev/sonolus/rooms/cover/$code" -o "android/app/src/main/res/drawable-nodpi/icon_${code,,}.png"
+          done
+          cp android/app/src/main/res/drawable-nodpi/icon_w27.png android/app/src/main/res/drawable-nodpi/edition_icon.png
       - run: gradle -p android assembleDebug
       - run: cp android/app/build/outputs/apk/debug/app-debug.apk xx.apk
       - uses: actions/upload-artifact@v4
