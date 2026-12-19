@@ -53,7 +53,7 @@ assert.equal(bestRankedImports(rows,[],[]).length,0)
 
 const html=renderSitePage({base:'https://test',config:DEFAULT_SITE_CONFIG})
 assert.ok(html.includes('<progress id="scpProgress"'))
-const nodes={personalScpFile:{files:[{name:'a.scp',size:200}]},personalImportStatus:{},scpProgress:{setAttribute(){},removeAttribute(){}}}
+const nodes={personalScpFile:{files:[Object.assign(new Blob([new Uint8Array(200)]),{name:'a.scp'})]},personalImportStatus:{},scpProgress:{setAttribute(){},removeAttribute(){}}}
 const bar=nodes.scpProgress
 class XHR{
  upload={};status=200;responseText=''
