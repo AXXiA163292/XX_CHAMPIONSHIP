@@ -4,10 +4,10 @@ type Song=Parameters<typeof scanUnchScore>[0]
 type Score=NonNullable<Awaited<ReturnType<typeof scanUnchScore>>['score']>
 export type RoundReplay={handle:string;score:Score}
 export type ReplayProgress={handle:string;nextPage:number|null;status:'ready'|'missing'|'searching'|'unsupported'|'outside-round';replay?:RoundReplay}
-export async function collectRoundReplay(s:LiveSession,song:Song,difficulty:string,handle:string,opensAt:number,closesAt:number,page=0):Promise<ReplayProgress>{
+export async function collectRoundReplay(s:LiveSession,song:Song,difficulty:string,handle:string,opensAt:number,closesAt:number,page=0,assignedRating?:number):Promise<ReplayProgress>{
  if(s.mode!=='replay'||!s.handles.includes(handle))throw Error('Not eligible')
  if(!Number.isFinite(opensAt)||!Number.isFinite(closesAt)||opensAt>closesAt||!Number.isSafeInteger(page)||page<0||page>1000000)throw Error('Invalid round window or page')
- const result=await scanUnchScore(song,difficulty,handle,page)
+ const result=await scanUnchScore(song,difficulty,handle,page,assignedRating)
  if(result.unsupported)return {handle,nextPage:null,status:'unsupported'}
  if(!result.score)return {handle,nextPage:result.nextPage,status:result.done?'missing':'searching'}
  const score=result.score
