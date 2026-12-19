@@ -150,7 +150,7 @@ html[data-theme="dark"] .sb-data-heading{color:var(--dl)}
 .sb .sb-data-source{display:flex;justify-content:flex-end;gap:4px;margin:0 0 6px}
 .sb .sb-data-source button{min-height:24px;padding:2px 8px;font-size:11px;background:transparent;color:var(--muted)}
 .sb .sb-data-source button.active{background:var(--surface2);color:var(--ink)}
-.sb .sb-data-source .sb-data-filter-toggle{flex:0 0 auto;margin-right:auto;border:1px solid var(--line);border-radius:5px;color:var(--accent);font-weight:800;white-space:nowrap}.sb .sb-data-source .sb-data-filter-toggle.active{background:var(--surface2);color:var(--accent)}.sb-data-filter-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.sb-data-filter-fields select{width:100%;min-width:0;font-size:11px;padding:5px 4px}
+.sb .sb-data-source .sb-data-filter-toggle{flex:0 0 auto;margin-right:auto;border:1px solid var(--line);border-radius:5px;color:var(--accent);font-weight:800;white-space:nowrap}.sb .sb-data-source .sb-data-filter-toggle.active{background:var(--surface2);color:var(--accent)}.sb-data-filter-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.sb-data-filter-fields select,.sb-data-filter-fields input{width:100%;min-width:0;box-sizing:border-box;font-size:11px;padding:5px 4px}.sb-data-level-range{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;min-width:0}
 .sb-data-card .sb-data-copy strong{font-size:10px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sb-data-card .sb-data-copy small{font-size:10px;color:inherit;line-height:1.2}
 .sb-data-card img{width:100%;height:auto;aspect-ratio:1;object-fit:cover;border-radius:4px;flex:none}
@@ -765,11 +765,10 @@ async function renderData(){
   if(token!==dataVersion)return
   const charts=dataCatalog[source].flatMap(s=>diffs(s).filter(d=>dataModes.includes(d)).map(d=>({s,d,n:Number(s[d+'PlayLevel'])+(yes(s[d+'IsPlus'])?.5:0),tier:s[d+'Judgment_en']||s[d+'Judgment']||'',elements:dataElements(s,d)})))
   let mode=filterOpen?'':'ap'
-  const picker=make('div','sb-diffs'),levels=make('select'),element=make('select'),tier=make('select')
+  const picker=make('div','sb-diffs'),minLevel=make('input'),maxLevel=make('input'),element=make('select'),tier=make('select')
   controls.append(picker)
   function choices(){
    const subset=charts.filter(x=>!mode||x.d===mode)
-   select(levels,[['','All levels'],...[...new Set(subset.map(x=>x.n))].sort((a,b)=>b-a).map(n=>[String(n),Number.isInteger(n)?String(n):Math.floor(n)+'+'])],levels.value)
    const elements=[...new Set(subset.flatMap(x=>x.elements))].sort((a,b)=>a.localeCompare(b))
    select(element,[['','All elements'],...elements.map(x=>[x,x])],element.value||selected)
    select(tier,[['','All judgements'],...judgementOptions(),['none','None']],tier.value)
@@ -781,9 +780,9 @@ async function renderData(){
     if(d)chip(b,d);b.setAttribute('aria-pressed',String(mode===d));picker.append(b)
    }
   }
-  if(filterOpen){const fields=make('div','sb-data-filter-fields');fields.id='sbDataFilterFields';fields.append(levels,tier,element);controls.append(fields)}
+  if(filterOpen){const fields=make('div','sb-data-filter-fields');fields.id='sbDataFilterFields';const range=make('div','sb-data-level-range');for(const [input,label] of [[minLevel,'Min lvl'],[maxLevel,'Max lvl']]){input.type='number';input.min='0';input.step='0.5';input.placeholder=label;input.setAttribute('aria-label',label);range.append(input)}fields.append(range,tier,element);controls.append(fields)}
   function paint(){
-   const list=charts.filter(x=>(!mode||x.d===mode)&&(!filterOpen||((!levels.value||x.n===Number(levels.value))&&(!tier.value||(judgementKey(x.tier)||'none')===tier.value)&&(!element.value||x.elements.includes(element.value))))).sort((a,b)=>b.n-a.n||dataModes.indexOf(a.d)-dataModes.indexOf(b.d)||judgementResultRank(a.tier)-judgementResultRank(b.tier)||String(a.s.displayTitle||'').localeCompare(String(b.s.displayTitle||'')))
+   const list=charts.filter(x=>(!mode||x.d===mode)&&(!filterOpen||((!minLevel.value||x.n>=Number(minLevel.value))&&(!maxLevel.value||x.n<=Number(maxLevel.value))&&(!tier.value||(judgementKey(x.tier)||'none')===tier.value)&&(!element.value||x.elements.includes(element.value))))).sort((a,b)=>b.n-a.n||dataModes.indexOf(a.d)-dataModes.indexOf(b.d)||judgementResultRank(a.tier)-judgementResultRank(b.tier)||String(a.s.displayTitle||'').localeCompare(String(b.s.displayTitle||'')))
    results.replaceChildren(make('h3','',list.length+' charts'))
    let grid=null,group=''
    for(const x of list){
@@ -799,7 +798,7 @@ async function renderData(){
     }
 
   }
-  drawPicker();choices();levels.onchange=tier.onchange=element.onchange=paint;paint()
+  drawPicker();choices();minLevel.oninput=maxLevel.oninput=tier.onchange=element.onchange=paint;paint()
  }catch(error){if(token===dataVersion)results.textContent='Could not load chart data.'}
 }
 ${previewScript}
