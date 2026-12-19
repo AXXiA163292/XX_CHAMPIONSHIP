@@ -1393,8 +1393,19 @@ $('personalScpFile').onchange=async function(){
  var result={added:0,updated:0,unchanged:0,rejected:0,reasons:[]},doneCount=0;
  try{
  ${scpBatchScript}
+ status.textContent='Checking SCP file…';
+ // Hash every byte in bounded chunks to avoid allocating the entire archive on mobile.
+ const hashes=[];
+ for(let pos=0;pos<file.size;pos+=4*1024*1024){
+  const digest=await crypto.subtle.digest('SHA-256',await file.slice(pos,pos+4*1024*1024).arrayBuffer());
+  hashes.push(Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join(''));
+ }
+ const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(file.size+':'+hashes.join('')))),v=>v.toString(16).padStart(2,'0')).join('');
+ const checkpointKey='xx.scp.resume.v1.'+viewer+'.'+fingerprint;
+ try{const saved=JSON.parse(localStorage.getItem(checkpointKey)||'null');if(saved&&Number.isSafeInteger(saved.next)&&saved.next>=0&&saved.result){doneCount=saved.next;result=saved.result;}}catch{}
+ function checkpoint(){try{localStorage.setItem(checkpointKey,JSON.stringify({name:file.name,next:doneCount,result}));}catch{}}
  var bar=$('scpProgress');bar.hidden=false;bar.max=100;bar.value=0;bar.setAttribute('aria-label','SCP upload');
- if(file.size>4194304){status.textContent='Reading SCP…';bar.removeAttribute('value');}
+ if(file.size>4194304){status.textContent=doneCount?'Resuming from replay '+(doneCount+1)+'…':'Reading SCP…';bar.removeAttribute('value');}
  async function upload(batch,depth){
 
  if(personalAccount?.handle!==viewer)throw Error('Account changed.');
@@ -1438,11 +1449,11 @@ $('personalScpFile').onchange=async function(){
   xhr.onerror=xhr.onabort=()=>reject(Error('SCP connection interrupted.'));
   xhr.send(batch.body);
  });}catch(error){
-  if(depth>=2||personalAccount?.handle!==viewer||!/Missing final response|connection interrupted|timed out|413|SCP server error/.test(error.message)){
+  if(depth>=4||personalAccount?.handle!==viewer||!/Missing final response|connection interrupted|timed out|413|SCP server error/.test(error.message)){
    throw Error((overall?'Replays '+(base+1)+'–'+(base+batch.count)+' · ':'')+error.message);
   }
   status.textContent='Retrying upload · '+doneCount+' processed';
-  await new Promise(resolve=>setTimeout(resolve,500*(depth+1)));
+  await new Promise(resolve=>setTimeout(resolve,1500*Math.pow(2,depth)));
   if(!overall||batch.count===1)return upload(batch,depth+1);
   for await(const sub of scpBatches(batch.body,Math.ceil(batch.count/4))){
    await upload({...sub,start:base+sub.start,total:overall},depth+1);
@@ -1451,9 +1462,10 @@ $('personalScpFile').onchange=async function(){
  }
  for(const key of ['added','updated','unchanged','rejected'])result[key]+=part[key];
  for(const reason of part.reasons||[])result.reasons.push(reason);
- doneCount+=batch.count;
+ doneCount+=batch.count;checkpoint();
  }
- for await(const batch of scpBatches(file))await upload(batch,0);
+ for await(const batch of scpBatches(file,32,doneCount))await upload(batch,0);
+ try{localStorage.removeItem(checkpointKey);}catch{}
  if(personalAccount?.handle===viewer){status.textContent='Import complete · '+result.added+' added · '+result.updated+' updated · '+result.unchanged+' unchanged · '+result.rejected+' rejected'+(result.reasons?.length?' · '+result.reasons.join(' | '):'');await loadPersonalScores();}
  }catch(e){if(personalAccount?.handle===viewer)status.textContent=(doneCount?doneCount+' replays processed · ':'')+(e.message||'SCP import failed.')+(result.reasons.length?' · '+result.reasons.join(' | '):'');
  if(doneCount&&personalAccount?.handle===viewer)await loadPersonalScores();}
