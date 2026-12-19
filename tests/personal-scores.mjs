@@ -49,7 +49,7 @@ assert.ok(html.includes('id="personalScorePerfect"'))
 console.log('Automatic combo, manual shorter combos, and per-field validation: PASS')
 
 assert.ok(script.includes("details.append(replay)"))
-assert.ok(script.includes("window.xxMountPersonalReplay(host,s.id)"))
+assert.ok(script.includes("window.xxMountPersonalReplay(host,s.id,s.publicHandle)"))
 assert.ok(html.includes('.xx-preview-cover[data-playing="preview"]::before'))
 assert.ok(script.includes("button.addEventListener('click',fadeChampionshipPreviews)"))
 assert.ok(html.includes("overrideReplayOptions:false"))
