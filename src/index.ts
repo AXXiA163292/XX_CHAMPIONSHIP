@@ -1371,18 +1371,20 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             }
             if(importSource==='scp'){
                 try{
+                    const unlimited=String(user.handle)==='163292'
                     const length=Number(req.headers.get('Content-Length')||0)
-                    if(length>32*1024*1024)return message(413,'SCP too large.')
+                    if(!unlimited&&length>32*1024*1024)return message(413,'SCP too large.')
                     const reader=req.body?.getReader()
                     if(!reader)return message(400,'Missing SCP.')
                     const chunks:Uint8Array[]=[];let size=0
-                    try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>32*1024*1024)return message(413,'SCP too large.');chunks.push(value)}}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
+                    try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(!unlimited&&size>32*1024*1024)return message(413,'SCP too large.');chunks.push(value)}}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
                     const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}
-                    const [entries,official,custom]=await Promise.all([readScp(bytes),getCatalog(false),getCatalog(true)])
+                    const entries=readScp(bytes,unlimited)
+                    const [official,custom]=await Promise.all([getCatalog(false),getCatalog(true)])
                     if(!official.ok||!custom.ok)return message(503,'Song catalog unavailable.')
                     const a=await official.json<Record<string,unknown>[]>(),b=await custom.json<Record<string,unknown>[]>()
                     const counts={added:0,updated:0,unchanged:0,rejected:0,reasons:[] as string[]}
-                    for(const {replay,data,configuration} of entries){
+                    for await(const {replay,data,configuration} of entries){
                         const r=data.result,nc=Number(r?.totalCount),reject=(reason:string)=>{counts.rejected++;counts.reasons.push(String(replay.title||replay.name||'Replay')+': '+reason)}
                         if(!isDefaultScpSpeed(configuration.optionNames,configuration.options)){reject('Playback speed must be 1.00x');continue}
                         if(!r||!Number.isSafeInteger(nc)||nc<1||nc>100000||![r.perfect,r.great,r.good,r.miss,r.combo].every(n=>Number.isSafeInteger(n)&&n>=0)||r.perfect+r.great+r.good+r.miss!==nc||r.combo>nc){reject('Invalid judgement counts');continue}
@@ -1397,7 +1399,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                         counts[saved]++
                     }
                     return json(counts)
-                }catch(error){console.warn('SCP import',error);return message(400,'Invalid or unsupported SCP file.')}
+                }catch(error){console.warn('SCP import',error);return message(400,'SCP import failed: '+(error instanceof Error?error.message:'Unknown error'))}
             }
             if(importSource==='ranked'){
                 if(!registered)return message(403,'Ranked Match registration required.')
