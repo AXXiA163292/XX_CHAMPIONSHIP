@@ -1381,10 +1381,11 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                     const [entries,official,custom]=await Promise.all([readScp(bytes),getCatalog(false),getCatalog(true)])
                     if(!official.ok||!custom.ok)return message(503,'Song catalog unavailable.')
                     const a=await official.json<Record<string,unknown>[]>(),b=await custom.json<Record<string,unknown>[]>()
-                    const counts={added:0,updated:0,unchanged:0,rejected:0}
+                    const counts={added:0,updated:0,unchanged:0,rejected:0,reasons:[] as string[]}
                     for(const {replay,data,configuration} of entries){
-                        const r=data.result,nc=Number(r?.totalCount)
-                        if(!isDefaultScpSpeed(configuration.optionNames,configuration.options)||!r||!Number.isSafeInteger(nc)||nc<1||nc>100000||![r.perfect,r.great,r.good,r.miss,r.combo].every(n=>Number.isSafeInteger(n)&&n>=0)||r.perfect+r.great+r.good+r.miss!==nc||r.combo>nc){counts.rejected++;continue}
+                        const r=data.result,nc=Number(r?.totalCount),reject=(reason:string)=>{counts.rejected++;counts.reasons.push(String(replay.title||replay.name||'Replay')+': '+reason)}
+                        if(!isDefaultScpSpeed(configuration.optionNames,configuration.options)){reject('Playback speed must be 1.00x');continue}
+                        if(!r||!Number.isSafeInteger(nc)||nc<1||nc>100000||![r.perfect,r.great,r.good,r.miss,r.combo].every(n=>Number.isSafeInteger(n)&&n>=0)||r.perfect+r.great+r.good+r.miss!==nc||r.combo>nc){reject('Invalid judgement counts');continue}
                         const match=matchScpReplay(replay.level?.source,replay.level?.name,a,b,nc)
                         if(!match){counts.rejected++;continue}
                         const {song,d,kind,link}=match,difficulty=importDifficulties[d],rating=Number(song[d+'Ranked']||song[d+'Constant']||song[d+'PlayLevel']),playedAt=Number(data.saveTime??data.startTime)
