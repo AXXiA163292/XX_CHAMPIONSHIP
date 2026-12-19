@@ -15,6 +15,7 @@ public class MainActivity extends Activity {
   getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
   getWindow().getDecorView().setSystemUiVisibility(0);
   root=new android.widget.FrameLayout(this);
+  applyBarColor(0xffa34e79);
   root.addView(web,new android.widget.FrameLayout.LayoutParams(-1,-1));
   if(android.os.Build.VERSION.SDK_INT>=35){
    root.setOnApplyWindowInsetsListener((v,insets)->{
@@ -28,6 +29,7 @@ public class MainActivity extends Activity {
   web.getSettings().setAllowFileAccess(false); web.getSettings().setAllowContentAccess(false);
   nativeMusic=new NativeMusic(this,web);
   web.addJavascriptInterface(nativeMusic,"XXNativeMusic");
+  web.addJavascriptInterface(new Object(){@JavascriptInterface public void setColor(String color){try{int value=android.graphics.Color.parseColor(color);runOnUiThread(()->applyBarColor(value));}catch(Exception ignored){}}},"XXNativeBars");
   web.setWebChromeClient(new WebChromeClient());
   web.setWebViewClient(new WebViewClient(){
    @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
@@ -37,6 +39,13 @@ public class MainActivity extends Activity {
    }
   });
   if(state==null||web.restoreState(state)==null)web.loadUrl(HOME);
+ }
+ private void applyBarColor(int color){
+  root.setBackgroundColor(color);
+  getWindow().setStatusBarColor(color);
+  getWindow().setNavigationBarColor(color);
+  if(android.os.Build.VERSION.SDK_INT>=29){getWindow().setNavigationBarContrastEnforced(false);getWindow().setStatusBarContrastEnforced(false);}
+  getWindow().getDecorView().setSystemUiVisibility(0);
  }
  private void openDiscordLogin(String url){
   if(authWeb!=null)return;
