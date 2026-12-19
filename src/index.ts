@@ -1,7 +1,7 @@
 import { readRatingComparison, listRatingComparisonUsers } from './rating-comparison.ts'
 import { recoverFavoriteRanks } from './favorite-ranking.ts'
 import { personalScoreJudgements } from './personal-score.ts'
-import { bestRankedImports, saveImportedScore, scanUnchScore, importDifficulties } from './score-import.ts'
+import { bestRankedImports, saveImportedScore, scanUnchScore, importDifficulties, normalizedLink } from './score-import.ts'
 import { songRoute, storeCatalog, previewJobs, storePreview, replayRoute, replayEndpoint } from './songs.ts'
 import {
     SERVER_TITLE,
@@ -1461,7 +1461,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             if(!chart||chart.length>512||!['EASY','NORMAL','HARD','EXPERT','MASTER','APPEND'].includes(difficulty)||!Number.isFinite(rating)||rating<=0||rating>60||![noteCount,combo,great,good,bad,miss].every(n=>Number.isSafeInteger(n)&&n>=0)||noteCount<1||noteCount>100000||combo>noteCount||great+good+bad+miss>noteCount||!Number.isFinite(playedAt)||playedAt>Date.now()+60000)return message(400,'Invalid score values.')
             const result=personalScoreJudgements({rating,noteCount,difficulty},{combo,great,good,bad,miss,perfect:b.perfect})
             if(!result)return message(400,'Judgements must sum to the note count and combo cannot exceed the remaining notes.')
-            const id=crypto.randomUUID(),score={id,chart:custom?'custom:'+chart:chart,kind:custom?'custom':'official',replayUrl,title:song.displayTitle||chart,jacketUrl:song.jacketUrl||'',level:Number(song[mode+'PlayLevel']),difficulty,rating,noteCount,combo,great,good,bad,miss,perfect:result.perfect,pp:result.pp,playedAt,comment:String(b.comment||'').slice(0,1000),source:'manual'}
+            const id=crypto.randomUUID(),score={id,chart:custom?'custom:'+chart:chart,kind:custom?'custom':'official',chartUrl:custom?normalizedLink(song[mode+'LevelLink']):undefined,replayUrl,title:song.displayTitle||chart,jacketUrl:song.jacketUrl||'',level:Number(song[mode+'PlayLevel']),difficulty,rating,noteCount,combo,great,good,bad,miss,perfect:result.perfect,pp:result.pp,playedAt,comment:String(b.comment||'').slice(0,1000),source:'manual'}
             await bucket.put(prefix+id+'.json',JSON.stringify(score))
             return json(score,201)
         }
@@ -1480,7 +1480,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                 for(const score of scores){
                     if(!score)continue
                     const song=lookup.get(String(score.chart)),d=Object.keys(importDifficulties).find(k=>importDifficulties[k]===score.difficulty)
-                    if(String(score.chart).startsWith('custom:')&&catalogs[1].length&&(!song||!d||Number(song[d+'TotalNoteCount'])!==Number(score.noteCount)||!/^https:\/\/untitledcharts\.com\/(?:sonolus\/)?levels\//i.test(String(song[d+'LevelLink']||'')))){score.invalidChart=true;continue}
+                    if(String(score.chart).startsWith('custom:')&&catalogs[1].length&&(!song||!d||Number(song[d+'TotalNoteCount'])!==Number(score.noteCount)||Boolean(score.chartUrl)&&normalizedLink(score.chartUrl)!==normalizedLink(song[d+'LevelLink'])||!/^https:\/\/untitledcharts\.com\/(?:sonolus\/)?levels\//i.test(String(song[d+'LevelLink']||'')))){score.invalidChart=true;continue}
                     if(score.source!=='ranked'||!song||!d)continue
                     const rating=Number(song[d+'Ranked']||song[d+'Constant']||song[d+'PlayLevel'])
                     if(!Number.isFinite(rating)||rating<=0||rating>60)continue
