@@ -1,3 +1,4 @@
+import {initializeBroadcast,readBroadcast,changeBroadcast,type BroadcastState,type BroadcastCommand} from './live-state.ts'
 import { DurableObject } from 'cloudflare:workers'
 import type { Env } from './types.ts'
 import { ensureChampionshipSheets, ensureEditionSheets, readChampionshipSheetTabs, readChampionshipSheetRanges, replaceChampionshipSheetTabs, listChampionshipSheetNames, deleteChampionshipSheetTabs } from './google-sheets.ts'
@@ -660,6 +661,16 @@ export class Championship extends DurableObject<Env> {
         const result = this.writeQueue.then(task)
         this.writeQueue = result.then(() => undefined, () => undefined)
         return result
+    }
+
+    async liveInitialize(state:BroadcastState,actor:string) {
+        return initializeBroadcast(this.state.storage,state,actor)
+    }
+    async liveRead(actor?:string) {
+        return readBroadcast(this.state.storage,actor)
+    }
+    async liveChange(actor:string,revision:number,command:BroadcastCommand) {
+        return changeBroadcast(this.state.storage,actor,revision,command,Date.now())
     }
 
     async resultsRevision(): Promise<string> {
