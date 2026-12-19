@@ -424,7 +424,6 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
         const id=get('id'),privacy=get('privacy'),desc=get('description')
         const item=groups.get(id)
         if(get('ranked').toLowerCase()!=='true')continue
-        if(!/^[WPSFU]\d{2}/i.test(id)&&/^(unlisted|private)$/i.test(privacy))continue
         if(!item||!get('serverId')||get('serverId')==='-'||
             /^\s*\[?archived/i.test(desc)||/custom tags:.*\barchive(?:d)?\b/i.test(desc))continue
         const mode=[get('difficultyOverride'),get('difficulty'),desc.match(/(?:^|\n)\s*Difficulty\s*[•:]\s*(\w+)/i)?.[1],
@@ -484,8 +483,7 @@ export function rankedCustomOnly<T extends Record<string,string|number>>(item:T)
     const clean={...item}
     for(const d of modes){
         delete clean[d+'Constant']
-        const hidden=!/^[WPSFU]\d{2}/i.test(String(clean.id))&&/^(unlisted|private)$/i.test(String(clean[d+'Privacy']||'').trim())
-        if(hidden||clean[d+'RankedEligible']!=='true'||!(Number(clean[d+'PlayLevel'])>0)){clearCustomDifficulty(clean,d);continue}
+        if(clean[d+'RankedEligible']!=='true'||!(Number(clean[d+'PlayLevel'])>0)){clearCustomDifficulty(clean,d);continue}
         if(!clean[d+'Ranked']&&(d==='hr'||d==='ex'||d==='ms'||d==='ap')){
             const level=Number(clean[d+'PlayLevel']),plus=/^(true|1)$/i.test(String(clean[d+'IsPlus']))
             Object.assign(clean,{[d+'Ranked']:String(judgmentConstant(level,String(clean[d+'Judgment_en']||''),d,plus)??level+(plus?0.5:0))})
@@ -538,7 +536,7 @@ async function previewJob(song:Fields,d:string):Promise<PreviewJob|null>{
 }
 
 // This endpoint is called only after the existing refresh administrator check.
-// Pre-render catalog entries privately; public reads still check championship visibility.
+// Pre-render catalog entries; ranked eligibility is independent of visibility.
 export async function previewJobs(bucket:R2Bucket):Promise<Response>{
     const payload=await bucket.get(catalogKey(true))
     if(!payload)return Response.json({error:'Custom catalog unavailable'},{status:503})
@@ -688,7 +686,7 @@ export async function searchPatterns(data:ArrayBuffer,custom:boolean,visible:(id
     }
     return {total:matches.length,results:matches.slice(offset,offset+24)}
 }
-export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(id:string)=>boolean):Promise<Response> {
+export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:(id:string)=>boolean):Promise<Response> {
     const kind = url.searchParams.get('kind')
     const row = Number(url.searchParams.get('row') || 0)
     const id=url.searchParams.get('id')||''
@@ -710,7 +708,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
         (chart && (!row || !modes.includes(chart)))) return new Response(null,{status:400})
     const key = new Request(url.origin+'/api/songs?v=11'+(audioFull?'&audioFull=1':'')+'&sorterVocals='+Number(sorterVocals)+'&vocalId='+encodeURIComponent(vocalId)+'&audioPreview='+Number(audioPreview)+'&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
     const cache = caches.default
-    const visible=(id:string)=>kind!=='custom'||!/^[WPSFU]\d{2}/i.test(id)||championshipVisible?.(id)===true
+    const visible=(_id:string)=>true
     try {
         if(url.searchParams.get('patterns')==='1'){
             const q=url.searchParams.get('query')||'',d=url.searchParams.get('difficulty')||'',offset=Number(url.searchParams.get('offset')||0)
