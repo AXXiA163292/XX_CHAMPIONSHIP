@@ -1,46 +1,38 @@
 import { calculatePP } from './pp.ts'
 import { chartFetch, replayEndpoint, resourceUrl } from './songs.ts'
 
-export const importDifficulties:Record<string,string>={ez:'EASY',nm:'NORMAL',hr:'HARD',ex:'EXPERT',ms:'MASTER',ap:'APPEND'}
+import {chartRating,importDifficulties,normalizedLink,ratingIndex} from './chart-ratings.ts'
+export {importDifficulties,normalizedLink}
 type Catalog=Record<string,unknown>
 type ImportScore=Record<string,unknown>&{chart:string;difficulty:string;source:string;playedAt:number;pp:number}
 
-export function normalizedLink(value:unknown){
-    return String(value||'').trim().toLowerCase().replace(/\/+$|[?#].*$/g,'').replace(/\/sonolus\/levels\//,'/levels/').replace(/^(https?:\/\/sonolus\.sbuga\.com\/levels\/[^/]+-\d+)-\d+(-(easy|normal|hard|expert|master|append))$/,'$1$2')
-}
-
 export function bestRankedImports(rows:Record<string,unknown>[],official:Catalog[],custom:Catalog[]){
-    const links=new Map<string,{kind:string,song:Catalog}>()
-    for(const [kind,catalog] of [['official',official],['custom',custom]] as const)for(const song of catalog)for(const d of Object.keys(importDifficulties))if(Number(song[d+'PlayLevel'])>0){
-        for(const label of ['LevelLink','LevelLinkSbuga']){const link=normalizedLink(song[d+label]);if(link&&!links.has(link))links.set(link,{kind,song})}
-    }
+    const lookup=ratingIndex(official,custom)
     const best=new Map<string,ImportScore>()
     for(const r of rows){
         if(Number(r.speed??1)!==1)continue
         const difficulty=String(r.difficulty||'').toUpperCase(),d=Object.keys(importDifficulties).find(k=>importDifficulties[k]===difficulty)
-        const nc=Number(r.total_count),perfect=Number(r.perfect),great=Number(r.great),good=Number(r.good),miss=Number(r.miss),combo=Number(r.combo),pp=Number(r.pp),playedAt=Number(r.played_at),rating=Number(r.base_constant)
-        if(!d||[r.total_count,r.perfect,r.great,r.good,r.miss,r.combo,r.pp,r.played_at,r.base_constant].some(v=>v==null)||![nc,perfect,great,good,miss,combo].every(n=>Number.isSafeInteger(n)&&n>=0)||nc<1||perfect+great+good+miss!==nc||combo>nc||!Number.isFinite(pp)||pp<0||!Number.isFinite(rating)||rating<=0||!Number.isFinite(playedAt)||playedAt<=0)continue
-        const raw=String(r.chart_key||''),[address,...parts]=raw.split('::'),link=normalizedLink(address.replace(/\/+$/,'')+'/levels/'+parts.join('::'))
-        if(!raw)continue
-        let item=links.get(link)
-        if(!item&&/^https?:\/\/sonolus\.(?:sekai\.best|sbuga\.com)(?:\/|$)/i.test(address)){
-            const id=parts.join('::').match(/^music-(\d+)(?:-\d+){0,2}-(?:easy|normal|hard|expert|master|append)$/i)?.[1]
-            const song=id&&official.find(s=>String(Number(s.id))===String(Number(id))&&Number(s[d+'PlayLevel'])>0)
-            if(song)item={kind:'official',song}
-            else{
-                const title=String(r.title||'').normalize('NFKC').toLowerCase()
-                const matching=official.filter(s=>title&&String(s.displayTitle||'').normalize('NFKC').toLowerCase()===title&&Number(s[d+'PlayLevel'])>0)
-                if(matching.length===1)item={kind:'official',song:matching[0]}
-            }
-        }
-        const chart=item?(item.kind==='custom'?'custom:':'')+String(item.song.id):raw,kind=item?.kind||(/^https?:\/\/untitledcharts\.com(?:\/|$)/i.test(address)?'custom':'official')
-        const currentRating=Number(item?.song[d+'Ranked']||(kind==='official'&&item?.song[d+'Constant'])||item?.song[d+'PlayLevel']||rating)
+        const nc=Number(r.total_count),perfect=Number(r.perfect),great=Number(r.great),good=Number(r.good),miss=Number(r.miss),combo=Number(r.combo),playedAt=Number(r.played_at)
+        if(!d||[r.total_count,r.perfect,r.great,r.good,r.miss,r.combo,r.played_at].some(v=>v==null)||![nc,perfect,great,good,miss,combo].every(n=>Number.isSafeInteger(n)&&n>=0)||nc<1||perfect+great+good+miss!==nc||combo>nc||!Number.isFinite(playedAt)||playedAt<=0)continue
+        const item=lookup(r.chart_key,difficulty)
+        if(!item)continue
+        const {chart,kind,link,rating:currentRating}=item
         const currentPP=calculatePP({rating:currentRating,noteCount:nc,perfect,great,good,bad:0,miss,combo,difficulty}).pp
-        const score:ImportScore={chart,kind,chartUrl:kind==='custom'?link:undefined,difficulty,title:String(item?.song.displayTitle||r.title||chart),jacketUrl:String(item?.song.jacketUrl||r.jacket_url||''),level:Number(r.play_level||item?.song[d+'PlayLevel']||rating),rating:currentRating,noteCount:nc,perfect,great,good,bad:0,miss,combo,pp:currentPP,grade:String(r.grade||''),playedAt,source:'ranked',comment:''}
+        const score:ImportScore={chart,kind,chartUrl:kind==='custom'?link:undefined,difficulty,title:String(item?.song.displayTitle||r.title||chart),jacketUrl:String(item?.song.jacketUrl||r.jacket_url||''),level:Number(item.song[d+'PlayLevel']),rating:currentRating,noteCount:nc,perfect,great,good,bad:0,miss,combo,pp:currentPP,grade:String(r.grade||''),playedAt,source:'ranked',comment:''}
         const key=chart+':'+difficulty,old=best.get(key)
         if(!old||score.pp>old.pp||score.pp===old.pp&&playedAt>old.playedAt)best.set(key,score)
     }
     return [...best.values()].sort((a,b)=>(b.pp-a.pp)||a.chart.localeCompare(b.chart)||a.difficulty.localeCompare(b.difficulty))
+}
+
+// Compare attempts at the same rating even if the older score predates a tier change.
+function syncAttempt(old:Catalog,current:Catalog){
+    const rating=Number(current.rating),noteCount=Number(old.noteCount)
+    if(!Number.isFinite(rating)||rating<=0||Number(old.rating)===rating||noteCount!==Number(current.noteCount))return
+    const [perfect,great,good,bad,miss,combo]=['perfect','great','good','bad','miss','combo'].map(k=>Number(old[k]??(k==='bad'?0:NaN)))
+    if(![perfect,great,good,bad,miss,combo].every(n=>Number.isSafeInteger(n)&&n>=0)||perfect+great+good+bad+miss!==noteCount||combo>noteCount)return
+    old.pp=calculatePP({rating,noteCount,perfect,great,good,bad,miss,combo,difficulty:String(old.difficulty),speed:Number(old.speed??1)}).pp
+    old.rating=rating
 }
 
 export async function retainPersonalBest(bucket:R2Bucket,handle:string,score:Record<string,unknown>,key:string){
@@ -60,6 +52,7 @@ export async function retainPersonalBest(bucket:R2Bucket,handle:string,score:Rec
         cursor=page.truncated?page.cursor:undefined
     }while(cursor)
     const eligible=matches.filter(x=>Number(x.score.speed??1)===1&&Number(x.score.noteCount)===Number(score.noteCount)&&(!score.chartUrl||!x.score.chartUrl||x.score.chartUrl===score.chartUrl))
+    for(const entry of eligible)syncAttempt(entry.score,score)
     eligible.sort((a,b)=>Number(b.score.pp)-Number(a.score.pp)||Number(b.score.playedAt)-Number(a.score.playedAt)||a.key.localeCompare(b.key))
     const winner=eligible[0]
     if(!winner)return
@@ -76,6 +69,7 @@ async function importedScoreId(score:ImportScore){
 export async function saveImportedScore(bucket:R2Bucket,handle:string,score:ImportScore){
     const id=await importedScoreId(score),key='personal/'+handle+'/scores/'+id+'.json',previous=await bucket.get(key),old=previous?await previous.json<ImportScore>():null
     if(old){
+        syncAttempt(old,score)
         if(score.source==='sonolus'){
             // UntitledCharts replaces the replay at the same record URL when a player
             // improves its leaderboard entry. Keep the saved counts in sync with it.
@@ -130,6 +124,7 @@ export function createScpScoreSaver(bucket:R2Bucket,handle:string){
             known.set(key,previous?scoreMetadata(await previous.json<ScoreMetadata>()):null)
         }
         const old=known.get(key)
+        if(old)syncAttempt(old,score)
         if(old&&Number(old.rating)===Number(score.rating)&&(Number(old.pp)>score.pp||Number(old.pp)===score.pp&&Number(old.playedAt)>=score.playedAt))return 'unchanged'
         const metadata=scoreMetadata({...score,id})
         if(keepAttempts){
@@ -139,6 +134,7 @@ export function createScpScoreSaver(bucket:R2Bucket,handle:string){
         const entries=group(score),candidate={key,score:metadata}
         const matches=[...entries.values()].filter(entry=>entry.key!==key).concat(candidate)
         const eligible=matches.filter(x=>Number(x.score.speed??1)===1&&Number(x.score.noteCount)===Number(score.noteCount)&&(!score.chartUrl||!x.score.chartUrl||x.score.chartUrl===score.chartUrl))
+        for(const entry of eligible)syncAttempt(entry.score,score)
         eligible.sort((a,b)=>Number(b.score.pp)-Number(a.score.pp)||Number(b.score.playedAt)-Number(a.score.playedAt)||a.key.localeCompare(b.key))
         const winner=eligible[0]
         if(!winner||winner.key===key){
@@ -188,7 +184,7 @@ export function scoreFromReplay(song:Catalog,d:string,replay:Record<string,unkno
     if(!difficulty||!result||speed!==1)return null
     if(['perfect','great','good','miss','combo','totalCount'].some(k=>result[k]==null))return null
     const perfect=Number(result.perfect),great=Number(result.great),good=Number(result.good),miss=Number(result.miss),combo=Number(result.combo),noteCount=Number(result.totalCount)
-    const rating=Number(song[d+'Ranked']||song[d+'PlayLevel']),level=Number(song[d+'PlayLevel'])
+    const rating=chartRating(song,d),level=Number(song[d+'PlayLevel'])
     let playedAt=Number(payload.saveTime??payload.startTime)
     if(playedAt>0&&playedAt<1e12)playedAt*=1000
     const grade=String(result.grade||'')

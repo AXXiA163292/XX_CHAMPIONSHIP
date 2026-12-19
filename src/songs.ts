@@ -51,7 +51,7 @@ function record(header:string[], row:string[], custom:boolean, detail:boolean, i
         const level = Number(item[d+'PlayLevel'])
         if (!(level>0)) continue
         visible = true
-        if (!detail) continue
+        if (!detail && custom) continue
         if (!/^\d+$/.test(item[d+'TotalNoteCount']||'')) delete item[d+'TotalNoteCount']
         if (!custom && (d==='hr'||d==='ex'||d==='ms'||d==='ap')) {
             const plus = /^(true|1)$/i.test(item[d+'IsPlus'])
@@ -586,7 +586,7 @@ async function customPreview(song:Fields,d:string,bucket?:R2Bucket):Promise<Resp
     return new Response(result.body,{headers:{'Content-Type':'image/png','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})
 }
 
-async function snapshot(bucket:R2Bucket,row:number,custom:boolean,etag?:string){
+export async function snapshot(bucket:R2Bucket,row:number,custom:boolean,etag?:string){
     if(row>=directorySize/8)return null
     const pointer=await bucket.get(catalogKey(custom),{range:{offset:row*8,length:8}})
     if(!pointer||etag&&pointer.etag!==etag)return null

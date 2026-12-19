@@ -1,3 +1,5 @@
+import { ratingIndex, revalue } from './chart-ratings.ts'
+import { snapshot } from './songs.ts'
 import { DurableObject } from 'cloudflare:workers'
 import type { Env } from './types.ts'
 import {
@@ -56,6 +58,7 @@ export class Ranking extends DurableObject<Env> {
             judgment TEXT
         )`)
 
+        sql.exec('CREATE TABLE IF NOT EXISTS rating_sync (season TEXT PRIMARY KEY, version TEXT NOT NULL)')
         const columns = [
             ['perfect','INTEGER'],['great','INTEGER'],['good','INTEGER'],
             ['miss','INTEGER'],['combo','INTEGER'],['total_count','INTEGER'],
@@ -88,7 +91,73 @@ export class Ranking extends DurableObject<Env> {
         }
     }
 
+    private ratings?:ReturnType<typeof ratingIndex>
+    private checkedAt=0
+    private loading?:Promise<void>
+
+    async refreshRatings(){
+        if(this.loading)await this.loading
+        this.checkedAt=0
+        await this.ensureRatings()
+    }
+
+    private async ensureRatings(){
+        if(this.loading)return this.loading
+        if(this.ratings&&Date.now()-this.checkedAt<60000)return
+        this.loading=this.loadRatings().finally(()=>{this.loading=undefined})
+        return this.loading
+    }
+
+    private version=''
+    private async loadRatings(){
+        const bucket=this.env.SONOLUS_ASSETS_BUCKET
+        if(!bucket)return
+        const season=seasonAt().id
+        const heads=await Promise.all(['official','custom'].map(k=>bucket.head('songs/'+k+'-v1.bin')))
+        if(heads.some(h=>!h))return
+        const version=[season,...heads.map(h=>h?.etag)].join('|')
+        if(this.version===version){this.checkedAt=Date.now();return}
+        const catalogs=await Promise.all([false,true].map(async (custom,i)=>{
+            const index=await snapshot(bucket,0,custom,heads[i]!.etag)
+            if(!index)throw Error('Catalog changed during rating sync')
+            return index.json<Record<string,unknown>[]>()
+        }))
+        const lookup=ratingIndex(catalogs[0],catalogs[1])
+        if(seasonAt().id!==season)return
+        const sql=this.ctx.storage.sql,generation=this.generation(season).generation
+        const previous=sql.exec('SELECT version FROM rating_sync WHERE season=?',season).toArray()[0]
+        if(previous?.version!==version)this.ctx.storage.transactionSync(()=>{
+            const handles=new Set<string>()
+            const rows=sql.exec('SELECT id,handle,chart_key,difficulty,perfect,great,good,miss,combo,total_count,base_constant,rating,pp,chart_weight,arc,aim,skill,play_level,judgment,source FROM performances WHERE season=? AND generation=?',season,generation).toArray()
+            for(const row of rows){
+                const next=revalue(row,lookup)
+                if(!next||Object.entries(next).every(([key,v])=>row[key]===v))continue
+                sql.exec('UPDATE performances SET base_constant=?,rating=?,pp=?,chart_weight=?,arc=?,aim=?,skill=?,play_level=?,judgment=?,source=? WHERE id=?',
+                    next.base_constant,next.rating,next.pp,next.chart_weight,next.arc,next.aim,next.skill,next.play_level,next.judgment,next.source,row.id)
+                handles.add(String(row.handle))
+            }
+            for(const handle of handles){
+                const best=sql.exec('SELECT pp,won FROM performances WHERE season=? AND generation=? AND handle=? ORDER BY pp DESC LIMIT ?',season,generation,handle,RANKING_SETTINGS.topCount).toArray()
+                const scores=best.flatMap(r=>Array(Number(r.won)?RANKING_SETTINGS.winnerCopies:1).fill(Number(r.pp))).slice(0,RANKING_SETTINGS.topCount)
+                const weighted=weightedPP(scores)
+                sql.exec('UPDATE players SET scores=?,weighted=?,idx=? WHERE season=? AND generation=? AND handle=?',JSON.stringify(scores),weighted,Math.trunc(weighted),season,generation,handle)
+            }
+            sql.exec('INSERT OR REPLACE INTO rating_sync VALUES (?,?)',season,version)
+        })
+        this.ratings=lookup
+        this.version=version
+        this.checkedAt=Date.now()
+    }
+
+    async liveChartRating(key:string,difficulty:string):Promise<{constant:number,playLevel:number,judgment:string|null}|null>{
+        await this.ensureRatings()
+        const item=this.ratings?.(key,difficulty)
+        if(!item)return null
+        return {constant:item.rating,playLevel:Number(item.song[item.d+'PlayLevel']),judgment:String(item.song[item.d+'Judgment_en']||item.song[item.d+'Judgment']||'')||null}
+    }
+
     async playerPosition(handle: string): Promise<{rank:number|null;index:number}> {
+        await this.ensureRatings()
         const normalizedHandle = String(handle).trim()
         if (!normalizedHandle) return {rank:null,index:0}
 
@@ -135,6 +204,12 @@ export class Ranking extends DurableObject<Env> {
             stage = 'resolve_season'
             const season = seasonAt(match.endedAt)
 
+            if(season.id===seasonAt().id){
+                await this.ensureRatings()
+                const item=this.ratings?.(match.chart.key,match.chart.difficulty)
+                if(item)match={...match,chart:{...match.chart,constant:item.rating,constantSource:'judgment',
+                    rating:Number(item.song[item.d+'PlayLevel']),judgment:String(item.song[item.d+'Judgment_en']||item.song[item.d+'Judgment']||'')||null}}
+            }
             stage = 'sqlite_transaction'
             return this.ctx.storage.transactionSync(() => {
                 const sql = this.ctx.storage.sql
@@ -252,11 +327,12 @@ export class Ranking extends DurableObject<Env> {
     }
 
     async personalImportRows(handle:string) {
-        return this.ctx.storage.sql.exec(`SELECT * FROM (
-            SELECT p.*, ROW_NUMBER() OVER (PARTITION BY chart_key,difficulty ORDER BY pp DESC,played_at DESC,id ASC) AS best
+        // Compare every attempt at today's rating, including scores from older seasons.
+        return this.ctx.storage.sql.exec(`SELECT p.chart_key,p.difficulty,p.title,p.jacket_url,p.played_at,
+            p.perfect,p.great,p.good,p.miss,p.combo,p.total_count,p.grade
             FROM performances p LEFT JOIN seasons s ON s.season=p.season
             WHERE p.handle=? AND p.generation=COALESCE(s.generation,0) AND p.perfect IS NOT NULL AND p.great IS NOT NULL AND p.good IS NOT NULL AND p.miss IS NOT NULL AND p.combo IS NOT NULL AND p.total_count IS NOT NULL
-        ) WHERE best=1 ORDER BY pp DESC,played_at DESC,id ASC`,handle).toArray()
+            ORDER BY p.id`,handle).toArray()
     }
 
     async availableSeasons() {
@@ -295,6 +371,7 @@ export class Ranking extends DurableObject<Env> {
     async leaderboard(seasonId?:string,page=1,generationOverride?:number) {
         const season = seasonId?seasonById(seasonId):seasonAt()
         if (!season) throw new Error('Invalid season')
+        await this.ensureRatings()
 
         const generation = generationOverride??this.generation(season.id).generation
         page = Math.max(1,Math.min(10000,Math.trunc(page)||1))
@@ -333,6 +410,7 @@ export class Ranking extends DurableObject<Env> {
     async topPerformances(seasonId?:string,page=1,handle?:string,generationOverride?:number) {
         const season = seasonId?seasonById(seasonId):seasonAt()
         if (!season) throw new Error('Invalid season')
+        await this.ensureRatings()
 
         const generation = generationOverride??this.generation(season.id).generation
         page = Math.max(1,Math.min(10000,Math.trunc(page)||1))
@@ -402,6 +480,7 @@ export class Ranking extends DurableObject<Env> {
     async bestPerformances(handle:string,seasonId?:string) {
         const season = seasonId?seasonById(seasonId):seasonAt()
         if (!season) throw new Error('Invalid season')
+        await this.ensureRatings()
 
         const generation = this.generation(season.id).generation
         const sql = this.ctx.storage.sql
@@ -429,10 +508,9 @@ export class Ranking extends DurableObject<Env> {
             handle,
         ).toArray()[0]?.n??0)
 
-        const scores = JSON.parse(String(player.scores)) as number[]
         const rows = sql.exec(
             `SELECT
-                id,title,difficulty,rating,base_constant,pp,grade,source,played_at,
+                id,chart_key,won,title,difficulty,rating,base_constant,pp,grade,source,played_at,
                 perfect,great,good,miss,combo,total_count,ranked_points,
                 chart_weight,arc,aim,skill,jacket_url,play_level,note_count,judgment
              FROM performances
@@ -441,20 +519,17 @@ export class Ranking extends DurableObject<Env> {
             season.id,generation,handle,
         ).toArray()
 
-        const used = new Set<number>()
+        // Historical B39 is a live projection. Never rewrite a closed leaderboard.
+        const lookup=this.ratings
+        if(lookup&&season.id!==seasonAt().id){
+            for(const row of rows)Object.assign(row,revalue(row,lookup))
+            rows.sort((a,b)=>Number(b.pp)-Number(a.pp)||Number(a.played_at)-Number(b.played_at)||String(a.id).localeCompare(String(b.id)))
+        }
+        const best=rows.flatMap(row=>Number(row.won)?Array.from({length:RANKING_SETTINGS.winnerCopies},()=>row):[row]).slice(0,RANKING_SETTINGS.topCount)
+        const totalPP=weightedPP(best.map(row=>Number(row.pp)))
         const performances = []
-
-        for (const score of scores.slice(0,39)) {
-            const value = Number(score)
-            let rowIndex = rows.findIndex((row,index)=>
-                !used.has(index)&&Math.abs(Number(row.pp)-value)<1e-8,
-            )
-            if (rowIndex<0) rowIndex = rows.findIndex(row=>Math.abs(Number(row.pp)-value)<1e-8)
-            if (rowIndex<0) continue
-
-            used.add(rowIndex)
-            const row = rows[rowIndex]!
-
+        for(const row of best){
+            const value=Number(row.pp)
             performances.push({
                 id:String(row.id),
                 rank:performances.length+1,
@@ -491,8 +566,8 @@ export class Ranking extends DurableObject<Env> {
             handle:String(player.handle),
             name:String(player.name),
             rank:ahead+1,
-            index:Number(player.idx),
-            totalPP:Number(player.weighted),
+            index:Math.trunc(totalPP),
+            totalPP,
             performances,
         }
     }

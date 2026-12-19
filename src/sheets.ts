@@ -1352,7 +1352,13 @@ export async function pickRankedLevel(
     const choices = alternatives.length > 0 ? alternatives : pool
     const selected = choices[Math.floor(Math.random() * choices.length)]!
 
-    return applyRankedVocalType(selected, vocalType)
+    const pick=applyRankedVocalType(selected, vocalType)
+    if(env?.RANKING&&pick.difficulty){
+        const ranking=env.RANKING.get(env.RANKING.idFromName('main'))
+        const current=await ranking.liveChartRating(pick.address+'::'+pick.name,pick.difficulty)
+        if(current)return {...pick,...current,constantSource:'judgment'}
+    }
+    return pick
 }
 
 export type RefreshSummary = {

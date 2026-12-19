@@ -1,0 +1,54 @@
+import { judgmentConstant } from './sheets.ts'
+import { calculatePP } from './pp.ts'
+
+type Row=Record<string,unknown>
+export const importDifficulties:Record<string,string>={ez:'EASY',nm:'NORMAL',hr:'HARD',ex:'EXPERT',ms:'MASTER',ap:'APPEND'}
+export function normalizedLink(value:unknown){
+    return String(value||'').trim().toLowerCase().replace(/\/+$|[?#].*$/g,'').replace(/\/sonolus\/levels\//,'/levels/').replace(/^(https?:\/\/sonolus\.sbuga\.com\/levels\/[^/]+-\d+)-\d+(-(easy|normal|hard|expert|master|append))$/,'$1$2')
+}
+
+export function chartRating(song:Row,d:string){
+    const level=Number(song[d+'PlayLevel'])
+    if(!(level>0&&level<=60))return NaN
+    if(d!=='ms'&&d!=='ap'&&d!=='hr'&&d!=='ex')return level
+    const plus=/^(true|1)$/i.test(String(song[d+'IsPlus']))
+    const tier=String(song[d+'Judgment_en']||song[d+'Judgement_en']||song[d+'Judgment']||'')
+    return judgmentConstant(level,tier,d,plus)??level+(plus?0.5:0)
+}
+
+export function ratingIndex(official:Row[],custom:Row[]){
+    type Entry={song:Row,kind:string,d:string,chart:string,rating:number,link:string}
+    const links=new Map<string,Entry>(),ids=new Map<string,Entry>()
+    for(const [kind,catalog] of [['official',official],['custom',custom]] as const){
+        for(const song of catalog)for(const [d,diff] of Object.entries(importDifficulties)){
+            const rating=chartRating(song,d)
+            if(!Number.isFinite(rating))continue
+            const chart=(kind==='custom'?'custom:':'')+String(song.id)
+            const item={song,kind,d,chart,rating,link:normalizedLink(song[d+'LevelLink'])}
+            ids.set(diff+'|'+chart,item)
+            for(const field of ['LevelLink','LevelLinkSbuga']){
+                const link=normalizedLink(song[d+field])
+                if(link)links.set(diff+'|'+link,item)
+            }
+        }
+    }
+    return (key:unknown,difficulty:unknown)=>{
+        const raw=String(key),diff=String(difficulty).toUpperCase(),prefix=diff+'|'
+        const [host,...parts]=raw.split('::'),name=parts.join('::')
+        const link=normalizedLink(name?host.replace(/\/+$/,'')+'/levels/'+name:raw)
+        const found=ids.get(prefix+raw)||links.get(prefix+link)
+        if(found)return found
+        const m=link.match(/^https:\/\/(?:sonolus\.(?:sbuga\.com|sekai\.best)|sekairush\.com)\/levels\/(?:music|sss|sekai-rush)-(\d+)(?:-\d+){0,2}-([a-z]+)$/)
+        if(m&&m[2].toUpperCase()===diff)return ids.get(prefix+Number(m[1]))
+    }
+}
+
+export function revalue(row:Row,lookup:ReturnType<typeof ratingIndex>){
+    const item=lookup(row.chart_key,row.difficulty)
+    if(!item||['perfect','great','good','miss','combo','total_count'].some(k=>row[k]==null))return
+    const {song,d,rating}=item,noteCount=Number(row.total_count)
+    const [perfect,great,good,miss,combo]=['perfect','great','good','miss','combo'].map(k=>Number(row[k]))
+    if(![perfect,great,good,miss,combo,noteCount].every(v=>Number.isSafeInteger(v)&&v>=0)||!noteCount||perfect+great+good+miss!==noteCount||combo>noteCount)return
+    const result=calculatePP({rating,noteCount,perfect,great,good,bad:0,miss,combo,difficulty:String(row.difficulty)})
+    return {base_constant:rating,rating:result.chartRating,pp:result.pp,chart_weight:result.chartWeight,arc:result.arc,aim:result.aim,skill:result.skill,play_level:Number(song[d+'PlayLevel']),judgment:String(song[d+'Judgment_en']||song[d+'Judgment']||'')||null,source:'judgment'}
+}

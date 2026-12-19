@@ -1,9 +1,10 @@
+import {chartRating,ratingIndex} from './chart-ratings.ts'
 import { readRatingComparison, listRatingComparisonUsers } from './rating-comparison.ts'
 import { recoverFavoriteRanks } from './favorite-ranking.ts'
 import { importScpScores } from './scp-run.ts'
 import { personalScoreJudgements } from './personal-score.ts'
 import { bestRankedImports, saveImportedScore, scanUnchScore, importDifficulties, normalizedLink, retainPersonalBest } from './score-import.ts'
-import { songRoute, storeCatalog, previewJobs, storePreview, replayRoute, replayEndpoint, uploadedReplayRoute } from './songs.ts'
+import { snapshot, songRoute, storeCatalog, previewJobs, storePreview, replayRoute, replayEndpoint, uploadedReplayRoute } from './songs.ts'
 import {
     SERVER_TITLE,
     STAFF_CHAT_HANDLES,
@@ -1366,6 +1367,10 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             const getCatalog=async(custom:boolean,id?:string)=>{
                 const query=new URL('/api/songs',url.origin);query.searchParams.set('kind',custom?'custom':'official')
                 if(id){query.searchParams.set('row','2');query.searchParams.set('id',id)}
+                if(!custom&&!id){
+                    const latest=await snapshot(env.SONOLUS_ASSETS_BUCKET,0,false)
+                    if(latest)return new Response(latest.body)
+                }
                 const released=await releasedScoreCharts(env,custom)
                 return songRoute(query,env.SONOLUS_ASSETS_BUCKET,chart=>released.has(chart.slice(0,3).toUpperCase()))
             }
@@ -1498,7 +1503,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             const response=await songRoute(catalogUrl,env.SONOLUS_ASSETS_BUCKET,id=>released.has(id.slice(0,3).toUpperCase()))
             if(!response.ok)return message(404,'Chart unavailable.')
             const song=await response.json<Record<string,string>>()
-            const rating=Number(song[mode+'Ranked']||(!custom&&song[mode+'Constant'])||song[mode+'PlayLevel']),noteCount=Number(song[mode+'TotalNoteCount'])
+            const rating=chartRating(song,mode),noteCount=Number(song[mode+'TotalNoteCount'])
             if(!song[mode+'PlayLevel'])return message(400,'Difficulty unavailable.')
             const playedAt=Date.parse(b.playedAt||new Date().toISOString())
             if(!chart||chart.length>512||!['EASY','NORMAL','HARD','EXPERT','MASTER','APPEND'].includes(difficulty)||!Number.isFinite(rating)||rating<=0||rating>60||![noteCount,combo,great,good,bad,miss].every(n=>Number.isSafeInteger(n)&&n>=0)||noteCount<1||noteCount>100000||combo>noteCount||great+good+bad+miss>noteCount||!Number.isFinite(playedAt)||playedAt>Date.now()+60000)return message(400,'Invalid score values.')
@@ -1512,24 +1517,28 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
         if(req.method!=='GET')return message(405,'Method not allowed.')
         const page=await bucket.list({prefix,limit:100,cursor:url.searchParams.get('cursor')||undefined})
         const scores=await Promise.all(page.objects.map(async o=>{const obj=await bucket.get(o.key);return obj?await obj.json<Record<string,unknown>>():null}))
-        if(env.SONOLUS_ASSETS_BUCKET&&scores.some(s=>s?.source==='ranked'||String(s?.chart||'').startsWith('custom:'))){
+        if(env.SONOLUS_ASSETS_BUCKET&&scores.some(Boolean)){
             try{
                 const catalogs=await Promise.all([false,true].map(async custom=>{
                     const query=new URL('/api/songs',url.origin);query.searchParams.set('kind',custom?'custom':'official')
+                    if(!custom){
+                        const latest=await snapshot(env.SONOLUS_ASSETS_BUCKET!,0,false)
+                        if(latest)return latest.json<Record<string,unknown>[]>()
+                    }
                     const released=await releasedScoreCharts(env,custom)
                     const response=await songRoute(query,env.SONOLUS_ASSETS_BUCKET!,chart=>released.has(chart.slice(0,3).toUpperCase()))
                     return response.ok?await response.json<Record<string,unknown>[]>():[]
                 }))
-                const lookup=new Map(catalogs.flatMap((rows,i)=>rows.map(s=>[(i?'custom:':'')+String(s.id),s] as const)))
+                const lookup=ratingIndex(catalogs[0],catalogs[1])
                 for(const score of scores){
                     if(!score)continue
-                    const song=lookup.get(String(score.chart)),d=Object.keys(importDifficulties).find(k=>importDifficulties[k]===score.difficulty)
+                    const item=lookup(score.chart,score.difficulty),song=item?.song,d=item?.d
                     if(String(score.chart).startsWith('custom:')&&catalogs[1].length&&(!song||!d||Number(song[d+'TotalNoteCount'])!==Number(score.noteCount)||Boolean(score.chartUrl)&&normalizedLink(score.chartUrl)!==normalizedLink(song[d+'LevelLink'])||!/^https:\/\/untitledcharts\.com\/(?:sonolus\/)?levels\//i.test(String(song[d+'LevelLink']||'')))){score.invalidChart=true;continue}
-                    if(score.source!=='ranked'||!song||!d)continue
-                    const rating=Number(song[d+'Ranked']||(!String(score.chart).startsWith('custom:')&&song[d+'Constant'])||song[d+'PlayLevel'])
+                    if(!item||!song||!d)continue
+                    const rating=item.rating
                     if(!Number.isFinite(rating)||rating<=0||rating>60)continue
                     const result=calculatePP({rating,noteCount:Number(score.noteCount),perfect:Number(score.perfect),great:Number(score.great),good:Number(score.good),bad:Number(score.bad||0),miss:Number(score.miss),combo:Number(score.combo),difficulty:String(score.difficulty),speed:Number(score.speed??1)})
-                    score.rating=rating;score.pp=result.pp
+                    score.rating=rating;score.pp=result.pp;score.level=Number(song[d+'PlayLevel'])
                 }
             }catch(error){console.warn('Personal ranked constant sync',error)}
         }
@@ -1541,12 +1550,8 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                 const k=JSON.stringify([score.chart,score.difficulty]),old=groups.get(k)
                 if(!old||Number(score.pp)>Number(old.pp)||Number(score.pp)===Number(old.pp)&&Number(score.playedAt)>Number(old.playedAt))groups.set(k,score)
             }
-            for(const score of groups.values()){
-                const id=String(score.id||'')
-                if(!/^[a-f0-9-]{36}$/i.test(id)){retained.push(score);continue}
-                const winner=await retainPersonalBest(bucket,user.handle,score,prefix+id+'.json')
-                if(!winner||winner.id===score.id)retained.push(score)
-            }
+            // Reads must never delete a personal best using stale, persisted PP.
+            retained.push(...groups.values())
             return json({scores:retained.map(s=>{const {uploadedReplay,...rest}=s;return {...rest,hasUploadedReplay:Boolean(uploadedReplay)}}),cursor:page.truncated?page.cursor:null})
         }
         return json({scores:valid.map(s=>{const {uploadedReplay,...rest}=s;return {...rest,hasUploadedReplay:Boolean(uploadedReplay)}}),cursor:page.truncated?page.cursor:null})
@@ -2469,7 +2474,11 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
 
             const part = url.searchParams.get('part')
 
-            if (part === 'catalog' && req.method === 'POST') return storeCatalog(req,env.SONOLUS_ASSETS_BUCKET)
+            if (part === 'catalog' && req.method === 'POST') {
+                const response=await storeCatalog(req,env.SONOLUS_ASSETS_BUCKET)
+                if(response.ok)await rankingStub(env).refreshRatings()
+                return response
+            }
             if(part==='chart-preview'){
                 if(req.method==='GET')return previewJobs(env.SONOLUS_ASSETS_BUCKET)
                 if(req.method==='POST')return storePreview(req,env.SONOLUS_ASSETS_BUCKET)

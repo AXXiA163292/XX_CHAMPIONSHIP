@@ -1,3 +1,4 @@
+import {chartRating} from './chart-ratings.ts'
 import { openScp, createScpMatcher, isDefaultScpSpeed } from './scp-import.ts'
 import { createScpScoreSaver, importDifficulties } from './score-import.ts'
 import { personalScoreJudgements } from './personal-score.ts'
@@ -52,7 +53,7 @@ export async function importScpScores(bytes:Uint8Array,unlimited:boolean,officia
             }
             const match=matchReplay(source,name,nc)
             if(!match){reject(index,label,'Chart note count mismatch ('+nc+' replay notes)');continue}
-            const {song,d,kind,link}=match,difficulty=importDifficulties[d],rating=Number(song[d+'Ranked']||(kind==='official'&&song[d+'Constant'])||song[d+'PlayLevel']),playedAt=Number(data.saveTime??data.startTime)
+            const {song,d,kind,link}=match,difficulty=importDifficulties[d],rating=chartRating(song,d),playedAt=Number(data.saveTime??data.startTime)
             if(!Number.isFinite(rating)||rating<=0||rating>60){reject(index,label,'Invalid chart rating: '+rating);continue}
             if(!Number.isFinite(playedAt)||playedAt<Date.UTC(2000,0,1)||playedAt>Date.now()+60000){reject(index,label,'Invalid replay timestamp');continue}
             const result=personalScoreJudgements({rating,noteCount:nc,difficulty},{perfect:r.perfect,great:r.great,good:r.good,bad:0,miss:r.miss,combo:r.combo})
