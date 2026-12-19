@@ -63,6 +63,7 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  timeline=updateTimeline(timeline,now,command);break
  default:throw Error('Unknown command')
  }
+ if(session.scene==='gameplay'&&state.session.scene!=='gameplay'&&session.mode==='replay'&&!timeline.playing)timeline=updateTimeline(timeline,now,{positionMs:0,playing:false})
  if(session.scene!=='gameplay'&&timeline.playing)timeline=updateTimeline(timeline,now,{playing:false})
  const next={...state,session,timeline,sceneStartedAt:session.scene===state.session.scene?state.sceneStartedAt:now,revision:revision+1}
  await tx.put(key,next)
