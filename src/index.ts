@@ -1,3 +1,4 @@
+import {livePage} from './live-page.ts'
 import {championshipLiveRound} from './live-championship.ts'
 import {initialBroadcast,type BroadcastCommand} from './live-state.ts'
 import type {LiveStage} from './live-session.ts'
@@ -1905,6 +1906,11 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         if (path === '/api/admin/registered-users' && req.method === 'PUT') {
             if (!(await isWebsiteAdmin(req, env))) return message(403, 'Administrator only.')
             return message(410, 'Manage users from the user directory. Only users with a Discord ID are included in Rankma.')
+        }
+
+        if(path==='/live'&&req.method==='GET'){
+            const studio=(await isWebsiteAdmin(req,env))&&url.searchParams.get('studio')==='1'
+            return new Response(livePage(studio),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}})
         }
 
         if (path === '/api/live/state') {
