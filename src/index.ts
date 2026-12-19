@@ -1921,6 +1921,14 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(!['GET','HEAD'].includes(req.method)&&websiteUser&&req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
             const actor=websiteUser?.handle??(await sessionOf(req,env))?.user.handle
             const stub=env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('live:'+id))
+            if(req.method==='GET'&&url.searchParams.has('replay')){
+                const state=await stub.liveRead(actor)
+                const handle=url.searchParams.get('handle')||''
+                if(!state||state.session.scene!=='gameplay'||state.session.mode!=='replay'||!state.session.slots.includes('replay:'+handle))return message(404,'Replay unavailable.')
+                const replay=state.replays?.[handle]
+                if(!replay?.score.replayUrl)return message(404,'Replay unavailable.')
+                return replayRoute(url,replay.score.replayUrl)
+            }
             if(req.method==='GET'){
                 const state=await stub.liveRead(actor)
                 return state?json({state,serverTime:Date.now()}):message(404,'Broadcast unavailable.')
