@@ -1947,12 +1947,10 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     const chart=state.roundChart
                     const d=Object.keys(importDifficulties).find(k=>importDifficulties[k]===String(chart.difficulty).toUpperCase())
                     if(!d)return message(400,'Unknown chart difficulty.')
-                    const response=await getCatalog(true)
-                    if(!response.ok)return message(503,'Custom catalog unavailable.')
-                    const songs=await response.json<Record<string,unknown>[]>()
-                    const song=songs.find(s=>normalizedLink(s[d+'LevelLink'])===normalizedLink(chart.url)&&Boolean(chart.url))
-                    if(!song)return message(404,'Assigned chart unavailable in custom catalog.')
-                    const progress=await collectRoundReplay(state.session,song,d,b.handle,state.session.startsAt,state.roundEndsAt,b.page??0)
+                    const rating=Number(chart.rating)
+                    if(!chart.url||!Number.isFinite(rating)||rating<=0||rating>60)return message(400,'Assigned championship chart metadata incomplete.')
+                    const song={id:chart.id,displayTitle:chart.title,jacketUrl:chart.jacketUrl,[d+'LevelLink']:chart.url,[d+'PlayLevel']:Math.floor(rating)}
+                    const progress=await collectRoundReplay(state.session,song,d,b.handle,state.session.startsAt,state.roundEndsAt,b.page??0,rating)
                     if(progress.replay){
                         if(chart.noteCount&&progress.replay.score.noteCount!==chart.noteCount)return message(409,'Replay note count mismatch.')
                         const next=await stub.livePersistReplay(actor,state.revision,progress.replay)
