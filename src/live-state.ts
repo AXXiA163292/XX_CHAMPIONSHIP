@@ -1,7 +1,8 @@
+import type {ChampionshipChart} from './championship.ts'
 import {attachRoundReplay,type RoundReplay} from './live-replays.ts'
 import {canWatchLive,requestReplayMode,type LiveSession} from './live-session.ts'
 import {applyStudioAction,updateTimeline,type StudioAction,type LiveTimeline} from './live-timeline.ts'
-export type BroadcastState={session:LiveSession;timeline:LiveTimeline;revision:number;replays?:Record<string,RoundReplay>}
+export type BroadcastState={session:LiveSession;timeline:LiveTimeline;revision:number;replays?:Record<string,RoundReplay>;roundChart?:ChampionshipChart;roundEndsAt?:number}
 export type BroadcastCommand={type:'studio';action:StudioAction}|{type:'replay'}|{type:'playback';playing?:boolean;positionMs?:number}
 export interface BroadcastStorage {
  get<T>(key:string):Promise<T|undefined>
