@@ -772,7 +772,7 @@ async function renderData(){
    select(levels,[['','All levels'],...[...new Set(subset.map(x=>x.n))].sort((a,b)=>b-a).map(n=>[String(n),Number.isInteger(n)?String(n):Math.floor(n)+'+'])],levels.value)
    const elements=[...new Set(subset.flatMap(x=>x.elements))].sort((a,b)=>a.localeCompare(b))
    select(element,[['','All elements'],...elements.map(x=>[x,x])],element.value||selected)
-   select(tier,[['','All judgements'],...judgementOptions()],tier.value)
+   select(tier,[['','All judgements'],...judgementOptions(),['none','None']],tier.value)
   }
   function drawPicker(){
    picker.replaceChildren()
@@ -783,7 +783,7 @@ async function renderData(){
   }
   if(filterOpen){const fields=make('div','sb-data-filter-fields');fields.id='sbDataFilterFields';fields.append(levels,tier,element);controls.append(fields)}
   function paint(){
-   const list=charts.filter(x=>(!mode||x.d===mode)&&(!filterOpen||((!levels.value||x.n===Number(levels.value))&&(!tier.value||judgementKey(x.tier)===tier.value)&&(!element.value||x.elements.includes(element.value))))).sort((a,b)=>b.n-a.n||dataModes.indexOf(a.d)-dataModes.indexOf(b.d)||judgementResultRank(a.tier)-judgementResultRank(b.tier)||String(a.s.displayTitle||'').localeCompare(String(b.s.displayTitle||'')))
+   const list=charts.filter(x=>(!mode||x.d===mode)&&(!filterOpen||((!levels.value||x.n===Number(levels.value))&&(!tier.value||(judgementKey(x.tier)||'none')===tier.value)&&(!element.value||x.elements.includes(element.value))))).sort((a,b)=>b.n-a.n||dataModes.indexOf(a.d)-dataModes.indexOf(b.d)||judgementResultRank(a.tier)-judgementResultRank(b.tier)||String(a.s.displayTitle||'').localeCompare(String(b.s.displayTitle||'')))
    results.replaceChildren(make('h3','',list.length+' charts'))
    let grid=null,group=''
    for(const x of list){
