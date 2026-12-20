@@ -11,7 +11,7 @@ export type LiveSession = {
   musicVolume: number; bufferMs: number; replayExcluded?:string[]; displayNames?: Record<string,string>;
 }
 export function createLiveSession(input: Pick<LiveSession,'edition'|'stage'|'group'|'test'|'public'|'handles'|'host'|'startsAt'|'round'>): LiveSession {
-  return {...input, handles: [...new Set(input.handles)], mode: input.stage === 'group' ? 'replay' : 'live', scene:'countdown', automatic:true, sources:[], slots:[], replayRequests:[], musicVolume:1, bufferMs:4000}
+  return {...input, handles: [...new Set(input.handles)], mode: 'replay', scene:'countdown', automatic:true, sources:[], slots:[], replayRequests:[], musicVolume:1, bufferMs:4000}
 }
 export function canWatchLive(s:LiveSession, handle?:string):boolean {
   return handle === s.host || (!s.recordingOnly && ((!s.test && s.public) || (!!handle && (s.test&&s.testViewers?s.testViewers:s.handles).includes(handle))))
