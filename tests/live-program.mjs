@@ -18,5 +18,5 @@ await assert.rejects(changeBroadcast(storage,'1',state.revision,{type:'program-s
 state=await changeBroadcast(storage,host,state.revision,{type:'program-stopped'},100)
 assert.equal(state.programMedia,undefined)
 const html=livePage(true)
-for(const text of ['programCanvas.captureStream(30)','Record full broadcast','archiveChunk','XXNativeCapture.requestCapture','XXNativeArchive.begin','waitIce(pc)','program:true','30000'])assert.ok(html.includes(text),text)
+for(const text of ['programCanvas.captureStream(60)','Record full broadcast','archiveChunk','XXNativeCapture.requestCapture','XXNativeArchive.begin','waitIce(pc)','program:true','30000'])assert.ok(html.includes(text),text)
 console.log('Single host program, private viewing, round continuity, native bridge and recording controls passed')
