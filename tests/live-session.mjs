@@ -10,8 +10,8 @@ assert.equal(createLiveSession({...base,stage:'group'}).mode,'replay')
 assert.equal(requestReplayMode(s,'2',100).mode,'replay')
 assert.throws(()=>requestReplayMode(s,'3',100))
 assert.throws(()=>requestReplayMode({...s,scene:'gameplay'},'2',100))
-const source={id:'a',handle:'1',kind:'screen',volume:1,muted:false,offsetMs:0}
-const withSources={...s,sources:[source,{...source,id:'b',kind:'handcam'}]}
+const source={id:'a',handle:'1',kind:'replay',volume:1,muted:false,offsetMs:0}
+const withSources={...s,sources:[source,{...source,id:'b',kind:'replay'}]}
 assert.deepEqual(selectLiveSlots(withSources,['a']).slots,['a'])
 assert.throws(()=>selectLiveSlots(withSources,['a','b']))
 assert.throws(()=>selectLiveSlots(withSources,['missing']))
@@ -23,3 +23,5 @@ console.log('Live session rules passed')
 assert.throws(()=>selectLiveSlots({...s,sources:[{...source,handle:'3'}]},['a']))
 const replay={...requestReplayMode(s,'1',100),sources:[{...source,kind:'replay'}],slots:['a']}
 assert.deepEqual(requestReplayMode(replay,'2',100).slots,['a'])
+
+assert.throws(()=>selectLiveSlots({...s,sources:[{...source,kind:'screen'}]},['a']),/Invalid source/)

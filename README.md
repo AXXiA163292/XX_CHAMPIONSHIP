@@ -149,26 +149,12 @@ Join the Discord to follow announcements, participate in events, share results, 
 https://discord.gg/9zgRFWaeU
 ## XX! Live
 
-Open Championship → Live. The host (163292) gets the director controls and other accounts get the spectator view.
-Each seasonal edition uses one program and recording across the last scheduled group and the scheduled finals brackets. Earlier groups are host-only local video productions; they cannot publish a public program. Test sessions use separate IDs, can use a public UntitledCharts chart, do not require a scheduled group, and never change official results.
-The program has waiting artwork with schedule, roster and pool-format slides, song announcement, gameplay, waiting for results, results, standings and phase-results overview. Replay duration is inferred from loaded players; the public delayed replay targets five minutes from the original round start (estimated from the official completion time and measured replay duration). Earlier group videos can automatically continue through the replay rounds while recording. A participant can
-request replay mode before the current round goes on air. Replay collection
-requires the matching public leaderboard attempt and snapshots replay data in R2.
+Open Championship → Live. The host (163292) gets the replay studio and other accounts get the synchronized spectator view. Players play normally in championship rooms; nothing in the spectator show blocks those rooms or makes players wait for their replays.
 
-For live media, create a Cloudflare Realtime SFU application and configure Worker
-secrets `REALTIME_APP_ID` and `REALTIME_APP_SECRET` (never commit these). In Studio,
-choose 720p or 1080p, arrange up to six sources, then Start broadcast. All
-spectators receive the single composed output. Record full broadcast saves the
-same composition plus the audio mix locally; stop the recording to finalize it,
-then download it. Starting a broadcast automatically starts a local recording; stopping the broadcast finalizes it. In Android the system file picker saves the recording.
+Seasonal editions cover the last scheduled group and configured finals brackets. Earlier groups remain host-only local video productions. Charts come from the championship song pools, with empty slots skipped. Ultimate uses its configured finals pool and animated song reveal.
 
-Ultimate editions have one public live-only finals broadcast, with six slots (Winter, Spring, Summer, Fall, Loved, Ultimate). Eligible finalists are the X and Wildcard participants. Prepare the next song in the Ultimate multiplayer room, then use Reveal room song in Live Studio. The animated picker uses that room's actual selected chart; it does not draw an independent song. Test broadcasts use a configured chart or a seasonal test song without changing the official room. After the reveal, use New Music for the preview and Gameplay for the feeds. Results are taken from the room and accumulated as PP.
+Replay collection verifies the actual official result against the public UntitledCharts leaderboard and snapshots the matching replay data in R2. The public show targets three minutes after the original gameplay started using room start signals. If a replay is late, its tile shows that it has not arrived, and it can join at the current synchronized timestamp when available. The show continues; missing results are not invented. The Studio displays the estimated delay. Older rounds without timing signals use completion time and replay duration. The director can enable automatic transitions or advance scenes manually. Keep the studio open for automatic collection and transitions. New Music and results and standings each last 15 seconds, with 8-second waiting slides.
 
-Android native screen capture uses MediaProjection and publishes 720p30 video
-with a foreground notification. It does not publish internal game audio yet.
-Handcams can send microphone audio. Replay program output mixes one shared song
-track but not individual Watch-engine sound effects. iOS browser users can use
-handcam or replays; system screen capture requires a signed native iOS extension.
-Test actual mobile devices, WebRTC connections, canvas replay rendering, and
-recording before an official event. Receiver buffers and per-source offsets help
-align live streams but cannot guarantee frame-perfect gameplay synchronization.
+Spectators render the same synchronized replay timeline directly without a live media relay. Enable sound if the browser blocks audio. New Music includes the chart preview and jacket. Select up to six replays, reorder them and adjust their audio in the studio. Recording is local, with 720p or 1080p at 30 fps. Stop and save the recording before downloading it. The Android file picker supports saving recordings.
+
+Test shows use separate IDs, the provided default six group and four finals charts, and leaderboard players. Test spectator handles grant private viewing access. Test shows never change official results. Verify six-screen playback and recording on your actual devices before an event.

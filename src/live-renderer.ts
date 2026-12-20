@@ -4,7 +4,7 @@ let liveClockOffset=0
 function disposeLivePlayer(key){const entry=livePlayers.get(key);if(!entry)return;livePlayers.delete(key);entry.abort.abort();entry.player?.dispose();entry.host.replaceChildren()}
 function liveReplayCanvas(entry){return entry?.player?.canvas||entry?.host.querySelector('canvas')||entry?.host.querySelector('.sonolus-next-rush-preview')?.shadowRoot?.querySelector('canvas')||null}
 function liveReplayStatus(entry){return !entry?'Not loaded':entry.error?'Failed: '+entry.error:entry.player&&liveReplayCanvas(entry)?'Ready to play':entry.status||'Loading replay'}
-function mountLiveReplay(key,host,broadcastId,handle,force=false){
+function mountLiveReplay(key,host,broadcastId,handle,force=false,round=''){
  const existing=livePlayers.get(key)
  if(existing&&existing.host===host&&!force)return
  disposeLivePlayer(key)
@@ -14,7 +14,7 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false){
  ;(async()=>{
  let player
  try{
- const [runtime,files]=await Promise.all([import('/watch-runtime/index.js'),fetch('/api/live/state?id='+encodeURIComponent(broadcastId)+'&handle='+encodeURIComponent(handle)+'&replay=manifest',{signal:entry.abort.signal}).then(async r=>{if(!r.ok){const body=await r.json().catch(()=>({}));throw Error(body.message||'Replay manifest HTTP '+r.status)}return r.json()})])
+ const [runtime,files]=await Promise.all([import('/watch-runtime/index.js'),fetch('/api/live/state?id='+encodeURIComponent(broadcastId)+'&handle='+encodeURIComponent(handle)+'&round='+encodeURIComponent(round)+'&replay=manifest',{signal:entry.abort.signal}).then(async r=>{if(!r.ok){const body=await r.json().catch(()=>({}));throw Error(body.message||'Replay manifest HTTP '+r.status)}return r.json()})])
  if(livePlayers.get(key)!==entry)return
  if(!files.replay?.data||!files.replay?.configuration)throw Error('Missing recorded gameplay data')
  entry.status='Preparing player'
@@ -33,9 +33,9 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false){
 async function syncLiveReplay(key,timeline,source,musicVolume=0){
  const entry=livePlayers.get(key),player=entry?.player
  if(!player||entry.error)return
- const effects=source.muted||programStream&&!programReplayInputs.has(key)?0:source.volume
+ const audible=typeof soundEnabled==='undefined'||soundEnabled||programRecording;const effects=!audible||source.muted||programStream&&!programReplayInputs.has(key)?0:source.volume
  if(player.sfxVolume!==effects)player.sfxVolume=effects
- if(player.bgmVolume!==musicVolume)player.bgmVolume=musicVolume
+ if(player.bgmVolume!==(audible?musicVolume:0))player.bgmVolume=audible?musicVolume:0
  if(entry.busy)return
  const position=Math.max(0,Math.min(player.duration,(timeline.positionMs+(timeline.playing?Math.max(0,Date.now()+liveClockOffset-timeline.anchorMs):0)+source.offsetMs)/1000))
  entry.busy=true

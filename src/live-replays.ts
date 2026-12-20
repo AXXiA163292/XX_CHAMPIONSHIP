@@ -16,7 +16,7 @@ export async function collectRoundReplay(s:LiveSession,song:Song,difficulty:stri
  return {handle,nextPage:null,status:'ready',replay:{handle,score}}
 }
 export function attachRoundReplay(s:LiveSession,replay:RoundReplay):LiveSession{
- if(s.mode!=='replay'||!s.handles.includes(replay.handle)||s.scene==='gameplay')throw Error('Cannot attach replay')
+ if(s.mode!=='replay'||!s.handles.includes(replay.handle)||!['countdown','groups','song-pick','new-music','gameplay'].includes(s.scene))throw Error('Cannot attach replay')
  const id='replay:'+replay.handle
  const previous=s.sources.find(x=>x.id===id)
  const source:LiveSource={id,handle:replay.handle,kind:'replay',volume:previous?.volume??1,muted:previous?.muted??false,offsetMs:previous?.offsetMs??0}

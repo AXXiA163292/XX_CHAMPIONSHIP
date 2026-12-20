@@ -665,6 +665,19 @@ export class Championship extends DurableObject<Env> {
         return result
     }
 
+    // Room start/end signals are stored separately from Sheets and never block gameplay.
+    async liveRecordRoundTiming(code:string,group:string,chart:string,roundId:string,startedAt:number,endedAt?:number) {
+        if(!code||!group||!chart||!roundId||!Number.isFinite(startedAt))return
+        const key='replay-timing:'+JSON.stringify([code,group,chart])
+        await this.state.storage.transaction(async tx=>{
+            const old=await tx.get<{roundId:string;startedAt:number;endedAt?:number}>(key)
+            if(old&&old.startedAt>startedAt)return
+            await tx.put(key,{roundId,startedAt,endedAt:endedAt??(old?.roundId===roundId?old.endedAt:undefined)})
+        })
+    }
+    async liveReadRoundTiming(code:string,group:string,chart:string) {
+        return this.state.storage.get<{roundId:string;startedAt:number;endedAt?:number}>('replay-timing:'+JSON.stringify([code,group,chart]))
+    }
     async liveUltimatePick(chart:ChampionshipChart) {
         if(!/^F[1-6]$/.test(chart.id)||!chart.url)throw Error('Invalid Ultimate pick')
         await this.state.storage.put('ultimate-pick:'+chart.id,chart)

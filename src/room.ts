@@ -109,7 +109,7 @@ type RoomState = {
     ultimateParticipants: string[]
     ultimateRoundIndex: number
     statuses: Record<string, UserStatus>
-    round: { state: string; seed: number; kind: RoundKind; label: string; rankingStartedAt?: number; rankingParticipants?: RankParticipant[] } | null
+    round: { state: string; seed: number; kind: RoundKind; label: string; replayStartedAt?: number; rankingStartedAt?: number; rankingParticipants?: RankParticipant[] } | null
     championshipCode?: string
     pendingRounds?: {code:string; rows:ChampionshipPlay[]}[]
     qualificationSkills?: Record<string,{total:number; best:number}>
@@ -712,6 +712,7 @@ export class Room extends DurableObject<Env> {
                         seed: saved.round.seed,
                         kind: normalizeRoundMode(saved.round.kind),
                         label: typeof saved.round.label === 'string' ? saved.round.label : '',
+                        replayStartedAt: saved.round.replayStartedAt,
                         rankingStartedAt: saved.round.rankingStartedAt,
                         rankingParticipants: saved.round.rankingParticipants,
                     }
@@ -2547,6 +2548,7 @@ export class Room extends DurableObject<Env> {
                 seed: Math.random(),
                 kind,
                 label,
+                replayStartedAt: Date.now(),
                 ...(this.rankingEnabled() ? {
                     rankingStartedAt: Date.now(),
                     rankingParticipants: readyMembers.map(m => ({ id: m.id, handle: m.handle, name: m.name, started: false })),
@@ -2572,6 +2574,7 @@ export class Room extends DurableObject<Env> {
                 this.sendTo(member.id, start)
             }
 
+            this.signalReplayTiming()
             this.pushScoreboard()
             this.diag('status-playing', { readyCount: readyMembers.length, kind, label })
         } else if (current === 'playing' && next === 'selecting') {
@@ -2594,6 +2597,7 @@ export class Room extends DurableObject<Env> {
                 state.history.push(completedRound)
             }
 
+            this.signalReplayTiming(Date.now())
             state.round = null
             state.status = 'selecting'
             waitAll()
@@ -2731,6 +2735,17 @@ export class Room extends DurableObject<Env> {
             }]
         })
         if (rows.length) (s.pendingRounds ??= []).push({code,rows})
+    }
+
+    private signalReplayTiming(endedAt?:number) {
+        const s=this.st,r=s.round
+        if(!s.championshipCode||s.settings.type!=='tournament'||qualifying(s.settings)||r?.kind!=='tournament'||!r.replayStartedAt)return
+        const chart=s.poolCharts.find(c=>sameLevel(s.level,c))
+        if(!chart)return
+        const group=isUltimateTournament(s.settings,s.edition)?'ultimate':isFinalBracketSelector(s.settings.group)?normalizeFinalBracket(s.settings.group):s.settings.group
+        const stub=this.env.CHAMPIONSHIP.get(this.env.CHAMPIONSHIP.idFromName('main'))
+        const code=s.championshipCode,startedAt=r.replayStartedAt;const task=Promise.resolve().then(()=>stub.liveRecordRoundTiming(code,group,chart.id,r.state,startedAt,endedAt)).catch(error=>console.warn('Replay timing sync',error))
+        this.ctx.waitUntil?.(task)
     }
 
     private roundFlush?: Promise<void>

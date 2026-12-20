@@ -16,12 +16,12 @@ export function replayCorrection(actual:number,target:number):{seek?:number;rate
  if(Math.abs(delta)>250)return {seek:target,rate:1}
  return {rate:Math.abs(delta)<25?1:Math.max(.95,Math.min(1.05,1+delta/2000))}
 }
-export type StudioAction={type:'test-exclude';handle:string;excluded:boolean}|{type:'buffer';milliseconds:number}|{type:'scene';scene:LiveScene}|{type:'slots';ids:string[]}|{type:'mix';id:string;volume:number;muted:boolean;offsetMs:number}|{type:'music';volume:number}|{type:'automatic';enabled:boolean}
+export type StudioAction={type:'test-exclude';handle:string;excluded:boolean}|{type:'buffer';milliseconds:number}|{type:'scene';scene:LiveScene;allowIncomplete?:boolean}|{type:'slots';ids:string[]}|{type:'mix';id:string;volume:number;muted:boolean;offsetMs:number}|{type:'music';volume:number}|{type:'automatic';enabled:boolean}
 function volume(n:number){if(!Number.isFinite(n)||n<0||n>1)throw Error('Invalid volume');return n}
 export function applyStudioAction(s:LiveSession,actor:string,a:StudioAction):LiveSession {
  if(actor!==s.host)throw Error('Host only')
  switch(a.type){case 'buffer':if(!Number.isFinite(a.milliseconds)||a.milliseconds<0||a.milliseconds>4000)throw Error('Invalid buffer');return {...s,bufferMs:a.milliseconds};
- case 'scene': if(a.scene==='gameplay'&&s.mode==='replay'&&(!s.handles.length||!s.handles.every(h=>s.replayExcluded?.includes(h)||s.sources.some(x=>x.handle===h&&x.kind==='replay'))))throw Error('Waiting for replays');return {...s,scene:a.scene}
+ case 'scene': if(a.scene==='gameplay'&&!a.allowIncomplete&&s.mode==='replay'&&(!s.handles.length||!s.handles.every(h=>s.replayExcluded?.includes(h)||s.sources.some(x=>x.handle===h&&x.kind==='replay'))))throw Error('Waiting for replays');return {...s,scene:a.scene}
  case 'test-exclude':if(!s.test||s.mode!=='replay'||s.scene==='gameplay'||!s.handles.includes(a.handle))throw Error('Test replay exclusion unavailable');return {...s,replayExcluded:a.excluded?[...new Set([...(s.replayExcluded??[]),a.handle])]:s.replayExcluded?.filter(h=>h!==a.handle)}
  case 'slots':return selectLiveSlots(s,a.ids)
  case 'music':return {...s,musicVolume:volume(a.volume)}
