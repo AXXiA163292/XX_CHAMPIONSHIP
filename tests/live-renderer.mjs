@@ -12,6 +12,8 @@ assert.equal(helpers.liveReplayStatus({host,player:{}}),'Ready to play')
 assert.equal(helpers.liveReplayStatus({host,error:'HTTP 503'}),'Failed: HTTP 503')
 assert.equal(helpers.liveReplayStatus({host,status:'Downloading replay'}),'Downloading replay')
 const html=livePage(true)
+for(const v of ['jacketBackdrop(ctx,programJacket','imageCard(ctx,programJacket','function pill(','function surface(','Red Hat Display'])assert.ok(html.includes(v),v)
+assert.ok(!html.includes("ctx.fillStyle='#fffffff5'"))
 for(const v of ['sourceLayer.append(host)','liveReplayCanvas(livePlayers.get(source.id))','Retry replay','Manual scene selection','directorNext(s)','Search for missing replays','Restart replay',"renderer:'canvas2d'",'routeReplayAudio'])assert.ok(html.includes(v),v)
 assert.ok(!html.includes("livePlayers.get(source.id)?.host.querySelector('canvas')"))
 const env={REALTIME_APP_ID:' app ',REALTIME_APP_SECRET:' secret '}

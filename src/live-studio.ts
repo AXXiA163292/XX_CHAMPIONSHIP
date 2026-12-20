@@ -17,7 +17,7 @@ color-scheme:light;
 --accent:#a34e79;--accent-soft:#f6dce9;--accent-light:#d69ab9;
 --pink:#a34e79;--discord:#5865f2;--sonolus:#343943;
 --success:#238b5b;--danger:#c94c58;
---display:'Space Grotesk',sans-serif;--body:'DM Sans',sans-serif;
+--display:'Red Hat Display',system-ui,sans-serif;--body:'Red Hat Display',system-ui,sans-serif;
 font-family:var(--body);color:var(--ink);background:var(--bg);
 font-synthesis:none;text-rendering:optimizeLegibility
 }
