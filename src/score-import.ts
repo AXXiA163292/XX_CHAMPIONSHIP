@@ -252,6 +252,22 @@ export function scoreFromReplay(song:Catalog,d:string,replay:Record<string,unkno
     return {chart:'custom:'+String(song.id),kind:'custom',difficulty,title:String(song.displayTitle||''),jacketUrl:String(song.jacketUrl||''),level,chartUrl:normalizedLink(song[d+'LevelLink']),rating,noteCount,perfect,great,good,bad:0,miss,combo,pp,grade,playedAt,speed,source:'sonolus',replayUrl,comment:''}
 }
 
+// Test broadcasts use a fresh, distinct set of actual leaderboard players for each chart.
+export async function testLeaderboardPlayers(levelUrl:string,limit=6){
+    const endpoint=unchLevelEndpoint(levelUrl)
+    if(!endpoint)throw Error('Unsupported test chart')
+    const players=new Map<string,string>()
+    for(let page=0;page<4&&players.size<limit;page++){
+        const url=new URL(endpoint.href+'/leaderboards/arcade_score_speed/records/list');url.searchParams.set('page',String(page))
+        const response=await chartFetch(url);if(!response)throw Error('Test leaderboard unavailable')
+        const data=await response.json<{pageCount:number;records:Record<string,unknown>[]}>()
+        if(!Array.isArray(data.records)||!Number.isSafeInteger(data.pageCount))throw Error('Invalid test leaderboard')
+        for(const row of data.records){const user=row.playerUser as Record<string,unknown>|undefined,handle=String(user?.handle??'');const speed=Number(String(row.value||'').match(/\|\s*(\d+(?:\.\d+)?)x\s*$/i)?.[1]||1);if(/^\d{1,20}$/.test(handle)&&speed===1&&!players.has(handle))players.set(handle,String(user?.title||user?.name||handle));if(players.size>=limit)break}
+        if(page+1>=data.pageCount||!data.records.length)break
+    }
+    if(!players.size)throw Error('No eligible leaderboard players for this test chart')
+    return Object.fromEntries(players)
+}
 // Public leaderboard pages contain one retained score per player. Use the actual handle,
 // never display names, and request only the matching player's replay data.
 export async function scanUnchScore(song:Catalog,d:string,handle:string,startPage=0,assignedRating?:number){

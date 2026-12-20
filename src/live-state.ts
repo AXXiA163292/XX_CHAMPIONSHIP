@@ -1,3 +1,4 @@
+import type {LiveTestPools} from './live-championship.ts'
 import type {ChampionshipChart} from './championship.ts'
 import {attachRoundReplay,type RoundReplay} from './live-replays.ts'
 import {canWatchLive,registerLiveSource,unregisterLiveSource,requestReplayMode,type LiveSession,type LiveStage} from './live-session.ts'
@@ -7,7 +8,7 @@ export type ProgramMedia={sessionId:string;tracks:string[]}
 export type LivePhase={stage:LiveStage;group:string;startsAt:number;endsAt:number;roundCount:number}
 export type LivePresentation={title:string;theme:string;groups:{label:string;players:string[];startsAt:number}[];format:{label:string;rounds:number;startsAt:number}[]}
 export type LivePhaseResults={label:string;players:{handle:string;pp:number;displayName:string}[]}
-export type BroadcastState={plan?:LivePhase[];phaseIndex?:number;presentation?:LivePresentation;phaseResults?:LivePhaseResults[];phaseComplete?:boolean;roundComplete?:boolean;durationKnown?:boolean;programMedia?:ProgramMedia;roundCount?:number;officialResults?:LiveResult[];session:LiveSession;timeline:LiveTimeline;revision:number;replays?:Record<string,RoundReplay>;roundChart?:ChampionshipChart;roundEndsAt?:number;sceneStartedAt?:number;priorPoints?:Record<string,number>}
+export type BroadcastState={testPools?:LiveTestPools;testMode?:string;testHandles?:string[];plan?:LivePhase[];phaseIndex?:number;presentation?:LivePresentation;phaseResults?:LivePhaseResults[];phaseComplete?:boolean;roundComplete?:boolean;durationKnown?:boolean;programMedia?:ProgramMedia;roundCount?:number;officialResults?:LiveResult[];session:LiveSession;timeline:LiveTimeline;revision:number;replays?:Record<string,RoundReplay>;roundChart?:ChampionshipChart;roundEndsAt?:number;sceneStartedAt?:number;priorPoints?:Record<string,number>}
 export type BroadcastCommand={type:'ultimate-pick';chart:ChampionshipChart}|{type:'program-published';media:ProgramMedia}|{type:'program-stopped'}|{type:'studio';action:StudioAction;officialResults?:LiveResult[];phaseResults?:LivePhaseResults[]}|{type:'replay'}|{type:'media-published';sourceId:string;sessionId:string;tracks:string[]}|{type:'capture';id:string;kind:'screen'|'handcam'}|{type:'disconnect-capture';id:string}|{type:'playback';playing?:boolean;positionMs?:number}|{type:'duration';durationMs:number}|{type:'advance';officialResults?:LiveResult[]}|{type:'next-round'|'next-phase';next:BroadcastState}
 export interface BroadcastStorage {
  get<T>(key:string):Promise<T|undefined>
@@ -71,8 +72,8 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
   const phase=state.plan?.[(state.phaseIndex??0)+1]
   if(!state.phaseComplete||session.scene!=='intermission'||!phase||next.session.stage!==phase.stage||(next.session.group??'')!==phase.group||Number(next.session.round.slice(1))!==1)throw Error('Finish the current phase first')
  }else if(state.plan&&!state.roundComplete||next.session.stage!==session.stage||next.session.group!==session.group||Number(next.session.round.slice(1))!==Number(session.round.slice(1))+1)throw Error('Invalid next round')
- const priorPoints=phaseChange?Object.fromEntries(next.session.handles.map(h=>[h,0])):Object.fromEntries(session.handles.map(h=>[h,(state.priorPoints?.[h]??0)+(roundResults(state).find(r=>r.handle===h)?.pp??0)]))
- const updated={...next,plan:state.plan,phaseIndex:(state.phaseIndex??0)+(phaseChange?1:0),presentation:state.presentation,programMedia:state.programMedia,priorPoints,revision:revision+1,session:{...next.session,recordingOnly:session.recordingOnly,automatic:session.automatic,musicVolume:session.musicVolume,bufferMs:session.bufferMs,mode:phaseChange?next.session.mode:session.mode,...(!phaseChange&&session.mode==='live'?{sources:session.sources,slots:session.slots}:{})}}
+ const priorPoints=phaseChange?Object.fromEntries(next.session.handles.map(h=>[h,0])):Object.fromEntries([...new Set([...Object.keys(state.priorPoints??{}),...session.handles,...next.session.handles])].map(h=>[h,(state.priorPoints?.[h]??0)+(roundResults(state).find(r=>r.handle===h)?.pp??0)]))
+ const updated={...next,testPools:state.testPools,testMode:state.testMode,testHandles:state.testHandles,plan:state.plan,phaseIndex:(state.phaseIndex??0)+(phaseChange?1:0),presentation:state.presentation,programMedia:state.programMedia,priorPoints,revision:revision+1,session:{...next.session,displayNames:phaseChange?next.session.displayNames:{...session.displayNames,...next.session.displayNames},recordingOnly:session.recordingOnly,automatic:session.automatic,musicVolume:session.musicVolume,bufferMs:session.bufferMs,mode:phaseChange?next.session.mode:session.mode,...(!phaseChange&&session.mode==='live'?{sources:session.sources,slots:session.slots}:{})}}
  await tx.put(key,updated);return updated
  }
  case 'duration':
@@ -140,5 +141,5 @@ export function broadcastMusic(state:BroadcastState){
 
 export function broadcastStandings(state:BroadcastState){
  if(!['standings','intermission','phase-results'].includes(state.session.scene))return []
- return state.session.handles.map(handle=>({handle,pp:(state.priorPoints?.[handle]??0)+(roundResults(state).find(r=>r.handle===handle)?.pp??0)})).sort((a,b)=>b.pp-a.pp||a.handle.localeCompare(b.handle))
+ return [...new Set([...Object.keys(state.priorPoints??{}),...state.session.handles])].map(handle=>({handle,pp:(state.priorPoints?.[handle]??0)+(roundResults(state).find(r=>r.handle===handle)?.pp??0)})).sort((a,b)=>b.pp-a.pp||a.handle.localeCompare(b.handle))
 }

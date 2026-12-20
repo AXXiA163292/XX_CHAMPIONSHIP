@@ -4,7 +4,7 @@ export type LiveMode = 'replay' | 'live'
 export type LiveScene = 'countdown' | 'groups' | 'song-pick' | 'new-music' | 'gameplay' | 'round-wait' | 'results' | 'standings' | 'phase-results' | 'intermission'
 export type LiveSource = { id: string; handle: string; kind: 'screen' | 'handcam' | 'replay'; volume: number; muted: boolean; offsetMs: number; media?: {sessionId:string;tracks:string[]} }
 export type LiveSession = {
-  recordingOnly?:boolean; edition: string; stage: LiveStage; group?: string; test: boolean;
+  testViewers?:string[]; recordingOnly?:boolean; edition: string; stage: LiveStage; group?: string; test: boolean;
   public: boolean; handles: string[]; host: string; startsAt: number;
   mode: LiveMode; scene: LiveScene; automatic: boolean; round: string;
   sources: LiveSource[]; slots: string[]; replayRequests: string[];
@@ -14,7 +14,7 @@ export function createLiveSession(input: Pick<LiveSession,'edition'|'stage'|'gro
   return {...input, handles: [...new Set(input.handles)], mode: input.stage === 'group' ? 'replay' : 'live', scene:'countdown', automatic:true, sources:[], slots:[], replayRequests:[], musicVolume:1, bufferMs:4000}
 }
 export function canWatchLive(s:LiveSession, handle?:string):boolean {
-  return handle === s.host || (!s.recordingOnly && ( (!s.test && s.public) || (!!handle && s.handles.includes(handle))))
+  return handle === s.host || (!s.recordingOnly && ((!s.test && s.public) || (!!handle && (s.test&&s.testViewers?s.testViewers:s.handles).includes(handle))))
 }
 export function canJoinLive(s:LiveSession, handle:string, now:number):boolean {
   return now >= s.startsAt && (s.handles.includes(handle) || (s.test && handle === s.host))

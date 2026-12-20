@@ -89,17 +89,12 @@ async function loadUserDirectory(env:Env):Promise<UserDirectoryStore>{
 }
 
 let directoryCache:{value:UserDirectoryStore;expiresAt:number}|null=null
-let directoryPending:Promise<UserDirectoryStore>|null=null
-
+// Cache completed values only. A pending fetch belongs to the Worker request that started it.
 export async function readUserDirectory(env:Env):Promise<UserDirectoryStore>{
     if(directoryCache&&Date.now()<directoryCache.expiresAt) return normalizeUserDirectory(directoryCache.value)
-    if(directoryPending) return normalizeUserDirectory(await directoryPending)
-    directoryPending=loadUserDirectory(env)
-    try{
-        const value=await directoryPending
-        directoryCache={value,expiresAt:Date.now()+60_000}
-        return normalizeUserDirectory(value)
-    }finally{directoryPending=null}
+    const value=await loadUserDirectory(env)
+    directoryCache={value,expiresAt:Date.now()+60_000}
+    return normalizeUserDirectory(value)
 }
 
 export async function writeUserDirectory(env:Env,value:unknown):Promise<UserDirectoryStore>{

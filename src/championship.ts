@@ -1122,30 +1122,15 @@ async function loadChampionshipStore(env:Env):Promise<ChampionshipStore>{
     return await readChampionshipSheetStoreNoLegacy(env)
 }
 
-let championshipStoreCache: { value: ChampionshipStore; expiresAt: number } | null = null
-let championshipStorePending: Promise<ChampionshipStore> | null = null
-
+// Sheets is authoritative: do not share an in-flight I/O promise between requests.
 export async function readChampionshipStore(env: Env): Promise<ChampionshipStore> {
-    if (championshipStoreCache && Date.now() < championshipStoreCache.expiresAt) {
-        return normalizeChampionshipStore(championshipStoreCache.value)
-    }
-    if (championshipStorePending) return normalizeChampionshipStore(await championshipStorePending)
-    championshipStorePending = loadChampionshipStore(env)
-    try {
-        const value = await championshipStorePending
-        championshipStoreCache = { value, expiresAt: Date.now() + 0 }
-        return normalizeChampionshipStore(value)
-    } finally {
-        championshipStorePending = null
-    }
+    return normalizeChampionshipStore(await loadChampionshipStore(env))
 }
 
 export async function writeChampionshipStore(env:Env,value:unknown,_baseUpdatedAt=''):Promise<ChampionshipStore>{
     sheetsEnabled(env)
     await ensureChampionshipSheets(env)
     const saved=await env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('main')).saveSheets(normalizeChampionshipStore(value),_baseUpdatedAt)
-    championshipStoreCache={value:saved,expiresAt:Date.now()+0}
-    activeEditionNamesCache=null
     return saved
 }
 
@@ -1160,23 +1145,12 @@ export async function removeChampionshipQualificationChart(env:Env,editionCode:s
     const existing=charts[index]!
     charts[index]={...existing,id:existing.id||'chart-'+set+'-'+(index+1),url:'',title:'',jacketUrl:'',artists:'',author:'',difficulty:'',rating:null,description:'',noteCount:null,previewUrl:'',alternateUrls:[],alternateCharts:[]}
     const saved=await writeChampionshipStore(env,store,store.updatedAt)
-    championshipStoreCache={value:saved,expiresAt:Date.now()+0}
-    activeEditionNamesCache=null
     return saved
 }
 
-let activeEditionNamesCache: { value: string[]; expiresAt: number } | null = null
-let activeEditionNamesPending: Promise<string[]> | null = null
-
 export async function readActiveChampionshipEditionNames(env:Env):Promise<string[]>{
-    if(activeEditionNamesCache&&Date.now()<activeEditionNamesCache.expiresAt)return [...activeEditionNamesCache.value]
-    if(activeEditionNamesPending)return [...await activeEditionNamesPending]
-    activeEditionNamesPending=(async()=>{
-        sheetsEnabled(env)
-        const store=await readChampionshipStore(env)
-        return store.editions.filter(edition=>edition.active).map(edition=>edition.name)
-    })()
-    try{return [...await activeEditionNamesPending]}finally{activeEditionNamesPending=null}
+    const store=await readChampionshipStore(env)
+    return store.editions.filter(edition=>edition.active).map(edition=>edition.name)
 }
 
 export async function readChampionshipEditions(env: Env): Promise<ChampionshipEdition[]> {

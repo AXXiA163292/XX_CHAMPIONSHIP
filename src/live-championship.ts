@@ -13,6 +13,22 @@ export function officialLiveId(edition:string,stage:LiveStage,group=''){
  // Encode group IDs without slashes or punctuation; IDs are stable across rounds.
  return 'official-'+edition+'-'+stage+(stage==='group'?'-'+Array.from(new TextEncoder().encode(group),b=>b.toString(16).padStart(2,'0')).join(''):'')
 }
+export type LiveTestPools={group:string[];finals:string[]}
+export function normalizeLiveTestPools(value:unknown):LiveTestPools{
+ const raw=value as Partial<LiveTestPools>|null
+ const clean=(list:unknown,max:number)=>{
+  if(!Array.isArray(list)||list.length>max)throw Error('Invalid test song pool')
+  const urls=list.map((item)=>{if(typeof item!=='string')throw Error('Invalid test chart');const text=item.trim();if(!text)return '';const u=new URL(text.replace(/^sonolus:\/\//i,'https://'));if(u.protocol!=='https:'||u.hostname!=='untitledcharts.com'||u.username||u.password||u.port||u.search||u.hash||!/^\/(?:sonolus\/)?levels\/[\w.-]{1,200}\/?$/.test(u.pathname))throw Error('Use public UntitledCharts level URLs');return u.href})
+  const filled=urls.filter(Boolean);if(urls.slice(0,filled.length).some(x=>!x))throw Error('Fill test song slots in order, starting at G1 or F1')
+  return filled
+ }
+ return {group:clean(raw?.group??[],6),finals:clean(raw?.finals??[],4)}
+}
+export function applyLiveTestPools(ed:ChampionshipEdition,pools:LiveTestPools):ChampionshipEdition{
+ const charts=(urls:string[],prefix:string)=>urls.map((url,i)=>({id:prefix+(i+1),url,title:'',jacketUrl:''})).filter(c=>c.url)
+ const group=charts(pools.group,'G'),finals=charts(pools.finals,'F')
+ return {...ed,qualification:{...ed.qualification,A:[],B:[]},groupStage:{...ed.groupStage,enabled:false,A:group,B:group},finalsCharts:{...ed.finalsCharts,upper:finals,lower:finals,middle:finals,standard:finals,middleEnabled:false}}
+}
 export function liveCharts(ed:ChampionshipEdition,stage:LiveStage,group=''){
  const selected=ed.groups.find(g=>g.id===group)
  if(stage==='group')return selected?ed.groupStage[ed.groupStage.enabled?selected.set:'A']:group==='TEST'?(ed.groupStage?.A??[]):[]
@@ -45,8 +61,8 @@ export function editionLivePlan(ed:ChampionshipEdition,host:string,test=false,te
  if(!test&&!ed.active)throw Error('Edition is inactive')
  if(recordingGroup&&(!groups.some(g=>g.id===recordingGroup)||recordingGroup===last))throw Error('Choose an earlier group for video production')
  const candidates:{stage:LiveStage;group:string}[]=ultimate?[{stage:'ultimate',group:''}]:recordingGroup?[{stage:'group',group}]:[
-  ...(testMode!=='finals'&&group?[{stage:'group' as const,group}]:[]),
-  ...(testMode==='replay'?[]:[{stage:'upper' as const,group:''},...(ed.finalsCharts.middleEnabled?[{stage:'middle' as const,group:''}]:[]),{stage:'lower' as const,group:''}])]
+  ...(!['finals','finals-replay'].includes(testMode)&&group?[{stage:'group' as const,group}]:[]),
+  ...(testMode==='replay'?[]:[{stage:'upper' as const,group:''},...(!test&&ed.finalsCharts.middleEnabled?[{stage:'middle' as const,group:''}]:[]),...(!test?[{stage:'lower' as const,group:''}]:[])])]
  if(!test&&!ultimate&&!recordingGroup&&groups.length&&!last)throw Error('Set the schedule for all groups before creating the edition live')
  const plan=candidates.flatMap(({stage,group})=>{
   try{const r=championshipLiveRound(ed,stage,group,0,host,test,handles);return [{stage,group,startsAt:r.session.startsAt,endsAt:r.endsAt,roundCount:r.roundCount}]}

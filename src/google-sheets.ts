@@ -68,14 +68,19 @@ export async function googleSheetsRequest<T>(
 ): Promise<T> {
     const spreadsheetId = CHAMPIONSHIP_SPREADSHEET_ID
     if (!spreadsheetId) throw new Error('GOOGLE_SHEETS_SPREADSHEET_ID is missing.')
-    const response = await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + spreadsheetId + path, {
-        ...init,
-        headers: {
-            Authorization: 'Bearer ' + await accessToken(env),
-            'Content-Type': 'application/json',
-            ...(init.headers || {}),
-        },
-    })
+    const read=!init.method||init.method.toUpperCase()==='GET'
+    let response:Response
+    for(let attempt=0;;attempt++){
+        try{
+            response=await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + spreadsheetId + path, {
+                ...init,
+                headers:{Authorization:'Bearer '+await accessToken(env),'Content-Type':'application/json',...(init.headers||{})},
+            })
+        }catch(error){if(!read||attempt>=2)throw error;await new Promise(resolve=>setTimeout(resolve,500*2**attempt));continue}
+        if(!read||attempt>=2||!(response.status===429||response.status>=500))break
+        await response.body?.cancel().catch(()=>{})
+        await new Promise(resolve=>setTimeout(resolve,500*2**attempt))
+    }
     if (!response.ok) throw new Error('Google Sheets API ' + response.status + ': ' + (await response.text()).slice(0, 500))
     if (response.status === 204) return undefined as T
     return await response.json() as T
@@ -113,17 +118,21 @@ async function ensureNamedSheets(env: Env, definitions: Record<string,string[]>)
 }
 
 let sheetsReadyAt = 0
-let sheetsReadyPending: Promise<void> | null = null
-
+// Only cache the completed readiness check, never another request's pending I/O.
 export async function ensureChampionshipSheets(env: Env): Promise<void> {
     if (Date.now() - sheetsReadyAt < 10 * 60 * 1000) return
-    if (!sheetsReadyPending) {
-        sheetsReadyPending = (async()=>{const sheets=await listSheetProperties(env);const old=sheets.find(s=>s.title==='User');if(old&&!sheets.some(s=>s.title==='Index'))await googleSheetsRequest(env,':batchUpdate',{method:'POST',body:JSON.stringify({requests:[{updateSheetProperties:{properties:{sheetId:old.sheetId,title:'Index'},fields:'title'}}]})});await ensureNamedSheets(env,{Index:['XX! INDEX']})})()
-            .then(()=>{sheetsReadyAt=Date.now()})
-            .catch(error=>{sheetsReadyAt=0;throw error})
-            .finally(()=>{sheetsReadyPending=null})
+    const sheets=await listSheetProperties(env)
+    if(!sheets.some(s=>s.title==='Index')){
+        const old=sheets.find(s=>s.title==='User')
+        try {
+            if(old)await googleSheetsRequest(env,':batchUpdate',{method:'POST',body:JSON.stringify({requests:[{updateSheetProperties:{properties:{sheetId:old.sheetId,title:'Index'},fields:'title'}}]})})
+            else await ensureNamedSheets(env,{Index:['XX! INDEX']})
+        } catch(error) {
+            // Another request may have initialized the sheet in the meantime.
+            if(!(await listSheetProperties(env)).some(s=>s.title==='Index'))throw error
+        }
     }
-    await sheetsReadyPending
+    sheetsReadyAt=Date.now()
 }
 
 export async function ensureEditionSheets(env: Env, editions: {code:string;name:string}[]): Promise<void> {
