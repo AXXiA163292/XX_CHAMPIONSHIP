@@ -34,7 +34,7 @@ console.log('Official broadcast discovery, permissions, round identification, re
 // replay endpoint is unavailable. Snapshot the verified response without fetching
 // the same replay again or relying on a public replay listing.
 const {collectRoundReplay}=await import('../src/live-replays.ts')
-const {snapshotLiveReplay,serveLiveReplay}=await import('../src/live-replay-snapshot.ts')
+const {snapshotLiveReplay,serveLiveReplay,collectLiveReplay}=await import('../src/live-replay-snapshot.ts')
 const {gzipSync}=await import('node:zlib')
 const name='UnCh-unlisted',recordName=name+'-123',base='https://untitledcharts.com',cdn='https://cdn.untitledcharts.com/'
 const asset=key=>({url:cdn+key})
@@ -53,18 +53,23 @@ globalThis.fetch=async input=>{
 }
 try{
  let capture
- const testSession={...session,test:true,handles:['1']}
+ const testSession={...session,test:false,startsAt:Date.now()+86400000,handles:['1']}
  const chartSong={id:'G1',displayTitle:'Unlisted example',msPlayLevel:30,msLevelLink:'sonolus://untitledcharts.com/levels/'+name}
- const progress=await collectRoundReplay(testSession,chartSong,'ms','1',0,Date.now()+10000,0,30,r=>capture=r)
+ const progress=await collectRoundReplay(testSession,chartSong,'ms','1',0,30,r=>capture=r)
  assert.equal(progress.status,'ready')
  assert.equal(progress.replay.score.noteCount,924)
  assert.ok(capture)
+ const direct=collectLiveReplay(progress.replay,capture)
+ assert.ok(direct.files&&!direct.snapshotKey)
  const snapshot=await snapshotLiveReplay(testBucket,'live-replays/test','https://xx.example',progress.replay,capture)
  assert.equal(snapshot.snapshotKey,'live-replays/test')
  assert.equal(requests.filter(p=>p==='/replay-data').length,1)
  assert.equal(requests.some(p=>p.startsWith('/sonolus/replays/')),false)
  const request=new URL('https://xx.example/api/live/state?id=test&handle=1&replay=manifest')
  const manifest=await (await serveLiveReplay(testBucket,snapshot.snapshotKey,request)).json()
+ const directManifest=await (await serveLiveReplay(undefined,undefined,request,direct.files)).json()
+ assert.deepEqual(directManifest,manifest)
+ assert.equal((await serveLiveReplay(undefined,undefined,new URL(directManifest.replay.data,request),direct.files)).status,200)
  assert.ok(manifest.replay.data&&manifest.replay.configuration&&manifest.level&&manifest.watch)
  assert.equal((await serveLiveReplay(testBucket,snapshot.snapshotKey,new URL(manifest.replay.data,request))).status,200)
  await assert.rejects(snapshotLiveReplay(testBucket,'wrong','https://xx.example',{...progress.replay,score:{...progress.replay.score,noteCount:925}},capture),/changed before collection/)

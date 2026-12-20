@@ -33,24 +33,32 @@ export async function snapshotLiveReplay(bucket:R2Bucket,key:string,origin:strin
  await bucket.put(key+'/configuration',configuration)
  // Commit the manifest last; an incomplete snapshot is never served.
  await bucket.put(key+'/manifest',JSON.stringify(files))
- return {...replay,snapshotKey:key}
+ return {...replay,snapshotKey:key,files}
 }
-export async function serveLiveReplay(bucket:R2Bucket,key:string,url:URL){
+export async function serveLiveReplay(bucket:R2Bucket|undefined,key:string|undefined,url:URL,source?:ReplayFiles){
  const field=url.searchParams.get('replay')||''
- const object=await bucket.get(key+'/manifest')
- if(!object)return new Response(null,{status:404})
- const files=await object.json<ReplayFiles>(),headers={'Content-Type':'application/octet-stream','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}
+ let files=source
+ if(!files&&bucket&&key){const object=await bucket.get(key+'/manifest');if(object)files=await object.json<ReplayFiles>()}
+ if(!files)return new Response(null,{status:404})
+ const headers={'Content-Type':'application/octet-stream','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}
  if(field==='manifest'){
   const src=(name:string)=>{const u=new URL(url);u.searchParams.set('replay',name);return u.pathname+u.search}
   return Response.json({...watchSource(files,url,'replay'),replay:{data:src('replayData'),configuration:src('replayConfiguration')}},{headers:{'Cache-Control':'private, no-store'}})
  }
  if(field==='replayData'||field==='replayConfiguration'){
-  const saved=await bucket.get(key+(field==='replayData'?'/data':'/configuration'))
-  return saved?new Response(saved.body,{headers}):new Response(null,{status:404})
- }
- if(!watchFields.includes(field as typeof watchFields[number]))return new Response(null,{status:400})
- const raw=files[field as typeof watchFields[number]]
+  const saved=bucket&&key?await bucket.get(key+(field==='replayData'?'/data':'/configuration')).catch(()=>null):null
+  if(saved)return new Response(saved.body,{headers})
+ }else if(!watchFields.includes(field as typeof watchFields[number]))return new Response(null,{status:400})
+ const raw=files[field as keyof ReplayFiles]
  if(!raw)return new Response(null,{status:404})
  const response=await chartFetch(new URL(raw))
  return response?.body?new Response(response.body,{headers}):new Response(null,{status:502})
+}
+
+// Preserve the exact leaderboard resource URLs. Replays do not need an R2
+// snapshot or a second external lookup before the director can use them.
+export function collectLiveReplay(replay:RoundReplay,capture?:ReplayCapture){
+ const files=capture&&replayFilesFromItem(capture.item,capture.base)
+ if(!files)throw Error('Replay resources unavailable.')
+ return {...replay,files}
 }

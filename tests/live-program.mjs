@@ -34,3 +34,27 @@ assert.deepEqual(late.session.slots,['replay:1'])
 late=await changeBroadcast(storage2,host,late.revision,{type:'duration',durationMs:120000,estimated:false},20000)
 assert.equal(late.timeline.anchorMs,18000);assert.equal(late.timeline.durationMs,120000)
 assert.ok(html.includes('data-show-delay'));assert.ok(html.includes('Replay not received'))
+
+// Announcement playback is a one-shot even during repeated polls, and muting
+// keeps its clock running rather than creating a second audio element.
+const {liveProgramOutputScript}=await import('../src/live-program-output.ts')
+const {runInNewContext}=await import('node:vm')
+const clip=liveProgramOutputScript.slice(liveProgramOutputScript.indexOf('let soundEnabled=studio'),liveProgramOutputScript.indexOf('function updateProgramAudio()'))
+let created=0,plays=0,seeks=0,pauses=0
+class Audio{
+ constructor(){created++;this.readyState=1;this.duration=2;this.paused=true;this.time=0}
+ get currentTime(){return this.time} set currentTime(t){seeks++;this.time=t}
+ play(){plays++;this.paused=false;return Promise.resolve()}
+ pause(){pauses++;this.paused=true} removeAttribute(){} load(){}
+}
+const context={Audio,studio:true,state:{session:{scene:'new-music',stage:'group',round:'G1',musicVolume:1},music:{previewUrl:'clip'},sceneStartedAt:Date.now()-400},id:{value:'test'},liveClockOffset:0,programStream:null,programAsset:()=>'/preview',program:{querySelectorAll:()=>[]}}
+const intro=runInNewContext(clip+'\n({updateLocalIntro,releaseLocalIntro,entry:()=>localIntro,mute:()=>{soundEnabled=false},unmute:()=>{soundEnabled=true}})',context)
+for(let i=0;i<50;i++)intro.updateLocalIntro()
+assert.equal(created,1);assert.equal(plays,1);assert.equal(seeks,1)
+intro.entry().audio.paused=true
+intro.updateLocalIntro();assert.equal(plays,1)
+intro.mute();intro.updateLocalIntro();assert.equal(intro.entry().audio.muted,true)
+intro.unmute();intro.updateLocalIntro();assert.equal(plays,1)
+context.state.session.scene='gameplay';intro.updateLocalIntro();assert.equal(pauses,1);assert.equal(intro.entry(),null)
+context.state.session.scene='new-music';context.state.session.round='G2';intro.updateLocalIntro();assert.equal(created,2);assert.equal(plays,2)
+console.log('New Music preview starts once per scene and never restarts on polling or mute')

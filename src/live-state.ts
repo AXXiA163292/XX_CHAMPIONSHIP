@@ -117,7 +117,9 @@ export async function persistRoundReplay(storage:BroadcastStorage,actor:string,r
 }
 
 function roundResults(state:BroadcastState):LiveResult[]{
- return state.officialResults??Object.values(state.replays??{}).map(({handle,score})=>({handle,pp:score.pp,perfect:Number(score.perfect),great:Number(score.great),good:Number(score.good),bad:Number(score.bad??0),miss:Number(score.miss),combo:Number(score.combo),grade:String(score.grade)}))
+ const collected=Object.values(state.replays??{}).map(({handle,score})=>({handle,pp:score.pp,perfect:Number(score.perfect),great:Number(score.great),good:Number(score.good),bad:Number(score.bad??0),miss:Number(score.miss),combo:Number(score.combo),grade:String(score.grade)}))
+ const official=state.officialResults??[]
+ return [...official,...collected.filter(row=>!official.some(r=>r.handle===row.handle))]
 }
 export function broadcastResults(state:BroadcastState){
  if(!['results','standings','intermission'].includes(state.session.scene))return []
