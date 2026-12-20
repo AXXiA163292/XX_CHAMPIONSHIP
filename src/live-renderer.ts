@@ -19,7 +19,7 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false){
  if(!files.replay?.data||!files.replay?.configuration)throw Error('Missing recorded gameplay data')
  entry.status='Preparing player'
  host.replaceChildren()
- player=await runtime.mountWatchPreview(host,files,{controls:false,settings:false,maxPixelRatio:1,locale:'en',tapIndicators:{size:1.3,opacity:0.9},overrideReplayOptions:false})
+ player=await runtime.mountWatchPreview(host,files,{controls:false,settings:false,renderer:'canvas2d',maxPixelRatio:1,locale:'en',tapIndicators:{size:1.3,opacity:0.9},overrideReplayOptions:false})
  if(livePlayers.get(key)!==entry){player.dispose();return}
  if(!player.isReplay)throw Error('Recorded gameplay unavailable')
  entry.player=player
@@ -33,7 +33,7 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false){
 async function syncLiveReplay(key,timeline,source,musicVolume=0){
  const entry=livePlayers.get(key),player=entry?.player
  if(!player||entry.error)return
- const effects=programStream?0:source.muted?0:source.volume
+ const effects=source.muted||programStream&&!programReplayInputs.has(key)?0:source.volume
  if(player.sfxVolume!==effects)player.sfxVolume=effects
  if(player.bgmVolume!==musicVolume)player.bgmVolume=musicVolume
  if(entry.busy)return
