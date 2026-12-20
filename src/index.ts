@@ -1,5 +1,5 @@
 import {snapshotLiveReplay,serveLiveReplay} from './live-replay-snapshot.ts'
-import {LiveSFU,realtimeConfigured,type SessionDescription,type LocalTrack} from './live-sfu.ts'
+import {LiveSFU,LiveRelayError,realtimeConfigured,type SessionDescription,type LocalTrack} from './live-sfu.ts'
 import {collectRoundReplay} from './live-replays.ts'
 import {livePage} from './live-page.ts'
 import {applyLiveTestPools,normalizeLiveTestPools,type LiveTestPools,championshipLiveRound,championshipLiveEvents,editionLiveId,recordingLiveId,editionLivePlan,livePresentation,editionPhaseResults,officialRoundPlays,matchesOfficialReplay} from './live-championship.ts'
@@ -1991,7 +1991,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     }
                     if(b.action==='answer'&&b.description)return json(await relay.renegotiate(t.sessionId,b.description))
                     return message(400,'Invalid media action.')
-                }catch{return message(409,'Media negotiation failed.')}
+                }catch(e){if(e instanceof LiveRelayError)return message(e.status,e.message);console.error('Live media negotiation failed',e instanceof Error?e.name:'Unknown error');return message(409,'Media negotiation failed while updating broadcast state. Retry the connection.')}
             }
             if(req.method==='GET'&&url.searchParams.has('music')){
                 const state=await stub.liveRead(actor) as unknown as BroadcastState|null

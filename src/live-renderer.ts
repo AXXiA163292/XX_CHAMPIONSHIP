@@ -1,30 +1,38 @@
 export const liveRendererScript=String.raw`
 const livePlayers=new Map()
 let liveClockOffset=0
-function disposeLivePlayer(key){const entry=livePlayers.get(key);if(!entry)return;livePlayers.delete(key);entry.abort.abort();entry.player?.dispose()}
-function mountLiveReplay(key,host,broadcastId,handle){
+function disposeLivePlayer(key){const entry=livePlayers.get(key);if(!entry)return;livePlayers.delete(key);entry.abort.abort();entry.player?.dispose();entry.host.replaceChildren()}
+function liveReplayCanvas(entry){return entry?.player?.canvas||entry?.host.querySelector('canvas')||entry?.host.querySelector('.sonolus-next-rush-preview')?.shadowRoot?.querySelector('canvas')||null}
+function liveReplayStatus(entry){return !entry?'Not loaded':entry.error?'Failed: '+entry.error:entry.player&&liveReplayCanvas(entry)?'Ready to play':entry.status||'Loading replay'}
+function mountLiveReplay(key,host,broadcastId,handle,force=false){
  const existing=livePlayers.get(key)
- if(existing&&existing.host===host)return
+ if(existing&&existing.host===host&&!force)return
  disposeLivePlayer(key)
- const entry={host,abort:new AbortController(),player:null,busy:false}
+ const entry={host,abort:new AbortController(),player:null,busy:false,status:'Downloading replay'}
  livePlayers.set(key,entry)
  host.textContent='Loading replay…'
  ;(async()=>{
+ let player
  try{
- const [runtime,files]=await Promise.all([import('/watch-runtime/index.js'),fetch('/api/live/state?id='+encodeURIComponent(broadcastId)+'&handle='+encodeURIComponent(handle)+'&replay=manifest',{signal:entry.abort.signal}).then(r=>{if(!r.ok)throw Error('Replay unavailable');return r.json()})])
+ const [runtime,files]=await Promise.all([import('/watch-runtime/index.js'),fetch('/api/live/state?id='+encodeURIComponent(broadcastId)+'&handle='+encodeURIComponent(handle)+'&replay=manifest',{signal:entry.abort.signal}).then(async r=>{if(!r.ok){const body=await r.json().catch(()=>({}));throw Error(body.message||'Replay manifest HTTP '+r.status)}return r.json()})])
  if(livePlayers.get(key)!==entry)return
- if(!files.replay?.data||!files.replay?.configuration)throw Error('Recorded gameplay unavailable')
+ if(!files.replay?.data||!files.replay?.configuration)throw Error('Missing recorded gameplay data')
+ entry.status='Preparing player'
  host.replaceChildren()
- const player=await runtime.mountWatchPreview(host,files,{controls:false,settings:false,maxPixelRatio:1,locale:'en',tapIndicators:{size:1.3,opacity:0.9},overrideReplayOptions:false})
+ player=await runtime.mountWatchPreview(host,files,{controls:false,settings:false,maxPixelRatio:1,locale:'en',tapIndicators:{size:1.3,opacity:0.9},overrideReplayOptions:false})
  if(livePlayers.get(key)!==entry){player.dispose();return}
- if(!player.isReplay){player.dispose();throw Error('Recorded gameplay unavailable')}
- player.bgmVolume=0;player.sfxVolume=0;entry.player=player;entry.files=files
- }catch(e){if(livePlayers.get(key)===entry)host.textContent='Replay unavailable'}
+ if(!player.isReplay)throw Error('Recorded gameplay unavailable')
+ entry.player=player
+ if(!liveReplayCanvas(entry))throw Error('Replay renderer has no canvas')
+ if(!Number.isFinite(player.duration)||player.duration<=0)throw Error('Invalid replay duration')
+ player.bgmVolume=0;player.sfxVolume=0;entry.files=files;entry.status='Ready to play'
+ player.addEventListener?.('error',e=>{if(livePlayers.get(key)===entry){entry.error=e.detail?.message||'Replay playback failed';player.pause()}})
+ }catch(e){if(livePlayers.get(key)===entry){player?.dispose();entry.player=null;entry.error=e.message||'Replay unavailable';host.textContent=entry.error}}
  })()
 }
 async function syncLiveReplay(key,timeline,source,musicVolume=0){
  const entry=livePlayers.get(key),player=entry?.player
- if(!player)return
+ if(!player||entry.error)return
  const effects=programStream?0:source.muted?0:source.volume
  if(player.sfxVolume!==effects)player.sfxVolume=effects
  if(player.bgmVolume!==musicVolume)player.bgmVolume=musicVolume
@@ -36,6 +44,6 @@ async function syncLiveReplay(key,timeline,source,musicVolume=0){
  if(!active||position>=player.duration)player.pause()
  if(Math.abs(player.currentTime-position)>.25)await player.seek(position)
  if(active&&position<player.duration&&player.paused)await player.play()
- }catch(e){console.warn('Live replay synchronization',e)}finally{entry.busy=false}
+ }catch(e){entry.error=e.message||'Replay playback failed';console.warn('Live replay synchronization',e)}finally{entry.busy=false}
 }
 `
