@@ -18,3 +18,8 @@ assert.ok(!html.includes("livePlayers.get(source.id)?.host.querySelector('canvas
 assert.ok(!liveRendererScript.includes("renderer:'canvas2d'"))
 assert.ok(!html.includes('RTCPeerConnection'))
 console.log('Shadow DOM replay compositing, director readiness and relay-free viewing passed')
+
+for(const v of ["'Skill Effect':0","'Fever Effect':2","'Forced Fever Chance':0","'Custom Score Indicator':0","overrideReplayOptions:true","tapIndicators:{size:1.3,opacity:0.9}"])assert.ok(liveRendererScript.includes(v),v)
+
+assert.ok(liveRendererScript.includes('if(player.sfxVolume!==0)player.sfxVolume=0'))
+assert.ok(liveRendererScript.includes('sfxVolume:0'))

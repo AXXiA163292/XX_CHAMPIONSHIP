@@ -1955,7 +1955,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(req.method==='GET'&&url.searchParams.has('replay')){
                 const state=await stub.liveRead(actor) as unknown as BroadcastState|null
                 const handle=url.searchParams.get('handle')||''
-                if(!state||!(actor===state.session.host?['countdown','groups','song-pick','gameplay','new-music']:['new-music','gameplay']).includes(state.session.scene)||state.session.mode!=='replay'||!state.session.slots.includes('replay:'+handle))return message(404,'Replay unavailable.')
+                if(!state||!(actor===state.session.host?['countdown','groups','delay-wait','song-pick','gameplay','new-music']:['new-music','gameplay']).includes(state.session.scene)||state.session.mode!=='replay'||!state.session.slots.includes('replay:'+handle))return message(404,'Replay unavailable.')
                 if(url.searchParams.get('round')!==state.session.stage+':'+state.session.round)return message(404,'Round changed.')
                 const replay=state.replays?.[handle]
                 if(!replay?.score.replayUrl)return message(404,'Replay unavailable.')
@@ -2015,15 +2015,11 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 try{
                     const b=await req.json<{handle:string;page?:number}>()
                     const state=await stub.liveRead(actor) as unknown as BroadcastState|null
-                    if(!state||!state.roundChart||state.roundEndsAt===undefined||state.session.mode!=='replay'||!state.session.handles.includes(b.handle)||!['countdown','groups','song-pick','new-music','gameplay'].includes(state.session.scene))return message(400,'Replay collection unavailable.')
+                    if(!state||!state.roundChart||state.roundEndsAt===undefined||state.session.mode!=='replay'||!state.session.handles.includes(b.handle)||!['countdown','groups','delay-wait','song-pick','new-music','gameplay'].includes(state.session.scene))return message(400,'Replay collection unavailable.')
                     const chart=state.roundChart
-                    const d=Object.keys(importDifficulties).find(k=>importDifficulties[k]===String(chart.difficulty).toUpperCase())
-                    if(!d)return message(400,'Unknown chart difficulty.')
-                    const rating=Number(chart.rating)
-                    if(!chart.url||!Number.isFinite(rating)||rating<=0||rating>60)return message(400,'Assigned championship chart metadata incomplete.')
-                    const song={id:chart.id,displayTitle:chart.title,jacketUrl:chart.jacketUrl,[d+'LevelLink']:chart.url,[d+'PlayLevel']:Math.floor(rating)}
+                    if(!chart.url)return message(400,'No chart configured.')
                     let capture:ReplayCapture|undefined
-                    const progress=await collectRoundReplay(state.session,song,d,b.handle,b.page??0,rating,record=>{capture=record})
+                    const progress=await collectRoundReplay(state.session,chart,b.handle,b.page??0,record=>{capture=record})
                     if(progress.replay){
                         const snapshot=collectLiveReplay(progress.replay,capture)
                         // The director may change a scene while a leaderboard request is in flight.
@@ -2065,7 +2061,6 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                         const phase=b.command.type==='next-phase'?current.plan?.[(current.phaseIndex??0)+1]:undefined
                         if(b.command.type==='next-phase'&&!phase)return message(409,'No remaining broadcast phase.')
                         const next=championshipLiveRound(edition,phase?.stage??s.stage,phase?.group??s.group??'',phase?0:Number(s.round.slice(1)),actor,s.test,current.testHandles??s.handles)
-                        const now=Date.now()
                         const roundChart=next.chart.url?await resolveChampionshipChartMetadata(next.chart):next.chart
                         if(s.test){
                             next.session.testViewers=current.testHandles??[actor]
@@ -2076,7 +2071,8 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                                 next.session.handles=Object.keys(players);next.session.displayNames=players
                             }
                         }
-                        b.command.next={...initialBroadcast({...next.session,public:s.public,recordingOnly:s.recordingOnly},3600000,now),durationKnown:false,roundChart,roundEndsAt:next.endsAt,roundCount:next.roundCount}
+                        const timing=!s.test&&!s.recordingOnly?await env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('main')).liveReadRoundTiming(next.session.edition,next.session.stage==='group'?next.session.group??'':next.session.stage,roundChart.id).catch(()=>undefined):undefined
+                        b.command.next={...initialBroadcast({...next.session,public:s.public,recordingOnly:s.recordingOnly},3600000,Date.now()),durationKnown:false,replayStartAt:timing?timing.startedAt+180000:undefined,roundChart,roundEndsAt:next.endsAt,roundCount:next.roundCount}
                     }
                     if(b.command.type==='duration'){
                         delete b.command.replayStartAt
@@ -2103,7 +2099,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                             const edition=(await readChampionshipStore(env).catch(()=>undefined))?.editions.find(e=>e.code===current.session.edition)
                             const rows=edition?officialRoundPlays(edition,current.session,current.roundChart):[]
                             const scene=b.command.type==='studio'&&b.command.action.type==='scene'?b.command.action.scene:undefined
-                            const groupReveal=current.session.mode==='replay'&&(b.command.type==='advance'?current.session.scene==='new-music':scene==='gameplay')
+                            const groupReveal=current.session.mode==='replay'&&(b.command.type==='advance'?['new-music','delay-wait'].includes(current.session.scene):scene==='gameplay')
                             const timing=await env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('main')).liveReadRoundTiming(current.session.edition,current.session.stage==='group'?current.session.group??'':current.session.stage,current.roundChart.id).catch(()=>undefined)
                             const earliest=timing?timing.startedAt+180000:current.replayStartAt||delayedReplayStart(rows,current.timeline.durationMs)
                             const allowIncomplete=!current.session.recordingOnly&&!!earliest&&Date.now()+3000>=earliest

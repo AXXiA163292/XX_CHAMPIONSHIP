@@ -58,3 +58,18 @@ intro.unmute();intro.updateLocalIntro();assert.equal(plays,1)
 context.state.session.scene='gameplay';intro.updateLocalIntro();assert.equal(pauses,1);assert.equal(intro.entry(),null)
 context.state.session.scene='new-music';context.state.session.round='G2';intro.updateLocalIntro();assert.equal(created,2);assert.equal(plays,2)
 console.log('New Music preview starts once per scene and never restarts on polling or mute')
+
+// Gameplay immediately enters results, then standings. An insufficient delay
+// can hold after the announcement without replaying the preview.
+late=await changeBroadcast(storage2,host,late.revision,{type:'advance'},138000)
+assert.equal(late.session.scene,'results')
+late=await changeBroadcast(storage2,host,late.revision,{type:'advance'},153000)
+assert.equal(late.session.scene,'standings')
+const next=initialBroadcast({...session,test:false,round:'F2'},120000,168000)
+late=await changeBroadcast(storage2,host,late.revision,{type:'next-round',next:{...next,replayStartAt:180000}},168000)
+assert.equal(late.session.scene,'new-music')
+late=await changeBroadcast(storage2,host,late.revision,{type:'studio',action:{type:'scene',scene:'delay-wait'}},183000)
+assert.equal(late.announcementComplete,true)
+late=await changeBroadcast(storage2,host,late.revision,{type:'advance',allowIncomplete:true},185000)
+assert.equal(late.session.scene,'gameplay')
+console.log('No mandatory waiting scenes; deadline holds do not repeat announcements')

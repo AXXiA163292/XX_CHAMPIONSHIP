@@ -19,7 +19,8 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false,round=''){
  if(!files.replay?.data||!files.replay?.configuration)throw Error('Missing recorded gameplay data')
  entry.status='Preparing player'
  host.replaceChildren()
- player=await runtime.mountWatchPreview(host,files,{controls:false,settings:false,maxPixelRatio:1,locale:'en',tapIndicators:{size:1.3,opacity:0.9},overrideReplayOptions:false})
+ files.runtime={...files.runtime,options:{'Skill Effect':0,'Fever Effect':2,'Forced Fever Chance':0,'Custom Score Indicator':0,'Custom Tag':0,'#EFFECT':0,'#EFFECT_AUTO':0}}
+ player=await runtime.mountWatchPreview(host,files,{controls:false,settings:false,bgmVolume:0,sfxVolume:0,maxPixelRatio:1,locale:'en',tapIndicators:{size:1.3,opacity:0.9},overrideReplayOptions:true,rememberReplayOverride:false})
  if(livePlayers.get(key)!==entry){player.dispose();return}
  if(!player.isReplay)throw Error('Recorded gameplay unavailable')
  entry.player=player
@@ -33,8 +34,8 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false,round=''){
 async function syncLiveReplay(key,timeline,source,musicVolume=0){
  const entry=livePlayers.get(key),player=entry?.player
  if(!player||entry.error)return
- const audible=typeof soundEnabled==='undefined'||soundEnabled||programRecording;const effects=!audible||source.muted||programStream&&!programReplayInputs.has(key)?0:source.volume
- if(player.sfxVolume!==effects)player.sfxVolume=effects
+ const audible=typeof soundEnabled==='undefined'||soundEnabled||programRecording;
+ if(player.sfxVolume!==0)player.sfxVolume=0
  if(player.bgmVolume!==(audible?musicVolume:0))player.bgmVolume=audible?musicVolume:0
  if(entry.busy)return
  const position=Math.max(0,Math.min(player.duration,(timeline.positionMs+(timeline.playing?Math.max(0,Date.now()+liveClockOffset-timeline.anchorMs):0)+source.offsetMs)/1000))
