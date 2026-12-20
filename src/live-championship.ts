@@ -26,12 +26,12 @@ export function championshipLiveRound(edition:ChampionshipEdition,stage:LiveStag
  const period=stage==='group'?selected!.period:stage==='lower'?(edition.periods.finals.lowerBracket??edition.periods.finals):edition.periods.finals
  const startsAt=test?Date.now():Date.parse(period.startsAt),endsAt=test?startsAt+3600000:Date.parse(period.endsAt)
  if(!Number.isFinite(startsAt)||!Number.isFinite(endsAt)||endsAt<startsAt)throw Error('Invalid period')
- const charts=liveCharts(edition,stage,group),chart=charts[roundIndex]
+ const charts=liveCharts(edition,stage,group).filter(c=>c.url),chart=charts[roundIndex]
  if(!chart?.url)throw Error('Unknown round chart')
  const handles=test?testHandles:edition.participants.filter(p=>stage==='group'?p.groupId===group:p.finalsBracket===stage).map(p=>p.handle)
  const session=createLiveSession({edition:edition.code,stage,group:stage==='group'?group:undefined,test,public:!test&&(stage!=='group'||lastPublicGroup(edition)===group),handles,host,startsAt,round:(stage==='group'?'G':'F')+(roundIndex+1)})
  session.displayNames=Object.fromEntries(handles.map(handle=>[handle,edition.participants.find(p=>p.handle===handle)?.displayName||handle]))
- return {session,chart,endsAt,priorPoints:Object.fromEntries(handles.map(h=>[h,0]))}
+ return {session,chart,endsAt,roundCount:charts.length,priorPoints:Object.fromEntries(handles.map(h=>[h,0]))}
 }
 export function championshipLiveEvents(edition:ChampionshipEdition,host:string,actor?:string){
  if(!edition.active||/^U\d{2}$/i.test(edition.code))return []

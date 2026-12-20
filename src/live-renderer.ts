@@ -18,14 +18,14 @@ function mountLiveReplay(key,host,broadcastId,handle){
  const player=await runtime.mountWatchPreview(host,files,{controls:false,settings:false,maxPixelRatio:1,locale:'en',tapIndicators:{size:1.3,opacity:0.9},overrideReplayOptions:false})
  if(livePlayers.get(key)!==entry){player.dispose();return}
  if(!player.isReplay){player.dispose();throw Error('Recorded gameplay unavailable')}
- player.bgmVolume=0;player.sfxVolume=0;entry.player=player
+ player.bgmVolume=0;player.sfxVolume=0;entry.player=player;entry.files=files
  }catch(e){if(livePlayers.get(key)===entry)host.textContent='Replay unavailable'}
  })()
 }
 async function syncLiveReplay(key,timeline,source,musicVolume=0){
  const entry=livePlayers.get(key),player=entry?.player
  if(!player)return
- const effects=source.muted?0:source.volume
+ const effects=programStream?0:source.muted?0:source.volume
  if(player.sfxVolume!==effects)player.sfxVolume=effects
  if(player.bgmVolume!==musicVolume)player.bgmVolume=musicVolume
  if(entry.busy)return

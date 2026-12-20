@@ -3,8 +3,9 @@ import {attachRoundReplay,type RoundReplay} from './live-replays.ts'
 import {canWatchLive,registerLiveSource,unregisterLiveSource,requestReplayMode,type LiveSession} from './live-session.ts'
 import {applyStudioAction,positionAt,updateTimeline,type StudioAction,type LiveTimeline} from './live-timeline.ts'
 export type LiveResult={handle:string;pp:number;perfect:number;great:number;good:number;bad:number;miss:number;combo:number;grade:string}
-export type BroadcastState={officialResults?:LiveResult[];session:LiveSession;timeline:LiveTimeline;revision:number;replays?:Record<string,RoundReplay>;roundChart?:ChampionshipChart;roundEndsAt?:number;sceneStartedAt?:number;priorPoints?:Record<string,number>}
-export type BroadcastCommand={type:'studio';action:StudioAction;officialResults?:LiveResult[]}|{type:'replay'}|{type:'media-published';sourceId:string;sessionId:string;tracks:string[]}|{type:'capture';id:string;kind:'screen'|'handcam'}|{type:'disconnect-capture';id:string}|{type:'playback';playing?:boolean;positionMs?:number}|{type:'duration';durationMs:number}|{type:'advance';officialResults?:LiveResult[]}|{type:'next-round';next:BroadcastState}
+export type ProgramMedia={sessionId:string;tracks:string[]}
+export type BroadcastState={programMedia?:ProgramMedia;roundCount?:number;officialResults?:LiveResult[];session:LiveSession;timeline:LiveTimeline;revision:number;replays?:Record<string,RoundReplay>;roundChart?:ChampionshipChart;roundEndsAt?:number;sceneStartedAt?:number;priorPoints?:Record<string,number>}
+export type BroadcastCommand={type:'program-published';media:ProgramMedia}|{type:'program-stopped'}|{type:'studio';action:StudioAction;officialResults?:LiveResult[]}|{type:'replay'}|{type:'media-published';sourceId:string;sessionId:string;tracks:string[]}|{type:'capture';id:string;kind:'screen'|'handcam'}|{type:'disconnect-capture';id:string}|{type:'playback';playing?:boolean;positionMs?:number}|{type:'duration';durationMs:number}|{type:'advance';officialResults?:LiveResult[]}|{type:'next-round';next:BroadcastState}
 export interface BroadcastStorage {
  get<T>(key:string):Promise<T|undefined>
  put<T>(key:string,value:T):Promise<void>
@@ -36,13 +37,19 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  let {session,timeline}=state
  if((command.type==='studio'||command.type==='advance')&&command.officialResults)session={...session,replayExcluded:command.officialResults.filter(r=>r.grade==='X').map(r=>r.handle)}
  switch(command.type){
+ case 'program-published':
+ case 'program-stopped': {
+ if(actor!==session.host)throw Error('Host only')
+ const next={...state,programMedia:command.type==='program-published'?command.media:undefined,revision:revision+1}
+ await tx.put(key,next);return next
+ }
  case 'studio':session=applyStudioAction(session,actor,command.action);break
  case 'next-round': {
  if(actor!==session.host||!['results','standings','intermission'].includes(session.scene))throw Error('Round not finished')
  const next=command.next
  if(next.session.edition!==session.edition||next.session.stage!==session.stage||next.session.group!==session.group||next.session.host!==session.host||next.session.test!==session.test)throw Error('Invalid next round')
  const priorPoints=Object.fromEntries(session.handles.map(h=>[h,(state.priorPoints?.[h]??0)+(roundResults(state).find(r=>r.handle===h)?.pp??0)]))
- const updated={...next,priorPoints,revision:revision+1,session:{...next.session,automatic:session.automatic,musicVolume:session.musicVolume,mode:session.mode}}
+ const updated={...next,programMedia:state.programMedia,priorPoints,revision:revision+1,session:{...next.session,automatic:session.automatic,musicVolume:session.musicVolume,bufferMs:session.bufferMs,mode:session.mode,...(session.mode==='live'?{sources:session.sources,slots:session.slots}:{})}}
  await tx.put(key,updated);return updated
  }
  case 'duration':

@@ -147,3 +147,26 @@ XX! Championship is built for the Sonolus and Project SEKAI community.
 Join the Discord to follow announcements, participate in events, share results, and connect with other players.
 
 https://discord.gg/9zgRFWaeU
+## XX! Live
+
+Open Championship → Live for spectator access, or Live Studio as handle 163292.
+Official sessions use stable IDs and the assigned edition/group or bracket. Test
+sessions use separate IDs and never change official results. A participant can
+request replay mode before the current round goes on air. Replay collection
+requires the matching public leaderboard attempt and snapshots replay data in R2.
+
+For live media, create a Cloudflare Realtime SFU application and configure Worker
+secrets `REALTIME_APP_ID` and `REALTIME_APP_SECRET` (never commit these). In Studio,
+choose 720p or 1080p, arrange up to six sources, then Start broadcast. All
+spectators receive the single composed output. Record full broadcast saves the
+same composition plus the audio mix locally; stop the recording to finalize it,
+then download it. In Android the system file picker saves the recording.
+
+Android native screen capture uses MediaProjection and publishes 720p30 video
+with a foreground notification. It does not publish internal game audio yet.
+Handcams can send microphone audio. Replay program output mixes one shared song
+track but not individual Watch-engine sound effects. iOS browser users can use
+handcam or replays; system screen capture requires a signed native iOS extension.
+Test actual mobile devices, WebRTC connections, canvas replay rendering, and
+recording before an official event. Receiver buffers and per-source offsets help
+align live streams but cannot guarantee frame-perfect gameplay synchronization.
