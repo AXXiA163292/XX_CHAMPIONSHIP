@@ -1323,36 +1323,45 @@ async function readPersonalAccount(env:WorkerEnv,handle:string):Promise<Personal
     const object=await env.COMMUNITY_BUCKET?.get('personal/'+handle+'/profile.json')
     return object?await object.json<PersonalAccount>():{}
 }
+// Keep only completed catalog lookups. Catalog ETags invalidate cached constants immediately.
+let personalRatingCache:{key:string;lookup:ReturnType<typeof ratingIndex>;customAvailable:boolean}|undefined
+async function personalRatingLookup(env:WorkerEnv,url:URL){
+    const bucket=env.SONOLUS_ASSETS_BUCKET!
+    const versions=await Promise.all(['songs/official-v1.bin','songs/custom-v1.bin'].map(key=>bucket.head(key)))
+    const key=versions.every(Boolean)?JSON.stringify(versions.map(object=>object!.etag)):''
+    if(key&&personalRatingCache?.key===key)return personalRatingCache
+    const catalogs=await Promise.all([false,true].map(async custom=>{
+        const query=new URL('/api/songs',url.origin);query.searchParams.set('kind',custom?'custom':'official')
+        if(!custom){const latest=await snapshot(bucket,0,false);if(latest)return latest.json<Record<string,unknown>[]>()}
+        const released=await releasedScoreCharts(env,custom)
+        const response=await songRoute(query,bucket,chart=>released.has(chart.slice(0,3).toUpperCase()))
+        if(!response.ok)throw Error('Score catalog temporarily unavailable ('+response.status+')')
+        return response.json<Record<string,unknown>[]>()
+    }))
+    const value={key,lookup:ratingIndex(catalogs[0],catalogs[1]),customAvailable:catalogs[1].length>0}
+    if(key)personalRatingCache=value
+    return value
+}
+
 async function scorePage(env:WorkerEnv,url:URL,bucket:R2Bucket,prefix:string,publicView:boolean){
-        const page=await bucket.list({prefix,limit:publicView?24:100,cursor:url.searchParams.get('cursor')||undefined})
+        // Scores may include large replay JSON. Keep page I/O and peak parse memory bounded.
+        const page=await bucket.list({prefix,limit:16,cursor:url.searchParams.get('cursor')||undefined})
         const scores:(Record<string,unknown>|null)[]=[]
-        for(let i=0;i<page.objects.length;i+=4){
-            scores.push(...await Promise.all(page.objects.slice(i,i+4).map(async o=>{
-                const obj=await bucket.get(o.key)
-                if(!obj)return null
-                const score=await obj.json<Record<string,unknown>>()
-                score.hasUploadedReplay=Boolean(score.uploadedReplay)
-                delete score.uploadedReplay
-                return score
-            })))
+        for(const entry of page.objects){
+            const obj=await bucket.get(entry.key)
+            if(!obj)continue
+            const score=await obj.json<Record<string,unknown>>()
+            score.hasUploadedReplay=Boolean(score.uploadedReplay||score.hasUploadedReplay)
+            delete score.uploadedReplay
+            scores.push(score)
         }
         if(env.SONOLUS_ASSETS_BUCKET&&scores.some(Boolean)){
             try{
-                const catalogs=await Promise.all([false,true].map(async custom=>{
-                    const query=new URL('/api/songs',url.origin);query.searchParams.set('kind',custom?'custom':'official')
-                    if(!custom){
-                        const latest=await snapshot(env.SONOLUS_ASSETS_BUCKET!,0,false)
-                        if(latest)return latest.json<Record<string,unknown>[]>()
-                    }
-                    const released=await releasedScoreCharts(env,custom)
-                    const response=await songRoute(query,env.SONOLUS_ASSETS_BUCKET!,chart=>released.has(chart.slice(0,3).toUpperCase()))
-                    return response.ok?await response.json<Record<string,unknown>[]>():[]
-                }))
-                const lookup=ratingIndex(catalogs[0],catalogs[1])
+                const {lookup,customAvailable}=await personalRatingLookup(env,url)
                 for(const score of scores){
                     if(!score)continue
                     const item=lookup(score.chart,score.difficulty),song=item?.song,d=item?.d
-                    if(String(score.chart).startsWith('custom:')&&catalogs[1].length&&(!song||!d||Number(song[d+'TotalNoteCount'])!==Number(score.noteCount)||Boolean(score.chartUrl)&&normalizedLink(score.chartUrl)!==normalizedLink(song[d+'LevelLink'])||!/^https:\/\/untitledcharts\.com\/(?:sonolus\/)?levels\//i.test(String(song[d+'LevelLink']||'')))){score.invalidChart=true;continue}
+                    if(String(score.chart).startsWith('custom:')&&customAvailable&&(!song||!d||Number(song[d+'TotalNoteCount'])!==Number(score.noteCount)||Boolean(score.chartUrl)&&normalizedLink(score.chartUrl)!==normalizedLink(song[d+'LevelLink'])||!/^https:\/\/untitledcharts\.com\/(?:sonolus\/)?levels\//i.test(String(song[d+'LevelLink']||'')))){score.invalidChart=true;continue}
                     if(!item||!song||!d)continue
                     const rating=item.rating
                     if(!Number.isFinite(rating)||rating<=0||rating>60)continue

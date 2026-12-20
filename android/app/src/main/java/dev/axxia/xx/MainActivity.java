@@ -57,12 +57,18 @@ public class MainActivity extends Activity {
    @Override public void onPermissionRequest(PermissionRequest r){runOnUiThread(()->{if(!trustedCapture(r)||livePermission!=null){r.deny();return;}livePermission=r;java.util.ArrayList<String> missing=new java.util.ArrayList<>();for(String resource:r.getResources()){String permission=PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)?android.Manifest.permission.CAMERA:PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)?android.Manifest.permission.RECORD_AUDIO:null;if(permission!=null&&checkSelfPermission(permission)!=android.content.pm.PackageManager.PERMISSION_GRANTED)missing.add(permission);}if(missing.isEmpty())grantLivePermission();else requestPermissions(missing.toArray(new String[0]),LIVE_PERMISSION);});}
    @Override public void onPermissionRequestCanceled(PermissionRequest r){if(livePermission==r)livePermission=null;}
    @Override public boolean onShowFileChooser(WebView view,ValueCallback<Uri[]> callback,FileChooserParams params){
-    if(fileCallback!=null)fileCallback.onReceiveValue(null);
+    // A second picker must not replace the callback for an activity already open.
+    if(fileCallback!=null){callback.onReceiveValue(null);return true;}
     fileCallback=callback;
-    Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+    String mime="*/*";
     String[] types=params.getAcceptTypes();
-    if(types!=null&&types.length==1&&types[0].startsWith("image/"))intent.setType(types[0]);
-    try{startActivityForResult(intent,PICK_FILE);}catch(Exception e){fileCallback=null;callback.onReceiveValue(null);}
+    if(types!=null&&types.length==1&&types[0]!=null&&types[0].startsWith("image/"))mime=types[0];
+    Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    try{startActivityForResult(intent,PICK_FILE);}catch(android.content.ActivityNotFoundException e){
+     // Some Android devices ship only a GET_CONTENT provider.
+     try{startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),PICK_FILE);}
+     catch(Exception ignored){fileCallback=null;callback.onReceiveValue(null);}
+    }catch(Exception e){fileCallback=null;callback.onReceiveValue(null);}
     return true;
    }
   });
@@ -82,6 +88,7 @@ public class MainActivity extends Activity {
   if(request!=PICK_FILE||fileCallback==null)return;
   ValueCallback<Uri[]> callback=fileCallback;fileCallback=null;
   Uri uri=result==RESULT_OK&&data!=null?data.getData():null;
+  if(uri==null&&result==RESULT_OK&&data!=null&&data.getClipData()!=null&&data.getClipData().getItemCount()>0)uri=data.getClipData().getItemAt(0).getUri();
   callback.onReceiveValue(uri!=null&&"content".equals(uri.getScheme())?new Uri[]{uri}:null);
  }
  private void applyBarColor(int color){
