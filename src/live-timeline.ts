@@ -21,7 +21,7 @@ function volume(n:number){if(!Number.isFinite(n)||n<0||n>1)throw Error('Invalid 
 export function applyStudioAction(s:LiveSession,actor:string,a:StudioAction):LiveSession {
  if(actor!==s.host)throw Error('Host only')
  switch(a.type){case 'buffer':if(!Number.isFinite(a.milliseconds)||a.milliseconds<0||a.milliseconds>4000)throw Error('Invalid buffer');return {...s,bufferMs:a.milliseconds};
- case 'scene': if(a.scene==='gameplay'&&s.mode==='replay'&&(!s.handles.length||!s.handles.every(h=>s.sources.some(x=>x.handle===h&&x.kind==='replay'))))throw Error('Waiting for replays');return {...s,scene:a.scene}
+ case 'scene': if(a.scene==='gameplay'&&s.mode==='replay'&&(!s.handles.length||!s.handles.every(h=>s.replayExcluded?.includes(h)||s.sources.some(x=>x.handle===h&&x.kind==='replay'))))throw Error('Waiting for replays');return {...s,scene:a.scene}
  case 'slots':return selectLiveSlots(s,a.ids)
  case 'music':return {...s,musicVolume:volume(a.volume)}
  case 'automatic':return {...s,automatic:a.enabled}

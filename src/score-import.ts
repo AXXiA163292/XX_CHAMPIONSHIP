@@ -182,7 +182,7 @@ function unchLevelEndpoint(value:unknown){
     }catch{return null}
 }
 
-async function limitedBytes(stream:ReadableStream<Uint8Array>,limit:number){
+export async function limitedBytes(stream:ReadableStream<Uint8Array>,limit:number){
     const reader=stream.getReader(),chunks:Uint8Array[]=[];let size=0
     try{
         while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>limit)throw Error('Replay is too large.');chunks.push(value)}
@@ -195,7 +195,9 @@ async function limitedBytes(stream:ReadableStream<Uint8Array>,limit:number){
 async function replayPayload(url:URL){
     const response=await chartFetch(url)
     if(!response?.body)throw Error('Replay data unavailable.')
-    let bytes=await limitedBytes(response.body,16*1024*1024)
+    return decodeReplayPayload(await limitedBytes(response.body,16*1024*1024))
+}
+export async function decodeReplayPayload(bytes:Uint8Array){
     if(bytes[0]===31&&bytes[1]===139)bytes=await limitedBytes(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip')),32*1024*1024)
     return JSON.parse(new TextDecoder().decode(bytes)) as Record<string,unknown>
 }

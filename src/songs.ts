@@ -138,7 +138,7 @@ type WatchItem = Record<string,unknown> & {
     useDefault?:boolean
     item?:WatchItem
 }
-const watchFields=['watch','configuration','rom','level','bgm','skinData','skinTexture','particleData','particleTexture','effectData','effectAudio','backgroundImage','backgroundData','backgroundConfiguration'] as const
+export const watchFields=['watch','configuration','rom','level','bgm','skinData','skinTexture','particleData','particleTexture','effectData','effectAudio','backgroundImage','backgroundData','backgroundConfiguration'] as const
 type WatchField=typeof watchFields[number]
 type WatchFiles=Partial<Record<WatchField,string>>&{assetProfile?:string}
 // Fixed provider-listed asset pairs. Never accept arbitrary resource URLs from clients.
@@ -256,7 +256,7 @@ async function serveWatch(song:Fields,d:string,custom:boolean,url:URL,field:stri
     return new Response(response.body,{headers:{'Content-Type':'application/octet-stream','X-Content-Type-Options':'nosniff','Cache-Control':custom?'no-store':'public,max-age=600'}})
 }
 
-type ReplayFiles=WatchFiles&{replayData:string,replayConfiguration?:string}
+export type ReplayFiles=WatchFiles&{replayData:string,replayConfiguration?:string}
 export function replayEndpoint(value:unknown){
     try{
         const u=new URL(String(value))
@@ -265,10 +265,10 @@ export function replayEndpoint(value:unknown){
         u.search='';u.hash='';return u
     }catch{return null}
 }
-async function resolveReplay(endpoint:URL,origin:string):Promise<ReplayFiles|null>{
+export async function resolveReplay(endpoint:URL,origin:string,fresh=false):Promise<ReplayFiles|null>{
     const key=new Request(origin+'/api/internal/replay-manifest?url='+encodeURIComponent(endpoint.href))
     try{
-        const cached=await caches.default.match(key)
+        const cached=fresh?undefined:await caches.default.match(key)
         if(cached)return await cached.json<ReplayFiles>()
         const response=await chartFetch(endpoint)
         if(!response)return null

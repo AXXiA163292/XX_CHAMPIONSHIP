@@ -2,8 +2,9 @@ import type {ChampionshipChart} from './championship.ts'
 import {attachRoundReplay,type RoundReplay} from './live-replays.ts'
 import {canWatchLive,registerLiveSource,unregisterLiveSource,requestReplayMode,type LiveSession} from './live-session.ts'
 import {applyStudioAction,positionAt,updateTimeline,type StudioAction,type LiveTimeline} from './live-timeline.ts'
-export type BroadcastState={session:LiveSession;timeline:LiveTimeline;revision:number;replays?:Record<string,RoundReplay>;roundChart?:ChampionshipChart;roundEndsAt?:number;sceneStartedAt?:number;priorPoints?:Record<string,number>}
-export type BroadcastCommand={type:'studio';action:StudioAction}|{type:'replay'}|{type:'media-published';sourceId:string;sessionId:string;tracks:string[]}|{type:'capture';id:string;kind:'screen'|'handcam'}|{type:'disconnect-capture';id:string}|{type:'playback';playing?:boolean;positionMs?:number}|{type:'duration';durationMs:number}|{type:'advance'}|{type:'next-round';next:BroadcastState}
+export type LiveResult={handle:string;pp:number;perfect:number;great:number;good:number;bad:number;miss:number;combo:number;grade:string}
+export type BroadcastState={officialResults?:LiveResult[];session:LiveSession;timeline:LiveTimeline;revision:number;replays?:Record<string,RoundReplay>;roundChart?:ChampionshipChart;roundEndsAt?:number;sceneStartedAt?:number;priorPoints?:Record<string,number>}
+export type BroadcastCommand={type:'studio';action:StudioAction;officialResults?:LiveResult[]}|{type:'replay'}|{type:'media-published';sourceId:string;sessionId:string;tracks:string[]}|{type:'capture';id:string;kind:'screen'|'handcam'}|{type:'disconnect-capture';id:string}|{type:'playback';playing?:boolean;positionMs?:number}|{type:'duration';durationMs:number}|{type:'advance';officialResults?:LiveResult[]}|{type:'next-round';next:BroadcastState}
 export interface BroadcastStorage {
  get<T>(key:string):Promise<T|undefined>
  put<T>(key:string,value:T):Promise<void>
@@ -33,13 +34,14 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  if(!state||!canWatchLive(state.session,actor))throw Error('Not eligible')
  if(state.revision!==revision)throw Error('Broadcast changed; refresh state')
  let {session,timeline}=state
+ if((command.type==='studio'||command.type==='advance')&&command.officialResults)session={...session,replayExcluded:command.officialResults.filter(r=>r.grade==='X').map(r=>r.handle)}
  switch(command.type){
  case 'studio':session=applyStudioAction(session,actor,command.action);break
  case 'next-round': {
  if(actor!==session.host||!['results','standings','intermission'].includes(session.scene))throw Error('Round not finished')
  const next=command.next
  if(next.session.edition!==session.edition||next.session.stage!==session.stage||next.session.group!==session.group||next.session.host!==session.host||next.session.test!==session.test)throw Error('Invalid next round')
- const priorPoints=Object.fromEntries(session.handles.map(h=>[h,(state.priorPoints?.[h]??0)+(state.replays?.[h]?.score.pp??0)]))
+ const priorPoints=Object.fromEntries(session.handles.map(h=>[h,(state.priorPoints?.[h]??0)+(roundResults(state).find(r=>r.handle===h)?.pp??0)]))
  const updated={...next,priorPoints,revision:revision+1,session:{...next.session,automatic:session.automatic,musicVolume:session.musicVolume,mode:session.mode}}
  await tx.put(key,updated);return updated
  }
@@ -49,7 +51,7 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  case 'advance': {
  if(actor!==session.host||!session.automatic||session.mode!=='replay')throw Error('Automatic replay advance unavailable')
  const elapsed=now-(state.sceneStartedAt??now)
- if(session.scene==='new-music'&&elapsed>=15000&&session.slots.length){session=applyStudioAction(session,actor,{type:'scene',scene:'gameplay'});timeline=updateTimeline(timeline,now,{playing:true,positionMs:0})}
+ if(session.scene==='new-music'&&elapsed>=15000&&session.slots.length){session=applyStudioAction(session,actor,{type:'scene',scene:'gameplay'});timeline=updateTimeline(timeline,now+3000,{playing:true,positionMs:0})}
  else if(session.scene==='gameplay'&&timeline.playing&&positionAt(timeline,now)>=timeline.durationMs)session=applyStudioAction(session,actor,{type:'scene',scene:'results'})
  else if(session.scene==='results'&&elapsed>=15000)session=applyStudioAction(session,actor,{type:'scene',scene:'standings'})
  else if(session.scene==='standings'&&elapsed>=15000)session=applyStudioAction(session,actor,{type:'scene',scene:'intermission'})
@@ -67,12 +69,13 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  case 'playback':
  if(actor!==session.host)throw Error('Host only')
  if(session.scene!=='gameplay'||session.mode!=='replay')throw Error('Replay gameplay not active')
- timeline=updateTimeline(timeline,now,command);break
+ timeline=updateTimeline(timeline,command.playing&&!timeline.playing?now+3000:now,command);break
  default:throw Error('Unknown command')
  }
  if(session.scene==='gameplay'&&state.session.scene!=='gameplay'&&session.mode==='replay'&&!timeline.playing)timeline=updateTimeline(timeline,now,{positionMs:0,playing:false})
  if(session.scene!=='gameplay'&&timeline.playing)timeline=updateTimeline(timeline,now,{playing:false})
- const next={...state,session,timeline,sceneStartedAt:session.scene===state.session.scene?state.sceneStartedAt:now,revision:revision+1}
+ const officialResults=(command.type==='studio'||command.type==='advance')?command.officialResults??state.officialResults:state.officialResults
+ const next={...state,officialResults,session,timeline,sceneStartedAt:session.scene===state.session.scene?state.sceneStartedAt:now,revision:revision+1}
  await tx.put(key,next)
  return next
  })
@@ -90,9 +93,12 @@ export async function persistRoundReplay(storage:BroadcastStorage,actor:string,r
  })
 }
 
+function roundResults(state:BroadcastState):LiveResult[]{
+ return state.officialResults??Object.values(state.replays??{}).map(({handle,score})=>({handle,pp:score.pp,perfect:Number(score.perfect),great:Number(score.great),good:Number(score.good),bad:Number(score.bad??0),miss:Number(score.miss),combo:Number(score.combo),grade:String(score.grade)}))
+}
 export function broadcastResults(state:BroadcastState){
  if(!['results','standings','intermission'].includes(state.session.scene))return []
- return Object.values(state.replays??{}).map(({handle,score})=>({handle,pp:score.pp,perfect:score.perfect,great:score.great,good:score.good,bad:score.bad,miss:score.miss,combo:score.combo,grade:score.grade})).sort((a,b)=>b.pp-a.pp||Number(b.perfect)-Number(a.perfect)||Number(b.combo)-Number(a.combo))
+ return [...roundResults(state)].sort((a,b)=>b.pp-a.pp||b.perfect-a.perfect||b.combo-a.combo)
 }
 
 export function broadcastMusic(state:BroadcastState){
@@ -103,5 +109,5 @@ export function broadcastMusic(state:BroadcastState){
 
 export function broadcastStandings(state:BroadcastState){
  if(!['standings','intermission'].includes(state.session.scene))return []
- return state.session.handles.map(handle=>({handle,pp:(state.priorPoints?.[handle]??0)+(state.replays?.[handle]?.score.pp??0)})).sort((a,b)=>b.pp-a.pp||a.handle.localeCompare(b.handle))
+ return state.session.handles.map(handle=>({handle,pp:(state.priorPoints?.[handle]??0)+(roundResults(state).find(r=>r.handle===handle)?.pp??0)})).sort((a,b)=>b.pp-a.pp||a.handle.localeCompare(b.handle))
 }

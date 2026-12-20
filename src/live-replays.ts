@@ -2,7 +2,7 @@ import type {scanUnchScore} from './score-import.ts'
 import type {LiveSession,LiveSource} from './live-session.ts'
 type Song=Parameters<typeof scanUnchScore>[0]
 type Score=NonNullable<Awaited<ReturnType<typeof scanUnchScore>>['score']>
-export type RoundReplay={handle:string;score:Score}
+export type RoundReplay={handle:string;score:Score;snapshotKey?:string}
 export type ReplayProgress={handle:string;nextPage:number|null;status:'ready'|'missing'|'searching'|'unsupported'|'outside-round';replay?:RoundReplay}
 export async function collectRoundReplay(s:LiveSession,song:Song,difficulty:string,handle:string,opensAt:number,closesAt:number,page=0,assignedRating?:number):Promise<ReplayProgress>{
  if(s.mode!=='replay'||!s.handles.includes(handle))throw Error('Not eligible')

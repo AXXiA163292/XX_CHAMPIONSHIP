@@ -32,9 +32,10 @@ async function syncLiveReplay(key,timeline,source,musicVolume=0){
  const position=Math.max(0,Math.min(player.duration,(timeline.positionMs+(timeline.playing?Math.max(0,Date.now()+liveClockOffset-timeline.anchorMs):0)+source.offsetMs)/1000))
  entry.busy=true
  try{
- if(!timeline.playing||position>=player.duration)player.pause()
+ const active=timeline.playing&&Date.now()+liveClockOffset>=timeline.anchorMs
+ if(!active||position>=player.duration)player.pause()
  if(Math.abs(player.currentTime-position)>.25)await player.seek(position)
- if(timeline.playing&&position<player.duration&&player.paused)await player.play()
+ if(active&&position<player.duration&&player.paused)await player.play()
  }catch(e){console.warn('Live replay synchronization',e)}finally{entry.busy=false}
 }
 `
