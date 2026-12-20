@@ -19,7 +19,7 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false){
  if(!files.replay?.data||!files.replay?.configuration)throw Error('Missing recorded gameplay data')
  entry.status='Preparing player'
  host.replaceChildren()
- player=await runtime.mountWatchPreview(host,files,{controls:false,settings:false,renderer:'canvas2d',maxPixelRatio:1,locale:'en',tapIndicators:{size:1.3,opacity:0.9},overrideReplayOptions:false})
+ player=await runtime.mountWatchPreview(host,files,{controls:false,settings:false,maxPixelRatio:1,locale:'en',tapIndicators:{size:1.3,opacity:0.9},overrideReplayOptions:false})
  if(livePlayers.get(key)!==entry){player.dispose();return}
  if(!player.isReplay)throw Error('Recorded gameplay unavailable')
  entry.player=player
@@ -42,7 +42,11 @@ async function syncLiveReplay(key,timeline,source,musicVolume=0){
  try{
  const active=timeline.playing&&Date.now()+liveClockOffset>=timeline.anchorMs
  if(!active||position>=player.duration)player.pause()
- if(Math.abs(player.currentTime-position)>.25)await player.seek(position)
+ const drift=Math.abs(player.currentTime-position)
+ const discontinuity=entry.lastAnchor!==timeline.anchorMs||entry.lastPosition!==timeline.positionMs||entry.lastOffset!==source.offsetMs||entry.lastPlaying!==timeline.playing
+ entry.lastAnchor=timeline.anchorMs;entry.lastPosition=timeline.positionMs;entry.lastOffset=source.offsetMs;entry.lastPlaying=timeline.playing
+ const now=performance.now()
+ if(drift>(active&&!discontinuity ? .75 : .08)&&(discontinuity||!active||now-(entry.lastSeek||-Infinity)>2000)){entry.lastSeek=now;await player.seek(position)}
  if(active&&position<player.duration&&player.paused)await player.play()
  }catch(e){entry.error=e.message||'Replay playback failed';console.warn('Live replay synchronization',e)}finally{entry.busy=false}
 }
