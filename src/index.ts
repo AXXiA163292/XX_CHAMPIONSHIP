@@ -1,3 +1,10 @@
+import {snapshotLiveReplay,serveLiveReplay} from './live-replay-snapshot.ts'
+import {LiveSFU,realtimeConfigured,type SessionDescription,type LocalTrack} from './live-sfu.ts'
+import {collectRoundReplay} from './live-replays.ts'
+import {livePage} from './live-page.ts'
+import {championshipLiveRound,championshipLiveEvents,officialLiveId,officialRoundPlays,matchesOfficialReplay} from './live-championship.ts'
+import {broadcastStandings,broadcastMusic,broadcastResults,initialBroadcast,type BroadcastState,type BroadcastCommand} from './live-state.ts'
+import type {LiveStage} from './live-session.ts'
 import {chartRating,ratingIndex} from './chart-ratings.ts'
 import { readRatingComparison, listRatingComparisonUsers } from './rating-comparison.ts'
 import { recoverFavoriteRanks } from './favorite-ranking.ts'
@@ -41,6 +48,8 @@ import { readUserDirectory, writeUserDirectory, normalizeUserDirectory } from '.
 import { CHAMPIONSHIP_SPREADSHEET_ID, googleSheetsRequest } from './google-sheets.ts'
 import { calculatePP } from './pp.ts'
 type WorkerEnv = Env & {
+    REALTIME_APP_ID?:string
+    REALTIME_APP_SECRET?:string
     DISCORD_CLIENT_ID?: string
     DISCORD_CLIENT_SECRET?: string
     DISCORD_GUILD_ID?: string
@@ -1902,6 +1911,163 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         if (path === '/api/admin/registered-users' && req.method === 'PUT') {
             if (!(await isWebsiteAdmin(req, env))) return message(403, 'Administrator only.')
             return message(410, 'Manage users from the user directory. Only users with a Discord ID are included in Rankma.')
+        }
+
+        if(path==='/live'&&req.method==='GET'){
+            const studio=(await isWebsiteAdmin(req,env))&&url.searchParams.get('studio')==='1'
+            return new Response(livePage(studio),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}})
+        }
+
+        if (path === '/api/live/events' && req.method === 'GET') {
+            const user=await discordWebsiteSession(req,env)
+            const actor=user?.handle??(await sessionOf(req,env))?.user.handle
+            const events=(await readChampionshipStore(env)).editions.flatMap(ed=>championshipLiveEvents(ed,TOURNAMENT_HOST_HANDLE,actor))
+            return json({events,serverTime:Date.now()})
+        }
+
+        if (path === '/api/live/state') {
+            const id=url.searchParams.get('id')||''
+            if(!/^[a-zA-Z0-9_-]{1,100}$/.test(id))return message(400,'Invalid broadcast ID.')
+            const websiteUser=await discordWebsiteSession(req,env)
+            if(!['GET','HEAD'].includes(req.method)&&websiteUser&&req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
+            const actor=websiteUser?.handle??(await sessionOf(req,env))?.user.handle
+            const stub=env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('live:'+id))
+            if(req.method==='POST'&&url.searchParams.has('media')){
+                if(!realtimeConfigured(env))return message(503,'Media relay not configured.')
+                const state=await stub.liveRead(actor) as unknown as BroadcastState|null
+                if(!state||state.session.mode!=='live')return message(404,'Live media unavailable.')
+                try{
+                    const b=await req.json<{action:string;sourceId?:string;token?:string;description?:SessionDescription;tracks?:LocalTrack[];sourceIds?:string[]}>()
+                    const relay=new LiveSFU(env),secret=env.REALTIME_APP_SECRET!
+                    const source=state.session.sources.find(x=>x.id===b.sourceId&&x.handle===actor&&x.kind!=='replay')
+                    if(b.action==='create'){
+                        if(b.sourceId&&!source)return message(403,'Capture unavailable.')
+                        if(!b.sourceId&&state.session.scene!=='gameplay'&&actor!==state.session.host)return message(403,'Broadcast not active.')
+                        const result=await relay.createSession()
+                        if(!result.sessionId)throw Error('Missing media session')
+                        const token=await signToken(secret,{exp:Date.now()+3600000,id,round:state.session.round,actor:actor??'',sourceId:source?.id??'',sessionId:result.sessionId})
+                        return json({sessionId:result.sessionId,token})
+                    }
+                    const t=await verifyToken<{exp:number;id:string;round:string;actor:string;sourceId:string;sessionId:string}>(secret,b.token??'')
+                    if(!t||t.id!==id||t.round!==state.session.round||t.actor!==(actor??''))return message(403,'Invalid media session.')
+                    if(t.sourceId&&!state.session.sources.some(x=>x.id===t.sourceId&&x.handle===actor))return message(403,'Capture replaced.')
+                    if(b.action==='publish'&&t.sourceId&&actor&&b.description&&b.tracks){
+                        if(b.tracks.some(x=>!/^[-a-zA-Z0-9_]{1,80}$/.test(x.trackName)))return message(400,'Invalid tracks.')
+                        const result=await relay.publish(t.sessionId,b.description,b.tracks)
+                        await stub.liveChange(actor,state.revision,{type:'media-published',sourceId:t.sourceId,sessionId:t.sessionId,tracks:b.tracks.map(x=>x.trackName)})
+                        return json(result)
+                    }
+                    if(b.action==='subscribe'&&!t.sourceId&&Array.isArray(b.sourceIds)){
+                        const sources=state.session.sources.filter(x=>b.sourceIds!.includes(x.id)&&state.session.slots.includes(x.id)&&x.media)
+                        if(!sources.length||state.session.scene!=='gameplay'&&actor!==state.session.host)return message(403,'No selected media.')
+                        return json(await relay.subscribe(t.sessionId,sources.flatMap(x=>x.media!.tracks.map(trackName=>({location:'remote' as const,sessionId:x.media!.sessionId,trackName})))))
+                    }
+                    if(b.action==='answer'&&b.description)return json(await relay.renegotiate(t.sessionId,b.description))
+                    return message(400,'Invalid media action.')
+                }catch{return message(409,'Media negotiation failed.')}
+            }
+            if(req.method==='GET'&&url.searchParams.has('replay')){
+                const state=await stub.liveRead(actor) as unknown as BroadcastState|null
+                const handle=url.searchParams.get('handle')||''
+                if(!state||!['gameplay','new-music'].includes(state.session.scene)||state.session.mode!=='replay'||!state.session.slots.includes('replay:'+handle))return message(404,'Replay unavailable.')
+                const replay=state.replays?.[handle]
+                if(!replay?.score.replayUrl)return message(404,'Replay unavailable.')
+                if(replay.snapshotKey&&env.COMMUNITY_BUCKET)return serveLiveReplay(env.COMMUNITY_BUCKET,replay.snapshotKey,url)
+                if(!state.session.test)return message(404,'Verified replay snapshot unavailable.')
+                return replayRoute(url,replay.score.replayUrl)
+            }
+            if(req.method==='GET'){
+                const state=await stub.liveRead(actor) as unknown as BroadcastState|null
+                if(!state)return message(404,'Broadcast unavailable.')
+                if(actor===state.session.host)return json({state:{...state,standings:broadcastStandings(state),music:broadcastMusic(state),results:broadcastResults(state)},serverTime:Date.now()})
+                const {roundChart,replays,priorPoints,officialResults,...visible}=state
+                return json({state:{...visible,standings:broadcastStandings(state),music:broadcastMusic(state),results:broadcastResults(state),session:{...visible.session,replayRequests:[],viewerEligible:!!actor&&state.session.handles.includes(actor)}},serverTime:Date.now()})
+            }
+            if(!actor)return message(401,'Sign in required.')
+            if(req.method==='POST'){
+                if(actor!==TOURNAMENT_HOST_HANDLE)return message(403,'Host only.')
+                try{
+                    const b=await req.json<{edition:string;stage:LiveStage;group:string;roundIndex:number;durationMs:number;test?:boolean;testHandles?:string[]}>()
+                    if(!['group','upper','lower'].includes(b.stage)||typeof b.group!=='string'||(b.testHandles!==undefined&&(!Array.isArray(b.testHandles)||b.testHandles.length>30||b.testHandles.some(h=>typeof h!=='string'||!/^\\d{1,20}$/.test(h)))))return message(400,'Invalid broadcast configuration.')
+                    const edition=(await readChampionshipStore(env)).editions.find(e=>e.code===b.edition)
+                    if(!edition)return message(404,'Edition unavailable.')
+                    const {session,chart,endsAt,priorPoints}=championshipLiveRound(edition,b.stage,b.group,b.roundIndex,actor,b.test===true,b.testHandles)
+                    if(session.test?!id.startsWith('test-'):id!==officialLiveId(edition.code,b.stage,b.group)||b.roundIndex!==0)return message(400,'Invalid broadcast ID or starting round.')
+                    const roundChart=await resolveChampionshipChartMetadata(chart)
+                    const state=await stub.liveInitialize({...initialBroadcast(session,b.durationMs,Date.now()),roundChart,roundEndsAt:endsAt,priorPoints},actor)
+                    return json({state,serverTime:Date.now()},201)
+                }catch{return message(400,'Unable to initialize broadcast.')}
+            }
+            if(req.method==='PUT'){
+                if(actor!==TOURNAMENT_HOST_HANDLE)return message(403,'Host only.')
+                try{
+                    const b=await req.json<{handle:string;page?:number}>()
+                    const state=await stub.liveRead(actor) as unknown as BroadcastState|null
+                    if(!state||!state.roundChart||state.roundEndsAt===undefined||state.session.mode!=='replay'||!state.session.handles.includes(b.handle)||state.session.scene==='gameplay')return message(400,'Replay collection unavailable.')
+                    const chart=state.roundChart
+                    const d=Object.keys(importDifficulties).find(k=>importDifficulties[k]===String(chart.difficulty).toUpperCase())
+                    if(!d)return message(400,'Unknown chart difficulty.')
+                    const rating=Number(chart.rating)
+                    if(!chart.url||!Number.isFinite(rating)||rating<=0||rating>60)return message(400,'Assigned championship chart metadata incomplete.')
+                    const song={id:chart.id,displayTitle:chart.title,jacketUrl:chart.jacketUrl,[d+'LevelLink']:chart.url,[d+'PlayLevel']:Math.floor(rating)}
+                    let official:import('./championship.ts').ChampionshipPlay|undefined
+                    if(!state.session.test){
+                        const edition=(await readChampionshipStore(env)).editions.find(e=>e.code===state.session.edition)
+                        const rows=edition?officialRoundPlays(edition,state.session,chart):[]
+                        official=rows.find(row=>row.handle===b.handle)
+                        if(!official)return json({progress:{handle:b.handle,nextPage:null,status:'waiting-for-round'},state,serverTime:Date.now()})
+                        if(official.grade==='X')return json({progress:{handle:b.handle,nextPage:null,status:'disqualified'},state,serverTime:Date.now()})
+                    }
+                    const progress=await collectRoundReplay(state.session,song,d,b.handle,state.session.startsAt,state.roundEndsAt+120000,b.page??0,rating)
+                    if(progress.replay){
+                        if(chart.noteCount&&progress.replay.score.noteCount!==chart.noteCount)return message(409,'Replay note count mismatch.')
+                        if(official&&!matchesOfficialReplay(official,progress.replay.score))return json({progress:{handle:b.handle,nextPage:null,status:'different-attempt'},state,serverTime:Date.now()})
+                        if(official)progress.replay.score.pp=official.points
+                        if(!env.COMMUNITY_BUCKET)return message(503,'Replay storage unavailable.')
+                        const snapshot=await snapshotLiveReplay(env.COMMUNITY_BUCKET,'live-replays/'+id+'/'+state.session.round+'/'+b.handle+'/'+crypto.randomUUID(),url.origin,progress.replay)
+                        const next=await stub.livePersistReplay(actor,state.revision,snapshot)
+                        return json({progress,state:next,serverTime:Date.now()})
+                    }
+                    return json({progress,state,serverTime:Date.now()})
+                }catch(error){console.warn('Live replay collection',error);return message(409,'Replay collection failed. Refresh and retry.')}
+            }
+            if(req.method==='PATCH'){
+                try{
+                    const b=await req.json<{revision:number;command:BroadcastCommand}>()
+                    if(!Number.isSafeInteger(b.revision)||!b.command)return message(400,'Invalid command.')
+                    if(!['replay','capture','disconnect-capture'].includes(b.command.type)&&actor!==TOURNAMENT_HOST_HANDLE)return message(403,'Host only.')
+                    if(b.command.type==='next-round'){
+                        const current=await stub.liveRead(actor) as unknown as BroadcastState|null
+                        if(!current)return message(404,'Broadcast unavailable.')
+                        const s=current.session
+                        const edition=(await readChampionshipStore(env)).editions.find(e=>e.code===s.edition)
+                        if(!edition)return message(404,'Edition unavailable.')
+                        const next=championshipLiveRound(edition,s.stage,s.group??'',Number(s.round.slice(1)),actor,s.test,s.handles)
+                        const now=Date.now()
+                        b.command.next={...initialBroadcast(next.session,current.timeline.durationMs,now),roundChart:await resolveChampionshipChartMetadata(next.chart),roundEndsAt:next.endsAt}
+                    }
+                    if(b.command.type==='studio'||b.command.type==='advance'){
+                        // Never accept result data supplied by a client.
+                        delete b.command.officialResults
+                        const current=await stub.liveRead(actor) as unknown as BroadcastState|null
+                        if(!current)return message(404,'Broadcast unavailable.')
+                        if(!current.session.test&&current.roundChart&&(b.command.type==='advance'||b.command.action.type==='scene')){
+                            const edition=(await readChampionshipStore(env)).editions.find(e=>e.code===current.session.edition)
+                            const rows=edition?officialRoundPlays(edition,current.session,current.roundChart):[]
+                            const scene=b.command.type==='studio'&&b.command.action.type==='scene'?b.command.action.scene:undefined
+                            const revealsResults=b.command.type==='advance'?current.session.scene==='gameplay': !!scene&&['results','standings','intermission'].includes(scene)
+                            const groupReveal=current.session.stage==='group'&&(b.command.type==='advance'||scene!=='countdown')
+                            if((revealsResults||groupReveal)&&(!rows.length||!current.session.handles.every(h=>rows.some(r=>r.handle===h))))return message(409,'Waiting for official round results.')
+                            if(rows.length)b.command.officialResults=rows.map(r=>({handle:r.handle,pp:r.grade==='X'?0:r.points,perfect:r.perfect,great:r.great,good:r.good,bad:0,miss:r.miss,combo:r.combo,grade:r.grade}))
+                        }
+                    }
+                    const state=await stub.liveChange(actor,b.revision,b.command) as unknown as BroadcastState
+                    if(actor===state.session.host)return json({state:{...state,standings:broadcastStandings(state),music:broadcastMusic(state),results:broadcastResults(state)},serverTime:Date.now()})
+                    const {roundChart,replays,priorPoints,officialResults,...visible}=state
+                    return json({state:{...visible,standings:broadcastStandings(state),music:broadcastMusic(state),results:broadcastResults(state),session:{...visible.session,replayRequests:[],viewerEligible:!!actor&&state.session.handles.includes(actor)}},serverTime:Date.now()})
+                }catch{return message(409,'Command rejected. Refresh broadcast state.')}
+            }
+            return message(405,'Method not allowed.')
         }
 
         if (path === '/api/championship/revision' && req.method === 'GET') {

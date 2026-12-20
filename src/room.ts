@@ -2581,7 +2581,7 @@ export class Room extends DurableObject<Env> {
                     Object.entries(state.results).map(([k, v]) => [k, sanitizeWireResult(v)]),
                 )
                 completedRound = this.makeRoundRecord(state.history)
-                if (state.round && state.championshipCode && isGroupTournament(state.settings,state.edition)) {
+                if (state.round && state.championshipCode && (isGroupTournament(state.settings,state.edition) || (state.settings.type === 'tournament' && !isUltimateTournament(state.settings,state.edition) && isFinalBracketSelector(state.settings.group)))) {
                     this.queueRound(state.championshipCode,state.round.state,completedRound)
                 }
                 if(state.round) await this.recordPersonalRound(state.round.state,completedRound).catch(error=>console.error('Personal score recording failed',error))

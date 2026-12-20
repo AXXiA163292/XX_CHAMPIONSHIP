@@ -182,7 +182,7 @@ function unchLevelEndpoint(value:unknown){
     }catch{return null}
 }
 
-async function limitedBytes(stream:ReadableStream<Uint8Array>,limit:number){
+export async function limitedBytes(stream:ReadableStream<Uint8Array>,limit:number){
     const reader=stream.getReader(),chunks:Uint8Array[]=[];let size=0
     try{
         while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>limit)throw Error('Replay is too large.');chunks.push(value)}
@@ -195,17 +195,19 @@ async function limitedBytes(stream:ReadableStream<Uint8Array>,limit:number){
 async function replayPayload(url:URL){
     const response=await chartFetch(url)
     if(!response?.body)throw Error('Replay data unavailable.')
-    let bytes=await limitedBytes(response.body,16*1024*1024)
+    return decodeReplayPayload(await limitedBytes(response.body,16*1024*1024))
+}
+export async function decodeReplayPayload(bytes:Uint8Array){
     if(bytes[0]===31&&bytes[1]===139)bytes=await limitedBytes(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip')),32*1024*1024)
     return JSON.parse(new TextDecoder().decode(bytes)) as Record<string,unknown>
 }
 
-export function scoreFromReplay(song:Catalog,d:string,replay:Record<string,unknown>,payload:Record<string,unknown>,speed=1):ImportScore|null{
+export function scoreFromReplay(song:Catalog,d:string,replay:Record<string,unknown>,payload:Record<string,unknown>,speed=1,assignedRating?:number):ImportScore|null{
     const difficulty=importDifficulties[d],result=payload.result as Record<string,unknown>|undefined
     if(!difficulty||!result||speed!==1)return null
     if(['perfect','great','good','miss','combo','totalCount'].some(k=>result[k]==null))return null
     const perfect=Number(result.perfect),great=Number(result.great),good=Number(result.good),miss=Number(result.miss),combo=Number(result.combo),noteCount=Number(result.totalCount)
-    const rating=chartRating(song,d),level=Number(song[d+'PlayLevel'])
+    const rating=assignedRating??chartRating(song,d),level=Number(song[d+'PlayLevel'])
     let playedAt=Number(payload.saveTime??payload.startTime)
     if(playedAt>0&&playedAt<1e12)playedAt*=1000
     const grade=String(result.grade||'')
@@ -218,7 +220,7 @@ export function scoreFromReplay(song:Catalog,d:string,replay:Record<string,unkno
 
 // Public leaderboard pages contain one retained score per player. Use the actual handle,
 // never display names, and request only the matching player's replay data.
-export async function scanUnchScore(song:Catalog,d:string,handle:string,startPage=0){
+export async function scanUnchScore(song:Catalog,d:string,handle:string,startPage=0,assignedRating?:number){
     const endpoint=unchLevelEndpoint(song[d+'LevelLink'])
     if(!endpoint)return {done:true,unsupported:true,score:null,nextPage:null}
     const leaderboard=endpoint.href+'/leaderboards/arcade_score_speed/records/'
@@ -242,7 +244,7 @@ export async function scanUnchScore(song:Catalog,d:string,handle:string,startPag
             const payload=await replayPayload(new URL(raw))
             const speed=Number(String(match.value||'').match(/\|\s*(\d+(?:\.\d+)?)x\s*$/i)?.[1]||1)
             if(speed!==1)return {done:true,unsupported:false,score:null,nextPage:null}
-            const score=scoreFromReplay(song,d,replay,payload,speed)
+            const score=scoreFromReplay(song,d,replay,payload,speed,assignedRating)
             if(!score)throw Error('Replay result is incomplete or unsupported.')
             return {done:true,unsupported:false,score,nextPage:null}
         }

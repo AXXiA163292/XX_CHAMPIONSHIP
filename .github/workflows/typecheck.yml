@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - feature/xx-live
   pull_request:
     branches:
       - main

@@ -10,7 +10,14 @@ public class MainActivity extends Activity {
  private android.widget.FrameLayout root;
  private NativeMusic nativeMusic;
  private ValueCallback<Uri[]> fileCallback;
- private static final int PICK_FILE=418;
+ private static final int PICK_FILE=418, LIVE_PERMISSION=419;
+ private PermissionRequest livePermission;
+ private static final int SCREEN_CAPTURE=420;
+ private boolean captureRequested=false;
+ private boolean trustedLivePage(){try{Uri u=Uri.parse(web.getUrl());return "https".equals(u.getScheme())&&"xx.axxia163292.workers.dev".equals(u.getHost())&&"/live".equals(u.getPath());}catch(Exception e){return false;}}
+ private boolean trustedCapture(PermissionRequest r){return HOME.equals(r.getOrigin().toString().replaceAll("/+$",""))&&web.getUrl()!=null&&web.getUrl().startsWith(HOME+"/live?");}
+ private void grantLivePermission(){PermissionRequest r=livePermission;livePermission=null;if(r==null)return;if(!trustedCapture(r)){r.deny();return;}java.util.ArrayList<String> allowed=new java.util.ArrayList<>();for(String resource:r.getResources()){if(PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)&&checkSelfPermission(android.Manifest.permission.CAMERA)==android.content.pm.PackageManager.PERMISSION_GRANTED)allowed.add(resource);if(PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)&&checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED)allowed.add(resource);}if(allowed.isEmpty())r.deny();else r.grant(allowed.toArray(new String[0]));}
+ @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code==LIVE_PERMISSION)grantLivePermission();}
  private static final String HOME="https://xx.axxia163292.workers.dev";
  @Override public void onCreate(Bundle state){
   super.onCreate(state); web=new WebView(this);
@@ -31,8 +38,11 @@ public class MainActivity extends Activity {
   web.getSettings().setAllowFileAccess(false); web.getSettings().setAllowContentAccess(true);
   nativeMusic=new NativeMusic(this,web);
   web.addJavascriptInterface(nativeMusic,"XXNativeMusic");
+  web.addJavascriptInterface(new Object(){@JavascriptInterface public void requestCapture(){runOnUiThread(()->{if(!trustedLivePage()||captureRequested)return;captureRequested=true;try{startActivityForResult(getSystemService(android.media.projection.MediaProjectionManager.class).createScreenCaptureIntent(),SCREEN_CAPTURE);}catch(Exception e){captureRequested=false;}});}@JavascriptInterface public void stopCapture(){runOnUiThread(()->{if(trustedLivePage())stopService(new Intent(MainActivity.this,ScreenCaptureService.class));});}},"XXNativeCapture");
   web.addJavascriptInterface(new Object(){@JavascriptInterface public void setColor(String color){try{int value=android.graphics.Color.parseColor(color);runOnUiThread(()->applyBarColor(value));}catch(Exception ignored){}}},"XXNativeBars");
   web.setWebChromeClient(new WebChromeClient(){
+   @Override public void onPermissionRequest(PermissionRequest r){runOnUiThread(()->{if(!trustedCapture(r)||livePermission!=null){r.deny();return;}livePermission=r;java.util.ArrayList<String> missing=new java.util.ArrayList<>();for(String resource:r.getResources()){String permission=PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)?android.Manifest.permission.CAMERA:PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)?android.Manifest.permission.RECORD_AUDIO:null;if(permission!=null&&checkSelfPermission(permission)!=android.content.pm.PackageManager.PERMISSION_GRANTED)missing.add(permission);}if(missing.isEmpty())grantLivePermission();else requestPermissions(missing.toArray(new String[0]),LIVE_PERMISSION);});}
+   @Override public void onPermissionRequestCanceled(PermissionRequest r){if(livePermission==r)livePermission=null;}
    @Override public boolean onShowFileChooser(WebView view,ValueCallback<Uri[]> callback,FileChooserParams params){
     if(fileCallback!=null)fileCallback.onReceiveValue(null);
     fileCallback=callback;
@@ -54,6 +64,7 @@ public class MainActivity extends Activity {
  }
  @Override protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);
+  if(request==SCREEN_CAPTURE){captureRequested=false;if(result==RESULT_OK&&data!=null&&trustedLivePage()){Intent service=new Intent(this,ScreenCaptureService.class).putExtra("projection",data);startForegroundService(service);web.evaluateJavascript("window.dispatchEvent(new Event('xx-native-capture-authorized'))",null);}else web.evaluateJavascript("window.dispatchEvent(new Event('xx-native-capture-cancelled'))",null);return;}
   if(request!=PICK_FILE||fileCallback==null)return;
   ValueCallback<Uri[]> callback=fileCallback;fileCallback=null;
   Uri uri=result==RESULT_OK&&data!=null?data.getData():null;
@@ -123,7 +134,7 @@ public class MainActivity extends Activity {
   pm.setComponentEnabledSetting(target,android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,android.content.pm.PackageManager.DONT_KILL_APP);
   for(String other:codes)if(!other.equals(code))pm.setComponentEnabledSetting(new android.content.ComponentName(this,getPackageName()+".Icon"+other),android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,android.content.pm.PackageManager.DONT_KILL_APP);
  }
- @Override protected void onDestroy(){if(fileCallback!=null){fileCallback.onReceiveValue(null);fileCallback=null;}closeDiscordLogin();iconExecutor.shutdownNow();if(nativeMusic!=null)nativeMusic.close();super.onDestroy();}
+ @Override protected void onDestroy(){if(livePermission!=null){livePermission.deny();livePermission=null;}if(fileCallback!=null){fileCallback.onReceiveValue(null);fileCallback=null;}closeDiscordLogin();iconExecutor.shutdownNow();if(nativeMusic!=null)nativeMusic.close();super.onDestroy();}
  @Override protected void onSaveInstanceState(Bundle state){web.saveState(state);super.onSaveInstanceState(state);}
  @Override public void onBackPressed(){if(authWeb!=null){closeDiscordLogin();return;}if(web.canGoBack())web.goBack();else super.onBackPressed();}
 }

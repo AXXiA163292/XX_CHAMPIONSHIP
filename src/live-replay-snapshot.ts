@@ -1,0 +1,47 @@
+import {chartFetch,replayEndpoint,resolveReplay,watchFields,watchSource,type ReplayFiles} from './songs.ts'
+import {decodeReplayPayload,limitedBytes} from './score-import.ts'
+import type {RoundReplay} from './live-replays.ts'
+
+export function snapshotMatches(payload:Record<string,unknown>,score:Record<string,unknown>){
+ const result=payload.result as Record<string,unknown>|undefined
+ let time=Number(payload.saveTime??payload.startTime)
+ if(time>0&&time<1e12)time*=1000
+ return !!result&&time===Number(score.playedAt)&&Number(result.totalCount)===Number(score.noteCount)&&['perfect','great','good','miss','combo'].every(k=>result[k]!=null&&Number(result[k])===Number(score[k]))
+}
+export async function snapshotLiveReplay(bucket:R2Bucket,key:string,origin:string,replay:RoundReplay){
+ const endpoint=replayEndpoint(replay.score.replayUrl)
+ if(!endpoint)throw Error('Replay unavailable')
+ const files=await resolveReplay(endpoint,origin,true)
+ if(!files?.replayData||!files.replayConfiguration)throw Error('Replay resources unavailable')
+ const data=await chartFetch(new URL(files.replayData))
+ if(!data?.body)throw Error('Replay data unavailable')
+ const bytes=await limitedBytes(data.body,16*1024*1024)
+ if(!snapshotMatches(await decodeReplayPayload(bytes),replay.score))throw Error('Leaderboard replay changed before collection')
+ const config=await chartFetch(new URL(files.replayConfiguration))
+ if(!config?.body)throw Error('Replay configuration unavailable')
+ const configuration=await limitedBytes(config.body,4*1024*1024)
+ await bucket.put(key+'/data',bytes)
+ await bucket.put(key+'/configuration',configuration)
+ // Commit the manifest last; an incomplete snapshot is never served.
+ await bucket.put(key+'/manifest',JSON.stringify(files))
+ return {...replay,snapshotKey:key}
+}
+export async function serveLiveReplay(bucket:R2Bucket,key:string,url:URL){
+ const field=url.searchParams.get('replay')||''
+ const object=await bucket.get(key+'/manifest')
+ if(!object)return new Response(null,{status:404})
+ const files=await object.json<ReplayFiles>(),headers={'Content-Type':'application/octet-stream','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}
+ if(field==='manifest'){
+  const src=(name:string)=>{const u=new URL(url);u.searchParams.set('replay',name);return u.pathname+u.search}
+  return Response.json({...watchSource(files,url,'replay'),replay:{data:src('replayData'),configuration:src('replayConfiguration')}},{headers:{'Cache-Control':'private, no-store'}})
+ }
+ if(field==='replayData'||field==='replayConfiguration'){
+  const saved=await bucket.get(key+(field==='replayData'?'/data':'/configuration'))
+  return saved?new Response(saved.body,{headers}):new Response(null,{status:404})
+ }
+ if(!watchFields.includes(field as typeof watchFields[number]))return new Response(null,{status:400})
+ const raw=files[field as typeof watchFields[number]]
+ if(!raw)return new Response(null,{status:404})
+ const response=await chartFetch(new URL(raw))
+ return response?.body?new Response(response.body,{headers}):new Response(null,{status:502})
+}
