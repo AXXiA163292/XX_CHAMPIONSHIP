@@ -209,7 +209,7 @@ export function createScpScoreSaver(bucket:R2Bucket,handle:string){
 
 function unchLevelEndpoint(value:unknown){
     try{
-        const u=new URL(String(value))
+        const u=new URL(String(value).replace(/^sonolus:\/\//i,'https://'))
         if(u.protocol!=='https:'||u.hostname!=='untitledcharts.com'||u.port||u.username||u.password||!/^\/(?:sonolus\/)?levels\/[\w.-]{1,200}\/?$/.test(u.pathname))return null
         u.pathname=u.pathname.replace(/^\/levels\//,'/sonolus/levels/').replace(/\/$/,'')
         u.search='';u.hash='';return u
@@ -226,10 +226,12 @@ export async function limitedBytes(stream:ReadableStream<Uint8Array>,limit:numbe
     }finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
 }
 
+export type ReplayCapture={item:Record<string,unknown>;base:URL;bytes:Uint8Array}
 async function replayPayload(url:URL){
     const response=await chartFetch(url)
     if(!response?.body)throw Error('Replay data unavailable.')
-    return decodeReplayPayload(await limitedBytes(response.body,16*1024*1024))
+    const bytes=await limitedBytes(response.body,16*1024*1024)
+    return {bytes,payload:await decodeReplayPayload(bytes)}
 }
 export async function decodeReplayPayload(bytes:Uint8Array){
     if(bytes[0]===31&&bytes[1]===139)bytes=await limitedBytes(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip')),32*1024*1024)
@@ -270,7 +272,7 @@ export async function testLeaderboardPlayers(levelUrl:string,limit=6){
 }
 // Public leaderboard pages contain one retained score per player. Use the actual handle,
 // never display names, and request only the matching player's replay data.
-export async function scanUnchScore(song:Catalog,d:string,handle:string,startPage=0,assignedRating?:number){
+export async function scanUnchScore(song:Catalog,d:string,handle:string,startPage=0,assignedRating?:number,capture?:(record:ReplayCapture)=>void){
     const endpoint=unchLevelEndpoint(song[d+'LevelLink'])
     if(!endpoint)return {done:true,unsupported:true,score:null,nextPage:null}
     const leaderboard=endpoint.href+'/leaderboards/arcade_score_speed/records/'
@@ -287,15 +289,18 @@ export async function scanUnchScore(song:Catalog,d:string,handle:string,startPag
             const detail=await chartFetch(new URL(leaderboard+encodeURIComponent(name)))
             if(!detail)throw Error('Replay unavailable.')
             const records=await detail.json<{replays?:Record<string,unknown>[]}>()
-            const replay=records.replays?.find(r=>String((r.authorUser as Record<string,unknown>|undefined)?.handle??'')===handle)
-            if(!replay||String(replay.name)!==name)throw Error('Replay owner could not be verified.')
+            const replay=records.replays?.find(r=>String((r.authorUser as Record<string,unknown>|undefined)?.handle??'')===handle&&String(r.name)===name)
+            if(!replay)throw Error('Replay owner could not be verified.')
+            const level=replay.level as Record<string,unknown>|undefined
+            if(level?.name&&String(level.name)!==decodeURIComponent(endpoint.pathname.split('/').at(-1)!))throw Error('Replay belongs to another chart.')
             const raw=resourceUrl(replay.data,endpoint)
             if(!raw)throw Error('Replay data unavailable.')
-            const payload=await replayPayload(new URL(raw))
+            const {bytes,payload}=await replayPayload(new URL(raw))
             const speed=Number(String(match.value||'').match(/\|\s*(\d+(?:\.\d+)?)x\s*$/i)?.[1]||1)
             if(speed!==1)return {done:true,unsupported:false,score:null,nextPage:null}
             const score=scoreFromReplay(song,d,replay,payload,speed,assignedRating)
             if(!score)throw Error('Replay result is incomplete or unsupported.')
+            capture?.({item:replay,base:endpoint,bytes})
             return {done:true,unsupported:false,score,nextPage:null}
         }
         if(page+1>=data.pageCount||!data.records.length)return {done:true,unsupported:false,score:null,nextPage:null}

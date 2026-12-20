@@ -265,6 +265,14 @@ export function replayEndpoint(value:unknown){
         u.search='';u.hash='';return u
     }catch{return null}
 }
+// The leaderboard record includes the actual replay resources, even on unlisted
+// levels. Use that record directly rather than requiring a separately listed replay.
+export function replayFilesFromItem(raw:unknown,base:URL):ReplayFiles|null{
+    const item=raw as WatchItem|undefined
+    if(!item||!item.level||typeof item.level!=='object')return null
+    const files=watchFiles(item.level as WatchItem,base),replayData=resourceUrl(item.data,base),replayConfiguration=resourceUrl(item.configuration,base)
+    return files&&replayData&&replayConfiguration?{...files,replayData,replayConfiguration}:null
+}
 export async function resolveReplay(endpoint:URL,origin:string,fresh=false):Promise<ReplayFiles|null>{
     const key=new Request(origin+'/api/internal/replay-manifest?url='+encodeURIComponent(endpoint.href))
     try{
@@ -273,10 +281,8 @@ export async function resolveReplay(endpoint:URL,origin:string,fresh=false):Prom
         const response=await chartFetch(endpoint)
         if(!response)return null
         const {item}=await response.json<{item?:WatchItem}>()
-        if(!item||!item.level||typeof item.level!=='object')return null
-        const files=watchFiles(item.level as WatchItem,endpoint),replayData=resourceUrl(item.data,endpoint),replayConfiguration=resourceUrl(item.configuration,endpoint)
-        if(!files||!replayData||!replayConfiguration)return null
-        const replay={...files,replayData,replayConfiguration}
+        const replay=replayFilesFromItem(item,endpoint)
+        if(!replay)return null
         await caches.default.put(key,Response.json(replay,{headers:{'Cache-Control':'public,max-age=600'}})).catch(()=>{})
         return replay
     }catch{return null}

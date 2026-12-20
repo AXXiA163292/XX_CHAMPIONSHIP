@@ -29,3 +29,44 @@ assert.equal(broadcastResults(state)[0].pp,100.5)
 assert.equal(broadcastStandings(state)[0].pp,223.5)
 assert.equal(broadcastResults({...state,session:{...state.session,scene:'gameplay'}}).length,0)
 console.log('Official broadcast discovery, permissions, round identification, replay identity and PP results: PASS')
+
+// An unlisted chart is reachable by its exact leaderboard link even if the global
+// replay endpoint is unavailable. Snapshot the verified response without fetching
+// the same replay again or relying on a public replay listing.
+const {collectRoundReplay}=await import('../src/live-replays.ts')
+const {snapshotLiveReplay,serveLiveReplay}=await import('../src/live-replay-snapshot.ts')
+const {gzipSync}=await import('node:zlib')
+const name='UnCh-unlisted',recordName=name+'-123',base='https://untitledcharts.com',cdn='https://cdn.untitledcharts.com/'
+const asset=key=>({url:cdn+key})
+const unlistedLevel={name,tags:[{title:'Unlisted'}],data:asset('level'),bgm:asset('bgm'),engine:{name:'NextRUSH_P',watchData:asset('watch'),configuration:asset('engine-config'),skin:{data:asset('skin-data'),texture:asset('skin-texture')}}}
+const replayItem={name:recordName,authorUser:{handle:'1'},level:unlistedLevel,data:asset('replay-data'),configuration:asset('replay-config')}
+const recorded={saveTime:Date.now()-1000,result:{grade:'allPerfect',perfect:924,great:0,good:0,miss:0,combo:924,totalCount:924}}
+const bytes=gzipSync(JSON.stringify(recorded)),requests=[],stored=new Map(),fetchBefore=globalThis.fetch
+const testBucket={put:async(k,v)=>stored.set(k,v),get:async k=>stored.has(k)?{json:async()=>JSON.parse(stored.get(k)),body:new Response(stored.get(k)).body}:null}
+globalThis.fetch=async input=>{
+ const u=new URL(input);requests.push(u.pathname)
+ if(u.pathname.endsWith('/records/list'))return Response.json({pageCount:1,records:[{name:recordName,playerUser:{handle:'1'},value:'AP | 1000000'}]})
+ if(u.pathname.endsWith('/records/'+recordName))return Response.json({replays:[{...replayItem,name:'other'},replayItem]})
+ if(u.pathname==='/replay-data')return new Response(bytes)
+ if(u.pathname==='/replay-config')return new Response(gzipSync('{}'))
+ return new Response(null,{status:404})
+}
+try{
+ let capture
+ const testSession={...session,test:true,handles:['1']}
+ const chartSong={id:'G1',displayTitle:'Unlisted example',msPlayLevel:30,msLevelLink:'sonolus://untitledcharts.com/levels/'+name}
+ const progress=await collectRoundReplay(testSession,chartSong,'ms','1',0,Date.now()+10000,0,30,r=>capture=r)
+ assert.equal(progress.status,'ready')
+ assert.equal(progress.replay.score.noteCount,924)
+ assert.ok(capture)
+ const snapshot=await snapshotLiveReplay(testBucket,'live-replays/test','https://xx.example',progress.replay,capture)
+ assert.equal(snapshot.snapshotKey,'live-replays/test')
+ assert.equal(requests.filter(p=>p==='/replay-data').length,1)
+ assert.equal(requests.some(p=>p.startsWith('/sonolus/replays/')),false)
+ const request=new URL('https://xx.example/api/live/state?id=test&handle=1&replay=manifest')
+ const manifest=await (await serveLiveReplay(testBucket,snapshot.snapshotKey,request)).json()
+ assert.ok(manifest.replay.data&&manifest.replay.configuration&&manifest.level&&manifest.watch)
+ assert.equal((await serveLiveReplay(testBucket,snapshot.snapshotKey,new URL(manifest.replay.data,request))).status,200)
+ await assert.rejects(snapshotLiveReplay(testBucket,'wrong','https://xx.example',{...progress.replay,score:{...progress.replay.score,noteCount:925}},capture),/changed before collection/)
+}finally{globalThis.fetch=fetchBefore}
+console.log('Unlisted exact leaderboard lookup, verified replay snapshot, no duplicate replay download, and changed-attempt rejection passed')

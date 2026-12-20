@@ -1,5 +1,5 @@
-import {chartFetch,replayEndpoint,resolveReplay,watchFields,watchSource,type ReplayFiles} from './songs.ts'
-import {decodeReplayPayload,limitedBytes} from './score-import.ts'
+import {chartFetch,replayEndpoint,resolveReplay,replayFilesFromItem,resourceUrl,watchFields,watchSource,type ReplayFiles} from './songs.ts'
+import {decodeReplayPayload,limitedBytes,type ReplayCapture} from './score-import.ts'
 import type {RoundReplay} from './live-replays.ts'
 
 export function snapshotMatches(payload:Record<string,unknown>,score:Record<string,unknown>){
@@ -8,17 +8,26 @@ export function snapshotMatches(payload:Record<string,unknown>,score:Record<stri
  if(time>0&&time<1e12)time*=1000
  return !!result&&time===Number(score.playedAt)&&Number(result.totalCount)===Number(score.noteCount)&&['perfect','great','good','miss','combo'].every(k=>result[k]!=null&&Number(result[k])===Number(score[k]))
 }
-export async function snapshotLiveReplay(bucket:R2Bucket,key:string,origin:string,replay:RoundReplay){
+export async function snapshotLiveReplay(bucket:R2Bucket,key:string,origin:string,replay:RoundReplay,capture?:ReplayCapture){
  const endpoint=replayEndpoint(replay.score.replayUrl)
  if(!endpoint)throw Error('Replay unavailable')
- const files=await resolveReplay(endpoint,origin,true)
- if(!files?.replayData||!files.replayConfiguration)throw Error('Replay resources unavailable')
- const data=await chartFetch(new URL(files.replayData))
- if(!data?.body)throw Error('Replay data unavailable')
- const bytes=await limitedBytes(data.body,16*1024*1024)
+ let files=capture?replayFilesFromItem(capture.item,capture.base):null
+ if(!files)files=await resolveReplay(endpoint,origin,true)
+ if(!files?.replayData||!files.replayConfiguration)throw Error('Replay resources unavailable.')
+ let bytes:Uint8Array
+ if(capture){
+  // If the fallback record changed, never combine a different attempt's data and configuration.
+  if(resourceUrl(capture.item.data,capture.base)!==files.replayData||
+     (resourceUrl(capture.item.configuration,capture.base)&&resourceUrl(capture.item.configuration,capture.base)!==files.replayConfiguration))throw Error('Leaderboard replay changed before collection')
+  bytes=capture.bytes
+ }else{
+  const data=await chartFetch(new URL(files.replayData))
+  if(!data?.body)throw Error('Replay data unavailable.')
+  bytes=await limitedBytes(data.body,16*1024*1024)
+ }
  if(!snapshotMatches(await decodeReplayPayload(bytes),replay.score))throw Error('Leaderboard replay changed before collection')
  const config=await chartFetch(new URL(files.replayConfiguration))
- if(!config?.body)throw Error('Replay configuration unavailable')
+ if(!config?.body)throw Error('Replay configuration unavailable.')
  const configuration=await limitedBytes(config.body,4*1024*1024)
  await bucket.put(key+'/data',bytes)
  await bucket.put(key+'/configuration',configuration)

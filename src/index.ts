@@ -8,7 +8,7 @@ import { readRatingComparison, listRatingComparisonUsers } from './rating-compar
 import { recoverFavoriteRanks } from './favorite-ranking.ts'
 import { importScpScores } from './scp-run.ts'
 import { personalScoreJudgements } from './personal-score.ts'
-import { bestRankedImports, saveImportedScore, scanUnchScore, testLeaderboardPlayers, importDifficulties, normalizedLink, retainPersonalBest } from './score-import.ts'
+import { bestRankedImports, saveImportedScore, scanUnchScore, testLeaderboardPlayers, type ReplayCapture, importDifficulties, normalizedLink, retainPersonalBest } from './score-import.ts'
 import { chartFetch, snapshot, songRoute, storeCatalog, previewJobs, storePreview, replayRoute, replayEndpoint, uploadedReplayRoute } from './songs.ts'
 import {
     SERVER_TITLE,
@@ -2031,18 +2031,26 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                         if(!official)return json({progress:{handle:b.handle,nextPage:null,status:'waiting-for-round'},state,serverTime:Date.now()})
                         if(official.grade==='X')return json({progress:{handle:b.handle,nextPage:null,status:'disqualified'},state,serverTime:Date.now()})
                     }
-                    const progress=await collectRoundReplay(state.session,song,d,b.handle,state.session.test?0:state.session.startsAt,state.session.test?Date.now()+120000:state.roundEndsAt+120000,b.page??0,rating)
+                    let capture:ReplayCapture|undefined
+                    const progress=await collectRoundReplay(state.session,song,d,b.handle,state.session.test?0:state.session.startsAt,state.session.test?Date.now()+120000:state.roundEndsAt+120000,b.page??0,rating,record=>{capture=record})
                     if(progress.replay){
-                        if(chart.noteCount&&progress.replay.score.noteCount!==chart.noteCount)return message(409,'Replay note count mismatch.')
+                        if(chart.noteCount&&progress.replay.score.noteCount!==chart.noteCount){
+                            if(!state.session.test&&!official)return message(409,'Replay note count mismatch.')
+                            // Official rounds are checked against the actual recorded results below,
+                            // not a potentially outdated note count in the chart description.
+                            if(state.session.test)progress.replay.noteCountMismatch=true
+                        }
                         if(official&&!matchesOfficialReplay(official,progress.replay.score))return json({progress:{handle:b.handle,nextPage:null,status:'different-attempt'},state,serverTime:Date.now()})
                         if(official)progress.replay.score.pp=official.points
                         if(!env.COMMUNITY_BUCKET)return message(503,'Replay storage unavailable.')
-                        const snapshot=await snapshotLiveReplay(env.COMMUNITY_BUCKET,'live-replays/'+id+'/'+state.session.stage+'/'+state.session.round+'/'+b.handle+'/'+crypto.randomUUID(),url.origin,progress.replay)
+                        const snapshot=await snapshotLiveReplay(env.COMMUNITY_BUCKET,'live-replays/'+id+'/'+state.session.stage+'/'+state.session.round+'/'+b.handle+'/'+crypto.randomUUID(),url.origin,progress.replay,capture)
                         const next=await stub.livePersistReplay(actor,state.revision,snapshot)
                         return json({progress,state:next,serverTime:Date.now()})
                     }
                     return json({progress,state,serverTime:Date.now()})
-                }catch(error){console.warn('Live replay collection',error);return message(409,'Replay collection failed. Refresh and retry.')}
+                }catch(error){console.warn('Live replay collection',error);const reason=error instanceof Error?error.message:''
+                    const known=['Leaderboard unavailable.','Replay unavailable.','Replay owner could not be verified.','Replay belongs to another chart.','Replay data unavailable.','Replay result is incomplete or unsupported.','Replay resources unavailable.','Replay configuration unavailable.','Leaderboard replay changed before collection','Replay is too large.']
+                    return message(409,known.includes(reason)?reason:'Replay collection failed. Refresh and retry.')}
             }
             if(req.method==='PATCH'){
                 try{
