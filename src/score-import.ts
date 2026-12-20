@@ -324,7 +324,8 @@ export async function scanLiveLeaderboard(chart:{id:string;url:string;title?:str
         if(row){
             const name=String(row.name||'')
             if(!/^[\w.-]{1,250}$/.test(name))throw Error('Invalid leaderboard record.')
-            const detail=await chartFetch(new URL(leaderboard+encodeURIComponent(name)))
+            const detailUrl=new URL(leaderboard+encodeURIComponent(name));detailUrl.searchParams.set('levelbg','v3')
+            const detail=await chartFetch(detailUrl)
             if(!detail)throw Error('Replay unavailable.')
             const records=await detail.json<{replays?:Record<string,unknown>[]}>()
             const items=records.replays??[]

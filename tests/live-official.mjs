@@ -47,7 +47,7 @@ const testBucket={put:async(k,v)=>stored.set(k,v),get:async k=>stored.has(k)?{js
 globalThis.fetch=async input=>{
  const u=new URL(input);requests.push(u.pathname)
  if(u.pathname.endsWith('/records/list'))return Response.json({pageCount:1,records:[{name:recordName,playerUser:{handle:'1'},value:'AP | 1000000'}]})
- if(u.pathname.endsWith('/records/'+recordName))return Response.json({replays:[{...replayItem,name:'other'},replayItem]})
+ if(u.pathname.endsWith('/records/'+recordName)){assert.equal(u.searchParams.get('levelbg'),'v3');return Response.json({replays:[{...replayItem,name:'other'},replayItem]})}
  if(u.pathname==='/replay-data')return replayDataUnavailable?new Response(null,{status:503}):new Response(bytes)
  if(u.pathname==='/replay-config')return new Response(gzipSync('{}'))
  return new Response(null,{status:404})

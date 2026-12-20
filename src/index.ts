@@ -1959,8 +1959,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 if(url.searchParams.get('round')!==state.session.stage+':'+state.session.round)return message(404,'Round changed.')
                 const replay=state.replays?.[handle]
                 if(!replay?.score.replayUrl)return message(404,'Replay unavailable.')
-                if(replay.files||replay.snapshotKey&&env.COMMUNITY_BUCKET)return serveLiveReplay(env.COMMUNITY_BUCKET,replay.snapshotKey,url,replay.files)
-                return replayRoute(url,replay.score.replayUrl)
+                return serveLiveReplay(env.COMMUNITY_BUCKET,replay.snapshotKey,url,replay.files,replay.score.replayUrl)
             }
             if(req.method==='GET'){
                 const state=await stub.liveRead(actor) as unknown as BroadcastState|null

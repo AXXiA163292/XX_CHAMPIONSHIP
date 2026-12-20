@@ -1,6 +1,7 @@
 import {chartFetch,replayEndpoint,resolveReplay,replayFilesFromItem,resourceUrl,watchFields,watchSource,type ReplayFiles} from './songs.ts'
 import {decodeReplayPayload,limitedBytes,type ReplayCapture} from './score-import.ts'
 import type {RoundReplay} from './live-replays.ts'
+import {hasLiveV3Background,selectLiveReplayFiles} from './live-replay-profile.ts'
 
 export function snapshotMatches(payload:Record<string,unknown>,score:Record<string,unknown>){
  const result=payload.result as Record<string,unknown>|undefined
@@ -35,11 +36,23 @@ export async function snapshotLiveReplay(bucket:R2Bucket,key:string,origin:strin
  await bucket.put(key+'/manifest',JSON.stringify(files))
  return {...replay,snapshotKey:key,files}
 }
-export async function serveLiveReplay(bucket:R2Bucket|undefined,key:string|undefined,url:URL,source?:ReplayFiles){
+export async function serveLiveReplay(bucket:R2Bucket|undefined,key:string|undefined,url:URL,source?:ReplayFiles,replayUrl?:unknown){
  const field=url.searchParams.get('replay')||''
  let files=source
  if(!files&&bucket&&key){const object=await bucket.get(key+'/manifest');if(object)files=await object.json<ReplayFiles>()}
+ // Old shows may contain an uploaded background or no stored replay manifest.
+ // Ask UntitledCharts for its own chart-specific PJSK V3 image instead.
+ if(!files||(files.assetProfile?.startsWith('unch-')&&!hasLiveV3Background(files)&&(field==='manifest'||field.startsWith('background')))){
+  const endpoint=replayEndpoint(replayUrl)
+  if(endpoint){
+   endpoint.searchParams.set('levelbg','v3')
+   const configured=await resolveReplay(endpoint,url.origin)
+   if(!files)files=configured??undefined
+   else if(configured&&hasLiveV3Background(configured))files={...files,backgroundImage:configured.backgroundImage,backgroundData:configured.backgroundData,backgroundConfiguration:configured.backgroundConfiguration}
+  }
+ }
  if(!files)return new Response(null,{status:404})
+ files=selectLiveReplayFiles(files)
  const headers={'Content-Type':'application/octet-stream','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}
  if(field==='manifest'){
   const src=(name:string)=>{const u=new URL(url);u.searchParams.set('replay',name);return u.pathname+u.search}
