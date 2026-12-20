@@ -24,6 +24,17 @@ assert.match(sent.url,/\/apps\/app\/sessions\/new$/)
 assert.equal(sent.init.headers.Authorization,'Bearer secret')
 assert.equal(sent.init.body,undefined)
 assert.equal(sent.init.headers['Content-Type'],'application/json')
+// Workers rejects calling its native global fetch with a custom object's receiver.
+const nativeFetch=globalThis.fetch
+try{
+ globalThis.fetch=async function(url,init){
+  if(this!==globalThis)throw TypeError('Illegal invocation')
+  assert.match(url,/\/sessions\/new$/)
+  assert.equal(init.method,'POST')
+  return Response.json({sessionId:'worker-session'})
+ }
+ assert.deepEqual(await new LiveSFU(env).createSession(),{sessionId:'worker-session'})
+}finally{globalThis.fetch=nativeFetch}
 const denied=new LiveSFU(env,async()=>Response.json({errorCode:'unauthorized',errorDescription:'private secret'}, {status:403}))
 await assert.rejects(denied.createSession(),e=>e instanceof LiveRelayError&&e.status===502&&e.message.includes('REALTIME_APP_ID')&&!e.message.includes('private secret'))
 const rejected=new LiveSFU(env,async()=>Response.json({tracks:[{errorCode:'invalid_track'}]}))

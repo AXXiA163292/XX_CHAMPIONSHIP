@@ -12,12 +12,14 @@ const relayCode=(value:unknown)=>((typeof value==='string'||typeof value==='numb
 export class LiveSFU {
  private env:RealtimeCredentials
  private transport:typeof fetch
- constructor(env:RealtimeCredentials,transport:typeof fetch=fetch){this.env=env;this.transport=transport}
+ // Native Workers fetch must retain its global receiver, unlike Node's fetch.
+ constructor(env:RealtimeCredentials,transport:typeof fetch=globalThis.fetch.bind(globalThis)){this.env=env;this.transport=transport}
  private async call(path:string,method:'POST'|'PUT',body:unknown):Promise<RealtimeResponse>{
   if(!realtimeConfigured(this.env))throw Error('Live media relay not configured')
   const operation=path.endsWith('/sessions/new')?'session creation':path.endsWith('/renegotiate')?'connection answer':'track negotiation'
   let response:Response
-  try{response=await this.transport('https://rtc.live.cloudflare.com/v1/apps/'+encodeURIComponent(this.env.REALTIME_APP_ID!.trim())+path,{method,headers:{Authorization:'Bearer '+this.env.REALTIME_APP_SECRET!.trim(),'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)})}catch{throw new LiveRelayError('Cloudflare SFU '+operation+' could not be reached',503)}
+  const transport=this.transport
+  try{response=await transport('https://rtc.live.cloudflare.com/v1/apps/'+encodeURIComponent(this.env.REALTIME_APP_ID!.trim())+path,{method,headers:{Authorization:'Bearer '+this.env.REALTIME_APP_SECRET!.trim(),'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)})}catch{throw new LiveRelayError('Cloudflare SFU '+operation+' could not be reached',503)}
   const result=await response.json().catch(()=>({})) as RealtimeResponse
   if(!response.ok){
    const code=result.errorCode||result.tracks?.find(t=>t.errorCode)?.errorCode
