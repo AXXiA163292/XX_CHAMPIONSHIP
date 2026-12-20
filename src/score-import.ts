@@ -60,8 +60,8 @@ export async function retainPersonalBest(bucket:R2Bucket,handle:string,score:Rec
     return winner.score
 }
 
-async function importedScoreId(score:ImportScore){
-    const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode([score.source,score.chart,score.difficulty].join('|'))))
+async function importedScoreId(score:ImportScore,attempt?:string|null){
+    const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode([score.source,score.chart,score.difficulty,...(attempt?[attempt]:[])].join('|'))))
     const hex=Array.from(digest.slice(0,16),b=>b.toString(16).padStart(2,'0')).join(''),id=[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-')
     return id
 }
@@ -94,7 +94,7 @@ function attemptFingerprint(score:ScoreMetadata){
 }
 function scoreMetadata(score:ScoreMetadata){
     const {uploadedReplay,...metadata}=score
-    return metadata
+    return {...metadata,hasUploadedReplay:Boolean(uploadedReplay||metadata.hasUploadedReplay)}
 }
 export function createScpScoreSaver(bucket:R2Bucket,handle:string){
     const prefix='personal/'+handle+'/scores/',keepAttempts=['163292','283420'].includes(handle)
@@ -105,72 +105,106 @@ export function createScpScoreSaver(bucket:R2Bucket,handle:string){
         if(!g)groups.set(id,g=new Map())
         return g
     }
+    // Cache only small score metadata. R2 listings provide the current object's
+    // etag; a changed/deleted score is never trusted from an older index.
+    const cacheKey='personal/'+handle+'/scp-metadata-v1.json'
+    const etags=new Map<string,string>()
+    type Cached={etag:string;score:ScoreMetadata}
+    let cached:Record<string,Cached>|undefined,initialized=false,coldReads=0
+    const compact=(score:ScoreMetadata)=>Object.fromEntries(['id','chart','difficulty','chartUrl','source','playedAt','speed','rating','noteCount','perfect','great','good','bad','miss','combo','pp','hasUploadedReplay','replayUrl'].map(field=>[field,score[field]]))
+    async function persistCache(out:Record<string,Cached>){
+        if(Object.keys(out).length>20000)return
+        try{const value=JSON.stringify(out);if(new TextEncoder().encode(value).length<=8*1024*1024)await bucket.put(cacheKey,value)}catch{}
+    }
+    async function readCache(){
+        if(cached!==undefined)return cached
+        cached={}
+        try{
+            const object=await bucket.get(cacheKey)
+            if(object&&object.size<=8*1024*1024){const value=await object.json<Record<string,Cached>>();if(value&&typeof value==='object'&&!Array.isArray(value))cached=value}
+        }catch{}
+        return cached
+    }
     function initialize(){
         return ready??=(async()=>{
             let cursor:string|undefined
             do{
-                const page=await bucket.list({prefix,cursor,limit:100})
-                for(let i=0;i<page.objects.length;i+=4)await Promise.all(page.objects.slice(i,i+4).map(async entry=>{
-                    const object=await bucket.get(entry.key)
-                    if(!object)return
-                    const raw=await object.json<ScoreMetadata>(),score=scoreMetadata(raw)
-                    score.hasUploadedReplay=Boolean(raw.uploadedReplay)
+                const page=await bucket.list({prefix,cursor,limit:1000})
+                if(page.objects.some(entry=>entry.etag))await readCache()
+                for(let i=0;i<page.objects.length;i+=4){await Promise.all(page.objects.slice(i,i+4).map(async entry=>{
+                    const hit=cached?.[entry.key]
+                    let score:ScoreMetadata
+                    let etag=entry.etag
+                    if(etag&&hit?.etag===etag&&hit.score?.chart&&hit.score?.difficulty)score=hit.score
+                    else{
+                        const object=await bucket.get(entry.key)
+                        if(!object)return
+                        score=scoreMetadata(await object.json<ScoreMetadata>())
+                        etag=object.etag||etag
+                        if(etag&&cached){cached[entry.key]={etag,score:compact(score)};coldReads++}
+                    }
+                    if(etag)etags.set(entry.key,etag)
                     known.set(entry.key,score);group(score).set(entry.key,{key:entry.key,score})
                 }))
+                // Save cold-index progress before another batch, even if a huge first scan is interrupted.
+                if(coldReads>=40&&cached){await persistCache(cached);coldReads=0}
+                }
                 cursor=page.truncated?page.cursor:undefined
             }while(cursor)
-            if(keepAttempts){
-                for(const entries of groups.values()){
-                    const seen=new Map<string,ScoreEntry>()
-                    for(const entry of entries.values()){
-                        const fingerprint=attemptFingerprint(entry.score)
-                        if(!fingerprint)continue
-                        const prior=seen.get(fingerprint)
-                        if(!prior){seen.set(fingerprint,entry);continue}
-                        const quality=(s:ScoreMetadata)=>s.hasUploadedReplay?2:s.replayUrl?1:0
-                        const winner=quality(entry.score)>quality(prior.score)?entry:prior,loser=winner===entry?prior:entry
-                        await bucket.delete(loser.key);known.delete(loser.key);entries.delete(loser.key);seen.set(fingerprint,winner)
-                    }
-                }
-            }
+            initialized=true
         })()
+    }
+    async function finalize(){
+        if(!initialized||!etags.size||etags.size>20000)return
+        try{
+            const out:Record<string,Cached>={}
+            for(const [key,etag] of etags){const score=known.get(key);if(!score)continue
+                out[key]={etag,score:compact(score)}
+            }
+            await persistCache(out)
+        }catch{}
+    }
+    async function write(key:string,score:ScoreMetadata,metadata:ScoreMetadata){
+        const etag=etags.get(key)
+        // If another request changed this record after listing, retry against fresh metadata.
+        const object=await bucket.put(key,JSON.stringify(score),etag?{onlyIf:{etagMatches:etag}}:known.has(key)&&known.get(key)?undefined:{onlyIf:{etagDoesNotMatch:'*'}})
+        if(object===null)throw Error('Score changed during import')
+        if(object?.etag)etags.set(key,object.etag);else etags.delete(key)
+        known.set(key,metadata);group(metadata).set(key,{key,score:metadata})
     }
     async function save(score:ImportScore):Promise<'added'|'updated'|'unchanged'>{
         await initialize()
-        const id=await importedScoreId(score),key=prefix+id+'.json'
-        if(keepAttempts&&!known.has(key)){
-            const previous=await bucket.get(key)
-            known.set(key,previous?scoreMetadata(await previous.json<ScoreMetadata>()):null)
-        }
         const fingerprint=attemptFingerprint(score)
+        const id=await importedScoreId(score,keepAttempts?fingerprint:undefined),key=prefix+id+'.json'
         if(fingerprint&&[...group(score).values()].some(entry=>attemptFingerprint(entry.score)===fingerprint))return 'unchanged'
-        const old=known.get(key)
+        const original=known.get(key),old=original?{...original}:null
         if(old)syncAttempt(old,score)
         if(old&&Number(old.rating)===Number(score.rating)&&(Number(old.pp)>score.pp||Number(old.pp)===score.pp&&Number(old.playedAt)>=score.playedAt))return 'unchanged'
         const metadata=scoreMetadata({...score,id})
         if(keepAttempts){
-            await bucket.put(key,JSON.stringify({...score,id}));known.set(key,metadata);group(score).set(key,{key,score:metadata})
+            await write(key,{...score,id},metadata)
             return old?'updated':'added'
         }
         const entries=group(score),candidate={key,score:metadata}
         const matches=[...entries.values()].filter(entry=>entry.key!==key).concat(candidate)
         const eligible=matches.filter(x=>Number(x.score.speed??1)===1&&Number(x.score.noteCount)===Number(score.noteCount)&&(!score.chartUrl||!x.score.chartUrl||x.score.chartUrl===score.chartUrl))
-        for(const entry of eligible)syncAttempt(entry.score,score)
-        eligible.sort((a,b)=>Number(b.score.pp)-Number(a.score.pp)||Number(b.score.playedAt)-Number(a.score.playedAt)||a.key.localeCompare(b.key))
-        const winner=eligible[0]
+        const compared=eligible.map(entry=>({...entry,score:{...entry.score}}))
+        for(const entry of compared)syncAttempt(entry.score,score)
+        compared.sort((a,b)=>Number(b.score.pp)-Number(a.score.pp)||Number(b.score.playedAt)-Number(a.score.playedAt)||a.key.localeCompare(b.key))
+        const winner=compared[0]
         if(!winner||winner.key===key){
-            await bucket.put(key,JSON.stringify({...score,id}));known.set(key,metadata);entries.set(key,candidate)
+            await write(key,{...score,id},metadata)
         }
         if(winner){
             const removed=matches.filter(entry=>entry.key!==winner.key&&known.has(entry.key))
             // Delete only previously persisted entries, never write a losing candidate.
             for(let i=0;i<removed.length;i+=1000)await bucket.delete(removed.slice(i,i+1000).map(entry=>entry.key))
-            for(const entry of removed){known.delete(entry.key);entries.delete(entry.key)}
+            for(const entry of removed){known.delete(entry.key);entries.delete(entry.key);etags.delete(entry.key)}
             if(winner.key!==key)return 'unchanged'
         }
         return old?'updated':'added'
     }
-    return {save,initialize}
+    return {save,initialize,finalize}
 }
 
 function unchLevelEndpoint(value:unknown){

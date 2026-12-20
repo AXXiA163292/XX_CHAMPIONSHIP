@@ -41,11 +41,12 @@ export function isDefaultScpSpeed(names:unknown,options:unknown,level?:Row){
     if(!Array.isArray(options))return false
     if(Array.isArray(names)&&names.length)return names.length===options.length&&names.filter(n=>n==='#SPEED').length===1&&options[names.indexOf('#SPEED')]===1
     const engine=level?.engine as Row|undefined
-    if(level?.source==='https://sonolus.sekai.best'&&engine?.version===13){
+    const source=String(level?.source??'').replace(/\/(?:sonolus\/?)?$/,'')
+    if(source==='https://sonolus.sekai.best'&&engine?.version===13){
         if(engine.name==='next-sekai'&&[23,25].includes(options.length))return options[0]===1
         if(engine.name==='pjsekai'&&options.length===23)return options[0]===1
     }
-    return level?.source==='https://untitledcharts.com'&&engine?.name==='NextRUSH_P'&&engine.version===13&&[25,43].includes(options.length)&&options[0]===1
+    return source==='https://untitledcharts.com'&&engine?.name==='NextRUSH_P'&&engine.version===13&&[25,43].includes(options.length)&&options[0]===1
 }
 
 async function inflateBounded(bytes:Uint8Array,format:'gzip'|'deflate-raw',limit:number){

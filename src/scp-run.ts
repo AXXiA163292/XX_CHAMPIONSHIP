@@ -5,17 +5,18 @@ import { personalScoreJudgements } from './personal-score.ts'
 
 type Row=Record<string,unknown>
 type Counts={added:number;updated:number;unchanged:number;rejected:number;reasons:string[]}
-type Progress={processed:number;total:number;added:number;updated:number;unchanged:number;rejected:number}
+type Progress={processed:number;total:number;added:number;updated:number;unchanged:number;rejected:number;confirmed?:boolean;reasons?:string[]}
 export async function importScpScores(bytes:Uint8Array,unlimited:boolean,official:Row[],custom:Row[],bucket:R2Bucket,handle:string,progress:(value:Progress)=>Promise<void>=async()=>{}){
     const archive=await openScp(bytes,unlimited),matchReplay=createScpMatcher(official,custom),saver=createScpScoreSaver(bucket,handle)
     const allowedHandles=new Set(['283420','507650'].includes(String(handle))?['283420','507650']:[String(handle)])
     const counts:Counts={added:0,updated:0,unchanged:0,rejected:0,reasons:[]}
     let processed=0
-    const report=()=>progress({processed,total:archive.items.length,added:counts.added,updated:counts.updated,unchanged:counts.unchanged,rejected:counts.rejected})
-    await report()
     type Score=Parameters<typeof saver.save>[0]
     const pending:{score:Score;index:number;label:string}[]=[]
     const reasons:{index:number;message:string}[]=[]
+    const orderedReasons=()=>[...reasons].sort((a,b)=>a.index-b.index).map(entry=>entry.message)
+    const report=()=>progress({processed,total:archive.items.length,added:counts.added,updated:counts.updated,unchanged:counts.unchanged,rejected:counts.rejected,confirmed:pending.length===0,...(pending.length===0?{reasons:orderedReasons()}: {})})
+    await report()
     const reject=(index:number,label:string,reason:string)=>{counts.rejected++;reasons.push({index,message:label+': '+reason});processed++}
     const flush=async()=>{
         if(!pending.length)return
@@ -27,12 +28,12 @@ export async function importScpScores(bytes:Uint8Array,unlimited:boolean,officia
             let group=groups.get(key);if(!group)groups.set(key,group=[])
             group.push(entry)
         }
-        await Promise.all([...groups.values()].map(async group=>{
+        const settled=await Promise.allSettled([...groups.values()].map(async group=>{
             for(const {score,index,label} of group){
-                try{const saved=await saver.save(score);counts[saved]++;processed++}
-                catch(error){reject(index,label,'Storage error: '+(error instanceof Error?error.message:'Unknown error'))}
+                const saved=await saver.save(score);counts[saved]++;processed++
             }
         }))
+        if(settled.some(result=>result.status==='rejected'))throw Object.assign(Error('Score storage unavailable. Retry the unconfirmed replays.'),{retryable:true})
         pending.length=0
         await report()
     }
@@ -58,7 +59,7 @@ export async function importScpScores(bytes:Uint8Array,unlimited:boolean,officia
             }
             const match=matchReplay(source,name,nc)
             if(!match){reject(index,label,'Chart note count mismatch ('+nc+' replay notes)');continue}
-            const {song,d,kind,link}=match,difficulty=importDifficulties[d],rating=chartRating(song,d),playedAt=Number(data.saveTime??data.startTime)
+            const {song,d,kind,link}=match,difficulty=importDifficulties[d],rating=chartRating(song,d),timestamp=Number(data.saveTime??data.startTime),playedAt=timestamp<1e12?timestamp*1000:timestamp
             if(!Number.isFinite(rating)||rating<=0||rating>60){reject(index,label,'Invalid chart rating: '+rating);continue}
             if(!Number.isFinite(playedAt)||playedAt<Date.UTC(2000,0,1)||playedAt>Date.now()+60000){reject(index,label,'Invalid replay timestamp');continue}
             const result=personalScoreJudgements({rating,noteCount:nc,difficulty},{perfect:r.perfect,great:r.great,good:r.good,bad:0,miss:r.miss,combo:r.combo})
@@ -68,11 +69,12 @@ export async function importScpScores(bytes:Uint8Array,unlimited:boolean,officia
         }catch(error){reject(index,label,'Invalid replay resource: '+(error instanceof Error?error.message:'Unknown error'))}
         finally{
             if(pending.length>=batchSize)await flush()
-            else if((index+1)%10===0)await report()
+            else if((index+1)%10===0){await flush();if(!pending.length)await report()}
         }
     }
     await flush()
     await report()
-    counts.reasons=reasons.sort((a,b)=>a.index-b.index).map(entry=>entry.message)
+    await saver.finalize()
+    counts.reasons=orderedReasons()
     return counts
 }

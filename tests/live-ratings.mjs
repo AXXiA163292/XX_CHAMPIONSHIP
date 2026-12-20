@@ -53,35 +53,52 @@ assert.equal(bestRankedImports(rows,[],[]).length,0)
 
 const html=renderSitePage({base:'https://test',config:DEFAULT_SITE_CONFIG})
 assert.ok(html.includes('<progress id="scpProgress"'))
-const nodes={personalScpFile:{files:[Object.assign(new Blob([new Uint8Array(200)]),{name:'a.scp'})]},personalImportStatus:{},scpProgress:{setAttribute(){},removeAttribute(){}}}
+const list=Buffer.from(JSON.stringify({items:Array.from({length:8},(_,i)=>({title:'Replay '+i}))})),name=Buffer.from('sonolus/replays/list'),local=Buffer.alloc(30),central=Buffer.alloc(46),end=Buffer.alloc(22)
+local.writeUInt32LE(0x04034b50);local.writeUInt32LE(list.length,18);local.writeUInt32LE(list.length,22);local.writeUInt16LE(name.length,26)
+central.writeUInt32LE(0x02014b50);central.writeUInt32LE(list.length,20);central.writeUInt32LE(list.length,24);central.writeUInt16LE(name.length,28)
+end.writeUInt32LE(0x06054b50);end.writeUInt16LE(1,8);end.writeUInt16LE(1,10);end.writeUInt32LE(46+name.length,12);end.writeUInt32LE(30+name.length+list.length,16)
+const file=Object.assign(new Blob([local,name,list,central,name,end]),{name:'a.scp'})
+const nodes={personalScpFile:{files:[file]},personalImportStatus:{},scpProgress:{setAttribute(){},removeAttribute(){}}}
 const bar=nodes.scpProgress
+const {openScp}=await import('../src/scp-import.ts')
 class XHR{
  upload={};status=200;responseText=''
- open(){}setRequestHeader(){}
- send(){
-  this.upload.onprogress({loaded:50,total:200});assert.equal(bar.value,25);assert.equal(bar.hidden,false)
-  this.upload.onload()
-  this.responseText='{"type":"progress","processed":3,"total":8,"added":1,"updated":0,"unchanged":1,"rejected":1}\n{"type":"comp'
-  this.onprogress();assert.equal(bar.value,3);assert.equal(bar.max,8)
-  this.responseText+='lete","added":1,"updated":0,"unchanged":6,"rejected":1,"reasons":["bad replay"]}\n'
+ open(){}setRequestHeader(){}abort(){}
+ async send(body){
+  const n=(await openScp(new Uint8Array(await body.arrayBuffer()))).items.length
+  this.upload.onprogress({loaded:body.size/4,total:body.size});assert.equal(bar.hidden,false);this.upload.onload()
+  const rejected=n===8?1:0
+  this.responseText=JSON.stringify({type:'progress',processed:n,total:n,confirmed:true,added:0,updated:0,unchanged:n-rejected,rejected,reasons:rejected?['bad replay']:[]})+'\n'
+  this.onprogress()
+  this.responseText+=JSON.stringify({type:'complete',added:0,updated:0,unchanged:n-rejected,rejected,reasons:rejected?['bad replay']:[]})+'\n'
   this.onload()
  }
 }
 const script=html.slice(html.indexOf("$('personalScpFile').onchange"),html.indexOf("$('personalScoreOpen').onclick"))
-new Function('$','XMLHttpRequest',"var personalImportJob=null,personalAccount={handle:'1'},renderScoreImportControls=()=>{},loadPersonalScores=async()=>{};"+script)(id=>nodes[id],XHR)
+const store=new Map(),checkpointStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)}
+const install=XHR=>new Function('$','XMLHttpRequest','localStorage','setTimeout',"var personalImportJob=null,personalAccount={handle:'1'},renderScoreImportControls=()=>{},loadPersonalScores=async()=>{};"+script)(id=>nodes[id],XHR,checkpointStorage,fn=>fn())
+install(XHR)
 await nodes.personalScpFile.onchange()
 assert.match(nodes.personalImportStatus.textContent,/Import complete.*bad replay/)
 assert.equal(bar.hidden,true)
 console.log('Live Ranked, frozen history, B39, imports and upload progress passed')
-let attempts=0
+const attempts=[]
 class Dropped extends XHR{
- send(){
-  if(++attempts>1)return super.send()
-  this.responseText='{"type":"progress","processed":1,"total":8}\n'
-  this.onload()
+ async send(body){
+  const items=(await openScp(new Uint8Array(await body.arrayBuffer()))).items
+  attempts.push(items.map(x=>x.title))
+  if(attempts.length===1){
+   this.responseText=JSON.stringify({type:'progress',confirmed:true,processed:3,total:8,added:3,updated:0,unchanged:0,rejected:0,reasons:[]})+'\n'
+   this.onprogress();this.onerror();return
+  }
+  if(items[0].title==='Replay 3'){this.status=503;this.onload();return}
+  return super.send(body)
  }
 }
-new Function('$','XMLHttpRequest','setTimeout',"var personalImportJob=null,personalAccount={handle:'1'},renderScoreImportControls=()=>{},loadPersonalScores=async()=>{};"+script)(id=>nodes[id],Dropped,fn=>fn())
+install(Dropped)
 await nodes.personalScpFile.onchange()
-assert.equal(attempts,2)
-assert.match(nodes.personalImportStatus.textContent,/Import complete.*bad replay/)
+assert.deepEqual(attempts.map(x=>x.length),[8,1,1,1,1,1,1])
+assert.deepEqual(attempts.slice(1).map(x=>x[0]),['Replay 3','Replay 3','Replay 4','Replay 5','Replay 6','Replay 7'])
+assert.match(nodes.personalImportStatus.textContent,/Import complete.*3 added.*1 rejected.*skipped after two/)
+assert.equal(store.size,0)
+console.log('Partial checkpoint, fallback to remaining individual replays, exactly two attempts: PASS')

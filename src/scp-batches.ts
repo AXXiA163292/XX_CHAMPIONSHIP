@@ -1,11 +1,10 @@
 // Read only the ZIP directory and replay list. Compressed gameplay stays in File slices.
 export const scpBatchScript=String.raw`
-async function* scpBatches(file,maxItems=100,resumeAt=0){
+async function openScpBatches(file){
  const MiB=1024*1024;
- if(maxItems===100&&file.size<=4*MiB&&!resumeAt){yield {body:file,start:0,total:0,count:0};return;}
  const tail=new DataView(await file.slice(-65557).arrayBuffer());
  let end=tail.byteLength-22;
- while(end>=0&&tail.getUint32(end,true)!==0x06054b50)end--;
+ while(end>=0&&(tail.getUint32(end,true)!==0x06054b50||end+22+tail.getUint16(end+20,true)!==tail.byteLength))end--;
  if(end<0||tail.getUint16(end+4,true)||tail.getUint16(end+6,true))throw Error('Invalid SCP archive.');
  const start=tail.getUint32(end+16,true),length=tail.getUint32(end+12,true);
  if(start+length>file.size-22||length>32*MiB)throw Error('Invalid SCP directory.');
@@ -21,12 +20,14 @@ async function* scpBatches(file,maxItems=100,resumeAt=0){
  }
  const listName='sonolus/replays/list',list=entries.get(listName);
  if(!list||list.raw>16*MiB)throw Error('Missing or oversized SCP replay list.');
+ const offsetsCache=new Map();
  async function local(entry){
+  if(offsetsCache.has(entry))return offsetsCache.get(entry);
   const h=new DataView(await file.slice(entry.pos,entry.pos+30).arrayBuffer());
   if(h.byteLength!==30||h.getUint32(0,true)!==0x04034b50)throw Error('Invalid SCP resource.');
   const offset=entry.pos+30+h.getUint16(26,true)+h.getUint16(28,true);
   if(offset+entry.size>start)throw Error('Truncated SCP resource.');
-  return offset;
+  offsetsCache.set(entry,offset);return offset;
  }
  async function inflate(blob,format){
   const reader=blob.stream().pipeThrough(new DecompressionStream(format)).getReader(),chunks=[];
@@ -40,15 +41,17 @@ async function* scpBatches(file,maxItems=100,resumeAt=0){
  if(list.method===8)blob=await inflate(blob,'deflate-raw');
  else if(list.method!==0)throw Error('Unsupported SCP compression.');
  if(blob.size!==list.raw)throw Error('Invalid SCP list length.');
- if(new DataView(await blob.slice(0,2).arrayBuffer()).getUint16(0)===0x1f8b)blob=await inflate(blob,'gzip');
+ if(blob.size>=2&&new DataView(await blob.slice(0,2).arrayBuffer()).getUint16(0)===0x1f8b)blob=await inflate(blob,'gzip');
  const {items}=JSON.parse(await blob.text());
  if(!Array.isArray(items))throw Error('Invalid SCP list.');
  const encoder=new TextEncoder(),name=encoder.encode(listName);
  const table=Uint32Array.from({length:256},(_,c)=>{for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0);return c;});
- for(let first=Math.min(items.length,Math.max(0,resumeAt));first<items.length;){
+ async function* batches(maxItems=100,resumeAt=0,stopAt=items.length){
+ const limit=Math.min(items.length,stopAt);
+ for(let first=Math.min(limit,Math.max(0,resumeAt));first<limit;){
   const chosen=new Set(),batch=[];
   let size=0;
-  while(first+batch.length<items.length&&batch.length<maxItems){
+  while(first+batch.length<limit&&batch.length<maxItems){
    const item=items[first+batch.length],refs=new Set();
    for(const ref of [item?.configuration,item?.data]){
     if(!/^[a-f0-9]{40}$/i.test(ref?.hash)||ref.url!=='/sonolus/repository/'+ref.hash)continue;
@@ -69,19 +72,25 @@ async function* scpBatches(file,maxItems=100,resumeAt=0){
   const parts=[header,name,bytes],directory=[central,name];
   let pos=30+name.length+bytes.length;
   const resources=Array.from(chosen);
-  const offsets=await Promise.all(resources.map(local));
+  const offsets=await Promise.all(resources.map(e=>local(e).catch(()=>null)));
+  let included=0;
   for(const [i,entry] of resources.entries()){
+   if(offsets[i]===null)continue;
    const h=new DataView(entry.header.slice(0)),stop=offsets[i]+entry.size;
-   h.setUint32(42,pos,true);directory.push(h);
-   // Preserve optional ZIP data descriptors.
-   const descriptor=h.getUint16(8,true)&8?((new DataView(await file.slice(stop,stop+4).arrayBuffer())).getUint32(0,true)===0x08074b50?16:12):0;
+   // Preserve optional ZIP data descriptors. A corrupt resource is omitted, so only its replay is rejected.
+   let descriptor=0;
+   if(h.getUint16(8,true)&8){if(stop+12>start)continue;descriptor=(new DataView(await file.slice(stop,stop+4).arrayBuffer())).getUint32(0,true)===0x08074b50?16:12;if(stop+descriptor>start)continue;}
+   h.setUint32(42,pos,true);directory.push(h);included++;
    parts.push(file.slice(entry.pos,stop+descriptor));pos+=stop+descriptor-entry.pos;
   }
   const footer=new DataView(new ArrayBuffer(22)),index=new Blob(directory);
-  footer.setUint32(0,0x06054b50,true);footer.setUint16(8,chosen.size+1,true);footer.setUint16(10,chosen.size+1,true);
+  footer.setUint32(0,0x06054b50,true);footer.setUint16(8,included+1,true);footer.setUint16(10,included+1,true);
   footer.setUint32(12,index.size,true);footer.setUint32(16,pos,true);
   yield {body:new Blob([...parts,index,footer]),start:first,count:batch.length,total:items.length};
   first+=batch.length;
  }
+ }
+ return {total:items.length,batches};
 }
+async function* scpBatches(file,maxItems=100,resumeAt=0){yield* (await openScpBatches(file)).batches(maxItems,resumeAt);}
 `

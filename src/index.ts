@@ -1498,7 +1498,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                         try{
                             const result=await importScpScores(bytes,unlimited,a,b,bucket,user.handle,value=>send({type:'progress',...value}))
                             await send({type:'complete',...result})
-                        }catch(error){console.warn('SCP import',error);await send({type:'error',message:'SCP import failed: '+(error instanceof Error?error.message:'Unknown error')}).catch(()=>{})}
+                        }catch(error){console.warn('SCP import',error);await send({type:'error',retryable:!!(error as {retryable?:boolean})?.retryable,message:'SCP import failed: '+(error instanceof Error?error.message:'Unknown error')}).catch(()=>{})}
                         finally{await writer.close().catch(()=>{})}
                     })()
                     return new Response(readable,{headers:{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store'}})
@@ -1914,7 +1914,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         }
 
         if(path==='/live'&&req.method==='GET'){
-            const studio=(await isWebsiteAdmin(req,env))&&url.searchParams.get('studio')==='1'
+            const studio=url.searchParams.get('watch')!=='1'&&(await isWebsiteAdmin(req,env))
             return new Response(livePage(studio),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}})
         }
 

@@ -96,8 +96,8 @@ assert.ok(foreignResult.reasons.every(x=>x.includes('author handle does not matc
 const second=await importScpScores(bytes,false,official,custom,b,'123')
 assert.equal(second.unchanged,4);assert.equal(b.ops.put,3);assert.equal(b.ops.list,2);assert.equal(b.ops.get,2)
 const admin=bucket(),adminResult=await importScpScores(fixtures('163292'),true,official,custom,admin,'163292')
-assert.equal(adminResult.rejected,307);assert.equal(admin.ops.list,1);assert.equal(admin.ops.get,2)
-assert.deepEqual([...admin.objects.values()].map(JSON.parse).sort((a,b)=>a.id.localeCompare(b.id)),stored.sort((a,b)=>a.id.localeCompare(b.id)))
+assert.equal(adminResult.rejected,307);assert.equal(admin.ops.list,1);assert.equal(admin.ops.get,0)
+assert.deepEqual([adminResult.added,adminResult.updated,adminResult.unchanged],[4,0,0]);assert.equal(admin.objects.size,4);assert.equal((await importScpScores(fixtures('163292'),true,official,custom,admin,'163292')).unchanged,4);assert.equal(admin.objects.size,4)
 
 // A stronger manual PB must never be overwritten by a weaker import.
 // Compare optimized storage decisions with the unmodified single-save path.
@@ -158,3 +158,25 @@ for(const [name,count] of [['next-sekai',25],['next-sekai',23],['pjsekai',23]]){
  assert.equal(isDefaultScpSpeed(undefined,options,level),false)
 }
 console.log('Large SCP splitting, payload integrity and legacy speed checks passed')
+
+// Etag verification makes existing score metadata reusable, but never stale.
+const versioned=new Map(),reads=[];let version=0
+const indexedBucket={
+ async list({prefix}){return {objects:[...versioned.entries()].filter(([key])=>key.startsWith(prefix)).map(([key,v])=>({key,etag:v.etag})),truncated:false}},
+ async get(key){reads.push(key);const v=versioned.get(key);return v?{etag:v.etag,size:v.value.length,json:async()=>JSON.parse(v.value)}:null},
+ async put(key,value,options){const existing=versioned.get(key);if(options?.onlyIf?.etagMatches&&existing?.etag!==options.onlyIf.etagMatches)return null;if(options?.onlyIf?.etagDoesNotMatch==='*'&&existing)return null;const etag=String(++version);versioned.set(key,{etag,value});return {etag}},
+ async delete(keys){for(const key of [keys].flat())versioned.delete(key)}
+}
+await importScpScores(bytes,false,official,custom,indexedBucket,'123')
+assert.equal([...versioned.keys()].filter(k=>k.includes('/scores/')).length,2)
+assert.ok(versioned.has('personal/123/scp-metadata-v1.json'))
+reads.length=0
+await importScpScores(bytes,false,official,custom,indexedBucket,'123')
+assert.deepEqual(reads,['personal/123/scp-metadata-v1.json'])
+const key=[...versioned.keys()].find(k=>k.includes('/scores/'))
+const storedScore=JSON.parse(versioned.get(key).value)
+await indexedBucket.put(key,JSON.stringify({...storedScore,comment:'edited separately'}))
+reads.length=0
+await importScpScores(bytes,false,official,custom,indexedBucket,'123')
+assert.ok(reads.includes(key));assert.equal(JSON.parse(versioned.get(key).value).comment,'edited separately')
+console.log('Versioned metadata cache uses fresh ETags and avoids reading replay payloads again: PASS')
