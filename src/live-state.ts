@@ -5,7 +5,7 @@ import {applyStudioAction,positionAt,updateTimeline,type StudioAction,type LiveT
 export type LiveResult={handle:string;pp:number;perfect:number;great:number;good:number;bad:number;miss:number;combo:number;grade:string}
 export type ProgramMedia={sessionId:string;tracks:string[]}
 export type BroadcastState={programMedia?:ProgramMedia;roundCount?:number;officialResults?:LiveResult[];session:LiveSession;timeline:LiveTimeline;revision:number;replays?:Record<string,RoundReplay>;roundChart?:ChampionshipChart;roundEndsAt?:number;sceneStartedAt?:number;priorPoints?:Record<string,number>}
-export type BroadcastCommand={type:'program-published';media:ProgramMedia}|{type:'program-stopped'}|{type:'studio';action:StudioAction;officialResults?:LiveResult[]}|{type:'replay'}|{type:'media-published';sourceId:string;sessionId:string;tracks:string[]}|{type:'capture';id:string;kind:'screen'|'handcam'}|{type:'disconnect-capture';id:string}|{type:'playback';playing?:boolean;positionMs?:number}|{type:'duration';durationMs:number}|{type:'advance';officialResults?:LiveResult[]}|{type:'next-round';next:BroadcastState}
+export type BroadcastCommand={type:'ultimate-pick';chart:ChampionshipChart}|{type:'program-published';media:ProgramMedia}|{type:'program-stopped'}|{type:'studio';action:StudioAction;officialResults?:LiveResult[]}|{type:'replay'}|{type:'media-published';sourceId:string;sessionId:string;tracks:string[]}|{type:'capture';id:string;kind:'screen'|'handcam'}|{type:'disconnect-capture';id:string}|{type:'playback';playing?:boolean;positionMs?:number}|{type:'duration';durationMs:number}|{type:'advance';officialResults?:LiveResult[]}|{type:'next-round';next:BroadcastState}
 export interface BroadcastStorage {
  get<T>(key:string):Promise<T|undefined>
  put<T>(key:string,value:T):Promise<void>
@@ -43,7 +43,18 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  const next={...state,programMedia:command.type==='program-published'?command.media:undefined,revision:revision+1}
  await tx.put(key,next);return next
  }
- case 'studio':session=applyStudioAction(session,actor,command.action);break
+ case 'ultimate-pick': {
+ if(actor!==session.host||session.stage!=='ultimate'||session.mode!=='live'||!['countdown','song-pick','intermission'].includes(session.scene)||command.chart.id!==session.round||!command.chart.url)throw Error('Invalid Ultimate pick')
+ const next={...state,roundChart:command.chart,session:{...session,scene:'song-pick' as const},sceneStartedAt:now,revision:revision+1}
+ await tx.put(key,next);return next
+ }
+ case 'studio':
+ if(command.action.type==='scene'){
+ if(command.action.scene==='song-pick')throw Error('Use Ultimate song picker')
+ if(session.stage==='ultimate'&&['new-music','gameplay'].includes(command.action.scene)&&(!state.roundChart?.url||!['song-pick','new-music','gameplay'].includes(session.scene)))throw Error('Reveal the actual room pick first')
+ if(session.stage==='ultimate'&&session.scene==='song-pick'&&now-(state.sceneStartedAt??now)<5000&&['new-music','gameplay'].includes(command.action.scene))throw Error('Wait for song reveal')
+ }
+ session=applyStudioAction(session,actor,command.action);break
  case 'next-round': {
  if(actor!==session.host||!['results','standings','intermission'].includes(session.scene))throw Error('Round not finished')
  const next=command.next
@@ -109,7 +120,7 @@ export function broadcastResults(state:BroadcastState){
 }
 
 export function broadcastMusic(state:BroadcastState){
- if(!['new-music','gameplay','results','standings','intermission'].includes(state.session.scene)||!state.roundChart)return null
+ if(!['song-pick','new-music','gameplay','results','standings','intermission'].includes(state.session.scene)||!state.roundChart?.url)return null
  const {title,jacketUrl,difficulty,rating,author,artists,previewUrl}=state.roundChart
  return {title,jacketUrl,difficulty,rating,author,artists,previewUrl}
 }

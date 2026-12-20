@@ -1,7 +1,7 @@
 // Pure broadcast state helpers. Transport and authenticated routes are separate.
-export type LiveStage = 'group' | 'upper' | 'lower'
+export type LiveStage = 'group' | 'upper' | 'lower' | 'ultimate'
 export type LiveMode = 'replay' | 'live'
-export type LiveScene = 'countdown' | 'new-music' | 'gameplay' | 'results' | 'standings' | 'intermission'
+export type LiveScene = 'countdown' | 'song-pick' | 'new-music' | 'gameplay' | 'results' | 'standings' | 'intermission'
 export type LiveSource = { id: string; handle: string; kind: 'screen' | 'handcam' | 'replay'; volume: number; muted: boolean; offsetMs: number; media?: {sessionId:string;tracks:string[]} }
 export type LiveSession = {
   edition: string; stage: LiveStage; group?: string; test: boolean;
@@ -20,6 +20,7 @@ export function canJoinLive(s:LiveSession, handle:string, now:number):boolean {
   return now >= s.startsAt && (s.handles.includes(handle) || (s.test && handle === s.host))
 }
 export function requestReplayMode(s:LiveSession, handle:string, now:number):LiveSession {
+  if(s.stage==='ultimate')throw new Error('Ultimate is live only')
   if(!canJoinLive(s,handle,now)) throw new Error('Not eligible')
   if(s.scene === 'gameplay') throw new Error('Round already broadcasting')
   return {...s, mode:'replay', replayRequests:[...new Set([...s.replayRequests,handle])], slots:s.mode==='replay'?s.slots:[], sources:s.sources.filter(x=>x.kind==='replay')}
@@ -36,7 +37,7 @@ export function liveArchiveKey(s:LiveSession, handle:string):string {
 }
 
 export function registerLiveSource(s:LiveSession,handle:string,id:string,kind:'screen'|'handcam',now:number):LiveSession{
- if(!canJoinLive(s,handle,now)||s.stage==='group'||s.mode!=='live'||!['countdown','new-music','gameplay'].includes(s.scene))throw Error('Live capture unavailable')
+ if(!canJoinLive(s,handle,now)||s.stage==='group'||s.mode!=='live'||!['countdown','song-pick','new-music','gameplay','results','standings','intermission'].includes(s.scene))throw Error('Live capture unavailable')
  if(!/^[a-zA-Z0-9_-]{1,80}$/.test(id)||!['screen','handcam'].includes(kind))throw Error('Invalid capture source')
  const key='capture:'+handle+':'+id
  const previous=s.sources.find(x=>x.handle===handle)

@@ -160,7 +160,9 @@ secrets `REALTIME_APP_ID` and `REALTIME_APP_SECRET` (never commit these). In Stu
 choose 720p or 1080p, arrange up to six sources, then Start broadcast. All
 spectators receive the single composed output. Record full broadcast saves the
 same composition plus the audio mix locally; stop the recording to finalize it,
-then download it. In Android the system file picker saves the recording.
+then download it. Starting a broadcast automatically starts a local recording; stopping the broadcast finalizes it. In Android the system file picker saves the recording.
+
+Ultimate editions have one public live-only finals broadcast, with six slots (Winter, Spring, Summer, Fall, Loved, Ultimate). Eligible finalists are the X and Wildcard participants. Prepare the next song in the Ultimate multiplayer room, then use Reveal room song in Live Studio. The animated picker uses that room's actual selected chart; it does not draw an independent song. Test broadcasts use a configured chart or a seasonal test song without changing the official room. After the reveal, use New Music for the preview and Gameplay for the feeds. Results are taken from the room and accumulated as PP.
 
 Android native screen capture uses MediaProjection and publishes 720p30 video
 with a foreground notification. It does not publish internal game audio yet.

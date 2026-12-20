@@ -665,6 +665,13 @@ export class Championship extends DurableObject<Env> {
         return result
     }
 
+    async liveUltimatePick(chart:ChampionshipChart) {
+        if(!/^F[1-6]$/.test(chart.id)||!chart.url)throw Error('Invalid Ultimate pick')
+        await this.state.storage.put('ultimate-pick:'+chart.id,chart)
+    }
+    async liveReadUltimatePick(round:string) {
+        return this.state.storage.get<ChampionshipChart>('ultimate-pick:'+round)
+    }
     async liveInitialize(state:BroadcastState,actor:string) {
         return initializeBroadcast(this.state.storage,state,actor)
     }

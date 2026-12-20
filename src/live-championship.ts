@@ -15,33 +15,33 @@ export function officialLiveId(edition:string,stage:LiveStage,group=''){
 export function liveCharts(ed:ChampionshipEdition,stage:LiveStage,group=''){
  const selected=ed.groups.find(g=>g.id===group)
  if(stage==='group')return selected?ed.groupStage[ed.groupStage.enabled?selected.set:'A']:[]
- // Match the actual Sonolus multiplayer room pools; standard is reserved for Ultimate.
+ if(stage==='ultimate')return Array.from({length:6},(_,i)=>ed.finalsCharts.standard[i]??{id:'F'+(i+1),url:'',title:'',jacketUrl:''})
  return ed.finalsCharts[stage]
 }
 export function championshipLiveRound(edition:ChampionshipEdition,stage:LiveStage,group:string,roundIndex:number,host:string,test=false,testHandles:string[]=[]){
- if(!edition.active||/^U\d{2}$/i.test(edition.code)||!Number.isSafeInteger(roundIndex)||roundIndex<0)throw Error('Invalid edition or round')
+ if(!edition.active||(/^U\d{2}$/i.test(edition.code)!==(stage==='ultimate'))||!Number.isSafeInteger(roundIndex)||roundIndex<0)throw Error('Invalid edition or round')
  const groups=realGroups(edition),selected=edition.groups.find(g=>g.id===group)
  if(stage==='group'&&!selected)throw Error('Unknown group')
  if(stage==='group'&&!test&&selected&&!groups.includes(selected))throw Error('Test group')
  const period=stage==='group'?selected!.period:stage==='lower'?(edition.periods.finals.lowerBracket??edition.periods.finals):edition.periods.finals
  const startsAt=test?Date.now():Date.parse(period.startsAt),endsAt=test?startsAt+3600000:Date.parse(period.endsAt)
  if(!Number.isFinite(startsAt)||!Number.isFinite(endsAt)||endsAt<startsAt)throw Error('Invalid period')
- const charts=liveCharts(edition,stage,group).filter(c=>c.url),chart=charts[roundIndex]
- if(!chart?.url)throw Error('Unknown round chart')
- const handles=test?testHandles:edition.participants.filter(p=>stage==='group'?p.groupId===group:p.finalsBracket===stage).map(p=>p.handle)
+ const all=liveCharts(edition,stage,group),charts=stage==='ultimate'?all:all.filter(c=>c.url),chart=charts[roundIndex]
+ if(!chart||(stage!=='ultimate'&&!chart.url))throw Error('Unknown round chart')
+ const handles=test?testHandles:edition.participants.filter(p=>stage==='group'?p.groupId===group:stage==='ultimate'?['X','Wildcard'].includes(p.groupId):p.finalsBracket===stage).map(p=>p.handle)
  const session=createLiveSession({edition:edition.code,stage,group:stage==='group'?group:undefined,test,public:!test&&(stage!=='group'||lastPublicGroup(edition)===group),handles,host,startsAt,round:(stage==='group'?'G':'F')+(roundIndex+1)})
  session.displayNames=Object.fromEntries(handles.map(handle=>[handle,edition.participants.find(p=>p.handle===handle)?.displayName||handle]))
  return {session,chart,endsAt,roundCount:charts.length,priorPoints:Object.fromEntries(handles.map(h=>[h,0]))}
 }
 export function championshipLiveEvents(edition:ChampionshipEdition,host:string,actor?:string){
- if(!edition.active||/^U\d{2}$/i.test(edition.code))return []
- const candidates:{stage:LiveStage;group:string}[]=[...realGroups(edition).map(g=>({stage:'group' as const,group:g.id})),{stage:'upper',group:''},{stage:'lower',group:''}]
+ if(!edition.active)return []
+ const candidates:{stage:LiveStage;group:string}[]= /^U\d{2}$/i.test(edition.code)?[{stage:'ultimate',group:''}]:[...realGroups(edition).map(g=>({stage:'group' as const,group:g.id})),{stage:'upper',group:''},{stage:'lower',group:''}]
  return candidates.flatMap(({stage,group})=>{
   try{
    const {session,endsAt}=championshipLiveRound(edition,stage,group,0,host)
    const eligible=!!actor&&session.handles.includes(actor)
    if(actor!==host&&!session.public&&!eligible)return []
-   return [{id:officialLiveId(edition.code,stage,group),edition:edition.code,name:edition.name,stage,group,startsAt:session.startsAt,endsAt,public:session.public,eligible,roundCount:liveCharts(edition,stage,group).filter(c=>c.url).length}]
+   return [{id:officialLiveId(edition.code,stage,group),edition:edition.code,name:edition.name,stage,group,startsAt:session.startsAt,endsAt,public:session.public,eligible,roundCount:stage==='ultimate'?6:liveCharts(edition,stage,group).filter(c=>c.url).length}]
   }catch{return []}
  })
 }

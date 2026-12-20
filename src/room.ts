@@ -35,6 +35,7 @@ import {
     type RoundKind,
     type RoundRecord,
 } from './scoring.ts'
+import { officialLiveId } from './live-championship.ts'
 import { type ChampionshipPlay, readChampionshipStore, writeChampionshipStore } from './championship.ts'
 import {
     getLiveEdition,
@@ -1096,6 +1097,7 @@ export class Room extends DurableObject<Env> {
                         || String(edition.theme ?? '').trim().toUpperCase() === 'ULTIMATE'
                     return isUltimate && (!ultimateYear || editionYear === ultimateYear)
                 })
+                this.st.championshipCode = storedUltimateEdition?.code
                 ultimateParticipants = storedUltimateEdition?.participants.map(participant => participant.handle) ?? []
 
                 const year = settings.edition.match(/\d{4}/)?.[0]
@@ -2353,6 +2355,10 @@ export class Room extends DurableObject<Env> {
             difficulty: pick.difficulty ?? info?.difficulty ?? '',
             coverUrl: pick.coverUrl ?? info?.coverUrl ?? null,
         }
+        if(ultimate&&state.championshipCode&&/^F[1-6]$/.test(pick.id)){
+            const live=this.env.CHAMPIONSHIP.get(this.env.CHAMPIONSHIP.idFromName('live:'+officialLiveId(state.championshipCode,'ultimate')))
+            await live.liveUltimatePick({id:pick.id,url:pick.url,title:state.levelInfo.title,jacketUrl:state.levelInfo.coverUrl??'',difficulty:state.levelInfo.difficulty,rating:state.levelInfo.rating,noteCount:state.levelInfo.noteCount}).catch(error=>console.warn('Ultimate live pick sync',error))
+        }
         state.levelOptions = []
         this.sendAll({type:'updateLevel',level:selection})
         this.sendAll({type:'updateLevelOptions',levelOptions:[]})
@@ -2581,7 +2587,7 @@ export class Room extends DurableObject<Env> {
                     Object.entries(state.results).map(([k, v]) => [k, sanitizeWireResult(v)]),
                 )
                 completedRound = this.makeRoundRecord(state.history)
-                if (state.round && state.championshipCode && (isGroupTournament(state.settings,state.edition) || (state.settings.type === 'tournament' && !isUltimateTournament(state.settings,state.edition) && isFinalBracketSelector(state.settings.group)))) {
+                if (state.round && state.championshipCode && (isUltimateTournament(state.settings,state.edition) || isGroupTournament(state.settings,state.edition) || (state.settings.type === 'tournament' && !isUltimateTournament(state.settings,state.edition) && isFinalBracketSelector(state.settings.group)))) {
                     this.queueRound(state.championshipCode,state.round.state,completedRound)
                 }
                 if(state.round) await this.recordPersonalRound(state.round.state,completedRound).catch(error=>console.error('Personal score recording failed',error))
@@ -2714,7 +2720,7 @@ export class Room extends DurableObject<Env> {
             return [{
                 rewindOf:original?.roundId || '',
                 rewindApplied:rewind ? (round.rewindEligibleUserIds?.includes(uid) && !isPlayerX(result) && !result.disqualified ? 'yes' : 'no') : '',
-                id,group:s.settings.group,endedAtUTC,label:round.roundLabel || '',kind:round.roundKind || '',
+                id,group:isUltimateTournament(s.settings,s.edition)?'ultimate':s.settings.group,endedAtUTC,label:round.roundLabel || '',kind:round.roundKind || '',
                 mode:s.settings.scoring, chartId:chart?.id || '', song:round.levelTitle || chart?.displayTitle || round.level?.name || '',
                 jacketUrl:s.levelInfo?.coverUrl || chart?.coverUrl || '',
                 levelUrl:chart?.url || '',difficulty:round.difficulty || '',rating:round.levelRating || 0,
