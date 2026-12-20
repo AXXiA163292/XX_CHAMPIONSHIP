@@ -20,5 +20,5 @@ export function attachRoundReplay(s:LiveSession,replay:RoundReplay):LiveSession{
  const id='replay:'+replay.handle
  const previous=s.sources.find(x=>x.id===id)
  const source:LiveSource={id,handle:replay.handle,kind:'replay',volume:previous?.volume??1,muted:previous?.muted??false,offsetMs:previous?.offsetMs??0}
- return {...s,sources:[...s.sources.filter(x=>x.id!==id),source]}
+ return {...s,sources:[...s.sources.filter(x=>x.id!==id),source],slots:s.slots.length<6&&!s.slots.includes(id)?[...s.slots,id]:s.slots}
 }

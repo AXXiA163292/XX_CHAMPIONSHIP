@@ -1,7 +1,8 @@
 import type {ChampionshipEdition,ChampionshipChart,ChampionshipPlay} from './championship.ts'
+import type {LivePhase,LivePresentation,LivePhaseResults} from './live-state.ts'
 import {createLiveSession,type LiveStage,type LiveSession} from './live-session.ts'
 
-const realGroups=(ed:ChampionshipEdition)=>ed.groups.filter(g=>!/^(XX!|XX!L)$/i.test(g.id))
+const realGroups=(ed:ChampionshipEdition)=>ed.groups.filter(g=>!/^(XX!|XX!L|X|L|Wildcard)$/i.test(g.id))
 const scheduled=(period:{startsAt:string;endsAt:string})=>Number.isFinite(Date.parse(period.startsAt))&&Number.isFinite(Date.parse(period.endsAt))&&Date.parse(period.endsAt)>=Date.parse(period.startsAt)
 export function lastPublicGroup(ed:ChampionshipEdition){
  const groups=realGroups(ed)
@@ -14,38 +15,78 @@ export function officialLiveId(edition:string,stage:LiveStage,group=''){
 }
 export function liveCharts(ed:ChampionshipEdition,stage:LiveStage,group=''){
  const selected=ed.groups.find(g=>g.id===group)
- if(stage==='group')return selected?ed.groupStage[ed.groupStage.enabled?selected.set:'A']:[]
+ if(stage==='group')return selected?ed.groupStage[ed.groupStage.enabled?selected.set:'A']:group==='TEST'?(ed.groupStage?.A??[]):[]
  if(stage==='ultimate')return Array.from({length:6},(_,i)=>ed.finalsCharts.standard[i]??{id:'F'+(i+1),url:'',title:'',jacketUrl:''})
- return ed.finalsCharts[stage]
+ return (stage==='middle'&&!ed.finalsCharts.separateBrackets?ed.finalsCharts.upper:ed.finalsCharts[stage])??[]
 }
 export function championshipLiveRound(edition:ChampionshipEdition,stage:LiveStage,group:string,roundIndex:number,host:string,test=false,testHandles:string[]=[]){
- if(!edition.active||(/^U\d{2}$/i.test(edition.code)!==(stage==='ultimate'))||!Number.isSafeInteger(roundIndex)||roundIndex<0)throw Error('Invalid edition or round')
+ if((!edition.active&&!test)||(/^U\d{2}$/i.test(edition.code)!==(stage==='ultimate'))||!Number.isSafeInteger(roundIndex)||roundIndex<0)throw Error('Invalid edition or round')
  const groups=realGroups(edition),selected=edition.groups.find(g=>g.id===group)
- if(stage==='group'&&!selected)throw Error('Unknown group')
+ if(stage==='group'&&!selected&&!(test&&group==='TEST'))throw Error('Unknown group')
  if(stage==='group'&&!test&&selected&&!groups.includes(selected))throw Error('Test group')
- const period=stage==='group'?selected!.period:stage==='lower'?(edition.periods.finals.lowerBracket??edition.periods.finals):edition.periods.finals
- const startsAt=test?Date.now():Date.parse(period.startsAt),endsAt=test?startsAt+3600000:Date.parse(period.endsAt)
+ const period=stage==='group'?selected?.period:stage==='lower'?edition.periods.finals.lowerBracket:stage==='middle'?edition.periods.finals.middleBracket:edition.periods.finals
+ const startsAt=test?Date.now():Date.parse(period?.startsAt??''),endsAt=test?startsAt+24*3600000:Date.parse(period?.endsAt??'')
  if(!Number.isFinite(startsAt)||!Number.isFinite(endsAt)||endsAt<startsAt)throw Error('Invalid period')
- const all=liveCharts(edition,stage,group),charts=stage==='ultimate'?all:all.filter(c=>c.url),chart=charts[roundIndex]
- if(!chart||(stage!=='ultimate'&&!chart.url))throw Error('Unknown round chart')
+ const all=liveCharts(edition,stage,group);let charts=stage==='ultimate'?all:all.filter(c=>c.url)
+ if(test&&!charts.length){charts=[...(edition.groupStage?.A??[]),...(edition.groupStage?.B??[]),...(edition.finalsCharts?.upper??[]),...(edition.finalsCharts?.lower??[]),...(edition.qualification?.A??[])].filter(c=>c.url).slice(0,1);if(!charts.length&&stage!=='group')charts=[{id:'F1',url:'',title:'Screen share test',jacketUrl:''}]}
+ const chart=charts[roundIndex]
+ if(!chart||(stage!=='ultimate'&&!chart.url&&!(test&&stage!=='group')))throw Error('Unknown round chart')
  const handles=test?testHandles:edition.participants.filter(p=>stage==='group'?p.groupId===group:stage==='ultimate'?['X','Wildcard'].includes(p.groupId):p.finalsBracket===stage).map(p=>p.handle)
  const session=createLiveSession({edition:edition.code,stage,group:stage==='group'?group:undefined,test,public:!test&&(stage!=='group'||lastPublicGroup(edition)===group),handles,host,startsAt,round:(stage==='group'?'G':'F')+(roundIndex+1)})
  session.displayNames=Object.fromEntries(handles.map(handle=>[handle,edition.participants.find(p=>p.handle===handle)?.displayName||handle]))
  return {session,chart,endsAt,roundCount:charts.length,priorPoints:Object.fromEntries(handles.map(h=>[h,0]))}
 }
+export function recordingLiveId(code:string,group:string){return 'video-'+officialLiveId(code,'group',group)}
+export function editionLiveId(code:string){return /^U\d{2}$/i.test(code)?officialLiveId(code,'ultimate'):'official-'+code+'-edition'}
+export function editionLivePlan(ed:ChampionshipEdition,host:string,test=false,testMode='edition',handles:string[]=[],recordingGroup?:string):LivePhase[]{
+ const ultimate=/^U\d{2}$/i.test(ed.code)
+ const groups=realGroups(ed),last=lastPublicGroup(ed)
+ const group=recordingGroup??last??(test?(groups.at(-1)?.id??'TEST'):'')
+ if(!test&&!ed.active)throw Error('Edition is inactive')
+ if(recordingGroup&&(!groups.some(g=>g.id===recordingGroup)||recordingGroup===last))throw Error('Choose an earlier group for video production')
+ const candidates:{stage:LiveStage;group:string}[]=ultimate?[{stage:'ultimate',group:''}]:recordingGroup?[{stage:'group',group}]:[
+  ...(testMode!=='finals'&&group?[{stage:'group' as const,group}]:[]),
+  ...(testMode==='replay'?[]:[{stage:'upper' as const,group:''},...(ed.finalsCharts.middleEnabled?[{stage:'middle' as const,group:''}]:[]),{stage:'lower' as const,group:''}])]
+ if(!test&&!ultimate&&!recordingGroup&&groups.length&&!last)throw Error('Set the schedule for all groups before creating the edition live')
+ const plan=candidates.flatMap(({stage,group})=>{
+  try{const r=championshipLiveRound(ed,stage,group,0,host,test,handles);return [{stage,group,startsAt:r.session.startsAt,endsAt:r.endsAt,roundCount:r.roundCount}]}
+  catch(e){if(recordingGroup||!test&&stage==='group')throw e;return []}
+ })
+ if(!plan.length)throw Error(test?'No chart configured for this test. Add a championship chart or use the finals screen-share test.':'No scheduled championship rounds. Set the edition dates and song pools.')
+ // Group coverage is first; finals follow their configured schedule.
+ return plan.sort((a,b)=>a.stage==='group'?-1:b.stage==='group'?1:a.startsAt-b.startsAt)
+}
+export function livePresentation(ed:ChampionshipEdition,plan:LivePhase[],test=false,recordingGroup?:string):LivePresentation{
+ const groups=realGroups(ed).filter(g=>!recordingGroup||g.id===recordingGroup).map(g=>({label:g.name||'Group '+g.id,players:ed.participants.filter(p=>p.groupId===g.id).map(p=>p.displayName||p.handle),startsAt:Date.parse(g.period.startsAt)||0}))
+ const finals=plan.filter(p=>p.stage!=='group').map(p=>({label:p.stage==='ultimate'?'Ultimate Finals':p.stage[0]!.toUpperCase()+p.stage.slice(1)+' Finals',players:ed.participants.filter(x=>p.stage==='ultimate'?['X','Wildcard'].includes(x.groupId):x.finalsBracket===p.stage).map(x=>x.displayName||x.handle),startsAt:p.startsAt}))
+ return {title:ed.name,theme:ed.theme||'',groups:test?[]:[...groups,...finals],format:plan.map(p=>({label:p.stage==='group'?'Group '+p.group:p.stage[0]!.toUpperCase()+p.stage.slice(1)+' Finals',rounds:p.roundCount,startsAt:p.startsAt}))}
+}
 export function championshipLiveEvents(edition:ChampionshipEdition,host:string,actor?:string){
  if(!edition.active)return []
- const candidates:{stage:LiveStage;group:string}[]= /^U\d{2}$/i.test(edition.code)?[{stage:'ultimate',group:''}]:[...realGroups(edition).map(g=>({stage:'group' as const,group:g.id})),{stage:'upper',group:''},{stage:'lower',group:''}]
- return candidates.flatMap(({stage,group})=>{
-  try{
-   const {session,endsAt}=championshipLiveRound(edition,stage,group,0,host)
-   const eligible=!!actor&&session.handles.includes(actor)
-   if(actor!==host&&!session.public&&!eligible)return []
-   return [{id:officialLiveId(edition.code,stage,group),edition:edition.code,name:edition.name,stage,group,startsAt:session.startsAt,endsAt,public:session.public,eligible,roundCount:stage==='ultimate'?6:liveCharts(edition,stage,group).filter(c=>c.url).length}]
-  }catch{return []}
+ const events=[]
+ try{
+  const plan=editionLivePlan(edition,host),first=plan[0]!
+  events.push({id:editionLiveId(edition.code),edition:edition.code,name:edition.name,kind:'edition' as const,stage:first.stage,group:first.group,startsAt:first.startsAt,endsAt:Math.max(...plan.map(p=>p.endsAt)),public:true,eligible:!!actor&&edition.participants.some(p=>p.handle===actor),roundCount:plan.reduce((sum,p)=>sum+p.roundCount,0)})
+ }catch{}
+ if(actor===host)for(const group of realGroups(edition).filter(g=>g.id!==lastPublicGroup(edition))){
+  try{const [p]=editionLivePlan(edition,host,false,'edition',[],group.id);if(p)events.push({id:recordingLiveId(edition.code,group.id),edition:edition.code,name:edition.name,kind:'recording' as const,stage:p.stage,group:p.group,startsAt:p.startsAt,endsAt:p.endsAt,public:false,eligible:false,roundCount:p.roundCount})}catch{}
+ }
+ return events
+}
+export function editionPhaseResults(ed:ChampionshipEdition,session:LiveSession,recordingOnly=false):LivePhaseResults[]{
+ const groups=session.stage==='group'?(recordingOnly?[session.group??'']:realGroups(ed).map(g=>g.id)):[session.stage]
+ return groups.map(group=>{
+  const handles=ed.participants.filter(p=>session.stage==='group'?p.groupId===group:session.stage==='ultimate'?['X','Wildcard'].includes(p.groupId):p.finalsBracket===session.stage).map(p=>p.handle)
+  const totals=new Map(handles.map(h=>[h,0]))
+  const charts=liveCharts(ed,session.stage,group).filter(c=>c.url)
+  for(const chart of charts){
+   const phaseSession={...session,group,handles,startsAt:session.stage==='group'?Date.parse(ed.groups.find(g=>g.id===group)?.period.startsAt??''):session.startsAt}
+   for(const row of officialRoundPlays(ed,phaseSession,chart))if(row.grade!=='X')totals.set(row.handle,(totals.get(row.handle)??0)+row.points)
+  }
+  return {label:session.stage==='group'?'Group '+group:group[0]!.toUpperCase()+group.slice(1)+' Finals',players:[...totals].map(([handle,pp])=>({handle,pp,displayName:ed.participants.find(p=>p.handle===handle)?.displayName||handle})).sort((a,b)=>b.pp-a.pp||a.handle.localeCompare(b.handle))}
  })
 }
-function bracket(value:string){const s=value.trim().toLowerCase().replace(/\s+bracket$/,'');return s==='u'?'upper':s==='l'?'lower':s}
+function bracket(value:string){const s=value.trim().toLowerCase().replace(/\s+bracket$/,'');return s==='u'?'upper':s==='m'?'middle':s==='l'?'lower':s}
 function chartKey(value:string){try{const u=new URL(value.replace(/^sonolus:\/\//i,'https://'));return u.hostname+u.pathname.replace(/^\/sonolus\//,'/').replace(/\/$/,'')}catch{return ''}}
 export function officialRoundPlays(edition:ChampionshipEdition,session:LiveSession,chart:ChampionshipChart):ChampionshipPlay[]{
  const chartIdentity=chartKey(chart.url)

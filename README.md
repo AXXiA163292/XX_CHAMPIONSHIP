@@ -149,9 +149,9 @@ Join the Discord to follow announcements, participate in events, share results, 
 https://discord.gg/9zgRFWaeU
 ## XX! Live
 
-Open Championship → Live for spectator access, or Live Studio as handle 163292.
-Official sessions use stable IDs and the assigned edition/group or bracket. Test
-sessions use separate IDs and never change official results. A participant can
+Open Championship → Live. The host (163292) gets the director controls and other accounts get the spectator view.
+Each seasonal edition uses one program and recording across the last scheduled group and the scheduled finals brackets. Earlier groups are host-only local video productions; they cannot publish a public program. Test sessions use separate IDs, can use a public UntitledCharts chart, do not require a scheduled group, and never change official results.
+The program has waiting artwork with schedule, roster and pool-format slides, song announcement, gameplay, waiting for results, results, standings and phase-results overview. Replay duration is inferred from loaded players; the public delayed replay targets five minutes from the original round start (estimated from the official completion time and measured replay duration). Earlier group videos can automatically continue through the replay rounds while recording. A participant can
 request replay mode before the current round goes on air. Replay collection
 requires the matching public leaderboard attempt and snapshots replay data in R2.
 

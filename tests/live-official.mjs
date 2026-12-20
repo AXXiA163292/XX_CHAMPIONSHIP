@@ -9,7 +9,7 @@ const edition={active:true,code:'W27',name:'WINTER 2027',groups:[{id:'B',set:'B'
 assert.equal(lastPublicGroup(edition),'B')
 const events=championshipLiveEvents(edition,'163292')
 assert.ok(!events.some(e=>e.group==='A'));assert.ok(events.some(e=>e.group==='B'))
-assert.ok(championshipLiveEvents(edition,'163292','1').some(e=>e.group==='A'))
+assert.ok(!championshipLiveEvents(edition,'163292','1').some(e=>e.group==='A'))
 assert.ok(!championshipLiveEvents(edition,'163292','2').some(e=>e.group==='A'))
 assert.ok(championshipLiveEvents(edition,'163292','163292').some(e=>e.group==='A'))
 assert.equal(officialLiveId('W27','group','A'),'official-W27-group-41')

@@ -2,9 +2,8 @@ import {snapshotLiveReplay,serveLiveReplay} from './live-replay-snapshot.ts'
 import {LiveSFU,realtimeConfigured,type SessionDescription,type LocalTrack} from './live-sfu.ts'
 import {collectRoundReplay} from './live-replays.ts'
 import {livePage} from './live-page.ts'
-import {championshipLiveRound,championshipLiveEvents,officialLiveId,officialRoundPlays,matchesOfficialReplay} from './live-championship.ts'
+import {championshipLiveRound,championshipLiveEvents,editionLiveId,recordingLiveId,editionLivePlan,livePresentation,editionPhaseResults,officialRoundPlays,matchesOfficialReplay} from './live-championship.ts'
 import {broadcastStandings,broadcastMusic,broadcastResults,initialBroadcast,type BroadcastState,type BroadcastCommand} from './live-state.ts'
-import type {LiveStage} from './live-session.ts'
 import {chartRating,ratingIndex} from './chart-ratings.ts'
 import { readRatingComparison, listRatingComparisonUsers } from './rating-comparison.ts'
 import { recoverFavoriteRanks } from './favorite-ranking.ts'
@@ -1921,8 +1920,9 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         if (path === '/api/live/events' && req.method === 'GET') {
             const user=await discordWebsiteSession(req,env)
             const actor=user?.handle??(await sessionOf(req,env))?.user.handle
-            const events=(await readChampionshipStore(env)).editions.flatMap(ed=>championshipLiveEvents(ed,TOURNAMENT_HOST_HANDLE,actor))
-            return json({events,serverTime:Date.now()})
+            const store=await readChampionshipStore(env)
+            const events=store.editions.flatMap(ed=>championshipLiveEvents(ed,TOURNAMENT_HOST_HANDLE,actor))
+            return json({events,editions:actor===TOURNAMENT_HOST_HANDLE?store.editions.map(ed=>({code:ed.code,name:ed.name,active:ed.active})):[],serverTime:Date.now()})
         }
 
         if (path === '/api/live/state') {
@@ -1942,7 +1942,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     const host=actor===state.session.host
                     const source=state.session.mode==='live'?state.session.sources.find(x=>x.id===b.sourceId&&x.handle===actor&&x.kind!=='replay'):undefined
                     if(b.action==='create'){
-                        if(b.program&&(!host||b.sourceId))return message(403,'Host program only.')
+                        if(b.program&&(!host||b.sourceId||state.session.recordingOnly))return message(403,'Host program only.')
                         if(b.sourceId&&!source)return message(403,'Capture unavailable.')
                         if(!b.sourceId&&!b.program&&!host&&!state.programMedia)return message(403,'Broadcast not active.')
                         const result=await relay.createSession()
@@ -1991,7 +1991,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(req.method==='GET'&&url.searchParams.has('replay')){
                 const state=await stub.liveRead(actor) as unknown as BroadcastState|null
                 const handle=url.searchParams.get('handle')||''
-                if(!state||actor!==state.session.host||!['gameplay','new-music'].includes(state.session.scene)||state.session.mode!=='replay'||!state.session.slots.includes('replay:'+handle))return message(404,'Replay unavailable.')
+                if(!state||actor!==state.session.host||!['countdown','groups','gameplay','new-music'].includes(state.session.scene)||state.session.mode!=='replay'||!state.session.slots.includes('replay:'+handle))return message(404,'Replay unavailable.')
                 const replay=state.replays?.[handle]
                 if(!replay?.score.replayUrl)return message(404,'Replay unavailable.')
                 if(replay.snapshotKey&&env.COMMUNITY_BUCKET)return serveLiveReplay(env.COMMUNITY_BUCKET,replay.snapshotKey,url)
@@ -2009,16 +2009,26 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(req.method==='POST'){
                 if(actor!==TOURNAMENT_HOST_HANDLE)return message(403,'Host only.')
                 try{
-                    const b=await req.json<{edition:string;stage:LiveStage;group:string;roundIndex:number;durationMs:number;test?:boolean;testHandles?:string[]}>()
-                    if(!['group','upper','lower','ultimate'].includes(b.stage)||typeof b.group!=='string'||(b.testHandles!==undefined&&(!Array.isArray(b.testHandles)||b.testHandles.length>30||b.testHandles.some(h=>typeof h!=='string'||!/^\d{1,20}$/.test(h)))))return message(400,'Invalid broadcast configuration.')
-                    const edition=(await readChampionshipStore(env)).editions.find(e=>e.code===b.edition)
-                    if(!edition)return message(404,'Edition unavailable.')
-                    const {session,chart,endsAt,priorPoints,roundCount}=championshipLiveRound(edition,b.stage,b.group,b.roundIndex,actor,b.test===true,b.testHandles)
-                    if(session.test?!id.startsWith('test-'):id!==officialLiveId(edition.code,b.stage,b.group)||b.roundIndex!==0)return message(400,'Invalid broadcast ID or starting round.')
-                    const roundChart=chart.url?await resolveChampionshipChartMetadata(chart):chart
-                    const state=await stub.liveInitialize({...initialBroadcast(session,b.durationMs,Date.now()),roundChart,roundEndsAt:endsAt,roundCount,priorPoints},actor)
+                    const b=await req.json<{edition:string;test?:boolean;testMode?:string;testHandles?:string[];testChart?:string;kind?:string;group?:string}>()
+                    if(typeof b.edition!=='string'||(b.testHandles!==undefined&&(!Array.isArray(b.testHandles)||b.testHandles.length>30||b.testHandles.some(h=>typeof h!=='string'||!/^\d{1,20}$/.test(h)))))return message(400,'Choose an edition and valid test handles.')
+                    const edition=(await readChampionshipStore(env)).editions.find(e=>e.code===b.edition||e.name.toUpperCase()===b.edition.trim().toUpperCase())
+                    if(!edition)return message(404,'Edition unavailable. Select an existing edition.')
+                    const test=b.test===true,recordingGroup=!test&&b.kind==='recording'?b.group:undefined
+                    if(test?!id.startsWith('test-'):id!==(recordingGroup?recordingLiveId(edition.code,recordingGroup):editionLiveId(edition.code)))return message(400,'Invalid broadcast ID.')
+                    const handles=test?[...new Set([actor,...(b.testHandles??[])])]:[]
+                    if(test&&b.testChart?.trim()){
+                        const link=new URL(b.testChart.trim().replace(/^sonolus:\/\//i,'https://'))
+                        if(link.protocol!=='https:'||link.hostname!=='untitledcharts.com'||link.username||link.password||link.port||!/^\/(?:sonolus\/)?levels\/[\w.-]+\/?$/.test(link.pathname)||link.search||link.hash)return message(400,'Enter a public UntitledCharts level URL for the test.')
+                        const chart=await resolveChampionshipChartMetadata({id:'G1',url:link.href,title:'Test chart',jacketUrl:''})
+                        edition.groupStage={enabled:false,A:[chart],B:[]}
+                    }
+                    const plan=editionLivePlan(edition,actor,test,b.testMode??'edition',handles,recordingGroup)
+                    const first=plan[0]!,r=championshipLiveRound(edition,first.stage,first.group,0,actor,test,handles)
+                    const session={...r.session,public:!test&&!recordingGroup,recordingOnly:!!recordingGroup}
+                    const roundChart=r.chart.url?await resolveChampionshipChartMetadata(r.chart):r.chart
+                    const state=await stub.liveInitialize({...initialBroadcast(session,3600000,Date.now()),durationKnown:false,plan,phaseIndex:0,presentation:livePresentation(edition,plan,test,recordingGroup),roundChart,roundEndsAt:r.endsAt,roundCount:r.roundCount,priorPoints:r.priorPoints},actor)
                     return json({state,serverTime:Date.now()},201)
-                }catch{return message(400,'Unable to initialize broadcast.')}
+                }catch(error){console.warn('Live initialization',error);return message(400,error instanceof Error?error.message:'Unable to initialize broadcast.')}
             }
             if(req.method==='PUT'){
                 if(actor!==TOURNAMENT_HOST_HANDLE)return message(403,'Host only.')
@@ -2040,13 +2050,13 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                         if(!official)return json({progress:{handle:b.handle,nextPage:null,status:'waiting-for-round'},state,serverTime:Date.now()})
                         if(official.grade==='X')return json({progress:{handle:b.handle,nextPage:null,status:'disqualified'},state,serverTime:Date.now()})
                     }
-                    const progress=await collectRoundReplay(state.session,song,d,b.handle,state.session.startsAt,state.roundEndsAt+120000,b.page??0,rating)
+                    const progress=await collectRoundReplay(state.session,song,d,b.handle,state.session.test?0:state.session.startsAt,state.session.test?Date.now()+120000:state.roundEndsAt+120000,b.page??0,rating)
                     if(progress.replay){
                         if(chart.noteCount&&progress.replay.score.noteCount!==chart.noteCount)return message(409,'Replay note count mismatch.')
                         if(official&&!matchesOfficialReplay(official,progress.replay.score))return json({progress:{handle:b.handle,nextPage:null,status:'different-attempt'},state,serverTime:Date.now()})
                         if(official)progress.replay.score.pp=official.points
                         if(!env.COMMUNITY_BUCKET)return message(503,'Replay storage unavailable.')
-                        const snapshot=await snapshotLiveReplay(env.COMMUNITY_BUCKET,'live-replays/'+id+'/'+state.session.round+'/'+b.handle+'/'+crypto.randomUUID(),url.origin,progress.replay)
+                        const snapshot=await snapshotLiveReplay(env.COMMUNITY_BUCKET,'live-replays/'+id+'/'+state.session.stage+'/'+state.session.round+'/'+b.handle+'/'+crypto.randomUUID(),url.origin,progress.replay)
                         const next=await stub.livePersistReplay(actor,state.revision,snapshot)
                         return json({progress,state:next,serverTime:Date.now()})
                     }
@@ -2076,28 +2086,36 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                         if(!chart?.url)return message(409,'Waiting for the Ultimate room host to prepare this song.')
                         b.command.chart={...await resolveChampionshipChartMetadata(chart),id:s.round}
                     }
-                    if(b.command.type==='next-round'){
+                    if(b.command.type==='next-round'||b.command.type==='next-phase'){
                         const current=await stub.liveRead(actor) as unknown as BroadcastState|null
                         if(!current)return message(404,'Broadcast unavailable.')
                         const s=current.session
                         const edition=(await readChampionshipStore(env)).editions.find(e=>e.code===s.edition)
                         if(!edition)return message(404,'Edition unavailable.')
-                        const next=championshipLiveRound(edition,s.stage,s.group??'',Number(s.round.slice(1)),actor,s.test,s.handles)
+                        const phase=b.command.type==='next-phase'?current.plan?.[(current.phaseIndex??0)+1]:undefined
+                        if(b.command.type==='next-phase'&&!phase)return message(409,'No remaining broadcast phase.')
+                        const next=championshipLiveRound(edition,phase?.stage??s.stage,phase?.group??s.group??'',phase?0:Number(s.round.slice(1)),actor,s.test,s.handles)
                         const now=Date.now()
-                        b.command.next={...initialBroadcast(next.session,current.timeline.durationMs,now),roundChart:next.chart.url?await resolveChampionshipChartMetadata(next.chart):next.chart,roundEndsAt:next.endsAt,roundCount:next.roundCount}
+                        b.command.next={...initialBroadcast({...next.session,public:s.public,recordingOnly:s.recordingOnly},3600000,now),durationKnown:false,roundChart:next.chart.url?await resolveChampionshipChartMetadata(next.chart):next.chart,roundEndsAt:next.endsAt,roundCount:next.roundCount}
                     }
                     if(b.command.type==='studio'||b.command.type==='advance'){
                         // Never accept result data supplied by a client.
                         delete b.command.officialResults
+                        if(b.command.type==='studio')delete b.command.phaseResults
                         const current=await stub.liveRead(actor) as unknown as BroadcastState|null
                         if(!current)return message(404,'Broadcast unavailable.')
                         if(!current.session.test&&current.roundChart?.url&&(b.command.type==='advance'||b.command.action.type==='scene')){
                             const edition=(await readChampionshipStore(env)).editions.find(e=>e.code===current.session.edition)
                             const rows=edition?officialRoundPlays(edition,current.session,current.roundChart):[]
                             const scene=b.command.type==='studio'&&b.command.action.type==='scene'?b.command.action.scene:undefined
-                            const revealsResults=b.command.type==='advance'?current.session.scene==='gameplay': !!scene&&['results','standings','intermission'].includes(scene)
-                            const groupReveal=current.session.stage==='group'&&(b.command.type==='advance'||scene!=='countdown')
+                            const revealsResults=b.command.type==='advance'?current.session.scene==='round-wait': !!scene&&['results','standings','phase-results'].includes(scene)
+                            const groupReveal=current.session.mode==='replay'&&(b.command.type==='advance'?current.session.scene==='new-music':scene==='gameplay')
                             if((revealsResults||groupReveal)&&(!rows.length||!current.session.handles.every(h=>rows.some(r=>r.handle===h))))return message(409,'Waiting for official round results.')
+                            if(groupReveal&&!current.session.recordingOnly&&current.durationKnown){
+                                const earliest= Math.max(...rows.map(r=>Date.parse(r.endedAtUTC)))+Math.max(0,300000-current.timeline.durationMs)
+                                if(Date.now()<earliest)return message(409,'Delayed replay starts in '+Math.ceil((earliest-Date.now())/1000)+' seconds.')
+                            }
+                            if(scene==='phase-results'&&edition&&b.command.type==='studio')b.command.phaseResults=editionPhaseResults(edition,current.session,current.session.recordingOnly)
                             if(rows.length)b.command.officialResults=rows.map(r=>({handle:r.handle,pp:r.grade==='X'?0:r.points,perfect:r.perfect,great:r.great,good:r.good,bad:0,miss:r.miss,combo:r.combo,grade:r.grade}))
                         }
                     }
@@ -2105,7 +2123,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     if(actor===state.session.host)return json({state:{...state,session:{...state.session,viewerEligible:state.session.test||state.session.handles.includes(actor)},standings:broadcastStandings(state),music:broadcastMusic(state),results:broadcastResults(state)},serverTime:Date.now()})
                     const {roundChart,replays,priorPoints,officialResults,...visible}=state
                     return json({state:{...visible,standings:broadcastStandings(state),music:broadcastMusic(state),results:broadcastResults(state),session:{...visible.session,replayRequests:[],viewerEligible:!!actor&&state.session.handles.includes(actor)}},serverTime:Date.now()})
-                }catch{return message(409,'Command rejected. Refresh broadcast state.')}
+                }catch(error){return message(409,error instanceof Error?error.message:'Command rejected. Refresh broadcast state.')}
             }
             return message(405,'Method not allowed.')
         }
