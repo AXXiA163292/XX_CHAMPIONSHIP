@@ -3,7 +3,7 @@ const esc=(v:unknown)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 const scenes:LiveScene[]=['countdown','new-music','gameplay','results','standings','intermission']
 export function liveProgram(s:LiveSession):string {
  const slots=s.slots.map(id=>s.sources.find(x=>x.id===id)).filter(x=>!!x)
- return '<section class="live-program" aria-label="Broadcast preview"><header>'+esc(s.edition)+' · '+esc(s.round)+'</header><div class="live-scene">'+esc(s.scene.replace(/-/g,' '))+'</div>'+(s.scene==='gameplay'?'<div class="live-grid" data-count="'+slots.length+'">'+slots.map(x=>'<article><div class="live-media" data-source="'+esc(x.id)+'"></div><footer>'+esc(x.handle)+'</footer></article>').join('')+'</div>':'<div class="live-scene-content" data-scene="'+esc(s.scene)+'"></div>')+'</section>'
+ return '<section class="live-program" aria-label="Broadcast preview"><header>'+esc(s.edition.replace(/^([WPSFU])(\d\d)$/,(_,k:string,y:string)=>({W:'Winter',P:'Spring',S:'Summer',F:'Fall',U:'Ultimate'}[k]||k)+' 20'+y))+' · '+esc('Round '+Number(s.round.slice(1)))+'</header><div class="live-scene">'+esc(s.scene.replace(/-/g,' '))+'</div>'+(s.scene==='gameplay'?'<div class="live-grid" data-count="'+slots.length+'">'+slots.map(x=>'<article><div class="live-media" data-source="'+esc(x.id)+'"></div><footer>'+esc(x.handle)+'</footer></article>').join('')+'</div>':'<div class="live-scene-content" data-scene="'+esc(s.scene)+'"></div>')+'</section>'
 }
 export function liveStudio(s:LiveSession):string {
  const ready=s.handles.filter(h=>s.sources.some(x=>x.handle===h&&x.kind==='replay')).length
@@ -47,7 +47,8 @@ input:not([type=checkbox]):not([type=range]),select{border:1px solid var(--line)
 .live-program h2{padding:10px;margin:0;font-size:16px}.live-program>button{margin:10px}
 .live-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .live-grid[data-count="1"]{grid-template-columns:1fr}
-.live-grid[data-count="2"],.live-grid[data-count="4"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+.live-grid[data-count="3"] article:last-child{grid-column:1/-1;width:calc(50% - 4px);justify-self:center}
+.live-grid[data-count="3"],.live-grid[data-count="2"],.live-grid[data-count="4"]{grid-template-columns:repeat(2,minmax(0,1fr))}
 .live-grid article{min-height:0;display:flex;flex-direction:column;background:#24242e;border-radius:8px;overflow:hidden}
 .live-media{flex:1;min-height:0}.live-media video,.live-media canvas{width:100%;height:100%;object-fit:contain}
 .live-controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;min-width:0;align-items:start}.live-control-card{border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:10px;display:grid;gap:8px;min-width:0}.live-control-card h3{font-size:14px;color:var(--accent);margin:0}.live-control-card label{display:flex;align-items:center;gap:6px;font-size:12px;flex-wrap:wrap}.live-control-card p{margin:0;font-size:12px}.live-control-card select{width:auto}.live-control-card .live-toolbar{gap:6px}

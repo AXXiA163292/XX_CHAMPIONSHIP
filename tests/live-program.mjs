@@ -83,6 +83,16 @@ assert.equal(late.session.scene,'gameplay')
 console.log('Silent replay result reveal and deadline holds passed')
 const gradeScript=liveProgramOutputScript.slice(liveProgramOutputScript.indexOf('function replayResultGrade'),liveProgramOutputScript.indexOf('function replayTitleCard'))
 const grade=runInNewContext(gradeScript+'\nreplayResultGrade')
-for(const [input,expected] of [['AP','ALL PERFECT'],['allPerfect','ALL PERFECT'],['FC','FULL COMBO'],['fullCombo','FULL COMBO'],['pass','SHOW CLEAR'],['P','SHOW CLEAR'],['fail',undefined],['X',undefined],['',undefined]])assert.equal(grade(input)?.title,expected)
+for(const [input,expected] of [['AP','ALL PERFECT'],['allPerfect','ALL PERFECT'],['FC','FULL COMBO'],['fullCombo','FULL COMBO'],['pass','SHOW CLEAR'],['P','SHOW CLEAR'],['fail','SHOW FAILED'],['F','SHOW FAILED'],['X',undefined],['',undefined]])assert.equal(grade(input)?.title,expected)
 assert.ok(html.includes('state.outroStartedAt')&&html.includes('replayOverlay(ctx,source'))
 console.log('Independent replay grade labels passed')
+
+const previewAudio={duration:27,paused:false,ended:false}
+const previewState={session:{scene:'new-music'},sceneStartedAt:1000,music:{previewUrl:'test'}}
+const previewReady=runInNewContext(liveProgramOutputScript.slice(liveProgramOutputScript.indexOf('function previewComplete'),liveProgramOutputScript.indexOf('function playIntroOnce'))+'\npreviewComplete',{state:previewState,Date:{now:()=>21000},liveClockOffset:0,programStream:null,localIntro:{audio:previewAudio}})
+assert.equal(previewReady(),false)
+previewAudio.ended=true
+assert.equal(previewReady(),true)
+const labels=runInNewContext(liveProgramOutputScript.slice(liveProgramOutputScript.indexOf('function editionName'),liveProgramOutputScript.indexOf('function drawLineup'))+'\n({editionName,roundName})',{state:{}})
+assert.equal(labels.editionName({edition:'W27'}),'Winter 2027')
+assert.equal(labels.roundName({round:'G2'}),'Round 2')
