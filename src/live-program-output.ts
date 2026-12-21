@@ -21,19 +21,63 @@ function jacketBackdrop(ctx,im,w,h,base){
 function programAsset(field){return '/api/live/state?id='+encodeURIComponent(id.value)+'&round='+encodeURIComponent(state.session.stage+':'+state.session.round)+'&music='+field}
 function updateJacket(){const key=state?.music?.jacketUrl?id.value+':'+state.session.stage+':'+state.session.round+':'+state.music.jacketUrl:'';if(key===programJacketKey)return;programJacketKey=key;programJacket=null;if(key){const im=new Image();im.onload=()=>{if(programJacketKey===key)programJacket=im};im.src=programAsset('jacket')}}
 const calmMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)')
-let localCueAudio,lastCue=''
+let activeCue,localCueAudio,lastCue=''
 document.addEventListener('pointerdown',()=>{if(soundEnabled&&!programAudio&&window.AudioContext){localCueAudio??=new AudioContext();localCueAudio.resume().catch(()=>{})}},{once:true})
-function playCue(key,notes){
+function playCue(key,kind){
  if(key===lastCue)return
- lastCue=key
  const audio=programAudio||(soundEnabled&&localCueAudio)
  if(!audio||audio.state!=='running')return
- for(const [index,hz] of notes.entries()){
-  const osc=audio.createOscillator(),gain=audio.createGain(),t=audio.currentTime+index*.081
-  osc.frequency.value=hz
-  gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(.052*(state.session.musicVolume??1),t+.008);gain.gain.exponentialRampToValueAtTime(.0001,t+.24)
-  osc.connect(gain);gain.connect(programAudio?programMix:audio.destination)
-  osc.start(t);osc.stop(t+.25)
+ lastCue=key
+ const tick=kind==='tick',song=kind==='new-music',start=audio.currentTime+.01
+ const bus=audio.createGain()
+ bus.gain.value=(state.session.musicVolume??1)*(song?.52:1)
+ if(!programAudio)activeCue=bus
+ bus.connect(programAudio?programMix:audio.destination)
+ const duration=tick?.15:song?.84:.68,hit=tick?.008:duration*.39
+ const noise=audio.createBuffer(1,Math.ceil(duration*audio.sampleRate),audio.sampleRate)
+ const data=noise.getChannelData(0)
+ for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1
+ const air=audio.createBufferSource(),filter=audio.createBiquadFilter(),env=audio.createGain()
+ air.buffer=noise;filter.type='bandpass';filter.Q.value=.82
+ filter.frequency.setValueAtTime(340,start)
+ filter.frequency.exponentialRampToValueAtTime(tick?1450:5400,start+hit)
+ filter.frequency.exponentialRampToValueAtTime(580,start+duration)
+ env.gain.setValueAtTime(0,start)
+ env.gain.linearRampToValueAtTime(tick?.08:.22,start+hit)
+ env.gain.exponentialRampToValueAtTime(.0001,start+duration)
+ air.connect(filter).connect(env).connect(bus);air.start(start)
+ function layer(from,to,level,decay,offset=0){
+  const tone=audio.createOscillator(),gain=audio.createGain(),t=start+hit+offset
+  tone.frequency.setValueAtTime(from,t)
+  tone.frequency.exponentialRampToValueAtTime(to,t+decay*.36)
+  gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(level,t+.008)
+  gain.gain.exponentialRampToValueAtTime(.0001,t+decay)
+  tone.connect(gain).connect(bus);tone.start(t);tone.stop(t+decay)
+ }
+ layer(tick?290:164,tick?110:52,tick?.11:.23,tick?.18:.65)
+ if(!tick){
+  const root=kind.includes('results')?293.66:220
+  for(const ratio of [1,1.005,1.5,2.25,4.01])layer(root*ratio*.976,root*ratio,.046/ratio,1.32,.014*ratio)
+ }
+}
+function ribbon(ctx,x,y,w,h,lean,color){
+ ctx.save();ctx.translate(x,y);ctx.transform(1,0,lean,1,0,0)
+ ctx.fillStyle=color;ctx.fillRect(0,0,w,h);ctx.restore()
+}
+function sceneCut(ctx,s,accent){
+ const now=Date.now()+liveClockOffset,age=now-(state.sceneStartedAt||0),key=id.value+'/'+s.scene+'/'+state.sceneStartedAt
+ if(s.scene==='gameplay'||age<0)return
+ if(s.scene==='countdown'){
+  const seconds=Math.ceil((s.startsAt-now)/1000)
+  if(seconds<=3&&seconds>=0)playCue(key+seconds,seconds?'tick':'start')
+ }else if(age<1050&&['new-music','results','phase-results','standings','groups','song-pick'].includes(s.scene))playCue(key,s.scene)
+ if(age>=900||calmMotion?.matches)return
+ const t=Math.max(0,(age-190)/710),edge=1610*(1-t*t*(3-2*t))-40
+ for(const [offset,color] of [[0,'#69ffe7'],[26,'#ffffff'],[40,accent],[110,'#5741bb'],[148,'#111333']])
+  ribbon(ctx,-520,0,Math.max(0,edge+520-offset),720,-.39,color)
+ if(age<460){
+  ctx.save();ctx.globalAlpha=Math.min(1,(460-age)/240)
+  ptext(ctx,'XX!',640+age*.09,360,122,'#ffffff','center',420,900);ctx.restore()
  }
 }
 const cardImages=new Map()
@@ -66,35 +110,33 @@ function playerBadge(ctx,handle,x,y,size,accent){
  imageCard(ctx,livePortrait(handle),x+2,y+2,size-4,size-4,size/2)
 }
 function resultPanel(ctx,r,x,y,w,h,rank,accent,base,reveal){
- const art=livePortrait(r.handle,true),wide=h>300,header=wide?70:48
- const right=x+w-12,left=x+14,top=y+header,bottom=y+h-12
- ctx.save();roundRect(ctx,x,y,w,h,16);ctx.clip()
- ctx.fillStyle=base;ctx.fillRect(x,y,w,h)
- if(art)fitImage(ctx,art,x,y,w,h,true)
- const shade=ctx.createLinearGradient(x,y,x+w,y)
- shade.addColorStop(0,'#11172824');shade.addColorStop(.52,'#11172809');shade.addColorStop(1,'#11172899')
- ctx.fillStyle=shade;ctx.fillRect(x,y,w,h)
- ctx.fillStyle='#101727ec';ctx.fillRect(x,y,w,header)
- const size=wide?48:36
- playerBadge(ctx,r.handle,left,y+(header-size)/2,size,accent)
- ptext(ctx,playerName(r.handle),left+size+9,y+header/2,wide?26:20,'#fff','left',w*.53-size-8,800)
- ptext(ctx,(Number(r.pp)*reveal).toFixed(1)+' PP',right,y+header/2,wide?30:21,accent,'right',w*.38,900)
- const panelWidth=Math.min(w*.42,wide?300:235),panelX=right-panelWidth
- surface(ctx,panelX,top+9,panelWidth,bottom-top-9,'#101726e8',12)
- const fields=[['PERFECT',r.perfect,'#89f4ea'],['GREAT',r.great,'#f1a3e4'],['GOOD',r.good,'#9cc3ff'],['BAD',r.bad,'#ffd397'],['MISS',r.miss,'#ff949e']]
- const step=(bottom-top-19)/5
- for(const [i,[name,value,col]] of fields.entries()){
-  const yy=top+14+(i+.5)*step
-  ptext(ctx,name,panelX+10,yy,wide?18:13,col,'left',panelWidth*.54,800)
-  ptext(ctx,value??0,right-10,yy,wide?25:18,'#fff','right',panelWidth*.31,900)
- }
- pill(ctx,'#'+rank,left,top+10,64,32,rank===1?'#ffe89a':accent,'#172235',18)
- const tagWidth=Math.min(panelX-left-10,wide?330:255),tagHeight=wide?96:62
- surface(ctx,left,bottom-tagHeight,tagWidth,tagHeight,'#101726e8',12)
+ const art=livePortrait(r.handle,true),wide=h>300,header=wide?62:44
+ const right=x+w-12,left=x+12,top=y+header+10,bottom=y+h-10
+ const stripe=rank===1?'#ffe188':accent
+ surface(ctx,x,y,w,h,'#101630',9,'#ffffff40')
+ surface(ctx,x,y,w,header,'#f2f6ff',7)
+ ribbon(ctx,x+6,y,54,header,-.095,stripe)
+ ptext(ctx,'#'+rank,x+31,y+header/2,20,'#141830','center',43,900)
+ const size=wide?42:32
+ playerBadge(ctx,r.handle,x+65,y+(header-size)/2,size,accent)
+ ptext(ctx,playerName(r.handle),x+74+size,y+header/2,wide?24:19,'#101630','left',w*.66-size-84,900)
+ ptext(ctx,(Number(r.pp)*reveal).toFixed(1)+' PP',right,y+header/2,wide?27:19,'#463296','right',w*.32,900)
+ const panelWidth=Math.min(w*.36,wide?300:195),panelX=right-panelWidth
+ const available=panelX-left-12,aw=Math.min(available,(bottom-top-(wide?72:44))*16/9),ah=aw*9/16
+ const ax=left+(available-aw)/2,ay=top+(bottom-top-(wide?72:44)-ah)/2
+ surface(ctx,ax,ay,aw,ah,base,5,stripe)
+ if(art)imageCard(ctx,art,ax,ay,aw,ah,5,false)
  const grade=String(r.grade||'Result').replace(/allperfect/i,'ALL PERFECT').replace(/fullcombo/i,'FULL COMBO')
- ptext(ctx,grade,left+12,bottom-tagHeight*.68,wide?30:20,accent,'left',tagWidth-24,900)
- ptext(ctx,'COMBO   '+r.combo+'×',left+12,bottom-tagHeight*.28,wide?22:14,'#fff','left',tagWidth-24,700)
- ctx.restore()
+ ptext(ctx,grade,left+available/2,bottom-(wide?47:28),wide?27:18,stripe,'center',available,900)
+ ptext(ctx,'COMBO   '+r.combo+'×',left+available/2,bottom-(wide?17:8),wide?19:14,'#fff','center',available,700)
+ const fields=[['PERFECT',r.perfect,'#89f4ea'],['GREAT',r.great,'#f1a3e4'],['GOOD',r.good,'#9cc3ff'],['BAD',r.bad,'#ffd397'],['MISS',r.miss,'#ff949e']]
+ const step=(bottom-top)/5
+ for(const [i,[name,value,col]] of fields.entries()){
+  const yy=top+(i+.5)*step
+  surface(ctx,panelX,yy-step/2+2,panelWidth,step-4,'#ffffff0e',5)
+  ptext(ctx,name,panelX+8,yy,wide?17:13,col,'left',panelWidth*.54,800)
+  ptext(ctx,value??0,right-8,yy,wide?24:18,'#fff','right',panelWidth*.32,900)
+ }
 }
 function replayResultGrade(grade){
  const key=String(grade||'').toLowerCase().replace(/[^a-z]/g,'')
@@ -150,19 +192,31 @@ function renderProgramFrame(){
  }else if(s.scene==='new-music'){
   const elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt||Date.now()));
   jacketBackdrop(ctx,programJacket,w,h,base);
-  for(let i=0;i<5;i++)ptext(ctx,'NEW MUSIC',w/2,50+i*160,148,'#ffffff26','center',1180,900);
-  if(elapsed>=1500){ctx.save();ctx.globalAlpha=Math.min(1,(elapsed-1500)/550);
-   const diff=String(state.music?.difficulty||'').toUpperCase(),diffColor=difficultyColor(diff);
-   pill(ctx,'NEW MUSIC',46,35,330,66,'#181725c9','#fff',38);ptext(ctx,'Charted by '+(state.music?.author||'XX!'),58,124,28,'#fff','left',355,700);
-   ctx.save();ctx.shadowColor='#0808129c';ctx.shadowBlur=32;ctx.shadowOffsetY=12;surface(ctx,428,83,424,424,diffColor,28);ctx.restore();surface(ctx,435,90,410,410,'#343541',22);try{imageCard(ctx,programJacket,435,90,410,410,22)}catch{}
-   if(diff||state.music?.rating)pill(ctx,[diff,state.music?.rating?'Lvl.'+state.music.rating:''].filter(Boolean).join(' '),450,517,380,58,diffColor,'#fff',34);
-   ptext(ctx,state.music?.title||'Selected song',w/2,614,68,'#fff','center',1160,900);if(state.music?.artists)ptext(ctx,state.music.artists,w/2,658,30,'#eeeaf4','center',1100,600);
-   ptext(ctx,'XX! CHAMPIONSHIP',32,h-28,19,'#fff','left',450,700);ptext(ctx,s.edition+' · '+(s.roundLabel||s.round),w-32,h-28,19,'#fff','right',450,700);ctx.restore()}
+  const reveal=calmMotion?.matches?1:1-(1-Math.max(0,Math.min(1,(elapsed-460)/850)))**3
+  const diff=String(state.music?.difficulty||'').toUpperCase(),ink=difficultyColor(diff)
+  ribbon(ctx,583,0,1080,h,-.26,'#10132eec')
+  ribbon(ctx,564,0,10,h,-.26,accent)
+  ribbon(ctx,540,0,14,h,-.26,'#75f7e3')
+  ctx.save();ctx.translate(-160*(1-reveal),0);ctx.globalAlpha=reveal
+  surface(ctx,72,142,436,436,'#fff',10)
+  imageCard(ctx,programJacket,78,148,424,424,6)
+  ctx.restore()
+  ctx.save();ctx.translate(90*(1-reveal),0)
+  ptext(ctx,'XX! CHAMPIONSHIP',608,104,23,accent,'left',575,900)
+  ptext(ctx,'NEW MUSIC',604,194,71,'#ffffff','left',580,900)
+  ribbon(ctx,610,249,112,6,-.3,'#75f7e3')
+  ctx.globalAlpha=reveal
+  ptext(ctx,state.music?.title||'Selected song',605,327,54,'#fff','left',620,900)
+  ptext(ctx,state.music?.artists||'',608,394,29,'#ccd5ee','left',608)
+  if(diff||state.music?.rating)pill(ctx,[diff,state.music?.rating?'Lvl.'+state.music.rating:''].filter(Boolean).join(' '),606,463,325,54,ink,'#fff',29)
+  ptext(ctx,'Charted by '+(state.music?.author||'XX!'),608,560,24,'#eef2ff','left',595)
+  ptext(ctx,s.edition+'   /   '+(s.roundLabel||s.round),608,648,22,accent,'left',590)
+  ctx.restore();sceneCut(ctx,s,accent)
   return;
  }else if(s.scene==='results'||s.scene==='standings'){
   const isResults=s.scene==='results',results=(isResults?state.results:state.standings)||[],pageSize=isResults?6:12,elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt||Date.now())),page=Math.floor(elapsed/8000)%Math.max(1,Math.ceil(results.length/pageSize)),shown=results.slice(page*pageSize,(page+1)*pageSize);
   ptext(ctx,isResults?'Round results':'Total PP standings',w/2,90,36,'#fff','center',1100,800);
-  const columns=isResults?Math.min(3,Math.max(1,shown.length)):shown.length>6?2:1,rows=Math.max(1,Math.ceil(shown.length/columns)),rh=Math.min(isResults?500:78,500/rows),rw=(w-64)/columns;
+  const columns=isResults?shown.length===4?2:Math.min(3,Math.max(1,shown.length)):shown.length>6?2:1,rows=Math.max(1,Math.ceil(shown.length/columns)),rh=Math.min(isResults?500:78,500/rows),rw=(w-64)/columns;
   for(let i=0;i<shown.length;i++){const r=shown[i],x=32+(i%columns)*rw,y=125+Math.floor(i/columns)*rh;
    const reveal=calmMotion?.matches?1:1-Math.pow(1-Math.max(0,Math.min(1,((elapsed%8000)-150-i*78)/430)),3)
    ctx.save();ctx.globalAlpha=reveal;ctx.translate(0,26*(1-reveal))
@@ -192,21 +246,7 @@ function renderProgramFrame(){
  }
 
  surface(ctx,18,h-55,w-36,43,'#161820ce',15,'#ffffff22');ptext(ctx,s.scene==='song-pick'&&Date.now()+liveClockOffset-(state.sceneStartedAt||Date.now())<5000?'XX! ULTIMATE':state.music?.title||'XX! CHAMPIONSHIP',36,h-33,23,'#fff','left',880,700);if(state.music?.difficulty&&!(s.scene==='song-pick'&&Date.now()+liveClockOffset-(state.sceneStartedAt||Date.now())<5000))pill(ctx,state.music.difficulty+' Lvl.'+state.music.rating,w-272,h-50,236,33,difficultyColor(state.music.difficulty),'#fff',19);
- const now=Date.now()+liveClockOffset,age=now-(state.sceneStartedAt||0),key=id.value+'/'+s.scene+'/'+state.sceneStartedAt
- if(s.scene==='countdown'){
-  const seconds=Math.ceil((s.startsAt-now)/1000)
-  if(seconds<=3&&seconds>=0)playCue(key+seconds,[seconds?660:1320])
- }else if(age>=0&&age<500&&['new-music','results','phase-results','standings','groups'].includes(s.scene)){
-  playCue(key,s.scene.includes('results')?[523,659,784,1047]:[587,880])
- }
- if(s.scene!=='gameplay'&&age>=0&&age<500&&!calmMotion?.matches){
-  const progress=age/500
-  ctx.save();ctx.translate(w*Math.pow(progress,2)*1.24,0);ctx.transform(1,0,-.28,1,0,0)
-  ctx.fillStyle=base;ctx.fillRect(-w,0,w*2.18,h)
-  ctx.fillStyle=accent;ctx.fillRect(w*1.18,0,34,h);ctx.fillRect(w*1.22,0,8,h)
-  ctx.restore()
-  ctx.save();ctx.globalAlpha=1-progress;ptext(ctx,'XX!   /   '+s.round,w/2+progress*120,h/2,80,accent,'center');ctx.restore()
- }
+ sceneCut(ctx,s,accent)
 }
 function releaseReplayAudio(key){const entry=programReplayInputs.get(key);if(!entry)return;programReplayInputs.delete(key);try{entry.input.disconnect();entry.audio.gain.disconnect(entry.destination);entry.audio.gain.connect(entry.audio.context.destination);entry.destination.stream.getTracks().forEach(t=>t.stop())}catch{}}
 function routeReplayAudio(key,player){const audio=player?.audio;if(!audio?.context||!audio.gain||!programAudio||!programMix)return false;const prev=programReplayInputs.get(key);if(prev?.audio===audio)return true;releaseReplayAudio(key);try{const destination=audio.context.createMediaStreamDestination();const input=programAudio.createMediaStreamSource(destination.stream);audio.gain.connect(destination);audio.gain.disconnect(audio.context.destination);input.connect(programMix);programReplayInputs.set(key,{audio,destination,input});return true}catch{return false}}
@@ -237,6 +277,7 @@ function toggleReplaySound(){
  if(retry&&localIntro)localIntro.attempted=false;
  if(retry&&programSong)programSong.attempted=false;
  if(soundEnabled&&!programAudio&&window.AudioContext){localCueAudio??=new AudioContext();localCueAudio.resume().catch(()=>{})}
+ if(!soundEnabled&&activeCue)activeCue.gain.value=0
  if(programMonitor)programMonitor.gain.value=soundEnabled?1:0;
  if(soundEnabled)for(const e of livePlayers.values())e.player?.audio?.context?.resume().catch(()=>{});
  updateLocalIntro();if(state)render(state.session)
