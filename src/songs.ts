@@ -526,11 +526,33 @@ function pack(index:unknown[],chunks:Uint8Array[]){
     return body
 }
 
+function catalogChanges(before:CatalogEntry[],after:CatalogEntry[]){
+    const previous=new Map(before.map(song=>[String(song.id),song]))
+    const changes=[]
+    for(const song of after){
+        const old=previous.get(String(song.id))
+        if(!old)continue
+        for(const d of modes){
+            if(!(Number(old[d+'PlayLevel'])>0&&Number(song[d+'PlayLevel'])>0))continue
+            const values=(s:CatalogEntry)=>({level:String(s[d+'PlayLevel'])+(/^(true|1)$/i.test(String(s[d+'IsPlus']))?'+':''),judgment:String(s[d+'Judgment_en']||s[d+'Judgment']||''),constant:String(s[d+'Constant']||s[d+'Ranked']||'')})
+            const from=values(old),to=values(song)
+            if(JSON.stringify(from)!==JSON.stringify(to))changes.push({id:song.id,title:song.displayTitle,d,from,to})
+        }
+    }
+    return changes
+}
 export async function storeCatalog(req:Request,bucket:R2Bucket){
     const size=Number(req.headers.get('Content-Length'))
     if(!req.body||size<directorySize||size>90000000)return new Response(null,{status:400})
     const custom=new URL(req.url).searchParams.get('kind')==='custom'
+    const before=await snapshot(bucket,0,custom)
+    const previous=before?await before.json<CatalogEntry[]>():null
     await bucket.put(catalogKey(custom),req.body)
+    const after=await snapshot(bucket,0,custom)
+    if(previous&&after){
+        const changes=catalogChanges(previous,await after.json<CatalogEntry[]>())
+        if(changes.length)await bucket.put(catalogKey(custom)+'.changes.json',JSON.stringify({at:Date.now(),fromVersion:before?.etag,toVersion:after.etag,changes}))
+    }
     return Response.json({catalog:true,custom})
 }
 
@@ -727,6 +749,10 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
     const cache = caches.default
     const visible=(_id:string)=>true
     try {
+        if(url.searchParams.get('changes')==='1'){
+            const data=await bucket?.get(catalogKey(kind==='custom')+'.changes.json')
+            return new Response(data?.body||JSON.stringify({changes:[]}),{headers:{'Content-Type':'application/json','Cache-Control':'no-store'}})
+        }
         if(url.searchParams.get('patterns')==='1'){
             const q=url.searchParams.get('query')||'',d=url.searchParams.get('difficulty')||'',offset=Number(url.searchParams.get('offset')||0)
             if(!bucket||row||id||cover||chart||watch||preview||audioPreview||audioFull||sorterVocals||q.length>160||d&&!modes.includes(d)||!Number.isInteger(offset)||offset<0)return new Response(null,{status:400})
