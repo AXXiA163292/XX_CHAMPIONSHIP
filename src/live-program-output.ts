@@ -15,6 +15,10 @@ function jacketBackdrop(ctx,im,w,h,base){
  const shade=ctx.createLinearGradient(0,0,0,h);shade.addColorStop(0,'#11101c75');shade.addColorStop(.42,'#17142345');shade.addColorStop(1,'#11101cd9');ctx.fillStyle=shade;ctx.fillRect(0,0,w,h)
 }
 let dotTile
+function chartCredit(value){
+ const names=String(value||'').split(/[,、]/).map(name=>name.replace(/^\s*chart(?:ed)?\s+by\s*:?\s*/i,'').replace(/[#＃][^\s,、&/]+/g,'').trim()).filter(Boolean)
+ return names.length?'Charted by '+names.join(', '):''
+}
 function musicReveal(ctx,elapsed,music,jacket,still=false){
  const motion=still?1:Math.min(1,Math.max(0,(elapsed-380)/740))
  const ease=1-(1-motion)**4
@@ -37,7 +41,7 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  ctx.restore()
  ctx.save();ctx.translate(640,286+60*(1-ease));ctx.globalAlpha=ease
  ctx.scale(.78+.22*ease,.78+.22*ease)
- for(const i of [1,0]){
+ if(jacket)for(const i of [1,0]){
   ctx.save()
   if(i){ctx.translate(21,0);ctx.rotate(.127*ease)}
   ctx.shadowBlur=28;ctx.shadowColor='#21082d59';ctx.fillStyle='#fff';ctx.fillRect(-219,-219,438,438);ctx.shadowBlur=0
@@ -58,9 +62,9 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  const title=music?.title||'Selected song'
  ctx.shadowColor='#141124';ctx.shadowBlur=12;ctx.font='900 62px "Red Hat Display",sans-serif'
  ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.lineJoin='round'
- ctx.strokeText(title,640,664,1170);ctx.shadowBlur=0
- ptext(ctx,title,640,664,62,tint,'center',1170,900)
- ptext(ctx,music?.author?'Charted by '+music.author:'',640,612,22,'#fff','center',1130)
+ ctx.strokeText(title,640,641,1170);ctx.shadowBlur=0
+ ptext(ctx,title,640,641,62,tint,'center',1170,900)
+ ptext(ctx,chartCredit(music?.author),640,696,24,'#fff','center',1130)
  ctx.restore()
 }
 
@@ -102,7 +106,12 @@ let programStream=null,programAudio=null,programMix=null,programMonitor=null,pro
 const programReplayInputs=new Map();
 ${musicImageScript}
 function programAsset(field){return '/api/live/state?id='+encodeURIComponent(id.value)+'&round='+encodeURIComponent(state.session.stage+':'+state.session.round)+'&music='+field}
-function updateJacket(){const key=state?.music?.jacketUrl?id.value+':'+state.session.stage+':'+state.session.round+':'+state.music.jacketUrl:'';if(key===programJacketKey)return;programJacketKey=key;programJacket=null;if(key){const im=new Image();im.onload=()=>{if(programJacketKey===key)programJacket=im};im.src=programAsset('jacket')}}
+let jacketDeadline=0
+function updateJacket(){const key=state?.music?.jacketUrl?id.value+':'+state.session.stage+':'+state.session.round+':'+state.music.jacketUrl:'';if(key===programJacketKey)return;programJacketKey=key;programJacket=null;jacketDeadline=performance.now()+4000
+ if(key){const im=new Image();im.fetchPriority='high'
+ im.onerror=()=>{if(programJacketKey===key)jacketDeadline=0}
+ im.onload=async()=>{try{await im.decode()}catch{}if(programJacketKey===key)programJacket=im}
+ im.src=programAsset('jacket')}}
 const calmMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)')
 let activeCue,localCueAudio,lastCue=''
 document.addEventListener('pointerdown',()=>{if(soundEnabled&&!programAudio&&window.AudioContext){localCueAudio??=new AudioContext();localCueAudio.resume().catch(()=>{})}},{once:true})
@@ -116,62 +125,52 @@ function playCue(key,kind){
  bus.gain.value=(state.session.musicVolume??1)*(song?.52:1)
  if(!programAudio)activeCue=bus
  bus.connect(programAudio?programMix:audio.destination)
- const duration=tick?.15:song?.84:.68,hit=tick?.008:duration*.39
- const noise=audio.createBuffer(1,Math.ceil(duration*audio.sampleRate),audio.sampleRate)
- const data=noise.getChannelData(0)
- for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1
- const air=audio.createBufferSource(),filter=audio.createBiquadFilter(),env=audio.createGain()
- air.buffer=noise;filter.type='bandpass';filter.Q.value=.82
- filter.frequency.setValueAtTime(340,start)
- filter.frequency.exponentialRampToValueAtTime(tick?1450:5400,start+hit)
- filter.frequency.exponentialRampToValueAtTime(580,start+duration)
- env.gain.setValueAtTime(0,start)
- env.gain.linearRampToValueAtTime(tick?.08:.22,start+hit)
- env.gain.exponentialRampToValueAtTime(.0001,start+duration)
- air.connect(filter).connect(env).connect(bus);air.start(start)
- function layer(from,to,level,decay,offset=0){
-  const tone=audio.createOscillator(),gain=audio.createGain(),t=start+hit+offset
-  tone.frequency.setValueAtTime(from,t)
-  tone.frequency.exponentialRampToValueAtTime(to,t+decay*.36)
-  gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(level,t+.008)
-  gain.gain.exponentialRampToValueAtTime(.0001,t+decay)
-  tone.connect(gain).connect(bus);tone.start(t);tone.stop(t+decay)
- }
- layer(tick?290:164,tick?110:52,tick?.11:.23,tick?.18:.65)
- if(!tick){
-  // A reverse wash and a low, short impact leave space for the song.
-  const tail=audio.createBufferSource(),wash=audio.createBiquadFilter(),fade=audio.createGain()
-  tail.buffer=noise;wash.type='highpass';wash.frequency.value=2400
-  fade.gain.setValueAtTime(0,start+hit);fade.gain.linearRampToValueAtTime(.052,start+hit+.045)
-  fade.gain.exponentialRampToValueAtTime(.0001,start+hit+duration)
-  tail.connect(wash).connect(fade).connect(bus);tail.start(start+hit)
-  layer(94,39,.10,.82,.055)
-  // Soft, detuned bell partials with a long, diffuse decay.
-  for(const [i,hz] of [659,988,1321,1974,2635].entries()){
-   const bell=audio.createOscillator(),amp=audio.createGain(),t=start+hit+i*.043
-   bell.frequency.setValueAtTime(hz*.985,t);bell.frequency.exponentialRampToValueAtTime(hz,t+.16)
-   amp.gain.setValueAtTime(0,t);amp.gain.linearRampToValueAtTime(.025/(1+i*.6),t+.065)
-   amp.gain.exponentialRampToValueAtTime(.00001,t+1.85)
-   bell.connect(amp).connect(bus);bell.start(t);bell.stop(t+1.9)
+ const duration=tick?.14:.78
+ const noise=audio.createBuffer(2,Math.ceil(duration*audio.sampleRate),audio.sampleRate)
+ for(let channel=0;channel<2;channel++){
+  const data=noise.getChannelData(channel)
+  let low=0
+  for(let i=0;i<data.length;i++){
+   const t=i/data.length
+   low=.91*low+.09*(Math.random()*2-1)
+   data[i]=low*Math.sin(Math.PI*t)**2*Math.sqrt(channel?t:1-t)
   }
  }
+ const air=audio.createBufferSource(),filter=audio.createBiquadFilter()
+ air.buffer=noise;filter.type='lowpass';filter.Q.value=1.6
+ filter.frequency.setValueAtTime(190,start)
+ filter.frequency.exponentialRampToValueAtTime(tick?950:3800,start+duration*.54)
+ filter.frequency.exponentialRampToValueAtTime(350,start+duration)
+ air.connect(filter).connect(bus);air.start(start)
+}
+let cutKey='',cutStart=0,previousFrame=null
+function beginScene(s){
+ const key=id.value+'/'+s.scene+'/'+state.sceneStartedAt
+ if(key===cutKey)return
+ previousFrame=null
+ if(cutKey&&!calmMotion?.matches){
+  previousFrame=document.createElement('canvas')
+  previousFrame.width=1280;previousFrame.height=720
+  previousFrame.getContext('2d').drawImage(programCanvas,0,0,1280,720)
+ }
+ cutKey=key;cutStart=performance.now()
 }
 function sceneCut(ctx,s,accent){
- const now=Date.now()+liveClockOffset,age=now-(state.sceneStartedAt||0),key=id.value+'/'+s.scene+'/'+state.sceneStartedAt
- if(s.scene==='gameplay'||age<0)return
+ const now=Date.now()+liveClockOffset,age=performance.now()-cutStart,key=cutKey
  if(s.scene==='countdown'){
   const seconds=Math.ceil((s.startsAt-now)/1000)
   if(seconds<=3&&seconds>=0)playCue(key+seconds,seconds?'tick':'start')
- }else if(age<1050&&['new-music','results','phase-results','standings','groups','song-pick'].includes(s.scene))playCue(key,s.scene)
- if(age>=960||calmMotion?.matches)return
- const t=age/960,x=1690*t*t*(3-2*t)-165
- ctx.save();ctx.transform(1,0,-.18,1,x,0)
- const g=ctx.createLinearGradient(0,0,410,0)
- g.addColorStop(0,'#1c1b42');g.addColorStop(.8,'#514f98');g.addColorStop(1,'#959cff')
- ctx.fillStyle=g;ctx.fillRect(0,0,1620,720)
- ctx.fillStyle='#befffd';ctx.fillRect(-6,0,6,720)
- ctx.fillStyle='#ffffff88';ctx.fillRect(-30,0,2,720)
+ }else if(age<180&&previousFrame)playCue(key,s.scene)
+ if(!previousFrame)return
+ if(age>=780||calmMotion?.matches){previousFrame=null;return}
+ const t=age/780,x=-144+1568*t*t*(3-2*t)
+ ctx.save();ctx.beginPath();ctx.rect(x,0,1536,720);ctx.clip()
+ ctx.drawImage(previousFrame,0,0)
  ctx.restore()
+ const g=ctx.createLinearGradient(x-140,0,x+140,0)
+ g.addColorStop(0,'#38326800');g.addColorStop(.45,'#383268')
+ g.addColorStop(.5,'#c6fff9');g.addColorStop(.53,accent);g.addColorStop(1,'#38326800')
+ ctx.fillStyle=g;ctx.fillRect(x-140,0,280,720)
 }
 function championshipSky(ctx){
  const g=ctx.createLinearGradient(0,0,1280,720)
@@ -291,16 +290,17 @@ function replayOverlay(ctx,source,x,y,w,h,accent){
  imageCard(ctx,programJacket,left,h*.83-d,d,d,1)
  ptext(ctx,state.music?.title||'',tx,h*.69,h*.057,'#fff','left',w-tx-w*.04,900)
  ptext(ctx,state.music?.artists||'',tx,h*.76,h*.04,'#fff','left',w-tx-w*.04)
- ptext(ctx,state.music?.author?'Charted by '+state.music.author:'',tx,h*.815,h*.04,'#fff','left',w-tx-w*.04)
- surface(ctx,w*.37,h*.105,w*.26,h*.018,'#ffffff33',4)
- surface(ctx,w*.37,h*.105,w*.26*Math.max(.01,u),h*.018,'#fff',4)
+ ptext(ctx,chartCredit(state.music?.author),tx,h*.815,h*.04,'#fff','left',w-tx-w*.04)
  ctx.restore()
  ctx.restore()
 }
 function renderProgramFrame(){
  if(!programCtx||!state)return;const ctx=programCtx,w=1280,h=720,s=state.session,scale=programCanvas.width/w;ctx.setTransform(scale,0,0,scale,0,0);
+ updateJacket()
+ if(s.scene==='new-music'&&programJacketKey&&!programJacket&&performance.now()<jacketDeadline)return
+ beginScene(s)
  const colors={U:['#30213e','#b9a2f5'],W:['#22374e','#a9ccf8'],P:['#2b432d','#b3dfa4'],S:['#4d3728','#ffd09d'],F:['#4d3025','#e7a18e']};const [base,accent]=colors[s.edition[0]]||['#382b35','#d69ab9'];const back=ctx.createLinearGradient(0,0,w,h);back.addColorStop(0,base);back.addColorStop(1,'#171820');ctx.fillStyle=back;ctx.fillRect(0,0,w,h);surface(ctx,18,12,w-36,44,'#141620b3',16,'#ffffff22');ptext(ctx,'XX!  /  '+editionName(s),36,34,25,accent);ptext(ctx,(s.stage==='group'?'Group '+s.group:s.stage.toUpperCase()+' Finals')+'  ·  '+roundName(s),w-36,34,21,'#fff','right',600,700);
- updateJacket();
+
  if(cardShow!==id.value){cardImages.clear();cardShow=id.value}
  if(state.session!==livePortrait.session){
   livePortrait.session=state.session
@@ -336,11 +336,11 @@ function renderProgramFrame(){
   ctx.fillStyle='#160f23';ctx.fillRect(0,52,w,h-112);ptext(ctx,'ULTIMATE  /  SONG PICK',w/2,104,35,accent,'center');
   const spin=(1-(1-t)**3)*18,active=t===1?round:(Math.floor(spin)+round)%6;for(let i=0;i<6;i++){const x=40+i*200;surface(ctx,x,155,192,60,i===active?palette[i]:'#31283f',18);ptext(ctx,seasons[i],x+96,185,23,i===active?'#15151d':'#e5e0ed','center',180)}
   if(t<1){const shift=Math.sin(elapsed/90)*(1-t)*28;ctx.save();ctx.translate(w/2,378);ctx.rotate(shift*Math.PI/180);ctx.strokeStyle=palette[active];ctx.lineWidth=7;roundRect(ctx,-95,-95,190,190,24);ctx.stroke();ptext(ctx,'?',0,0,110,palette[active],'center');ctx.restore();ptext(ctx,'SELECTING '+seasons[round],w/2,540,32,'#fff','center')}
-  else{surface(ctx,290,240,700,400,'#292037',24,'#ffffff22');try{imageCard(ctx,programJacket,530,250,220,220,14)}catch{}ptext(ctx,state.music?.title||'Selected song',w/2,510,40,'#fff','center',650);ptext(ctx,(state.music?.difficulty||'')+' Lvl.'+(state.music?.rating??''),w/2,560,26,accent,'center');ptext(ctx,state.music?.author||state.music?.artists||'',w/2,602,21,'#e1d7ec','center',650)}
+  else{surface(ctx,290,240,700,400,'#292037',24,'#ffffff22');try{imageCard(ctx,programJacket,530,250,220,220,14)}catch{}ptext(ctx,state.music?.title||'Selected song',w/2,510,40,'#fff','center',650);ptext(ctx,(state.music?.difficulty||'')+' Lvl.'+(state.music?.rating??''),w/2,560,26,accent,'center');ptext(ctx,chartCredit(state.music?.author),w/2,602,21,'#e1d7ec','center',650)}
  }else if(s.scene==='new-music'){
   const elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt||Date.now()));
   jacketBackdrop(ctx,programJacket,w,h,base);
-  musicReveal(ctx,elapsed,state.music,programJacket,calmMotion?.matches);sceneCut(ctx,s,accent)
+  musicReveal(ctx,elapsed,state.music,programJacket,true);sceneCut(ctx,s,accent)
   return;
  }else if(s.scene==='results'||s.scene==='standings'){
   const isResults=s.scene==='results',results=(isResults?state.results:state.standings)||[],pageSize=isResults?6:12,elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt||Date.now())),page=Math.floor(elapsed/8000)%Math.max(1,Math.ceil(results.length/pageSize)),shown=results.slice(page*pageSize,(page+1)*pageSize);
@@ -374,7 +374,7 @@ function renderProgramFrame(){
   else{const seconds=Math.max(0,Math.ceil((s.startsAt-Date.now()-liveClockOffset)/1000));ptext(ctx,s.scene==='countdown'?(seconds?'REPLAY SHOW STARTS IN':'STARTING SOON'):'PLEASE STAND BY',w/2,350,48,'#fff','center');if(s.scene==='countdown'&&seconds)ptext(ctx,Math.floor(seconds/3600)+':'+String(Math.floor(seconds/60)%60).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0'),w/2,445,76,accent,'center');else ptext(ctx,s.scene==='groups'?'Players':s.scene==='intermission'?'Next round or phase':'Get ready',w/2,435,30,accent,'center')}
  }
 
- surface(ctx,18,h-55,w-36,43,'#161820ce',15,'#ffffff22');if(s.scene==='gameplay')imageCard(ctx,programJacket,27,h-52,37,37,4);ptext(ctx,s.scene==='song-pick'&&Date.now()+liveClockOffset-(state.sceneStartedAt||Date.now())<5000?'XX! ULTIMATE':state.music?.title||'XX! CHAMPIONSHIP',s.scene==='gameplay'?76:36,h-33,23,'#fff','left',880,700);if(state.music?.difficulty&&!(s.scene==='song-pick'&&Date.now()+liveClockOffset-(state.sceneStartedAt||Date.now())<5000))pill(ctx,state.music.difficulty+' Lvl.'+state.music.rating,w-272,h-50,236,33,difficultyColor(state.music.difficulty),'#fff',19);
+ surface(ctx,18,h-55,w-36,43,'#161820ce',15,'#ffffff22');if(s.scene==='gameplay')imageCard(ctx,programJacket,27,h-62,57,57,6);ptext(ctx,s.scene==='song-pick'&&Date.now()+liveClockOffset-(state.sceneStartedAt||Date.now())<5000?'XX! ULTIMATE':state.music?.title||'XX! CHAMPIONSHIP',s.scene==='gameplay'?97:36,h-33,23,'#fff','left',880,700);if(state.music?.difficulty&&!(s.scene==='song-pick'&&Date.now()+liveClockOffset-(state.sceneStartedAt||Date.now())<5000))pill(ctx,state.music.difficulty+' Lvl.'+state.music.rating,w-272,h-50,236,33,difficultyColor(state.music.difficulty),'#fff',19);
  sceneCut(ctx,s,accent)
 }
 function releaseReplayAudio(key){const entry=programReplayInputs.get(key);if(!entry)return;programReplayInputs.delete(key);try{entry.input.disconnect();entry.audio.gain.disconnect(entry.destination);entry.audio.gain.connect(entry.audio.context.destination);entry.destination.stream.getTracks().forEach(t=>t.stop())}catch{}}

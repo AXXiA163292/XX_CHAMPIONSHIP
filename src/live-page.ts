@@ -38,7 +38,13 @@ function directorStatus(){
  for(const next of program.querySelectorAll('[data-next-gate=outro]'))next.disabled=Date.now()+liveClockOffset<state.outroStartedAt+${LIVE_OUTRO_VISUAL_MS};for(const next of program.querySelectorAll('[data-next-gate=replays]'))next.disabled=!previewComplete()||!state.durationKnown||(!s.test&&!s.recordingOnly&&state.replayStartAt?Date.now()+liveClockOffset<state.replayStartAt:!replayReady(s));
  const hint=program.querySelector('[data-ready-hint]');if(hint)hint.textContent=state.session.scene==='gameplay'?(state.outroStartedAt!==undefined?'Replay result reveal':'Replay playback synchronized'):replayReady(s)?state.durationKnown?'Replays ready · '+(state.replayStartAt&&Date.now()+liveClockOffset<state.replayStartAt?'Gameplay in '+Math.ceil((state.replayStartAt-Date.now()-liveClockOffset)/1000)+'s':s.test?'Test playback':'Ready for playback'):'Preparing synchronized timeline…':'Collecting replays · late replays will not stop the show.';
  const lag=program.querySelector('[data-show-delay]');if(lag){const fmt=ms=>{const sec=Math.max(0,Math.round(ms/1000));return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')};lag.textContent=s.test?'Test · no delay':s.recordingOnly?'Local video':state.originalStartAt?'Delay: '+fmt(s.scene==='gameplay'?Date.now()+liveClockOffset-Math.max(0,state.timeline.positionMs+(state.timeline.playing?Date.now()+liveClockOffset-state.timeline.anchorMs:0))-state.originalStartAt:state.replayStartAt-state.originalStartAt)+' / 3:00 target':'Delay: 3:00 target · waiting for room start'}
- const clock=program.querySelector('[data-replay-clock]');if(clock){const t=state.timeline,seconds=Math.max(0,Math.min(t.durationMs,t.positionMs+(t.playing?Math.max(0,Date.now()+liveClockOffset-t.anchorMs):0))/1000);const fmt=v=>Math.floor(v/60)+':'+String(Math.floor(v%60)).padStart(2,'0');clock.textContent=fmt(seconds)+' / '+fmt(t.durationMs/1000)+(t.playing?' · Playing':' · Paused')}
+ const clock=program.querySelector('[data-replay-clock]');if(clock){const t=state.timeline,seconds=Math.max(0,Math.min(t.durationMs,t.positionMs+(t.playing?Math.max(0,Date.now()+liveClockOffset-t.anchorMs):0))/1000);const fmt=v=>Math.floor(v/60)+':'+String(Math.floor(v%60)).padStart(2,'0');const seek=program.querySelector('[data-test-seek]')
+ if(seek){
+  seek.max=String(t.durationMs)
+  if(!seek.dataset.dragging)seek.value=String(Math.round(seconds*1000))
+  else return
+ }
+ clock.textContent=fmt(seconds)+' / '+fmt(t.durationMs/1000)+(t.playing?' · Playing':' · Paused')}
  for(const el of program.querySelectorAll('[data-source-status]')){const key=el.dataset.sourceStatus,source=s.sources.find(x=>x.id===key),entry=livePlayers.get(key);el.textContent=source?.kind==='replay'?(s.slots.includes(key)?liveReplayStatus(entry):'Collected · not selected'):'Unavailable'}
  for(const el of program.querySelectorAll('[data-retry-replay]'))el.hidden=!livePlayers.get(el.dataset.retryReplay)?.error;
 }
@@ -93,7 +99,17 @@ const sceneRow=node('div','');sceneRow.className='director-progress';const order
 const action=directorNext(s),actions=node('div','');actions.className='director-actions';if(action){const nextButton=node('button',action.label);nextButton.className='primary';nextButton.dataset.nextGate=action.gate||'';nextButton.onclick=()=>command(action.action);actions.append(nextButton)}else actions.append(node('strong',state.phaseComplete?'Replay show complete':'Use scene controls to continue'));
 const auto=node('input','');auto.type='checkbox';auto.checked=s.automatic;auto.onchange=()=>command({type:'studio',action:{type:'automatic',enabled:auto.checked}});const autoLabel=node('label','Automatic transitions ');autoLabel.append(auto);actions.append(autoLabel);scenes.append(actions);
 const hint=node('p','');hint.dataset.readyHint='1';scenes.append(hint);
-if(s.mode==='replay'&&s.scene==='gameplay'&&state.outroStartedAt===undefined){const playback=node('div','');playback.className='director-actions';const clock=node('strong','');clock.dataset.replayClock='1';const toggle=node('button',state.timeline.playing?'Pause':'Play');toggle.onclick=()=>command({type:'playback',playing:!state.timeline.playing});const restart=node('button','Restart replay');restart.onclick=()=>command({type:'playback',positionMs:0,playing:true});playback.append(clock,toggle,restart);scenes.append(playback)}
+if(s.mode==='replay'&&s.scene==='gameplay'&&state.outroStartedAt===undefined){const playback=node('div','');playback.className='director-actions';const clock=node('strong','');clock.dataset.replayClock='1';const toggle=node('button',state.timeline.playing?'Pause':'Play');toggle.onclick=()=>command({type:'playback',playing:!state.timeline.playing});const restart=node('button','Restart replay');restart.onclick=()=>command({type:'playback',positionMs:0,playing:true});playback.append(clock,toggle,restart)
+ if(s.test){
+  const seek=node('input','');seek.type='range';seek.min='0';seek.max=String(state.timeline.durationMs);seek.step='100'
+  seek.dataset.testSeek='1';seek.setAttribute('aria-label','Seek all test replays');seek.style.cssText='flex:1 0 100%;width:100%;touch-action:pan-y'
+  seek.value=String(Math.max(0,state.timeline.positionMs))
+  seek.oninput=()=>{seek.dataset.dragging='1';const sec=Math.floor(Number(seek.value)/1000);clock.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')}
+  seek.onpointercancel=()=>{delete seek.dataset.dragging}
+  seek.onchange=async()=>{seek.disabled=true;try{await command({type:'playback',positionMs:Number(seek.value),playing:state.timeline.playing})}finally{delete seek.dataset.dragging;seek.disabled=false}}
+  playback.append(seek)
+ }
+ scenes.append(playback)}
 if(state.music?.jacketUrl){
  const song={...state.music,jacketUrl:programAsset('jacket')}
  actions.append(musicImageButton(()=>song))
