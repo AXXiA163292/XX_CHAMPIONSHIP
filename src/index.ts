@@ -2080,6 +2080,21 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 const state=await stub.liveRead(actor) as unknown as BroadcastState|null
                 if(!state)return message(404,'Broadcast unavailable.')
                 if(actor===state.session.host){
+                    if(url.searchParams.get('artwork')==='1'){
+                        let edition=(await readChampionshipStore(env)).editions.find(e=>e.code===state.session.edition)
+                        if(!edition)return message(404,'Edition unavailable.')
+                        if(state.session.test&&state.testPools)edition=applyLiveTestPools(edition,state.testPools)
+                        const plan=editionLivePlan(edition,actor,state.session.test,state.testMode??'edition',state.testHandles??state.session.handles)
+                        const entries=plan.flatMap(phase=>Array.from({length:phase.roundCount},(_,i)=>({phase,i})))
+                        const artwork=await Promise.all(entries.map(async ({phase,i})=>{
+                            try{
+                                const round=championshipLiveRound(edition,phase.stage,phase.group,i,actor,state.session.test,state.testHandles??state.session.handles)
+                                const chart=round.chart.url?await resolveChampionshipChartMetadata(round.chart):round.chart
+                                return {label:(phase.stage==='group'?'Group '+phase.group:phase.stage)+' · Round '+(i+1),chart}
+                            }catch{return null}
+                        }))
+                        return json({artwork:artwork.filter(Boolean)})
+                    }
                     const timing=!state.session.test&&!state.session.recordingOnly&&state.roundChart?await env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('main')).liveReadRoundTiming(state.session.edition,state.session.stage==='group'?state.session.group??'':state.session.stage,state.roundChart.id).catch(()=>undefined):undefined
                     const originalStartAt=timing?.startedAt
                     return json({state:{...state,...(originalStartAt?{originalStartAt,replayStartAt:originalStartAt+180000,originalEndAt:timing?.endedAt}:{}),session:{...state.session,viewerEligible:state.session.test||state.session.handles.includes(actor)},standings:broadcastStandings(state),music:broadcastMusic(state),results:broadcastResults(state)},serverTime:Date.now()})
