@@ -75,14 +75,16 @@ try{
  const v=await open('watch')
  await s.waitForFunction(()=>!!programStream,null,{timeout:10000})
  await v.waitForFunction(()=>programCanvas.isConnected&&state?.revision===1,null,{timeout:10000})
+ await v.getByRole('button',{name:'Start live with sound'}).click()
  const handles=Array.from({length:9},(_,i)=>String(i+1))
  const sources=handles.map(handle=>({handle,id:'replay:'+handle,kind:'replay',offsetMs:0,volume:1,muted:false}))
  Object.assign(state.session,{handles,sources,slots:sources.map(x=>x.id),scene:'gameplay',automatic:false})
  Object.assign(state,{revision:2,durationKnown:true,sceneStartedAt:Date.now(),replays:Object.fromEntries(handles.map(h=>[h,{}]))})
  state.timeline={positionMs:12000,playing:true,durationMs:90000,anchorMs:Date.now()}
  const ready=()=>livePlayers.size===9&&[...livePlayers.values()].every(e=>e.player&&!e.player.paused)
- await Promise.all([s.waitForFunction(ready,null,{timeout:20000}),v.waitForFunction(ready,null,{timeout:20000})])
+ await Promise.all([s,v].map(async page=>{try{await page.waitForFunction(ready,null,{timeout:20000})}catch(e){console.log(await page.evaluate(()=>({studio,scene:state?.session.scene,revision:state?.revision,started:viewerStarted,players:[...livePlayers].map(([key,e])=>({key,status:e.status,error:e.error,paused:e.player?.paused}))})));throw e}}))
  const v2=await open('watch')
+ await v2.getByRole('button',{name:'Start live with sound'}).click()
  await v2.waitForFunction(ready,null,{timeout:20000})
  for(const page of [s,v,v2]){
   const sample=await page.evaluate(()=>({times:[...livePlayers.values()].map(e=>e.player.currentTime),expected:(state.timeline.positionMs+Date.now()+liveClockOffset-state.timeline.anchorMs)/1000,canvas:programCanvas.isConnected,remote:!!remoteVideo.srcObject}))
