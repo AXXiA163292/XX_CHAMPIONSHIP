@@ -1,6 +1,6 @@
 {
   "$schema": "https://developers.cloudflare.com/workers/wrangler/config-schema.json",
-  "name": "xx-cloudflare-monitor",
+  "name": "xx-cloudflare",
   "main": "src/index.js",
   "compatibility_date": "2026-12-14",
   "workers_dev": true
