@@ -177,7 +177,20 @@ export function createScpScoreSaver(bucket:R2Bucket,handle:string,dedupePerforma
         const performance=(value:ScoreMetadata)=>JSON.stringify([value.chart,value.difficulty,Number(value.speed??1),...['noteCount','perfect','great','good','bad','miss','combo'].map(k=>Number(value[k]??(k==='bad'?0:NaN)))])
         const fingerprint=dedupePerformance?performance(score):attemptFingerprint(score)
         const id=await importedScoreId(score,keepAttempts?fingerprint:undefined),key=prefix+id+'.json'
-        if(fingerprint&&[...group(score).values()].some(entry=>(dedupePerformance?performance(entry.score):attemptFingerprint(entry.score))===fingerprint))return 'unchanged'
+        const duplicate=fingerprint?[...group(score).values()].find(entry=>(dedupePerformance?performance(entry.score):attemptFingerprint(entry.score))===fingerprint):undefined
+        if(duplicate){
+            if(score.uploadedReplay&&!duplicate.score.hasUploadedReplay){
+                const object=await bucket.get(duplicate.key)
+                if(!object)throw Error('Score changed during import')
+                const existing=await object.json<ScoreMetadata>()
+                if(!existing.uploadedReplay){
+                    const repaired={...existing,uploadedReplay:score.uploadedReplay}
+                    await write(duplicate.key,repaired,scoreMetadata(repaired))
+                    return 'updated'
+                }
+            }
+            return 'unchanged'
+        }
         const original=known.get(key),old=original?{...original}:null
         if(old)syncAttempt(old,score)
         if(old&&Number(old.rating)===Number(score.rating)&&(Number(old.pp)>score.pp||Number(old.pp)===score.pp&&Number(old.playedAt)>=score.playedAt))return 'unchanged'
