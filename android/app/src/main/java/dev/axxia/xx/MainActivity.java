@@ -15,6 +15,10 @@ public class MainActivity extends Activity {
  private boolean archiveRequested;
  private synchronized void closeArchive(){if(archiveOutput!=null){try{archiveOutput.close();}catch(Exception ignored){}archiveOutput=null;}}
  private boolean trustedLivePage(){try{Uri u=Uri.parse(web.getUrl());return "https".equals(u.getScheme())&&"xx.axxia163292.workers.dev".equals(u.getHost())&&"/live".equals(u.getPath());}catch(Exception e){return false;}}
+ private boolean trustedPage(){try{Uri u=Uri.parse(web.getUrl());return "https".equals(u.getScheme())&&"xx.axxia163292.workers.dev".equals(u.getHost());}catch(Exception e){return false;}}
+ private boolean notificationsAllowed(){return (android.os.Build.VERSION.SDK_INT<33||checkSelfPermission("android.permission.POST_NOTIFICATIONS")==android.content.pm.PackageManager.PERMISSION_GRANTED)&&getSystemService(android.app.NotificationManager.class).areNotificationsEnabled();}
+ private void notifyPermissionChanged(){web.evaluateJavascript("window.dispatchEvent(new Event('xx-notification-permission'))",null);}
+ @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==422)notifyPermissionChanged();}
  private static final String HOME="https://xx.axxia163292.workers.dev";
  @Override public void onCreate(Bundle state){
   super.onCreate(state); web=new WebView(this);
@@ -45,6 +49,11 @@ public class MainActivity extends Activity {
    @JavascriptInterface public void finish(){closeArchive();}
   },"XXNativeArchive");
   web.addJavascriptInterface(new Object(){@JavascriptInterface public void setColor(String color){try{int value=android.graphics.Color.parseColor(color);runOnUiThread(()->applyBarColor(value));}catch(Exception ignored){}}},"XXNativeBars");
+  web.addJavascriptInterface(new Object(){
+   @JavascriptInterface public boolean allowed(){return notificationsAllowed();}
+   @JavascriptInterface public void request(){runOnUiThread(()->{if(!trustedPage())return;if(android.os.Build.VERSION.SDK_INT>=33&&!notificationsAllowed())requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},422);else notifyPermissionChanged();});}
+   @JavascriptInterface public void show(String title,String body){runOnUiThread(()->{if(!trustedPage()||!notificationsAllowed())return;android.app.NotificationManager manager=getSystemService(android.app.NotificationManager.class);if(android.os.Build.VERSION.SDK_INT>=26)manager.createNotificationChannel(new android.app.NotificationChannel("xx_updates","XX! updates",android.app.NotificationManager.IMPORTANCE_DEFAULT));android.app.Notification.Builder builder=android.os.Build.VERSION.SDK_INT>=26?new android.app.Notification.Builder(MainActivity.this,"xx_updates"):new android.app.Notification.Builder(MainActivity.this);android.app.PendingIntent open=android.app.PendingIntent.getActivity(MainActivity.this,0,new Intent(MainActivity.this,MainActivity.class),android.app.PendingIntent.FLAG_IMMUTABLE|android.app.PendingIntent.FLAG_UPDATE_CURRENT);manager.notify(901,builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(body).setStyle(new android.app.Notification.BigTextStyle().bigText(body)).setContentIntent(open).setAutoCancel(true).build());});}
+  },"XXNativeNotifications");
   web.setWebChromeClient(new WebChromeClient(){
    @Override public boolean onShowFileChooser(WebView view,ValueCallback<Uri[]> callback,FileChooserParams params){
     // A second picker must not replace the callback for an activity already open.
