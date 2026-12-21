@@ -68,7 +68,7 @@ npx wrangler deploy --config cloudflare/monitor/wrangler.jsonc
 
 When prompted, enter each value directly in the terminal. The token and access key are stored as Worker secrets.
 
-The deployed URL will use the `xx-cloudflare-monitor` Worker subdomain shown by Wrangler.
+The deployed URL will use the `xx-cloudflare` Worker subdomain shown by Wrangler.
 
 ## Call it
 
