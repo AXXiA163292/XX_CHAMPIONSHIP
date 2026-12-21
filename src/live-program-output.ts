@@ -125,7 +125,12 @@ function playCue(key,kind){
  bus.gain.value=(state.session.musicVolume??1)*(song?.52:1)
  if(!programAudio)activeCue=bus
  bus.connect(programAudio?programMix:audio.destination)
- if(!tick&&kind!=='start'){[659.25,987.77,1318.51,1975.53].forEach((frequency,i)=>{const osc=audio.createOscillator(),gain=audio.createGain(),at=start+i*.075;osc.type='sine';osc.frequency.value=frequency;gain.gain.setValueAtTime(.001,at);gain.gain.exponentialRampToValueAtTime(.12,at+.025);gain.gain.exponentialRampToValueAtTime(.001,at+.48);osc.connect(gain).connect(bus);osc.start(at);osc.stop(at+.5)});return}
+ if(!tick&&kind!=='start'){
+  const duration=.62,buffer=audio.createBuffer(2,Math.ceil(audio.sampleRate*duration),audio.sampleRate)
+  for(let ch=0;ch<2;ch++){const data=buffer.getChannelData(ch);let low=0;for(let i=0;i<data.length;i++){const t=i/data.length;low=.82*low+.18*(Math.random()*2-1);data[i]=low*Math.pow(Math.sin(Math.PI*t),2)*.24}}
+  const src=audio.createBufferSource(),filter=audio.createBiquadFilter();src.buffer=buffer;filter.type='bandpass';filter.Q.value=.7;filter.frequency.setValueAtTime(380,start);filter.frequency.exponentialRampToValueAtTime(6200,start+.24);filter.frequency.exponentialRampToValueAtTime(1400,start+duration);src.connect(filter).connect(bus);src.start(start)
+  for(const [frequency,offset,volume] of [[110,0,.13],[880,.12,.035],[1760,.17,.025],[2637,.21,.014]]){const osc=audio.createOscillator(),gain=audio.createGain(),at=start+offset;osc.type='sine';osc.frequency.setValueAtTime(frequency*1.12,at);osc.frequency.exponentialRampToValueAtTime(frequency,at+.18);gain.gain.setValueAtTime(.001,at);gain.gain.exponentialRampToValueAtTime(volume,at+.035);gain.gain.exponentialRampToValueAtTime(.001,at+.36);osc.connect(gain).connect(bus);osc.start(at);osc.stop(at+.38)}return
+ }
  const duration=tick?.14:.78
  const noise=audio.createBuffer(2,Math.ceil(duration*audio.sampleRate),audio.sampleRate)
  for(let channel=0;channel<2;channel++){
