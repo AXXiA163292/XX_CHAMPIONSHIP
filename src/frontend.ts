@@ -541,7 +541,7 @@ select{color-scheme:light dark;background-color:var(--surface2);color:var(--ink)
 <button class="header-login" id="headerLogin" type="button">Log in</button>
 <a class="header-link brand-link-icon discord" id="discordNav" href="${escapeHtml(config.discordUrl)}" target="_blank" rel="noopener" aria-label="Discord" title="Discord"><img src="https://cdn.simpleicons.org/discord/FFFFFF" alt=""></a>
 <a class="header-link brand-link-icon sonolus" href="${escapeHtml(sonolusUrl)}" target="_blank" rel="noopener" aria-label="Sonolus" title="Sonolus"><img src="https://sonolus.com/icon.png" alt=""></a>
-<button id="quickSettings" aria-label="Settings">⚙</button></div>
+<button id="quickSettings" aria-label="Settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3h4l.7 2.5 2 .9 2.3-1.2 2 3.5-1.8 1.8v2.8l1.8 1.8-2 3.5-2.3-1.2-2 .9L14 21h-4l-.7-2.7-2-.9L5 18.6l-2-3.5 1.8-1.8v-2.8L3 8.7l2-3.5 2.3 1.2 2-.9z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
 </div>
 </header>
 <section class="hero">
