@@ -3,12 +3,12 @@ import {LIVE_REPLAY_PREROLL_MS,LIVE_INTRO_VISUAL_MS,LIVE_OUTRO_VISUAL_MS} from '
 export const musicImageScript=String.raw`
 function fitImage(ctx,im,x,y,w,h,cover=false){if(!im)return;const iw=im.videoWidth||im.naturalWidth||im.width,ih=im.videoHeight||im.naturalHeight||im.height;if(!iw||!ih)return;const scale=cover?Math.max(w/iw,h/ih):Math.min(w/iw,h/ih);ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.drawImage(im,x+(w-iw*scale)/2,y+(h-ih*scale)/2,iw*scale,ih*scale);ctx.restore()}
 function ptext(ctx,value,x,y,size,color='#fff',align='left',max,weight=700){ctx.fillStyle=color;ctx.font=weight+' '+size+'px "Red Hat Display",system-ui,sans-serif';ctx.textAlign=align;ctx.textBaseline='middle';if(max)ctx.fillText(String(value??''),x,y,max);else ctx.fillText(String(value??''),x,y)}
-function livePP(ctx,r,peers,x,y,size,align,max,reveal=1){
- const n=Number(r.pp),rounded=Math.round(n),main=String(Math.round(n*reveal))+' PP';
+function livePP(ctx,r,peers,x,y,size,align,max,reveal=1,showPP=true){
+ const n=Number(r.pp),rounded=Math.round(n),main=String(Math.round(n*reveal))+(showPP?' PP':'');
  const tied=Number.isFinite(n)&&peers.some(p=>p!==r&&!p.unavailable&&Math.round(Number(p.pp))===rounded);
- const fraction=n-Math.floor(n),detail=tied?' ('+fraction.toFixed(2).replace(/0+$/,'').replace(/\.$/,'').replace(/^0(?=\.)/,'')+')':'';
- ctx.save();ctx.font='800 '+size+'px "Red Hat Display",system-ui,sans-serif';const mw=ctx.measureText(main).width;ctx.font='700 '+size*.58+'px "Red Hat Display",system-ui,sans-serif';const dw=ctx.measureText(detail).width;const scale=Math.min(1,(max||Infinity)/(mw+dw||1));const left=align==='right'?x-(mw+dw)*scale:x-(mw+dw)*scale/2;
- ptext(ctx,main,left,y,size*scale,'#f5b5d8','left',undefined,800);if(detail)ptext(ctx,detail,left+mw*scale,y,size*.58*scale,'#a1a1aa','left',undefined,700);ctx.restore()
+ const fraction=n-Math.floor(n),detail=tied?'('+fraction.toFixed(2).replace(/0+$/,'').replace(/\.$/,'').replace(/^0(?=\.)/,'')+')':'';
+ ctx.save();ctx.font='800 '+size+'px "Red Hat Display",system-ui,sans-serif';const mw=ctx.measureText(main).width;ctx.font='700 '+size*.58+'px "Red Hat Display",system-ui,sans-serif';const dw=detail?ctx.measureText(detail).width+2:0;const scale=Math.min(1,(max||Infinity)/(mw+dw||1));const left=align==='right'?x-(mw+dw)*scale:x-(mw+dw)*scale/2;
+ ptext(ctx,main,left,y,size*scale,'#f5b5d8','left',undefined,800);if(detail)ptext(ctx,detail,left+(mw+2)*scale,y+size*.19*scale,size*.58*scale,'#a1a1aa','left',undefined,700);ctx.restore()
 }
 function roundRect(ctx,x,y,w,h,r=16){ctx.beginPath();r=Math.min(r,w/2,h/2);if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else{ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}}
 function surface(ctx,x,y,w,h,color,r=16,border){roundRect(ctx,x,y,w,h,r);ctx.fillStyle=color;ctx.fill();if(border){ctx.lineWidth=1.5;ctx.strokeStyle=border;ctx.stroke()}}
@@ -266,7 +266,7 @@ function resultPanel(ctx,r,x,y,w,h,rank,accent,base,reveal,peers){
  if(art)imageCard(ctx,art,x+4,y+4,aw,ah,10,false)
  surface(ctx,x,top,w,42,'#20232f',0)
  if(r.unavailable){ptext(ctx,'Score unavailable',x+w/2,top+21,18,'#353953','center',w-16);ctx.restore();return}
- livePP(ctx,r,peers,x+w/2,top+21,Math.min(32,w*.16),'center',w-12,reveal)
+ livePP(ctx,r,peers,x+w/2,top+21,Math.min(32,w*.16),'center',w-12,reveal,false)
  ptext(ctx,playerName(r.handle),x+w/2,top+67,Math.min(27,w*.13),'#fff','center',w-12,900)
  const fields=[['PERFECT',r.perfect,'#89f4ea'],['GREAT',r.great,'#f1a3e4'],['GOOD',r.good,'#9cc3ff'],['BAD',r.bad,'#9be9c1'],['MISS',r.miss,'#ffffff'],['COMBO',r.combo,'#ffffff']]
  const step=(y+h-top-100)/6
@@ -430,7 +430,7 @@ function renderProgramFrame(){
   if(!shown.length)ptext(ctx,isResults?'No scores available for this round':'No standings available',w/2,h/2,35,'#fff','center');
  }else if(s.scene==='phase-results'){
   const all=state.phaseResults?.length?state.phaseResults:[{label:s.stage==='group'?'Group '+s.group:s.stage.toUpperCase()+' Finals',players:state.standings||[]}],pages=all.flatMap(g=>Array.from({length:Math.max(1,Math.ceil(g.players.length/8))},(_,i)=>({label:g.label,players:g.players.slice(i*8,(i+1)*8),offset:i*8}))),page=pages[Math.floor((Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now()))/8000)%pages.length]||pages[0];
-  ptext(ctx,s.stage==='group'?'GROUP PHASE RESULTS':'FINALS RESULTS',w/2,104,40,'#fff','center');ptext(ctx,page.label,w/2,164,28,'#fff','center');for(const [i,r] of page.players.entries()){const y=205+i*52;surface(ctx,180,y,920,46,i%2?'#263040':'#202938',12,'#ffffff18');ptext(ctx,page.offset+i+1,210,y+23,23,accent);playerBadge(ctx,r.handle,252,y+4,38,accent);ptext(ctx,r.displayName||playerName(r.handle),304,y+23,25,'#fff','left',575);livePP(ctx,r,all.find(g=>g.label===page.label)?.players||page.players,1065,y+23,25,'right',200)}
+  ptext(ctx,s.stage==='group'?'GROUP PHASE RESULTS':'FINALS RESULTS',w/2,104,40,'#fff','center');ptext(ctx,page.label,w/2,164,28,'#fff','center');for(const [i,r] of page.players.entries()){const y=205+i*52;surface(ctx,180,y,920,46,i%2?'#263040':'#202938',12,'#ffffff18');ptext(ctx,page.offset+i+1,210,y+23,23,accent);playerBadge(ctx,r.handle,252,y+4,38,accent);ptext(ctx,r.displayName||playerName(r.handle),304,y+23,25,'#fff','left',575);livePP(ctx,r,all.find(g=>g.label===page.label)?.players||page.players,1065,y+23,25,'right',200,1,false)}
  }else if(['countdown','groups','delay-wait','intermission'].includes(s.scene)){
   const elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())),presentation=state.presentation||{},groups=presentation.groups||[],format=presentation.format||[],slide=s.scene==='groups'?1:Math.floor(elapsed/8000)%3;
   championshipSky(ctx,base,accent);liveHeader(ctx,s,base,accent);ctx.save();ctx.globalAlpha=.13;ctx.fillStyle=accent;for(let i=0;i<7;i++){ctx.beginPath();ctx.moveTo(820+i*85,52);ctx.lineTo(1150+i*85,52);ctx.lineTo(750+i*85,660);ctx.lineTo(420+i*85,660);ctx.fill()}ctx.restore();
