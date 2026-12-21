@@ -17,12 +17,14 @@ function frame(){
 test('white frame precedes outward gameplay tiles',()=>{
  const draw=runInNewContext(script.slice(script.indexOf('function gameplayReveal'),script.indexOf('function sceneCut'))+';gameplayReveal',{previousFrame:{}})
  const at=ms=>{const {ctx,calls}=frame();draw(ctx,ms,'#abcdff');return calls}
- assert.equal(at(150).find(c=>c.key==='fillRect').alpha,.5)
- assert.equal(at(300).filter(c=>c.key==='fillRect').length,16*9)
- const tiles=at(520).filter(c=>c.key==='fillRect');const center=tiles.find(c=>c.args[0]===560&&c.args[1]===320),edge=tiles.find(c=>c.args[0]===0&&c.args[1]===0)
+ assert.equal(at(75).find(c=>c.key==='fillRect').alpha,.5)
+ assert.equal(at(150).filter(c=>c.key==='fillRect').length,16*9)
+ const tiles=at(260).filter(c=>c.key==='fillRect');const center=tiles.find(c=>c.args[0]===560&&c.args[1]===320),edge=tiles.find(c=>c.args[0]===0&&c.args[1]===0)
  assert.ok(center.alpha<edge.alpha)
- assert.ok(at(700).filter(c=>c.key==='fillRect').every((c,i)=>c.alpha<=tiles[i].alpha))
- assert.equal(at(1000).length,0)
+ const later=at(350).filter(c=>c.key==='fillRect')
+ assert.equal(later.length,16*9)
+ assert.ok(later.every((c,i)=>c.alpha<=tiles[i].alpha))
+ assert.equal(at(500).length,0)
 })
 test('difficulty backing slides from cover before the delayed replay reveal',()=>{
  const timeline={durationMs:120000,playing:false}
