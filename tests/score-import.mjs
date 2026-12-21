@@ -3,8 +3,8 @@ import {gzipSync} from 'node:zlib'
 import {bestRankedImports, saveImportedScore, scanUnchScore, scoreFromReplay} from '../src/score-import.ts'
 import {renderSitePage,DEFAULT_SITE_CONFIG} from '../src/frontend.ts'
 const name='UnCh-b0a815cc62cb4fce9a4d6c59f285a711'
-const song={id:'60017',displayTitle:'Custom example',msPlayLevel:'32',msRanked:'49',msJudgment_en:'Appropriate',msIsPlus:'true',msLevelLink:'https://untitledcharts.com/levels/'+name}
-const official=[{id:'17',displayTitle:'Example',msPlayLevel:'31',msLevelLinkSbuga:'https://sonolus.sbuga.com/levels/music-17-1-master',msLevelLink:'https://sonolus.sekai.best/levels/music-17-master'}]
+const song={id:'60017',displayTitle:'Custom example',msPlayLevel:'32',msRanked:'49',msRankedEligible:'true',msTotalNoteCount:1200,msJudgment_en:'Appropriate',msIsPlus:'true',msLevelLink:'https://untitledcharts.com/levels/'+name}
+const official=[{id:'17',displayTitle:'Example',msPlayLevel:'31',msTotalNoteCount:1200,msLevelLinkSbuga:'https://sonolus.sbuga.com/levels/music-17-1-master',msLevelLink:'https://sonolus.sekai.best/levels/music-17-master'}]
 const date=Date.UTC(2026,1,1,12)
 const row={chart_key:'https://sonolus.sbuga.com::music-17-2-master',title:'Example',difficulty:'MASTER',pp:200,played_at:date,base_constant:31.2,play_level:31,total_count:1200,perfect:1190,great:8,good:1,miss:1,combo:800,grade:'P'}
 const rows=bestRankedImports([row,{...row,chart_key:'https://sonolus.sekai.best::music-17-master',pp:300,played_at:date+1000},{...row,chart_key:'https://untitledcharts.com::'+name.toLowerCase(),pp:250},{...row,chart_key:'bad',perfect:null}],official,[song])
