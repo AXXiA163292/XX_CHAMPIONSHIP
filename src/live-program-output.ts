@@ -282,8 +282,8 @@ function replayTitleCard(ctx,x,y,w,h,title,color,secondary,progress){
  const ap=title==='ALL PERFECT',fc=title==='FULL COMBO',fail=title==='SHOW FAILED',celebrate=ap||fc
  const reduced=!!calmMotion?.matches,p=Math.max(0,Math.min(1,progress)),t=reduced?1:Math.min(1,p*6),ease=1-(1-t)**3
  const opacity=ctx.globalAlpha;const size=Math.min(w,h),font=Math.min(w*.102,h*.203),label=title+(ap?'!!':fail?'...':'!')
- ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.globalAlpha=opacity*(ease
- ctx.fillStyle=fail?'#050817c9':'#06091e9c');ctx.fillRect(x,y,w,h)
+ ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.globalAlpha=opacity*ease;
+ ctx.fillStyle=fail?'#050817c9':'#06091e9c';ctx.fillRect(x,y,w,h)
  ctx.translate(x+w/2,y+h/2)
  const colors=ap?['#fff5ad','#ffaedd','#dcaaff','#a8beff','#74ffef']:fail?['#c4f3fc','#b9b9da']:fc?['#ffe2dc','#ffbfed','#c8c8ff']:['#ffffdb','#ffe7cd']
  const ink=ctx.createLinearGradient(-w*.4,0,w*.4,0);colors.forEach((c,i)=>ink.addColorStop(i/(colors.length-1),c))
