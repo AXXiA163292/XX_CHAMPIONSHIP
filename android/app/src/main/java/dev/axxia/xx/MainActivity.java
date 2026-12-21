@@ -38,7 +38,9 @@ public class MainActivity extends Activity {
   web.getSettings().setMediaPlaybackRequiresUserGesture(false);
   web.getSettings().setAllowFileAccess(false); web.getSettings().setAllowContentAccess(true);
   nativeMusic=new NativeMusic(this,web);
-  web.addJavascriptInterface(nativeMusic,"XXNativeMusic");web.addJavascriptInterface(new Object(){@JavascriptInterface public void enter(){runOnUiThread(()->enterLivePip());}},"XXNativeLivePip");
+  web.addJavascriptInterface(nativeMusic,"XXNativeMusic");web.addJavascriptInterface(new Object(){
+   @JavascriptInterface public void broadcast(boolean active){runOnUiThread(()->setBroadcast(active));}
+   @JavascriptInterface public void enter(){runOnUiThread(()->enterLivePip());}},"XXNativeLivePip");
   web.addJavascriptInterface(new Object(){
    @JavascriptInterface public void begin(String name,String mime){runOnUiThread(()->{
     if(!trustedLivePage()||archiveRequested||name==null||!name.matches("[a-zA-Z0-9._-]{1,180}")||!(name.endsWith(".webm")||name.endsWith(".mp4")))return;
@@ -72,6 +74,7 @@ public class MainActivity extends Activity {
    }
   });
   web.setWebViewClient(new WebViewClient(){
+   @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap icon){setBroadcast(false);}
    @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
     Uri u=r.getUrl(); if("https".equals(u.getScheme())&&"xx.axxia163292.workers.dev".equals(u.getHost())){if(r.isForMainFrame()&&"/auth/discord/login".equals(u.getPath())){openDiscordLogin(u.toString());return true;}return false;}
     if(r.isForMainFrame()&&("https".equals(u.getScheme())||"sonolus".equals(u.getScheme()))){try{startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(Exception ignored){}}
@@ -126,8 +129,28 @@ public class MainActivity extends Activity {
   WebView old=authWeb;authWeb=null;root.removeView(old);old.stopLoading();old.destroy();
  }
  private final java.util.concurrent.ExecutorService iconExecutor=java.util.concurrent.Executors.newSingleThreadExecutor();
+ private boolean broadcasting;
+ private void setBroadcast(boolean active){
+  if(active==broadcasting)return;
+  Intent service=new Intent(this,StudioService.class);
+  if(active){
+   if(!trustedLivePage()||isFinishing()||isDestroyed())return;
+   Uri u=Uri.parse(web.getUrl());
+   if(!"1".equals(u.getQueryParameter("studio"))||u.getQueryParameter("id")==null)return;
+   try{
+    if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(service);
+    else startService(service);
+   }catch(RuntimeException error){android.util.Log.w("XX","Studio service unavailable",error);}
+  }else stopService(service);
+  broadcasting=active;
+  web.setKeepScreenOn(active);
+  if(android.os.Build.VERSION.SDK_INT>=31){
+   setPictureInPictureParams(new android.app.PictureInPictureParams.Builder()
+    .setAspectRatio(new android.util.Rational(16,9)).setAutoEnterEnabled(active).build());
+  }
+ }
  private boolean watchingLive(){if(web==null||!trustedPage())return false;try{Uri u=Uri.parse(web.getUrl());return "/live".equals(u.getPath())&&"1".equals(u.getQueryParameter("watch"))&&u.getQueryParameter("id")!=null;}catch(Exception e){return false;}}
- private void enterLivePip(){if(android.os.Build.VERSION.SDK_INT>=26&&watchingLive()&&!isInPictureInPictureMode()){try{enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder().setAspectRatio(new android.util.Rational(16,9)).build());}catch(Exception ignored){}}}
+ private void enterLivePip(){if(android.os.Build.VERSION.SDK_INT>=26&&(broadcasting||watchingLive())&&!isInPictureInPictureMode()){try{enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder().setAspectRatio(new android.util.Rational(16,9)).build());}catch(Exception ignored){}}}
  @Override protected void onUserLeaveHint(){super.onUserLeaveHint();enterLivePip();}
  @Override public void onPictureInPictureModeChanged(boolean active,android.content.res.Configuration config){super.onPictureInPictureModeChanged(active,config);if(web!=null)web.evaluateJavascript("document.body.classList.toggle('live-pip',"+active+")",null);}
  @Override protected void onResume(){super.onResume();iconExecutor.execute(()->{
@@ -157,7 +180,7 @@ public class MainActivity extends Activity {
   pm.setComponentEnabledSetting(target,android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,android.content.pm.PackageManager.DONT_KILL_APP);
   for(String other:codes)if(!other.equals(code))pm.setComponentEnabledSetting(new android.content.ComponentName(this,getPackageName()+".Icon"+other),android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,android.content.pm.PackageManager.DONT_KILL_APP);
  }
- @Override protected void onDestroy(){closeArchive();if(fileCallback!=null){fileCallback.onReceiveValue(null);fileCallback=null;}closeDiscordLogin();iconExecutor.shutdownNow();if(nativeMusic!=null)nativeMusic.close();super.onDestroy();}
+ @Override protected void onDestroy(){setBroadcast(false);closeArchive();if(fileCallback!=null){fileCallback.onReceiveValue(null);fileCallback=null;}closeDiscordLogin();iconExecutor.shutdownNow();if(nativeMusic!=null)nativeMusic.close();super.onDestroy();}
  @Override protected void onSaveInstanceState(Bundle state){web.saveState(state);super.onSaveInstanceState(state);}
  @Override public void onBackPressed(){if(authWeb!=null){closeDiscordLogin();return;}if(web.canGoBack())web.goBack();else super.onBackPressed();}
 }

@@ -1,3 +1,4 @@
+import {LiveRoom} from './live-room.ts'
 import type {RoundReplay} from './live-replays.ts'
 import {persistRoundReplay} from './live-state.ts'
 import {initializeBroadcast,readBroadcast,changeBroadcast,type BroadcastState,type BroadcastCommand} from './live-state.ts'
@@ -690,6 +691,16 @@ export class Championship extends DurableObject<Env> {
     }
     async livePersistReplay(actor:string,revision:number,replay:RoundReplay) {
         return persistRoundReplay(this.state.storage,actor,revision,replay)
+    }
+    private liveRoom?:LiveRoom
+    async fetch(request:Request){
+        if(request.headers.get('Upgrade')?.toLowerCase()!=='websocket')return new Response(null,{status:426})
+        const [client,server]=Object.values(new WebSocketPair())
+        server.accept()
+        this.liveRoom??=new LiveRoom()
+        this.liveRoom.connect(server,request.headers.get('identity')!,request.headers.get('role')==='studio',
+            JSON.parse(request.headers.get('ice')||'[]'))
+        return new Response(null,{status:101,webSocket:client})
     }
     async liveRead(actor?:string) {
         return readBroadcast(this.state.storage,actor)

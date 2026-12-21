@@ -49,6 +49,7 @@ import { readUserDirectory, writeUserDirectory, normalizeUserDirectory } from '.
 import { CHAMPIONSHIP_SPREADSHEET_ID, googleSheetsRequest } from './google-sheets.ts'
 import { calculatePP } from './pp.ts'
 type WorkerEnv = Env & {
+    LIVE_ICE_SERVERS?:string
     DISCORD_CLIENT_ID?: string
     DISCORD_CLIENT_SECRET?: string
     DISCORD_GUILD_ID?: string
@@ -2059,6 +2060,18 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(!['GET','HEAD'].includes(req.method)&&websiteUser&&req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
             const actor=websiteUser?.handle??(await sessionOf(req,env))?.user.handle
             const stub=env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('live:'+id))
+            if(url.searchParams.has('signal')){
+                if(req.method!=='GET'||req.headers.get('Upgrade')?.toLowerCase()!=='websocket'||req.headers.get('Origin')!==url.origin)return message(403,'Invalid connection.')
+                const state=await stub.liveRead(actor) as unknown as BroadcastState|null
+                const studio=url.searchParams.get('signal')==='studio'
+                if(!state||(studio && (!actor||actor!==state.session.host||!await isWebsiteAdmin(req,env))))return message(403,'Broadcast unavailable.')
+                const guest=url.searchParams.get('guest')||''
+                if(!actor&&!/^[a-f0-9-]{36}$/.test(guest))return message(400,'Missing viewer ID.')
+                return stub.fetch('https://live.internal/',{headers:{
+                    Upgrade:'websocket',role:studio?'studio':'viewer',identity:actor?'user:'+actor:'guest:'+guest,
+                    ice:env.LIVE_ICE_SERVERS||'[{"urls":"stun:stun.cloudflare.com:3478"}]'
+                }})
+            }
             if(url.searchParams.has('media'))return message(410,'Live capture and media relay have been removed.')
             if(req.method==='GET'&&url.searchParams.has('music')){
                 const state=await stub.liveRead(actor) as unknown as BroadcastState|null
