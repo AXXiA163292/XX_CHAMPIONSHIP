@@ -71,13 +71,15 @@ html[data-theme="dark"] .sb-diffs button[data-d],html[data-theme="dark"] .sb-dif
 #sbGameUnits[hidden],#sbGameSelection[hidden]{display:none!important}
 body:has(#songsPage:not(.hidden) #sbBrowse:not(.hidden) #sbGameLayout.game){padding-bottom:0;overflow:hidden}
 body:has(#songsPage:not(.hidden) #sbBrowse:not(.hidden)) .hero{display:none!important}
-body:has(#songsPage:not(.hidden) #sbBrowse:not(.hidden) #sbGameLayout.game) main.shell{width:100%;height:calc(100dvh - 68px)}
-#songsPage:has(#sbBrowse:not(.hidden) #sbGameLayout.game){height:100%;padding:0}
+body:has(#songsPage:not(.hidden) #sbBrowse:not(.hidden)) main.shell{width:100%}
+body:has(#songsPage:not(.hidden) #sbBrowse:not(.hidden) #sbGameLayout.game) main.shell{height:calc(100dvh - 68px)}
+#songsPage:has(#sbBrowse:not(.hidden)){padding:0}
+#songsPage:has(#sbBrowse:not(.hidden) #sbGameLayout.game){height:100%}
 #sbBrowse:has(#sbGameLayout.game){height:100%;display:flex;flex-direction:column;min-height:0;background:#141d2e;color:#f4f7ff}
-#sbBrowse:has(#sbGameLayout.game) .sb-catalog-controls{position:relative;z-index:3;flex:none;padding:10px clamp(10px,2vw,24px) 4px;background:var(--surface);color:var(--ink);box-shadow:0 6px 18px #11182720}
-#sbBrowse:has(#sbGameLayout.game) .page-heading{margin:0 0 6px;min-height:0}
-#sbBrowse:has(#sbGameLayout.game) .page-heading h1{font-size:20px;margin:0}
-#sbBrowse:has(#sbGameLayout.game) .rank-tabs{margin-bottom:6px;padding:3px}
+#sbBrowse .sb-catalog-controls{position:relative;z-index:3;flex:none;padding:10px clamp(10px,2vw,24px) 4px;background:var(--surface);color:var(--ink);box-shadow:0 6px 18px #11182720}
+#sbBrowse .page-heading{margin:0 0 6px;min-height:0}
+#sbBrowse .page-heading h1{font-size:20px;margin:0}
+#sbBrowse .rank-tabs{margin-bottom:6px;padding:3px}
 #sbBrowse:has(#sbGameLayout.game) .sb-tools{margin:0}
 #sbBrowse:has(#sbGameLayout.game) .sb-diffs{margin:5px 0}
 #sbBrowse:has(#sbGameLayout.game) #sbFilters{position:absolute;inset:100% 10px auto;max-height:55dvh;overflow:auto;box-shadow:0 12px 30px #0005;border:1px solid var(--line);margin:0}
@@ -128,7 +130,7 @@ body:has(#songsPage:not(.hidden) #sbBrowse:not(.hidden) #sbGameLayout.game) main
 #sbGameSelection .sb-game-actions .sb-game-decide{background:var(--accent);border-color:transparent;color:#fff}
 #sbGameSelection .sb-game-transport{grid-template-columns:repeat(2,minmax(0,1fr))}#sbGameSelection .sb-game-transport:has(button[hidden]){grid-template-columns:1fr}#sbGameSelection button[hidden],.sb-game-vocal[hidden]{display:none!important}
 #sbGameSelection .sb-game-transport button{padding:5px 4px;min-height:32px;font-size:11px}
-@media(min-width:760px) and (max-height:600px){#sbBrowse:has(#sbGameLayout.game) .sb-catalog-controls{display:grid;grid-template-columns:100px minmax(200px,1fr) minmax(280px,1.5fr);align-items:center;gap:4px 8px;padding:4px 10px 0}#sbBrowse:has(#sbGameLayout.game) .rank-tabs,#sbBrowse:has(#sbGameLayout.game) .page-heading{margin:0}#sbBrowse:has(#sbGameLayout.game) .sb-view-tools{grid-column:1/-1}#sbGameSelection{justify-content:flex-start;gap:6px;padding:8px}#sbGameSelection .sb-game-info{display:flex;text-align:left;gap:10px}#sbGameSelection .sb-game-info .sb-jacket{width:68px;flex:none}#sbGameSelection .sb-game-diffs button{max-width:34px}}
+@media(min-width:760px) and (max-height:600px){#sbBrowse .sb-catalog-controls{display:grid;grid-template-columns:100px minmax(200px,1fr) minmax(280px,1.5fr);align-items:center;gap:4px 8px;padding:4px 10px 0}#sbBrowse .rank-tabs,#sbBrowse .page-heading{margin:0}#sbBrowse .sb-view-tools{grid-column:1/-1}#sbGameSelection{justify-content:flex-start;gap:6px;padding:8px}#sbGameSelection .sb-game-info{display:flex;text-align:left;gap:10px}#sbGameSelection .sb-game-info .sb-jacket{width:68px;flex:none}#sbGameSelection .sb-game-diffs button{max-width:34px}}
 @media(max-width:540px){body:has(#songsPage:not(.hidden) #sbBrowse:not(.hidden) #sbGameLayout.game) main.shell{height:calc(100dvh - 61px)}}
 @media(max-width:759px){
 #sbGameLayout.game,#sbGameLayout.game:has(#sbGameUnits[hidden]){display:flex;flex-direction:column;gap:7px;padding:8px 8px max(8px,env(safe-area-inset-bottom))}
@@ -149,8 +151,8 @@ body:has(#songsPage:not(.hidden) #sbBrowse:not(.hidden) #sbGameLayout.game) main
 #sbGameSelection .sb-game-diffs small{font-size:8px}
 #sbGameSelection .sb-game-actions .sb-chart-play,#sbGameSelection button{min-height:30px}
 #sbGameSelection .sb-game-transport button{min-height:26px}
-#sbBrowse:has(#sbGameLayout.game) .sb-catalog-controls{padding:6px 8px 2px}
-#sbBrowse:has(#sbGameLayout.game) .page-heading h1{font-size:17px}
+#sbBrowse .sb-catalog-controls{padding:6px 8px 2px}
+#sbBrowse .page-heading h1{font-size:17px}
 }
 @media(prefers-reduced-motion:reduce){#sbGameLayout.game .sb-game-bars i{animation:none;height:55%}}
 .sb-view-tools{display:flex;flex-direction:row;align-items:center;gap:4px}.sb-view-tools .sb-view-choice{flex:none;align-self:stretch}.sb-view-tools .sb-diffs{flex:1;min-width:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}.sb .sb-view-tools .sb-diffs button{min-width:0;padding:6px 1px;font-size:clamp(7px,1.9vw,11px);white-space:nowrap}.sb #sbViewMode{width:34px;height:34px;min-height:0;aspect-ratio:1;border-radius:10px;display:grid;place-items:center;padding:4px!important;align-self:center}.sb-view-tools .sb-view-choice{align-self:center}.sb #sbViewMode svg{width:19px;height:19px}.sb-diffs button:disabled{opacity:.35;cursor:not-allowed}#sbList.sb-gallery{grid-template-columns:repeat(auto-fill,minmax(95px,1fr));gap:6px}.sb #sbList.sb-gallery .sb-card{position:relative;display:block;aspect-ratio:1;min-height:0;padding:0;touch-action:pan-y}.sb #sbList.sb-gallery .sb-card .sb-jacket{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;container-type:inline-size}.sb #sbList.sb-gallery .sb-card{overflow:hidden}.sb-gallery .score-jacket-level{font-size:14cqw;min-width:0;min-height:0;padding:2cqw 6cqw;line-height:1.1}.sb-gallery .score-jacket-level{z-index:1}.sb-gallery-progress{position:absolute;bottom:1%;left:1%;right:1%;display:flex;align-items:center;justify-content:flex-start;gap:0;pointer-events:none}.sb-gallery-mark{width:12.5%;aspect-ratio:1;display:grid;place-items:center;filter:drop-shadow(0 0 1px #fff)}.sb-gallery-mark:before{content:'';width:72%;height:72%;transform:rotate(45deg);border:1px solid #fff;border-radius:2px;background:var(--mark,#50576e)}.sb-gallery-mark[data-d="ap"]:before{width:100%;height:100%;transform:none;border:0;background:#fff;clip-path:polygon(0 0,50% 20%,100% 0,80% 50%,100% 100%,50% 80%,0 100%,20% 50%)}.sb-gallery-mark[data-d="ap"]:after{content:'';position:absolute;width:85%;height:85%;background:var(--mark,#50576e);clip-path:polygon(0 0,50% 20%,100% 0,80% 50%,100% 100%,50% 80%,0 100%,20% 50%)}.sb-gallery-mark{position:relative}.sb-gallery-mark[data-grade="missing"]{--mark:#cbd0d9}.sb-gallery-mark[data-grade="fail"]{--mark:#192d60}.sb-gallery-mark[data-grade="pass"],.sb-gallery-mark[data-grade="clear"]{--mark:#f6d05d}.sb-gallery-mark[data-grade="fc"]{--mark:#f598c8}.sb-gallery-mark[data-grade="ap"]{--mark:linear-gradient(135deg,#ff80c8,#9d8cff,#5ce6ff)}@media(max-width:480px){#sbList.sb-gallery{grid-template-columns:repeat(3,minmax(0,1fr))}}
