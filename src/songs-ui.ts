@@ -351,15 +351,14 @@ function filter(){
  if(!matches.length)message($('List'),'No songs match your filters.').append(btn('Clear filters',reset))
  cards(0)
 }
-let gameAudio=null,gameAudioToken=0;function stopGameAudio(){++gameAudioToken;if(gameAudio){gameAudio.pause();gameAudio=null}}
-async function playGameAudio(){stopGameAudio();const song=gameSong,token=gameAudioToken;if(!song||!game)return;window.xxStopSorterPreview?.();window.xxPauseMusicForPreview?.();const audio=new Audio();gameAudio=audio;audio.volume=.7;audio.preload='auto';let detail=song;try{if(!safe(song.audioPreLink)&&song.row)detail=await get(url(song.row,song.id))}catch{}if(token!==gameAudioToken||gameSong!==song||!game)return;const src=safe(detail.audioPreLink)||safe(song.audioPreLink)||safe(detail.v00url)||safe(song.v00url)||safe(detail.audioLink);if(!src)return;audio.src=src;window.xxPreviewFadeAtEnd?.(audio);audio.play().catch(e=>console.warn('Game preview audio',e))}
-
+function stopGameAudio(){if(game)window.xxStopSorterPreview?.()}
+function playGameAudio(){if(game&&gameSong)window.xxGamePreview?.(kind,gameSong)}
 function drawGameSelection(){
  const root=$('GameSelection');root.hidden=!game;root.replaceChildren();if(!game||!gameSong){$('GameLayout').style.removeProperty('--game-cover');return}
  const s=gameSong,cover=jacket(s),im=cover.querySelector('img');const bg=()=>{if(im.src&&gameSong===s)$('GameLayout').style.setProperty('--game-cover','url('+JSON.stringify(im.src)+')')};im.addEventListener('load',bg);bg()
  const info=make('div','sb-game-info'),copy=make('div');copy.append(make('h3','',s.displayTitle),make('div','',artist(s)),make('small','','Vo. '+vocalists(s)));info.append(cover,copy);root.append(info)
  const row=make('div','sb-game-diffs'),available=matches.find(x=>x.s===s)?.ds||[]
- for(const d of [...modes].reverse()){const b=chip(btn(diffs(s).includes(d)?level(s,d):'–',()=>{gameDiff=d;drawGameSelection()}),d);b.title=names[d];b.setAttribute('aria-label',names[d]);b.disabled=!available.includes(d);b.setAttribute('aria-pressed',String(gameDiff===d));const cell=make('div');cell.append(b,make('small','',names[d]));row.append(cell)}
+ for(const d of [...modes].reverse()){const b=chip(btn(diffs(s).includes(d)?level(s,d):'–',()=>{gameDiff=d;diff=d;tabs();filter()}),d);b.title=names[d];b.setAttribute('aria-label',names[d]);b.disabled=!diffs(s).includes(d);b.setAttribute('aria-pressed',String(gameDiff===d));const cell=make('div');cell.append(b,make('small','',names[d]));row.append(cell)}
  root.append(row);const actions=make('div','sb-game-actions');chartIconLink(actions,'Open Sonolus',kind==='custom'?s[gameDiff+'LevelLink']:sonolusSource()==='sekai'?s[gameDiff+'LevelLink']||s[gameDiff+'LevelLinkSbuga']:s[gameDiff+'LevelLinkSbuga']||s[gameDiff+'LevelLink']);const decide=btn('Details',()=>{stopGameAudio();openSong(s,gameDiff)},'sb-game-decide');actions.append(decide);root.append(actions);actions.querySelector('a')?.addEventListener('click',stopGameAudio)
 }
 function cards(start){
@@ -388,7 +387,7 @@ function cards(start){
 function tabs(){
  $('ClearStatus').parentNode.classList.toggle('hidden',!gallery)
  if(!gallery)$('ClearStatus').value=''
- if(gallery&&!diff)diff='ap';const modeButton=$('ViewMode'),modeName=game?'Game':gallery?'Gallery':'List',nextMode=game?'List':gallery?'Game':'Gallery';modeButton.title=modeName+' view · Switch to '+nextMode;modeButton.setAttribute('aria-label',modeButton.title);modeButton.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(game?'<rect x="3" y="5" width="18" height="14" rx="4"/><path d="M7 12h6M10 9v6M16 10h.01M18 14h.01"/>':gallery?'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>':'<path d="M8 5h13M8 12h13M8 19h13M3 5h.01M3 12h.01M3 19h.01"/>')+'</svg>';$('GameLayout').classList.toggle('game',game);$('GameSelection').hidden=!game;
+ if((gallery||game)&&!diff)diff='ap';const modeButton=$('ViewMode'),modeName=game?'Game':gallery?'Gallery':'List',nextMode=game?'List':gallery?'Game':'Gallery';modeButton.title=modeName+' view · Switch to '+nextMode;modeButton.setAttribute('aria-label',modeButton.title);modeButton.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(game?'<rect x="3" y="5" width="18" height="14" rx="4"/><path d="M7 12h6M10 9v6M16 10h.01M18 14h.01"/>':gallery?'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>':'<path d="M8 5h13M8 12h13M8 19h13M3 5h.01M3 12h.01M3 19h.01"/>')+'</svg>';$('GameLayout').classList.toggle('game',game);$('GameSelection').hidden=!game;$('Diff').style.display=game?'none':'';$('ViewMode').parentNode.parentNode.style.justifyContent=game?'flex-end':'';
  $('Diff').replaceChildren(...['',...modes].map(d=>{
   const b=btn(names[d]||'ALL',()=>{diff=d;tabs();filter()})
   b.setAttribute('aria-pressed',String(diff===d));b.disabled=gallery&&!d;return d?chip(b,d):b
@@ -857,7 +856,7 @@ window.addEventListener('xx-page',e=>{
   if(!pools[next]){browse(next);return}
   if(id&&id!==openedId){const song=pools[next].find(s=>String(s.id)===id);if(song)openSong(song,new URLSearchParams(location.hash.split('?')[1]||'').get('difficulty'),undefined,true)}
  }
- else {stopSongPreview();pauseWatchPlayers();for(const audio of $('Detail').querySelectorAll('audio,video'))audio.pause()}
+ else {stopGameAudio();stopSongPreview();pauseWatchPlayers();for(const audio of $('Detail').querySelectorAll('audio,video'))audio.pause()}
 })
 document.addEventListener('keydown',e=>{if(active&&e.key==='Escape'&&!document.fullscreenElement&&!document.querySelector('dialog[open]')&&!$('Detail').classList.contains('hidden'))leave()})
 })()
