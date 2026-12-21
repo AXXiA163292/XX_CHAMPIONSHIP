@@ -446,12 +446,14 @@ function date(v){
  return +y>1970?y+'-'+mo.padStart(2,'0')+'-'+d.padStart(2,'0'):''
 }
 const unknown='https://static.wikia.nocookie.net/projectsekai/images/d/d5/Unknownalbumart.png/revision/latest'
+const loadedSongJackets=new Map()
 function jacket(s){
- const slot=make('span','sb-jacket')
- slot.style.backgroundImage='url("'+unknown+'")'
+ const slot=make('span','sb-jacket'),key=kind+':'+s.id,cached=loadedSongJackets.get(key)
+ slot.style.backgroundImage='url('+JSON.stringify(cached||unknown)+')';slot.style.backgroundSize='cover';slot.style.backgroundPosition='center'
  const im=make('img');im.alt='';im.loading='lazy';im.style.cssText='width:100%;height:100%;object-fit:cover;opacity:0'
- im.onload=()=>{im.style.opacity='1';slot.style.backgroundImage='none'}
- window.xxSongCover.set(im,s,kind,unknown);slot.append(im)
+ const ready=()=>{if(!im.naturalWidth)return;loadedSongJackets.set(key,im.currentSrc||im.src);im.style.opacity='1';slot.style.backgroundImage='none'}
+ im.addEventListener('load',ready)
+ window.xxSongCover.set(im,s,kind,unknown);slot.append(im);if(im.complete)ready()
  return slot
 }
 function chip(el,d){el.style.setProperty('--dc',colors[d]);el.style.setProperty('--dl',lightColors[d]);el.dataset.d=d;return el}
@@ -556,7 +558,7 @@ function selectGameSong(next,index,scroll=false){
   const progress=current?.querySelector('.sb-gallery-progress')
   if(!gameGrid&&!current?.querySelector('.sb-copy small'))progress?.before(make('small','',artist(gameSong)),gameVocal(gameSong))
  }
- drawGameSelection();results.scrollTop=top
+ if(changed)drawGameSelection();results.scrollTop=top
  if(scroll)$('List').children[index]?.scrollIntoView({block:'nearest',behavior:'instant'})
 }
 function gameMove(step){const i=matches.findIndex(x=>x.s===gameSong);selectGameSong(matches[i+step],i+step,true)}
