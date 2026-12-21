@@ -35,7 +35,7 @@ function rotatingSession(s,aheadMs=0,steps=0,raw=false){
  if(!plans){plans=new Map();gridPlans.set(s,plans)}
  if(!plans.has(step))plans.set(step,planGrid(s,step))
  const target=plans.get(step)
- if(raw||aheadMs||steps||!displayedGrid||displayedGrid.target!==target.slots.join('|'))return target
+ if(raw||aheadMs||steps||!displayedGrid)return target
  return {...target,slots:displayedGrid.slots}
 }
 function planGrid(s,step){
@@ -82,16 +82,14 @@ function syncSourceHosts(s){
   const target=rotatingSession(state.session,0,0,true).slots
   const previous=displayedGrid?.slots||[...sourceHosts.keys()].slice(0,6)
   const music=programMusicKey({...s,slots:previous.length?previous:target})
-  const ready=k=>{const e=livePlayers.get(k);return e?.player&&!e.error&&e.lastAnchor!==undefined&&!e.busy}
-  // Keep outgoing players visible until replacements have sought to the show clock.
-  const allowed=new Set(pool.map(x=>x.id))
-  const old=previous.filter(k=>{
-   const e=livePlayers.get(k)
-   return allowed.has(k)&&!target.includes(k)&&e?.player&&!e.error
-  })
-  const slots=target.map(k=>ready(k)||previous.includes(k)||!old.length?k:old.shift())
+  // The compositor retains the outgoing frame. Commit one complete grid and
+  // free all outgoing engines together so replacements can start in parallel.
+  const slots=target
   rotationKey=target.join('|')
-  displayedGrid={slots,target:rotationKey,pending:slots.some((k,i)=>k!==target[i])}
+  displayedGrid={slots,target:rotationKey,pending:slots.some(k=>{
+   const e=livePlayers.get(k)
+   return !e?.error&&(!e?.player||e.lastAnchor===undefined||e.busy)
+  })}
   wanted.clear();start.clear()
   for(const key of slots)start.add(key)
   if(music)start.add(music)
@@ -408,10 +406,9 @@ function syncStudioPlayers(){
  const musicKey=programMusicKey(s)
  // Warm the next grid on the same timeline before the compositor switches slots.
  const active=new Set(s.slots)
- if(displayedGrid?.pending)for(const key of rotatingSession(state.session,0,0,true).slots)active.add(key)
  if(musicKey)active.add(musicKey)
  if(state.timeline.playing&&s.sources.length>6){
-  const lead=Math.min(1400,state.timeline.durationMs*.075)
+  const lead=Math.min(2200,state.timeline.durationMs*.085)
   for(const key of rotatingSession(state.session,lead).slots)active.add(key)
  }
  for(const source of s.sources){
@@ -423,7 +420,7 @@ function syncStudioPlayers(){
 if(studio){
  setInterval(directorStatus,250)
 }
-setInterval(syncStudioPlayers,100)
+setInterval(syncStudioPlayers,75)
 let advancing=false,nextAdvanceAt=0;if(studio)setInterval(async()=>{
  if(!studio||advancing||commandBusy||!state||state.session.mode!=='replay')return;
  const s=state.session,t=state.timeline,now=Date.now()+liveClockOffset,elapsed=now-(state.sceneStartedAt||now);
@@ -441,7 +438,7 @@ let advancing=false,nextAdvanceAt=0;if(studio)setInterval(async()=>{
   else if(s.scene==='delay-wait'&&!state.announcementComplete&&announceReady)action=s.stage==='ultimate'?{type:'ultimate-pick'}:{type:'studio',action:{type:'scene',scene:'new-music'}};
   else if(s.scene==='song-pick'&&elapsed>=5000)action={type:'studio',action:{type:'scene',scene:'new-music'}};
   else if(s.scene==='new-music'&&previewComplete()&&!(state.durationKnown&&(ready||showDue)&&(!state.replayStartAt||now>=state.replayStartAt)))action={type:'studio',action:{type:'scene',scene:'delay-wait'}};
-  else if((s.scene==='standings'&&elapsed>=Math.max(18000,8000+8000*Math.ceil((state.standings||[]).length/12))||s.scene==='intermission')&&state.roundComplete&&!state.phaseComplete){
+  else if((s.scene==='standings'&&elapsed>=Math.max(18000,8000+8000*Math.ceil((state.standings||[]).length/6))||s.scene==='intermission')&&state.roundComplete&&!state.phaseComplete){
    if(Number(s.round.slice(1))<state.roundCount)action={type:'next-round'};
    else action={type:'studio',action:{type:'scene',scene:'phase-results'}};
   }else if((s.scene==='phase-results'&&elapsed>=Math.max(8000,(state.phaseResults||[]).reduce((sum,g)=>sum+Math.max(1,Math.ceil(g.players.length/8))*8000,0))||s.scene==='intermission')&&state.phaseComplete){

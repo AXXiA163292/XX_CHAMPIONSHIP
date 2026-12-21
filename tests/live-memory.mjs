@@ -30,7 +30,9 @@ for(const height of [720,900])for(const count of [7,10,35,48,49,50]){
    assert.ok(active.length<=8,active.length)
    const slots=api.rotatingSession(session).slots
    assert.equal(new Set(slots).size,6)
-   assert.ok(slots.every(k=>livePlayers.get(k)?.player))
+   assert.deepEqual(slots,api.rotatingSession(session,0,0,true).slots)
+   assert.ok(slots.every(k=>livePlayers.get(k)?.activated))
+   if(tick>0)assert.ok(slots.every(k=>livePlayers.get(k)?.player))
    for(const e of active){e.player=true;e.lastAnchor=0}
   }
   const slots=api.rotatingSession(session).slots

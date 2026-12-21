@@ -72,3 +72,29 @@ test('standings shuffle in lineup order and lock together on broadcast time',()=
 test('each results page gets reading time',()=>{
  assert.deepEqual([1,6,7,12,13,60].map(resultsDuration),[15000,15000,24000,24000,36000,120000])
 })
+
+test('one bottom-up shutter holds the whole grid until the last replay is ready',()=>{
+ const shutter=runInNewContext(script.slice(script.indexOf('function gridShutter'),script.indexOf('function prepareGridCut'))+';gridShutter')
+ const cut={start:0}
+ assert.equal(shutter(cut,50,false).close,.5)
+ assert.equal(shutter(cut,100,false).open,0)
+ assert.equal(shutter(cut,350,true).open,0)
+ assert.equal(shutter(cut,400,true).open,.5)
+ assert.equal(shutter(cut,450,true).open,1)
+ const fast={start:0}
+ shutter(fast,0,true)
+ assert.equal(shutter(fast,200,true).open,1)
+})
+test('persistent 150 ms replay drift is corrected while a single slow frame is ignored',async()=>{
+ const {liveRendererScript}=await import('../src/live-renderer.ts')
+ let now=0
+ const player={duration:90,currentTime:3.85,paused:false,seek:async t=>{player.currentTime=t}}
+ const livePlayers=new Map([['a',{player,lastAnchor:0,lastPosition:0,lastOffset:0,lastPlaying:true}]])
+ const sync=runInNewContext(liveRendererScript.slice(liveRendererScript.indexOf('async function syncLiveReplay'))+';syncLiveReplay',{livePlayers,liveClockOffset:0,Date:{now:()=>now},performance:{now:()=>now}})
+ const tick=()=>sync('a',{positionMs:0,anchorMs:0,playing:true},{offsetMs:0})
+ await tick()
+ assert.equal(player.currentTime,3.85)
+ now=250;player.currentTime=4.10
+ await tick()
+ assert.equal(player.currentTime,4.25)
+})

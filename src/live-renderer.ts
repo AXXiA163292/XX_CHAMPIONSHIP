@@ -165,13 +165,19 @@ async function syncLiveReplay(key,timeline,source,musicVolume=0){
  entry.lastAnchor=timeline.anchorMs;entry.lastPosition=timeline.positionMs;entry.lastOffset=source.offsetMs;entry.lastPlaying=timeline.playing
  const now=performance.now()
  // Ignore a transient late frame. A director command still takes effect immediately.
- const recovering=active&&!discontinuity&&drift>.25
+ const recovering=active&&!discontinuity&&drift>.10
  if(!recovering)entry.driftSince=undefined
  else entry.driftSince??=now
- const sustained=recovering&&now-entry.driftSince>=350&&now-(entry.lastSeek??-Infinity)>1200
- if(drift>.08&&(discontinuity||!active||position>=player.duration||sustained)){
+ const sustained=recovering&&now-entry.driftSince>=(drift>.25?75:225)&&now-(entry.lastSeek??-Infinity)>600
+ if(drift>.04&&(discontinuity||!active||position>=player.duration||sustained)){
   entry.lastSeek=now;entry.driftSince=undefined
   await player.seek(position)
+  if(livePlayers.get(key)!==entry)return
+  // Seeking a cold replay can take several frames. Catch up before showing it.
+  if(active&&player.paused&&position<player.duration){
+   const current=Math.min(player.duration,position+(performance.now()-now)/1000)
+   if(current-position>.08)await player.seek(current)
+  }
  }
  if(livePlayers.get(key)!==entry)return
  if(active&&position<player.duration&&player.paused){if(player.audio?.context?.state==='suspended')player.audio.context.resume().catch(()=>{});await player.play()}
