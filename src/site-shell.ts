@@ -56,6 +56,13 @@ window.xxRegionFilter=!!prefs.region
 const feedKey='xx.updates.'+(prefs.region||'all')
 let updates=JSON.parse(localStorage.getItem(feedKey)||'[]')
 let latestReleases=[]
+const unreadKey='xx.unread.navigation';
+let unreadPages=new Set(JSON.parse(localStorage.getItem(unreadKey)||'[]'));
+function paintUnread(){menuButton.classList.toggle('new-updates',unreadPages.size>0);for(const tab of drawer.querySelectorAll('[data-page]'))tab.classList.toggle('new-updates',unreadPages.has(tab.dataset.page));localStorage.setItem(unreadKey,JSON.stringify([...unreadPages]))}
+function markUnread(page){if(location.hash.split('/')[0]!=='#'+page)unreadPages.add(page);paintUnread()}
+window.addEventListener('xx-page',e=>{unreadPages.delete(e.detail);paintUnread()});
+window.xxTrackNews=posts=>{const key='xx.news.snapshot',ids=posts.map(p=>String(p.id||p.title+'|'+p.time)),old=JSON.parse(localStorage.getItem(key)||'null');if(old&&ids.some(id=>!old.includes(id)))markUnread('news');localStorage.setItem(key,JSON.stringify(ids))};
+paintUnread();
 function releaseDate(song,region){
  const dates=(region?[region]:['jp','en','kr','cn','tc']).map(r=>Number(song['stamp_'+r])).filter(n=>n>0)
  return dates.length?Math.min(...dates):0
@@ -92,6 +99,7 @@ async function renderCatalogChanges(){
   const data=await api('/api/songs?kind='+kind+'&changes=1')
   return (data.changes||[]).map(change=>({...change,kind,at:data.at}))
  }))
+ const changes=results.flat(),changeKey=feedKey+'.changesSnapshot',signature=JSON.stringify(changes.map(x=>[x.kind,x.id,x.d,x.from,x.to,x.at])),previous=localStorage.getItem(changeKey);if(previous!==null&&previous!==signature&&changes.length)markUnread('home');localStorage.setItem(changeKey,signature);
  const root=$('judgmentChangesList')
  root.replaceChildren()
  const format=v=>[v.level,v.judgment,v.constant?'('+v.constant+')':''].filter(Boolean).join(' ')
@@ -146,7 +154,7 @@ async function checkCatalog(){
   localStorage.setItem(feedKey,JSON.stringify(updates))
   localStorage.setItem(key,JSON.stringify(next))
   renderUpdates()
-  if(news.length){$('updateList').setAttribute('role','status');$('siteMenu').classList.add('new-updates')}
+  if(news.length){$('updateList').setAttribute('role','status');markUnread('home')}
   if(news.length&&prefs.device&&window.Notification?.permission==='granted')new Notification('XX! · Song updates',{body:news[0].text+(news.length>1?' (+'+(news.length-1)+')':''),tag:'xx-songs'})
  }catch{}finally{checkingCatalog=false}
 }
