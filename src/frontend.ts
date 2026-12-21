@@ -765,6 +765,25 @@ $('themeSelect').addEventListener('change',function(){localStorage.setItem('xx_t
 if(window.matchMedia)window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',function(){if(state.theme==='system')applyTheme('system',state.color);});
 
 var champAdminWindow=$('adminChampionshipWindow');if(champAdminWindow){champAdminWindow.classList.remove('admin-window','hidden');$('championshipAdminMount').appendChild(champAdminWindow);}var createEditionButton=$('champEditionNew');if(createEditionButton){createEditionButton.textContent='Add edition';createEditionButton.className='button primary';champAdminWindow.appendChild(createEditionButton);createEditionButton.addEventListener('click',createChampionshipEdition);}function createChampionshipEdition(){if(!state.admin){setStatus($('championshipAdminStatus'),'Administrator access required.','error');return;}var season=prompt('Edition type: WINTER, SPRING, SUMMER, FALL or ULTIMATE');if(!season)return;season=season.trim().toUpperCase();if(!['WINTER','SPRING','SUMMER','FALL','ULTIMATE'].includes(season)){setStatus($('championshipAdminStatus'),'Choose Winter, Spring, Summer, Fall or Ultimate.','error');return;}var year=prompt('Edition year, for example 2027');if(!year||!/^20\\d{2}$/.test(year.trim())){setStatus($('championshipAdminStatus'),'Enter a year from 2000 to 2099.','error');return;}year=year.trim();champCardEditCode='';champCardEditSnapshot=null;var name=season+' '+year,match=name.match(/^(WINTER|SPRING|SUMMER|FALL|ULTIMATE)\\s+(20\\d{2})$/i),prefix=match?({WINTER:'W',SPRING:'P',SUMMER:'S',FALL:'F',ULTIMATE:'U'}[match[1].toUpperCase()]+year.slice(-2)):('X'+year.slice(-2)),code=prefix;if(champStore.editions.some(function(ed){return ed.code===code;})){var suffix=1;while(champStore.editions.some(function(ed){return ed.code===prefix+'-'+suffix;}))suffix++;code=prefix+'-'+suffix;}var previousCode=$('champEditionSelect').value,created=blankEdition(code,name);champStore.editions.push(created);markChampionshipDraftDirty();syncEditionSelect();$('champEditionSelect').value=code;fillEditionFields();setStatus($('championshipAdminStatus'),'Saving '+name+'...','info');saveChampStore('Edition created.').then(function(){syncEditionSelect();$('champEditionSelect').value=code;fillEditionFields();state.championshipYear=championshipYearOf(created);renderChampionship();renderPublicChampResults();renderChampResults();setStatus($('championshipAdminStatus'),name+' created and saved.','success');}).catch(function(error){champStore.editions=champStore.editions.filter(function(ed){return ed!==created;});syncEditionSelect();$('champEditionSelect').value=previousCode;fillEditionFields();setStatus($('championshipAdminStatus'),error.message||'Could not create edition.','error');});}var pagePositions={},pageHashes={},visitedPages={},currentPage='';history.scrollRestoration='manual';
+var xxScrollEntry=0,xxScrollRestore=0;
+const xxHistoryPush=history.pushState.bind(history),xxHistoryReplace=history.replaceState.bind(history);
+function xxSaveScroll(){xxHistoryReplace({...history.state,xxScrollY:window.scrollY,xxScrollEntry:history.state?.xxScrollEntry||++xxScrollEntry},'',location.href);}
+xxSaveScroll();
+history.pushState=function(data,title,url){xxScrollRestore++;xxSaveScroll();return xxHistoryPush({...data,xxScrollY:0,xxScrollEntry:++xxScrollEntry},title,url);};
+history.replaceState=function(data,title,url){return xxHistoryReplace({...data,xxScrollY:history.state?.xxScrollY||0,xxScrollEntry:history.state?.xxScrollEntry||++xxScrollEntry},title,url);};
+window.addEventListener('popstate',function(e){
+ const target=e.state?.xxScrollY,token=++xxScrollRestore;
+ if(!e.isTrusted||!Number.isFinite(target))return;
+ const start=performance.now();
+ function restore(){
+  if(token!==xxScrollRestore)return;
+  window.scrollTo({top:target,behavior:'instant'});
+  if(performance.now()-start<1800)requestAnimationFrame(restore);
+ }
+ requestAnimationFrame(restore);
+});
+for(const event of ['pointerdown','touchstart','wheel','keydown'])window.addEventListener(event,()=>{xxScrollRestore++;},{passive:true,capture:true});
+
 window.addEventListener('xx-route',()=>{if(currentPage)pageHashes[currentPage]=location.hash;});
 function pushPageRoute(hash){if(location.hash!==hash){history.pushState({},'',hash);window.dispatchEvent(new Event('xx-route'));}}
 ${shellScript}
