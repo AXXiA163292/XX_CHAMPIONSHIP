@@ -44,7 +44,7 @@ assert.equal(result.bests.get('Allfc').constant,31.4)
 
 import {liveProgramOutputScript} from '../src/live-program-output.ts'
 const images=[],labels=[],requests=[]
-const ctx=new Proxy({createLinearGradient:()=>({addColorStop(){}}),drawImage:im=>images.push(im.src),fillText:text=>labels.push(text)},{get:(target,k)=>target[k]||(()=>{})})
+const ctx=new Proxy({createLinearGradient:()=>({addColorStop(){}}),measureText:text=>({width:String(text).length*10}),drawImage:im=>images.push(im.src),fillText:text=>labels.push(text)},{get:(target,k)=>target[k]||(()=>{})})
 const state={session:{edition:'W27',stage:'group',group:'A',handles:['1','2','3','4','5','6'],scene:'results',round:'G1'},sceneStartedAt:Date.now()-3500}
 state.results=state.session.handles.map(handle=>({handle,pp:1200,combo:1000,perfect:1000,grade:'AP'}))
 const renderer=vm.runInNewContext(liveProgramOutputScript.slice(0,liveProgramOutputScript.indexOf('function releaseReplayAudio'))+';renderProgramFrame',{
