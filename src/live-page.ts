@@ -24,7 +24,7 @@ function rotatingSession(s){
  const scores=new Map([...(state.results||[]),...(state.officialResults||[])].map(r=>[r.handle,r]));
  const ranked=pool.slice().sort((a,b)=>{const x=scores.get(a.handle)||state.replays?.[a.handle]?.score||{},y=scores.get(b.handle)||state.replays?.[b.handle]?.score||{};return (Number(y.pp)||0)-(Number(x.pp)||0)||(Number(y.perfect)||0)-(Number(x.perfect)||0)||(Number(y.combo)||0)-(Number(x.combo)||0)||a.handle.localeCompare(b.handle)});
  if(p<.6){const i=Math.min(5,Math.floor(p*10)),start=i*9;return {...s,slots:Array.from({length:9},(_,j)=>pool[(start+j)%pool.length].id)}}
- const i=Math.min(3,Math.floor((p-.6)*10)),top=ranked.slice(0,3),rest=ranked.slice(3),seed=Array.from(s.edition+':'+s.stage+':'+s.round).reduce((a,c)=>(Math.imul(a,31)+c.charCodeAt(0))>>>0,0);
+ const i=Math.min(3,Math.floor(p*10+1e-8)-6),top=ranked.slice(0,3),rest=ranked.slice(3),seed=Array.from(s.edition+':'+s.stage+':'+s.round).reduce((a,c)=>(Math.imul(a,31)+c.charCodeAt(0))>>>0,0);
  const positions=[0,1,2,3,5,6,7,8];const first=positions.splice(seed%positions.length,1)[0],second=positions[(seed>>>8)%positions.length],pins=[first,second,4],slots=Array(9);
  top.forEach((x,j)=>slots[pins[(j+seed%3)%3]]=x.id);
  const remaining=i===3?rest.slice(0,6):Array.from({length:6},(_,j)=>rest[(i*6+j)%rest.length]);
@@ -34,7 +34,7 @@ function rotatingSession(s){
 let rotationKey='';
 function refreshRotation(){if(!state||state.session.scene!=='gameplay')return;const s=rotatingSession(state.session),key=s.slots.join('|');if(key!==rotationKey){rotationKey=key;syncSourceHosts(s);}}
 function syncSourceHosts(s){
- const preload=['countdown','groups','delay-wait','song-pick','new-music','gameplay'];const wanted=new Set(preload.includes(s.scene)?s.slots:[]);for(const [key,host] of sourceHosts)if(!wanted.has(key)){disposeLivePlayer(key);host.remove();sourceHosts.delete(key)}
+ const preload=['countdown','groups','delay-wait','song-pick','new-music','gameplay'];const wanted=new Set(preload.includes(s.scene)?s.sources.filter(x=>x.kind==='replay'&&!s.replayExcluded?.includes(x.handle)).slice(0,60).map(x=>x.id):[]);for(const [key,host] of sourceHosts)if(!wanted.has(key)){disposeLivePlayer(key);host.remove();sourceHosts.delete(key)}
  // Size hidden renderers to the actual 720p grid instead of drawing nine full-size previews.
  const count=Math.min(9,Math.max(s.slots.length,s.handles.filter(h=>!s.replayExcluded?.includes(h)).length))
  const width=count>6?288:count>4?416:count>2?448:640
@@ -47,7 +47,7 @@ function syncSourceHosts(s){
  }
 
 }
-function replayReady(s){return !!(s.handles.length&&s.handles.every(h=>s.replayExcluded?.includes(h)||progress.get(h)?.status==='disqualified'||s.sources.some(x=>x.handle===h&&x.kind==='replay'))&&s.slots.length&&s.slots.every(key=>{const e=livePlayers.get(key);return e?.player&&!e.error&&liveReplayCanvas(e)}))}
+function replayReady(s){return !!(s.handles.length&&s.handles.every(h=>s.replayExcluded?.includes(h)||progress.get(h)?.status==='disqualified'||s.sources.some(x=>x.handle===h&&x.kind==='replay'))&&s.slots.length&&s.sources.filter(x=>x.kind==='replay').slice(0,60).every(source=>{const e=livePlayers.get(source.id);return e?.player&&!e.error&&liveReplayCanvas(e)}))}
 const sceneNames={countdown:'Opening countdown',groups:'Groups / finalists','delay-wait':'Waiting for replay delay','song-pick':'Song picker','new-music':'New music',gameplay:'Gameplay','round-wait':'Results',results:'Results',standings:'Standings',intermission:'Standings','phase-results':'Phase results overview'};
 function directorNext(s){
  const scene=({countdown:'groups',groups:s.stage==='ultimate'?'song-pick':'new-music','delay-wait':state.announcementComplete?'gameplay':s.stage==='ultimate'?'song-pick':'new-music','song-pick':'new-music','new-music':'gameplay',gameplay:'results','round-wait':'results',results:'standings'})[s.scene];
@@ -310,7 +310,8 @@ function syncStudioPlayers(){
   return
  }
  const musicKey=programMusicKey(s)
- for(const source of s.sources)if(s.slots.includes(source.id)){
+ for(const source of s.sources){
+  if(!s.slots.includes(source.id)){const e=livePlayers.get(source.id);if(e?.player){e.player.bgmVolume=0;if(!e.player.paused)e.player.pause()}continue}
   const audible=(studio||viewerStarted)&&source.id===musicKey&&(!programStream||programReplayInputs.has(source.id))
   void syncLiveReplay(source.id,state.timeline,source,audible?s.musicVolume:0)
  }
