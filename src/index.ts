@@ -1353,17 +1353,20 @@ async function scorePage(env:WorkerEnv,url:URL,bucket:R2Bucket,prefix:string,pub
         const scores:(Record<string,unknown>|null)[]=[]
         for(const entry of page.objects){
             const metadataKey=entry.key.replace('/scores/','/score-metadata/')
-            const cached=await bucket.get(metadataKey)
-            if(cached){
-                const record=await cached.json<{etag:string;score:Record<string,unknown>}>()
-                if(record.etag===entry.etag){scores.push(record.score);continue}
+            // A missing, stale or malformed sidecar must never hide the source score.
+            if(entry.etag){
+                try{
+                    const cached=await bucket.get(metadataKey)
+                    const record=await cached?.json<{etag:string;score:Record<string,unknown>}>()
+                    if(record?.etag===entry.etag&&record?.score&&typeof record.score==='object'){scores.push(record.score);continue}
+                }catch{/* fall back to the original score */}
             }
             const obj=await bucket.get(entry.key)
             if(!obj)continue
             const score=await obj.json<Record<string,unknown>>()
             score.hasUploadedReplay=Boolean(score.uploadedReplay||score.hasUploadedReplay)
             delete score.uploadedReplay
-            if(obj.etag)await bucket.put(metadataKey,JSON.stringify({etag:obj.etag,score}))
+            if(obj.etag)await bucket.put(metadataKey,JSON.stringify({etag:obj.etag,score})).catch(()=>{})
             scores.push(score)
         }
         if(scores.some(Boolean)){
