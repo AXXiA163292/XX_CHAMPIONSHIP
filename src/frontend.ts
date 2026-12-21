@@ -530,6 +530,7 @@ border-top:1px solid var(--accent);background:var(--accent);box-shadow:0 -5px 20
 #artPreview img{width:100%;height:100%;object-fit:cover}
 #resultArtPanel summary{font-weight:800;cursor:pointer}
 ${progressStyle}
+select{color-scheme:light dark;background-color:var(--surface2);color:var(--ink);border:1px solid var(--line);border-radius:8px;font-family:var(--display);font-weight:700;accent-color:var(--accent)}select option,select optgroup{background:var(--surface2);color:var(--ink)}select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 </style>
 </head>
 <body>
