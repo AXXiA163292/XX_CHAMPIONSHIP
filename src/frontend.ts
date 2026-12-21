@@ -147,7 +147,7 @@ font-size:66px;line-height:1;font-weight:800;letter-spacing:-0.01em;
 color:#ffffff22;white-space:nowrap;pointer-events:none;overflow:hidden
 }
 .topbar-inner{
-position:relative;z-index:1;width:100%;max-width:1120px;height:100%;
+position:relative;z-index:1;width:100%;max-width:none;height:100%;
 display:flex;align-items:center;justify-content:space-between;gap:18px;margin:auto
 }
 .brand{display:flex;align-items:center;gap:10px;min-width:0;font-family:var(--display);font-size:24px;font-weight:800;white-space:nowrap;line-height:1}
