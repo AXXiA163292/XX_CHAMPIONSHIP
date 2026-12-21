@@ -198,7 +198,7 @@ function drawLineup(ctx,s,base,accent){
  const handles=s.handles.filter(h=>!s.replayExcluded?.includes(h))
  const page=Math.floor(Math.max(0,Date.now()+liveClockOffset-state.sceneStartedAt-15000)/5000)%Math.max(1,Math.ceil(handles.length/6))
  const players=handles.slice(page*6,page*6+6)
- ptext(ctx,stageTitle(s)+' status',640,145,52,'#242554','center',1000,900)
+ ptext(ctx,stageTitle(s),640,145,52,'#242554','center',1000,900)
  const cols=Math.min(3,players.length)
  players.forEach((h,i)=>{
   const n=Math.min(cols,players.length-Math.floor(i/cols)*cols)
@@ -285,10 +285,12 @@ function replayTitleCard(ctx,x,y,w,h,title,color,secondary,progress){
 }
 function replayOverlay(ctx,source,x,y,w,h,accent){
  const now=Date.now()+liveClockOffset,t=state.timeline
- if(state.outroStartedAt!==undefined){
-  if(now<state.outroStartedAt)return
+ const elapsed=t.positionMs+(t.playing?Math.max(0,now-t.anchorMs):0)
+ const revealAt=t.durationMs-1000
+ if(state.outroStartedAt!==undefined||elapsed>=revealAt){
+  const revealElapsed=state.outroStartedAt!==undefined?1000+Math.max(0,now-state.outroStartedAt):Math.max(0,elapsed-revealAt)
   const result=(state.results||[]).find(r=>String(r.handle)===String(source.handle)),grade=replayResultGrade(result?.grade)
-  if(grade)replayTitleCard(ctx,x,y,w,h,grade.title,grade.color,grade.secondary,Math.min(1,(now-state.outroStartedAt)/${LIVE_OUTRO_VISUAL_MS}))
+  if(grade)replayTitleCard(ctx,x,y,w,h,grade.title,grade.color,grade.secondary,Math.min(1,revealElapsed/${LIVE_OUTRO_VISUAL_MS}))
   return
  }
  if(t.positionMs>=0)return
