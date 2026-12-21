@@ -2096,7 +2096,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                             try{
                                 const round=championshipLiveRound(edition,phase.stage,phase.group,i,actor,state.session.test,state.testHandles??state.session.handles)
                                 const chart=round.chart.url?await resolveChampionshipChartMetadata(round.chart):round.chart
-                                return {label:(phase.stage==='group'?'Group '+phase.group:phase.stage)+' · Round '+(i+1),chart,index}
+                                return {label:(phase.stage==='group'?'G':'F')+(i+1),chart,index}
                             }catch{return null}
                         }))
                         return json({artwork:artwork.filter(Boolean)})
