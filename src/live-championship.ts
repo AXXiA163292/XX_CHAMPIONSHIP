@@ -78,8 +78,8 @@ export function editionLivePlan(ed:ChampionshipEdition,host:string,test=false,te
 }
 export function livePresentation(ed:ChampionshipEdition,plan:LivePhase[],test=false,recordingGroup?:string):LivePresentation{
  const groups=realGroups(ed).filter(g=>!recordingGroup||g.id===recordingGroup).map(g=>({label:g.name||'Group '+g.id,players:ed.participants.filter(p=>p.groupId===g.id).map(p=>p.displayName||p.handle),startsAt:Date.parse(g.period.startsAt)||0}))
- const finals=plan.filter(p=>p.stage!=='group').map(p=>({label:p.stage==='ultimate'?'Ultimate Finals':p.stage[0]!.toUpperCase()+p.stage.slice(1)+' Finals',players:ed.participants.filter(x=>p.stage==='ultimate'?['X','Wildcard'].includes(x.groupId):x.finalsBracket===p.stage).map(x=>x.displayName||x.handle),startsAt:p.startsAt}))
- return {title:ed.name,theme:ed.theme||'',groups:test?[]:[...groups,...finals],format:plan.map(p=>({label:p.stage==='group'?'Group '+p.group:p.stage[0]!.toUpperCase()+p.stage.slice(1)+' Finals',rounds:p.roundCount,startsAt:p.startsAt}))}
+ const finals=plan.filter(p=>p.stage!=='group').map(p=>({label:p.stage==='ultimate'?'Ultimate Finals':(p.stage==='upper'&&!plan.some(x=>x.stage==='middle')?'Final':p.stage==='ultimate'?'Ultimate Finals':p.stage[0]!.toUpperCase()+p.stage.slice(1)+' Bracket Finals'),players:ed.participants.filter(x=>p.stage==='ultimate'?['X','Wildcard'].includes(x.groupId):x.finalsBracket===p.stage).map(x=>x.displayName||x.handle),startsAt:p.startsAt}))
+ return {title:ed.name,theme:ed.theme||'',groups:test?[]:[...groups,...finals],format:plan.map(p=>({label:p.stage==='group'?'Group '+p.group:(p.stage==='upper'&&!plan.some(x=>x.stage==='middle')?'Final':p.stage==='ultimate'?'Ultimate Finals':p.stage[0]!.toUpperCase()+p.stage.slice(1)+' Bracket Finals'),rounds:p.roundCount,startsAt:p.startsAt}))}
 }
 export function championshipLiveEvents(edition:ChampionshipEdition,host:string,actor?:string){
  if(!edition.active)return []
@@ -103,7 +103,7 @@ export function editionPhaseResults(ed:ChampionshipEdition,session:LiveSession,r
    const phaseSession={...session,group,handles,startsAt:session.stage==='group'?Date.parse(ed.groups.find(g=>g.id===group)?.period.startsAt??''):session.startsAt}
    for(const row of officialRoundPlays(ed,phaseSession,chart))if(row.grade!=='X')totals.set(row.handle,(totals.get(row.handle)??0)+row.points)
   }
-  return {label:session.stage==='group'?'Group '+group:group[0]!.toUpperCase()+group.slice(1)+' Finals',players:[...totals].map(([handle,pp])=>({handle,pp,displayName:ed.participants.find(p=>p.handle===handle)?.displayName||handle})).sort((a,b)=>b.pp-a.pp||a.handle.localeCompare(b.handle))}
+  return {label:session.stage==='group'?'Group '+group:(group==='upper'&&!ed.participants.some(p=>p.finalsBracket==='middle')?'Final':group==='ultimate'?'Ultimate Finals':group[0]!.toUpperCase()+group.slice(1)+' Bracket Finals'),players:[...totals].map(([handle,pp])=>({handle,pp,displayName:ed.participants.find(p=>p.handle===handle)?.displayName||handle})).sort((a,b)=>b.pp-a.pp||a.handle.localeCompare(b.handle))}
  })
 }
 function bracket(value:string){const s=value.trim().toLowerCase().replace(/\s+bracket$/,'');return s==='u'?'upper':s==='m'?'middle':s==='l'?'lower':s}
