@@ -351,8 +351,8 @@ function filter(){
  if(!matches.length)message($('List'),'No songs match your filters.').append(btn('Clear filters',reset))
  cards(0)
 }
-const gameHeard=new Set();let gameClosed=false,gamePreviewToken=0;function stopGameAudio(){++gamePreviewToken;if(game)window.xxStopSorterPreview?.()}
-async function playGameAudio(step=0){if(!game||!gameSong)return;const song=gameSong,key=kind+':'+song.id,token=++gamePreviewToken;const audio=await window.xxGamePreview?.(kind,song,step);if(token!==gamePreviewToken||!audio)return;const finish=()=>{gameHeard.add(key);for(const card of $('List').children)if(card.dataset.gameKey===key)card.classList.add('game-heard')};audio.addEventListener('ended',finish,{once:true});audio.addEventListener('pause',finish,{once:true});if(audio.paused)finish()}
+const gameHeard=new Set();let gameClosed=false,gamePreviewToken=0;function stopGameAudio(){++gamePreviewToken;if(game)window.xxStopSorterPreview?.(true)}
+async function playGameAudio(step=0){if(!game||!gameSong)return;const song=gameSong,key=kind+':'+song.id,token=++gamePreviewToken;const audio=await window.xxGamePreview?.(kind,song,step);if(token!==gamePreviewToken||!audio)return;const finish=()=>{gameHeard.add(key);for(const card of $('List').children)if(card.dataset.gameKey===key)card.classList.add('game-heard')};const volume=audio.volume;audio.addEventListener('timeupdate',()=>{if(token!==gamePreviewToken)return;const remaining=audio.duration-audio.currentTime;if(Number.isFinite(remaining))audio.volume=volume*Math.max(0,Math.min(1,remaining/2))});audio.addEventListener('ended',()=>{finish();if(token===gamePreviewToken&&game&&active&&!openedId&&!gameClosed&&gameSong===song)playGameAudio()},{once:true});audio.addEventListener('pause',finish,{once:true});if(audio.paused)finish()}
 function gameMove(step){const i=matches.findIndex(x=>x.s===gameSong),next=matches[i+step];if(!next)return;gameClosed=false;gameSong=next.s;gameDiff=next.ds[0]||'';limit=Math.max(limit,i+step+1);$('List').replaceChildren();cards(0);drawGameSelection();playGameAudio();$('List').children[i+step]?.scrollIntoView({block:'nearest'})}
 
 function drawGameSelection(){
@@ -361,7 +361,7 @@ function drawGameSelection(){
  const info=make('div','sb-game-info'),copy=make('div');copy.append(make('h3','',s.displayTitle),make('div','',artist(s)),make('small','','Vo. '+vocalists(s)));info.append(cover,copy);root.append(info);info.style.touchAction='none';let x=0,y=0;info.addEventListener('touchstart',e=>{x=e.touches[0].clientX;y=e.touches[0].clientY},{passive:true});info.addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-x,dy=e.changedTouches[0].clientY-y;if(Math.max(Math.abs(dx),Math.abs(dy))<35)return;if(Math.abs(dx)>Math.abs(dy))gameMove(dx>0?1:-1);else if(dy>0){gameClosed=true;stopGameAudio();drawGameSelection()}else playGameAudio(1)},{passive:true})
  const row=make('div','sb-game-diffs'),available=matches.find(x=>x.s===s)?.ds||[]
  for(const d of [...modes].reverse()){const b=chip(btn(diffs(s).includes(d)?level(s,d):'–',()=>{gameDiff=d;diff=d;tabs();filter()}),d);b.title=names[d];b.setAttribute('aria-label',names[d]);b.disabled=!diffs(s).includes(d);b.setAttribute('aria-pressed',String(gameDiff===d));const cell=make('div');cell.append(b,make('small','',names[d]));row.append(cell)}
- root.append(row);const actions=make('div','sb-game-actions');chartIconLink(actions,'Open Sonolus',kind==='custom'?s[gameDiff+'LevelLink']:sonolusSource()==='sekai'?s[gameDiff+'LevelLink']||s[gameDiff+'LevelLinkSbuga']:s[gameDiff+'LevelLinkSbuga']||s[gameDiff+'LevelLink']);const decide=btn('Details',()=>{stopGameAudio();openSong(s,gameDiff)},'sb-game-decide');actions.append(decide);root.append(actions);actions.querySelector('a')?.addEventListener('click',stopGameAudio)
+ root.append(row);const actions=make('div','sb-game-actions');chartIconLink(actions,'Open Sonolus',kind==='custom'?s[gameDiff+'LevelLink']:sonolusSource()==='sekai'?s[gameDiff+'LevelLink']||s[gameDiff+'LevelLinkSbuga']:s[gameDiff+'LevelLinkSbuga']||s[gameDiff+'LevelLink']);const decide=btn('Details',()=>{openSong(s,gameDiff)},'sb-game-decide');actions.append(decide);root.append(actions);actions.querySelector('a')?.addEventListener('click',stopGameAudio)
 }
 function cards(start){
  $('List').classList.toggle('sb-gallery',gallery)
@@ -593,7 +593,7 @@ function leave(fromHistory=false){
  $('Detail').replaceChildren();$('Detail').classList.add('hidden');$('Browse').classList.remove('hidden')
  if(active){window.scrollTo({top:prior,behavior:'instant'});focusCard?.focus({preventScroll:true})}
 }
-async function openSong(s,initial,card,restore=false){stopGameAudio();
+async function openSong(s,initial,card,restore=false){if(!game)stopGameAudio();
  stop();stop=()=>{}
  const token=++view,root=$('Detail')
  if(s.id){const hash='#songs/'+kind+'/'+encodeURIComponent(s.id);if(!restore&&location.hash!==hash)songRoute(hash,{xxSongBack:true});openedId=String(s.id)}
