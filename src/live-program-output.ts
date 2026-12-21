@@ -762,7 +762,7 @@ function previewFrame(now){
  if(nextFrameAt<=now)nextFrameAt=now+period
  try{renderProgramFrame()}catch(e){programFailure=e.message}
 }
-if(studio){
+{
  requestAnimationFrame(previewFrame)
  setInterval(()=>{try{updateProgramAudio()}catch(e){programFailure=e.message}},150)
 }
