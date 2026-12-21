@@ -322,6 +322,7 @@ function replayOverlay(ctx,source,x,y,w,h,accent){
  if(state.outroStartedAt!==undefined||elapsed>=revealAt){
   const revealElapsed=state.outroStartedAt!==undefined?1000+Math.max(0,now-state.outroStartedAt):Math.max(0,elapsed-revealAt)
   const result=(state.results||[]).find(r=>String(r.handle)===String(source.handle)),grade=replayResultGrade(result?.grade)
+  ctx.save();ctx.globalAlpha=Math.max(0,Math.min(1,(revealElapsed-(${LIVE_OUTRO_VISUAL_MS}-700))/700));ctx.fillStyle='#000';ctx.fillRect(x,y,w,h);ctx.restore()
   if(grade&&revealElapsed<${LIVE_OUTRO_VISUAL_MS}){ctx.save();const fade=Math.max(0,Math.min(1,(${LIVE_OUTRO_VISUAL_MS}-revealElapsed)/700));ctx.globalAlpha=fade;replayTitleCard(ctx,x,y,w,h,grade.title,grade.color,grade.secondary,revealElapsed/${LIVE_OUTRO_VISUAL_MS});ctx.restore()}
   return
  }
