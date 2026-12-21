@@ -281,9 +281,9 @@ function replayResultGrade(grade){
 function replayTitleCard(ctx,x,y,w,h,title,color,secondary,progress){
  const ap=title==='ALL PERFECT',fc=title==='FULL COMBO',fail=title==='SHOW FAILED',celebrate=ap||fc
  const reduced=!!calmMotion?.matches,p=Math.max(0,Math.min(1,progress)),t=reduced?1:Math.min(1,p*6),ease=1-(1-t)**3
- const size=Math.min(w,h),font=Math.min(w*.102,h*.203),label=title+(ap?'!!':fail?'...':'!')
- ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.globalAlpha=ease
- ctx.fillStyle=fail?'#050817c9':'#06091e9c';ctx.fillRect(x,y,w,h)
+ const opacity=ctx.globalAlpha;const size=Math.min(w,h),font=Math.min(w*.102,h*.203),label=title+(ap?'!!':fail?'...':'!')
+ ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.globalAlpha=opacity*(ease
+ ctx.fillStyle=fail?'#050817c9':'#06091e9c');ctx.fillRect(x,y,w,h)
  ctx.translate(x+w/2,y+h/2)
  const colors=ap?['#fff5ad','#ffaedd','#dcaaff','#a8beff','#74ffef']:fail?['#c4f3fc','#b9b9da']:fc?['#ffe2dc','#ffbfed','#c8c8ff']:['#ffffdb','#ffe7cd']
  const ink=ctx.createLinearGradient(-w*.4,0,w*.4,0);colors.forEach((c,i)=>ink.addColorStop(i/(colors.length-1),c))
@@ -293,25 +293,25 @@ function replayTitleCard(ctx,x,y,w,h,title,color,secondary,progress){
   const glow=ctx.createRadialGradient(0,0,0,0,0,size*.68);glow.addColorStop(0,ap?'#b8eaff55':'#f49cdb66');glow.addColorStop(.5,ap?'#b6a5ff22':'#b989ff22');glow.addColorStop(1,'#ffffff00')
   ctx.fillStyle=glow;ctx.fillRect(-w/2,-h/2,w,h)
   if(ap){
-   ctx.save();ctx.globalAlpha=.12*ease;ctx.strokeStyle=ink;ctx.lineWidth=Math.max(.6,size*.002)
+   ctx.save();ctx.globalAlpha=opacity*(.12*ease);ctx.strokeStyle=ink;ctx.lineWidth=Math.max(.6,size*.002)
    for(const direction of [-1,1])ctx.strokeText(label,0,direction*font*(.8+.35*burst),w*.86)
    ctx.restore()
   }
   for(let k=0;k<(ap?3:2);k++){
    const q=Math.max(0,Math.min(1,motion*2.7-k*.19)),radius=size*(.12+.55*(1-(1-q)**3))
-   ctx.save();ctx.globalAlpha=(1-q)*.75*ease;ctx.strokeStyle=k%2?secondary:'#fff';ctx.lineWidth=Math.max(.7,size*.003)
+   ctx.save();ctx.globalAlpha=opacity*((1-q)*.75*ease);ctx.strokeStyle=k%2?secondary:'#fff';ctx.lineWidth=Math.max(.7,size*.003)
    ctx.beginPath();if(ap){ctx.rotate(Math.PI/4+k*.15);ctx.rect(-radius*.72,-radius*.72,radius*1.44,radius*1.44)}else ctx.arc(0,0,radius,0,Math.PI*2);ctx.stroke();ctx.restore()
   }
   for(let k=0;k<(ap?54:32);k++){
    const a=k*2.39996323,seed=((k*73+19)%101)/101,d=size*(.08+seed*.65)*(.4+.6*burst),px=Math.cos(a)*d*1.55,py=Math.sin(a)*d
    const twinkle=reduced?.7:.35+.65*Math.pow(Math.sin(k*1.7+motion*13),2),r=size*(.003+seed*.008)
-   ctx.globalAlpha=ease*twinkle*(.85-.35*motion);ctx.fillStyle=colors[k%colors.length];ctx.save();ctx.translate(px,py)
+   ctx.globalAlpha=opacity*(ease*twinkle*(.85-.35*motion));ctx.fillStyle=colors[k%colors.length];ctx.save();ctx.translate(px,py)
    if(ap&&k%3===0){ctx.rotate(Math.PI/4+motion*.8);ctx.fillRect(-r/2,-r/2,r,r)}else{ctx.beginPath();ctx.moveTo(0,-r*1.7);ctx.lineTo(r*.28,-r*.28);ctx.lineTo(r,0);ctx.lineTo(r*.28,r*.28);ctx.lineTo(0,r*1.7);ctx.lineTo(-r*.28,r*.28);ctx.lineTo(-r,0);ctx.lineTo(-r*.28,-r*.28);ctx.closePath();ctx.fill()}ctx.restore()
   }
  }else if(!fail){
-  ctx.globalAlpha=.3*(1-p)*ease;ctx.strokeStyle=color;ctx.lineWidth=Math.max(1,size*.003);ctx.beginPath();ctx.moveTo(-w*.32*ease,font*.65);ctx.lineTo(w*.32*ease,font*.65);ctx.stroke()
+  ctx.globalAlpha=opacity*(.3*(1-p)*ease);ctx.strokeStyle=color;ctx.lineWidth=Math.max(1,size*.003);ctx.beginPath();ctx.moveTo(-w*.32*ease,font*.65);ctx.lineTo(w*.32*ease,font*.65);ctx.stroke()
  }
- ctx.globalAlpha=ease;const scale=celebrate?1+.22*(1-ease):1;ctx.scale(scale,scale)
+ ctx.globalAlpha=opacity*(ease);const scale=celebrate?1+.22*(1-ease):1;ctx.scale(scale,scale)
  if(celebrate){ctx.shadowColor=secondary;ctx.shadowBlur=size*.035*(1-.65*p)}
  ctx.fillStyle=ink;ctx.fillText(label,0,0,w*.82);ctx.restore()
 }
@@ -322,7 +322,7 @@ function replayOverlay(ctx,source,x,y,w,h,accent){
  if(state.outroStartedAt!==undefined||elapsed>=revealAt){
   const revealElapsed=state.outroStartedAt!==undefined?1000+Math.max(0,now-state.outroStartedAt):Math.max(0,elapsed-revealAt)
   const result=(state.results||[]).find(r=>String(r.handle)===String(source.handle)),grade=replayResultGrade(result?.grade)
-  if(grade)replayTitleCard(ctx,x,y,w,h,grade.title,grade.color,grade.secondary,Math.min(1,revealElapsed/${LIVE_OUTRO_VISUAL_MS}))
+  if(grade&&revealElapsed<${LIVE_OUTRO_VISUAL_MS}){ctx.save();const fade=Math.max(0,Math.min(1,(${LIVE_OUTRO_VISUAL_MS}-revealElapsed)/700));ctx.globalAlpha=fade;replayTitleCard(ctx,x,y,w,h,grade.title,grade.color,grade.secondary,revealElapsed/${LIVE_OUTRO_VISUAL_MS});ctx.restore()}
   return
  }
  if(t.positionMs>=0)return
@@ -400,7 +400,7 @@ function renderProgramFrame(){
   const isResults=s.scene!=='standings',scores=state.results||[]
   const missing=s.sources.filter(src=>src.kind==='replay'&&!scores.some(r=>r.handle===src.handle)&&!s.replayExcluded?.includes(src.handle)).map(src=>({handle:src.handle,unavailable:true}))
   const results=isResults?scores.concat(missing):state.standings||[],pageSize=isResults?6:12,elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())),page=Math.floor(elapsed/8000)%Math.max(1,Math.ceil(results.length/pageSize)),shown=results.slice(page*pageSize,(page+1)*pageSize);
-  ptext(ctx,isResults?'Round results':'Total PP standings',w/2,90,36,'#fff','center',1100,800);
+  ptext(ctx,isResults?'Round results':'Standings',w/2,90,36,'#fff','center',1100,800);
   const columns=isResults?Math.max(1,shown.length):shown.length>6?2:1,rows=Math.max(1,Math.ceil(shown.length/columns)),rh=isResults?522:Math.min(78,500/rows),rw=Math.min(isResults?272:w,(w-64)/columns)
   for(let i=0;i<shown.length;i++){const r=shown[i],x=(w-rw*columns)/2+(i%columns)*rw,y=125+Math.floor(i/columns)*rh;
    const reveal=calmMotion?.matches?1:1-Math.pow(1-Math.max(0,Math.min(1,((results.length>pageSize?elapsed%8000:elapsed)-i*75)/520)),3)
@@ -440,6 +440,7 @@ function releaseLocalIntro(){stopIntro(localIntro);localIntro=null;localIntroKey
 function previewComplete(){
  return state.session.scene!=='new-music'||introPosition()>=35
 }
+function previewFade(audio){return audio.duration>35?Math.max(0,Math.min(1,(35-introPosition())/2)):1}
 function introPosition(){return Math.max(0,(Date.now()+liveClockOffset-(state?.sceneStartedAt??Date.now()))/1000)}
 // Play each announcement once. Polling, volume updates and metadata events must not
 // restart the clip or repeatedly seek while the audio is buffering.
@@ -456,7 +457,7 @@ function updateLocalIntro(){
  const key=url?id.value+':'+s.stage+':'+s.round+':'+state.sceneStartedAt:'';
  if(key!==localIntroKey){releaseLocalIntro();localIntroKey=key;if(url){const audio=new Audio(url);audio.preload='auto';localIntro={audio,attempted:false,finished:false}}}
  const entry=localIntro;if(!entry)return;
- entry.audio.volume=s.musicVolume;entry.audio.muted=!soundEnabled;
+ entry.audio.volume=s.musicVolume*previewFade(entry.audio);entry.audio.muted=!soundEnabled;
  if(soundEnabled)playIntroOnce(entry,()=>{if(localIntro===entry){introBlocked=true;for(const b of program.querySelectorAll('[data-sound-toggle]'))b.textContent='Enable sound'}});
 }
 function toggleReplaySound(){
@@ -476,7 +477,7 @@ function updateProgramAudio(){
  const url=s.scene==='new-music'&&!previewComplete()&&state.music?.previewUrl?programAsset('preview'):replayKey&&!programReplayInputs.has(replayKey)?livePlayers.get(replayKey).files.bgm:'';
  const key=url?id.value+':'+s.stage+':'+s.round+':'+s.scene+':'+(s.scene==='new-music'?state.sceneStartedAt:'')+':'+url:'';
  if(key!==programSongKey){if(programSong){stopIntro(programSong);programSong.source.disconnect();programSong.gain.disconnect();programSong=null}programSongKey=key;if(url){const audio=new Audio();audio.preload='auto';audio.src=url;const source=programAudio.createMediaElementSource(audio),gain=programAudio.createGain();source.connect(gain);gain.connect(programMix);programSong={audio,source,gain,attempted:false,finished:false}}}
- if(programSong){const {audio,gain}=programSong;gain.gain.value=s.musicVolume;if(s.scene==='new-music'){const entry=programSong;playIntroOnce(entry,()=>{if(programSong===entry)introBlocked=true});return}const now=Date.now()+liveClockOffset,t=state.timeline,target=s.scene==='new-music'?Math.max(0,(now-(state.sceneStartedAt||now))/1000):Math.max(0,(t.positionMs+(t.playing?Math.max(0,now-t.anchorMs):0))/1000);const playing=s.scene==='new-music'||t.playing&&now>=t.anchorMs&&t.positionMs+Math.max(0,now-t.anchorMs)>=0;if(audio.readyState>=1&&target<audio.duration&&Math.abs(audio.currentTime-target)>.35)try{audio.currentTime=target}catch{}if(playing&&(!Number.isFinite(audio.duration)||target<audio.duration)){if(audio.paused)audio.play().catch(()=>{})}else audio.pause()}
+ if(programSong){const {audio,gain}=programSong;gain.gain.value=s.musicVolume*(s.scene==='new-music'?previewFade(audio):1);if(s.scene==='new-music'){const entry=programSong;playIntroOnce(entry,()=>{if(programSong===entry)introBlocked=true});return}const now=Date.now()+liveClockOffset,t=state.timeline,target=s.scene==='new-music'?Math.max(0,(now-(state.sceneStartedAt||now))/1000):Math.max(0,(t.positionMs+(t.playing?Math.max(0,now-t.anchorMs):0))/1000);const playing=s.scene==='new-music'||t.playing&&now>=t.anchorMs&&t.positionMs+Math.max(0,now-t.anchorMs)>=0;if(audio.readyState>=1&&target<audio.duration&&Math.abs(audio.currentTime-target)>.35)try{audio.currentTime=target}catch{}if(playing&&(!Number.isFinite(audio.duration)||target<audio.duration)){if(audio.paused)audio.play().catch(()=>{})}else audio.pause()}
 }
 function setupProgram(){if(programStream)return programStream;if(!programCanvas.captureStream||!window.AudioContext)throw Error('Recording requires canvas capture and Web Audio.');programAudio=new AudioContext();programMix=programAudio.createGain();programMonitor=programAudio.createGain();programMonitor.gain.value=soundEnabled?1:0;const destination=programAudio.createMediaStreamDestination();programMix.connect(destination);programMix.connect(programMonitor);programMonitor.connect(programAudio.destination);programCanvas.width=programQuality===1080?1920:1280;programCanvas.height=programQuality===1080?1080:720;renderProgramFrame();releaseLocalIntro();programStream=programCanvas.captureStream(30);for(const track of destination.stream.getAudioTracks())programStream.addTrack(track);programAudio.resume().catch(()=>{});return programStream}
 function releaseProgram(){for(const key of programReplayInputs.keys())releaseReplayAudio(key);if(programSong){stopIntro(programSong);programSong.source.disconnect();programSong.gain.disconnect();programSong=null;programSongKey=''}programStream?.getTracks().forEach(t=>t.stop());programStream=null;programAudio?.close().catch(()=>{});programAudio=programMix=programMonitor=null}
