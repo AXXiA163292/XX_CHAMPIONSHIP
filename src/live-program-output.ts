@@ -455,8 +455,10 @@ function programFooter(ctx,s,w,h){
 // Keep a single backing layer and rebuild it only when the layout or artwork changes.
 let gameFrame=null,portraitRevision=0
 function drawGameplay(ctx,s,base,accent){
+ s=typeof rotatingSession==='function'?rotatingSession(s):s;
+ const slotKey=s.slots.join('|');
  const w=1280,h=720
- const ready=gameFrame&&gameFrame.session===s&&gameFrame.width===programCanvas.width&&
+ const ready=gameFrame&&gameFrame.slotKey===slotKey&&gameFrame.session.round===s.round&&gameFrame.width===programCanvas.width&&
   gameFrame.portraits===portraitRevision&&gameFrame.jacket===programJacket&&gameFrame.fonts===document.fonts?.status
  let tiles=ready?gameFrame.tiles:null
  if(!tiles){
@@ -494,7 +496,7 @@ function drawGameplay(ctx,s,base,accent){
   }
   if(!tiles.length)ptext(backdrop,'Waiting for replays',w/2,h/2,38,'#242554','center')
   programFooter(backdrop,s,w,h)
-  gameFrame={layer,tiles,session:s,width:layer.width,portraits:portraitRevision,jacket:programJacket,fonts:document.fonts?.status}
+  gameFrame={layer,tiles,session:s,slotKey,width:layer.width,portraits:portraitRevision,jacket:programJacket,fonts:document.fonts?.status}
  }
  ctx.drawImage(gameFrame.layer,0,0,w,h)
  for(const {source,entry,image:im,x,y,rw,rh} of tiles){
@@ -698,7 +700,7 @@ function syncFallbackSong(entry,t,now){
 function updateProgramAudio(){
  updateLocalIntro()
  if(!programAudio||!programMix||!state)return
- const s=state.session,replayKey=programMusicKey(s)
+ const s=typeof rotatingSession==='function'?rotatingSession(state.session):state.session,replayKey=programMusicKey(s)
  for(const key of programReplayInputs.keys())if(key!==replayKey)releaseReplayAudio(key)
  if(replayKey)routeReplayAudio(replayKey,livePlayers.get(replayKey).player)
  const intro=s.scene==='new-music'
