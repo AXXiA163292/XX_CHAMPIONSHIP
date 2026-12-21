@@ -552,9 +552,11 @@ function filter(){
 const gameHeard=new Set();let gameClosed=false,gamePreviewToken=0,gameAudioKey='',gameAudioPending=false,gamePlayingAudio=null;function syncGamePlayback(){const playing=!!gamePlayingAudio&&!gamePlayingAudio.paused&&!gamePlayingAudio.ended&&!!gameAudioKey;for(const card of $('List').children)card.classList.toggle('game-playing',playing&&card.dataset.gameKey===gameAudioKey);}
 function finishGamePreviewOnDetails(song){
  const audio=gamePlayingAudio
- if(!game||!audio||audio.paused||audio.ended||gameAudioKey!==kind+':'+song.id){stopGameAudio();return}
+ if(!game||!audio||audio.paused||audio.ended){stopGameAudio();return}
+ window.xxCancelPreviewFade?.(audio)
  clearInterval(audio._xxGameFadeIn)
  audio._xxGameFadeIn=null
+ audio.volume=1
  audio.loop=false
  fadeAtGamePreviewEnd(audio)
 }
