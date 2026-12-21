@@ -1415,13 +1415,18 @@ async function loadPersonalScores(){
  var status=$('personalScoreStatus'),list=$('personalScoreList');status.textContent='';
  if(!personalScoresReady||personalScoresHandle!==String(handle)){$('profileProgress').replaceChildren();$('personalScoresPanel').classList.remove('hidden');$('personalB39').textContent='…';list.style.minHeight='420px';list.replaceChildren(make('p','','Loading scores…'));}
  try{
- var cacheKey='xx.b39.preview.'+handle;
+ var cacheKey='xx.b39.preview.'+handle,fullKey='xx.scores.cache.v1.'+handle,cachedFull=null,revision=null;
+ try{cachedFull=JSON.parse(localStorage.getItem(fullKey)||'null')}catch{}
  if(!personalScoresReady||personalScoresHandle!==String(handle)){
-  try{var cached=JSON.parse(localStorage.getItem(cacheKey)||'null');if(Array.isArray(cached)&&cached.length){personalScoreRecords=cached;personalScoresHandle=String(handle);personalScoresReady=true;list.style.minHeight='';renderPersonalScores();status.textContent='Refreshing scores…';}}catch{}
+  try{var cached=cachedFull?.records||JSON.parse(localStorage.getItem(cacheKey)||'null');if(Array.isArray(cached)){personalScoreRecords=cached;personalScoresHandle=String(handle);personalScoresReady=true;list.style.minHeight='';renderPersonalScores();status.textContent='Checking for updates…';}}catch{}
  }
+ try{revision=(await scorePageRequest('/api/user/scores?version=1',active)).version}catch{}
+ if(!active())return;
+ if(revision&&cachedFull?.version===revision&&Array.isArray(cachedFull.records)){personalScoreRecords=cachedFull.records;personalScoresHandle=String(handle);personalScoresReady=true;list.style.minHeight='';renderPersonalScores();status.textContent='';return}
  do{var data=await scorePageRequest('/api/user/scores'+(cursor?'?cursor='+encodeURIComponent(cursor):''),active);if(!active())return;records.push(...(data.scores||[]));cursor=data.cursor;if(cursor)status.textContent=personalScoresReady&&personalScoresHandle===String(handle)?'Refreshing remaining scores…':'Finding best 39 scores…';}while(cursor);
  if(!active())return;personalScoreRecords=records;personalScoresHandle=String(handle);personalScoresReady=true;list.style.minHeight='';$('personalScoresPanel').classList.remove('hidden');renderPersonalScores();status.textContent='';
  try{var best=personalScoreOrder(records,personalScoreCatalogIndex(sorterCatalog.values())).best.slice(0,39);localStorage.setItem(cacheKey,JSON.stringify(best));}catch{}
+ try{if(revision&&active()){var finalRevision=(await scorePageRequest('/api/user/scores?version=1',active)).version;if(active()&&finalRevision===revision)localStorage.setItem(fullKey,JSON.stringify({version:revision,records}));}}catch{}
  }catch(e){if(active()){list.style.minHeight='';status.textContent='';status.append(make('span','',e.message||'Scores temporarily unavailable.'),make('span','',' '));var retry=make('button','button small','Retry');retry.type='button';retry.onclick=loadPersonalScores;status.append(retry);}}
 }
 function scoreLevel(song,d){var n=Number(song[d+'PlayLevel']);return n>0?n+(/^(true|1|yes)$/i.test(song[d+'IsPlus']||'')?0.5:0):0;}
