@@ -11,8 +11,8 @@ test('Live controls and silent player lineup',()=>{
  assert.ok(!program.includes('playCue('))
  for(const mode of [true,false])for(const x of livePage(mode).matchAll(/<script>([\s\S]*?)<\/script>/g))new vm.Script(x[1])
 })
-test('grids cut at each tenth, with six opening grids, stable pins and a final top nine',()=>{
- for(let count=10;count<=60;count++){
+test('grids cut at each tenth, with six opening grids, stable pins and a final top six',()=>{
+ for(let count=7;count<=50;count++){
   const sources=Array.from({length:count},(_,i)=>({id:'replay:'+i,kind:'replay',handle:String(i)}))
   const session={scene:'gameplay',stage:'upper',edition:'W27',round:'F1',sources,handles:sources.map(x=>x.handle)}
   const timeline={durationMs:100000,anchorMs:0,positionMs:0,playing:true}
@@ -23,15 +23,23 @@ test('grids cut at each tenth, with six opening grids, stable pins and a final t
   for(let i=0;i<10;i++){
    clock=i*10000
    const slots=rotate(session).slots
-   assert.equal(new Set(slots).size,9)
+   assert.equal(new Set(slots).size,6)
    grids.push([...slots])
-   clock+=9999
+   clock+=count===49&&i===5?4999:9999
    assert.deepEqual([...rotate(session).slots],grids[i])
    if(i<9)assert.deepEqual([...rotate(session,1).slots],[...rotate(session,0,1).slots])
   }
-  assert.equal(new Set(grids.flat()).size,count)
-  assert.deepEqual(grids[9].slice().sort(),sources.slice(0,9).map(x=>x.id).sort())
-  assert.ok(sources.slice(0,3).some(x=>x.id===grids[6][4]))
+  const opening=grids.slice(0,6).flat()
+  if(count===49){
+   clock=55000
+   const split=[...rotate(session).slots]
+   assert.equal(split.filter((x,i)=>x!==grids[5][i]).length,1)
+   opening.push(...split)
+  }
+  assert.equal(sources.slice(0,3).filter(x=>opening.includes(x.id)).length,count===50?1:3)
+  assert.equal(new Set([...opening,...grids.flat()]).size,count)
+  assert.deepEqual(grids[9].slice().sort(),sources.slice(0,6).map(x=>x.id).sort())
+  assert.ok(sources.slice(0,3).some(x=>[grids[6][1],grids[6][4]].includes(x.id)))
   for(const player of sources.slice(0,3))for(const grid of grids.slice(6))assert.equal(grid.indexOf(player.id),grids[6].indexOf(player.id))
   timeline.playing=false;timeline.positionMs=20500
   assert.deepEqual([...rotate(session,1400).slots],grids[2])

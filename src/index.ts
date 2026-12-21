@@ -2088,7 +2088,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(req.method==='GET'&&url.searchParams.has('replay')){
                 const state=await stub.liveRead(actor) as unknown as BroadcastState|null
                 const handle=url.searchParams.get('handle')||''
-                if(!state||!(actor===state.session.host?['countdown','groups','delay-wait','song-pick','gameplay','new-music']:['new-music','gameplay',...(state.announcementComplete?['delay-wait']:[])]).includes(state.session.scene)||state.session.mode!=='replay'||!state.session.sources.filter(source=>source.kind==='replay'&&!state.session.replayExcluded?.includes(source.handle)).slice(0,60).some(source=>source.handle===handle&&source.id==='replay:'+handle))return message(404,'Replay unavailable.')
+                if(!state||!(actor===state.session.host?['countdown','groups','delay-wait','song-pick','gameplay','new-music']:['new-music','gameplay',...(state.announcementComplete?['delay-wait']:[])]).includes(state.session.scene)||state.session.mode!=='replay'||!state.session.sources.filter(source=>source.kind==='replay'&&!state.session.replayExcluded?.includes(source.handle)).slice(0,50).some(source=>source.handle===handle&&source.id==='replay:'+handle))return message(404,'Replay unavailable.')
                 if(url.searchParams.get('round')!==state.session.stage+':'+state.session.round)return message(404,'Round changed.')
                 const replay=state.replays?.[handle]
                 if(!replay?.score.replayUrl)return message(404,'Replay unavailable.')
@@ -2135,7 +2135,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 if(actor!==TOURNAMENT_HOST_HANDLE)return message(403,'Host only.')
                 try{
                     const b=await req.json<{edition:string;test?:boolean;testMode?:string;testHandles?:string[];testChart?:string;testPools?:LiveTestPools;kind?:string;group?:string}>()
-                    if(typeof b.edition!=='string'||(b.testHandles!==undefined&&(!Array.isArray(b.testHandles)||b.testHandles.length>60||b.testHandles.some(h=>typeof h!=='string'||!/^\d{1,20}$/.test(h)))))return message(400,'Choose an edition and valid test handles.')
+                    if(typeof b.edition!=='string'||(b.testHandles!==undefined&&(!Array.isArray(b.testHandles)||b.testHandles.length>50||b.testHandles.some(h=>typeof h!=='string'||!/^\d{1,20}$/.test(h)))))return message(400,'Choose an edition and valid test handles.')
                     let edition=(await readChampionshipStore(env)).editions.find(e=>e.code===b.edition||e.name.toUpperCase()===b.edition.trim().toUpperCase())
                     if(!edition)return message(404,'Edition unavailable. Select an existing edition.')
                     const test=b.test===true,recordingGroup=!test&&b.kind==='recording'?b.group:undefined
@@ -2159,7 +2159,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                         if(b.testMode==='finals-replay'||b.testMode==='edition-replay')session.mode='replay'
                         session.testViewers=handles
                         if(pools&&session.mode==='replay'){
-                            const players=await testLeaderboardPlayers(roundChart.url,60)
+                            const players=await testLeaderboardPlayers(roundChart.url,50)
                             session.handles=Object.keys(players);session.displayNames=players
                         }
                     }
@@ -2224,7 +2224,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                             if(!phase)next.session.mode='replay'
                             else if(current.testMode==='finals-replay'||current.testMode==='edition-replay')next.session.mode='replay'
                             if(current.testPools&&next.session.mode==='replay'){
-                                const players=await testLeaderboardPlayers(roundChart.url,60)
+                                const players=await testLeaderboardPlayers(roundChart.url,50)
                                 next.session.handles=Object.keys(players);next.session.displayNames=players
                             }
                         }

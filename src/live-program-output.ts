@@ -386,7 +386,7 @@ function drawGameplay(ctx,s,base,accent){
   gameFrame.portraits===portraitRevision&&gameFrame.jacket===programJacket&&gameFrame.fonts===document.fonts?.status
  let tiles=ready?gameFrame.tiles:null
  if(!tiles){
-  const slots=[...s.slots,...s.handles.filter(h=>!s.replayExcluded?.includes(h)&&!s.sources.some(x=>x.handle===h)).map(h=>'pending:'+h)].slice(0,9)
+  const slots=[...s.slots,...s.handles.filter(h=>!s.replayExcluded?.includes(h)&&!s.sources.some(x=>x.handle===h)).map(h=>'pending:'+h)].slice(0,6)
   tiles=slots.map(key=>({source:s.sources.find(x=>x.id===key)||{id:key,handle:key.slice(8)}}))
  }
  let rebuild=!ready

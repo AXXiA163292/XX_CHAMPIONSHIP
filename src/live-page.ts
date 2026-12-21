@@ -16,13 +16,16 @@ function node(tag,text){const n=document.createElement(tag);n.textContent=text;r
 function playerName(handle){return state?.session.displayNames?.[handle]||handle}
 const sourceLayer=node('div',''),sourceHosts=new Map(),openDetails=new Set();
 sourceLayer.className='live-source-layer';sourceLayer.setAttribute('aria-hidden','true');document.body.append(sourceLayer);
-function rotationPool(s){return s.sources.filter(x=>x.kind==='replay'&&!s.replayExcluded?.includes(x.handle)).slice(0,60)}
+function rotationPool(s){return s.sources.filter(x=>x.kind==='replay'&&!s.replayExcluded?.includes(x.handle)).slice(0,50)}
 let displayedGrid=null
 const gridPlans=new WeakMap()
 function rotatingSession(s,aheadMs=0,steps=0,raw=false){
  if(s.scene!=='gameplay'||!state)return s;
  const t=state.timeline,p=Math.max(0,Math.min(1,(t.positionMs+(t.playing?Math.max(0,Date.now()+liveClockOffset+aheadMs-t.anchorMs):0))/Math.max(1,t.durationMs)));
- const step=Math.min(9,Math.floor(p*10+1e-8)+steps)
+ const tenth=Math.floor(p*10+1e-8)
+ // At 49, split a single slot in the last opening grid.
+ const split=tenth===5&&rotationPool(s).length===49
+ const step=split&&p<.55?(steps?5.5:5):split&&!steps?5.5:Math.min(9,tenth+steps)
  let plans=gridPlans.get(s)
  if(!plans){plans=new Map();gridPlans.set(s,plans)}
  if(!plans.has(step))plans.set(step,planGrid(s,step))
@@ -32,18 +35,29 @@ function rotatingSession(s,aheadMs=0,steps=0,raw=false){
 }
 function planGrid(s,step){
  const pool=rotationPool(s)
- if(pool.length<=9)return {...s,slots:pool.map(x=>x.id)}
- if(step<6)return {...s,slots:Array.from({length:9},(_,j)=>pool[(step*9+j)%pool.length].id)}
+ if(pool.length<=6)return {...s,slots:pool.map(x=>x.id)}
  const scores=new Map((state.results||[]).map(r=>[r.handle,r]));
  const ranked=pool.slice().sort((a,b)=>{const x=scores.get(a.handle)||{},y=scores.get(b.handle)||{};return (Number(y.pp)||0)-(Number(x.pp)||0)||(Number(y.perfect)||0)-(Number(x.perfect)||0)||(Number(y.combo)||0)-(Number(x.combo)||0)||a.handle.localeCompare(b.handle)});
- const i=step-6,top=ranked.slice(0,3),rest=ranked.slice(3),seed=Array.from(s.edition+':'+s.stage+':'+s.round).reduce((a,c)=>(Math.imul(a,31)+c.charCodeAt(0))>>>0,0);
- const positions=[0,1,2,3,5,6,7,8];const first=positions.splice(seed%positions.length,1)[0],second=positions[(seed>>>8)%positions.length],pins=[first,second,4],slots=Array(9);
- top.forEach((x,j)=>slots[pins[(j+seed%3)%3]]=x.id);
- // Players beyond the first 54 get priority in the first pinned rotation.
- const unseen=new Set(pool.slice(54).map(x=>x.id))
- const order=unseen.size?[...rest.filter(x=>unseen.has(x.id)),...rest.filter(x=>!unseen.has(x.id))]:rest
- const remaining=i===3?rest.slice(0,6):Array.from({length:6},(_,j)=>order[(i*6+j)%order.length]);
- let n=0;for(let j=0;j<9;j++)if(!slots[j])slots[j]=remaining[n++].id;
+ const top=ranked.slice(0,3),finalists=ranked.slice(3,6)
+ // Seed the draws per round so all viewers get identical placements.
+ let seed=Array.from([s.edition,s.stage,s.group,s.round].join(':')).reduce((a,c)=>(Math.imul(a,31)+c.charCodeAt(0))>>>0,0)
+ function draw(n){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return Math.floor(seed*n/4294967296)}
+ const early=pool.length===50?[top[draw(3)]]:top
+ const others=pool.filter(x=>!top.includes(x)&&!finalists.includes(x))
+ const opening=[...others,...finalists].slice(0,(pool.length===49?37:36)-early.length)
+ for(const x of early)opening.splice(draw(opening.length+1),0,x)
+ if(step<6){
+  const slots=Array.from({length:6},(_,j)=>opening[(Math.floor(step)*6+j)%opening.length].id)
+  if(step===5.5)slots[5]=opening[36].id
+  return {...s,slots}
+ }
+ const center=draw(2)?1:4,positions=[0,1,2,3,4,5].filter(j=>j!==center)
+ const pins=[center,positions.splice(draw(5),1)[0],positions.splice(draw(4),1)[0]]
+ const slots=Array(6),offset=draw(3)
+ top.forEach((x,j)=>slots[pins[(j+offset)%3]]=x.id)
+ const unseen=others.filter(x=>!opening.includes(x))
+ const order=[...unseen,...others.filter(x=>opening.includes(x)),...finalists]
+ positions.forEach((j,k)=>slots[j]=(step===9?finalists[k]:order[((step-6)*3+k)%order.length]).id)
  return {...s,slots};
 }
 let rotationKey='';
@@ -56,17 +70,21 @@ function refreshRotation(){
 function syncSourceHosts(s){
  const preload=studio?['countdown','groups','delay-wait','song-pick','new-music','gameplay']:['new-music','gameplay',...(state.announcementComplete?['delay-wait']:[])]
  const pool=rotationPool(s)
- // Keep renderers for the current and upcoming grids, not 60 active engines.
- const wanted=new Set(preload.includes(s.scene)?pool.slice(0,9).map(x=>x.id):[])
+ // Keep renderers for the current and upcoming grids, with only two extra engines.
+ const wanted=new Set(s.scene!=='gameplay'&&preload.includes(s.scene)?planGrid(s,0).slots:[])
  const start=new Set(wanted)
  if(s.scene==='gameplay'){
   const target=rotatingSession(state.session,0,0,true).slots
-  const music=programMusicKey(s)
+  const previous=displayedGrid?.slots||[...sourceHosts.keys()].slice(0,6)
+  const music=programMusicKey({...s,slots:previous.length?previous:target})
   const ready=k=>{const e=livePlayers.get(k);return e?.player&&!e.error&&e.lastAnchor!==undefined&&!e.busy}
   // Keep outgoing players visible until replacements have sought to the show clock.
   const allowed=new Set(pool.map(x=>x.id))
-  const old=(displayedGrid?.slots||[]).filter(k=>allowed.has(k)&&!target.includes(k)&&ready(k))
-  const slots=target.map(k=>ready(k)||!old.length?k:old.shift())
+  const old=previous.filter(k=>{
+   const e=livePlayers.get(k)
+   return allowed.has(k)&&!target.includes(k)&&e?.player&&!e.error
+  })
+  const slots=target.map(k=>ready(k)||previous.includes(k)||!old.length?k:old.shift())
   rotationKey=target.join('|')
   displayedGrid={slots,target:rotationKey,pending:slots.some((k,i)=>k!==target[i])}
   wanted.clear();start.clear()
@@ -74,17 +92,17 @@ function syncSourceHosts(s){
   if(music)start.add(music)
   for(const key of start)wanted.add(key)
   for(const key of target)wanted.add(key)
-  if(pool.length>9&&!displayedGrid.pending){
+  if(pool.length>6&&!displayedGrid.pending){
    for(const key of rotatingSession(state.session,0,1).slots)wanted.add(key)
   }
   // Two spare engines for handover. Other upcoming replays only fetch bytes.
   for(const key of wanted)if(livePlayers.get(key)?.activated)start.add(key)
-  for(const key of wanted)if(start.size<11&&!livePlayers.get(key)?.error)start.add(key)
+  for(const key of wanted)if(start.size<8&&!livePlayers.get(key)?.error)start.add(key)
  }else{displayedGrid=null;rotationKey=''}
  for(const [key,host] of sourceHosts)if(!wanted.has(key)){disposeLivePlayer(key);host.remove();sourceHosts.delete(key)}
  // Size hidden renderers to the actual 720p grid instead of drawing nine full-size previews.
- const count=Math.min(9,Math.max(s.slots.length,s.handles.filter(h=>!s.replayExcluded?.includes(h)).length))
- const width=count>6?288:count>4?416:count>2?448:640
+ const count=Math.min(6,Math.max(s.slots.length,s.handles.filter(h=>!s.replayExcluded?.includes(h)).length))
+ const width=count>4?288:count>2?448:640
  for(const key of wanted){const source=s.sources.find(x=>x.id===key);if(!source)continue;let host=sourceHosts.get(key);if(!host){host=node('div','');host.dataset.replayKey=key;sourceLayer.append(host);sourceHosts.set(key,host)}
  if(host.style.width!==width+'px'){
   host.style.width=width+'px';host.style.height=width*9/16+'px'
@@ -95,12 +113,12 @@ function syncSourceHosts(s){
 
 }
 function hasOpeningReplay(s){
- return rotationPool(s).slice(0,9).some(source=>{
-  const entry=livePlayers.get(source.id)
+ return planGrid(s,0).slots.some(key=>{
+  const entry=livePlayers.get(key)
   return entry?.player&&!entry.error&&liveReplayCanvas(entry)
  })
 }
-function replayReady(s){return !!(s.handles.length&&s.handles.every(h=>s.replayExcluded?.includes(h)||progress.get(h)?.status==='disqualified'||s.sources.some(x=>x.handle===h&&x.kind==='replay'))&&s.slots.length&&rotationPool(s).slice(0,9).every(source=>{const e=livePlayers.get(source.id);return e?.player&&!e.error&&liveReplayCanvas(e)}))}
+function replayReady(s){return !!(s.handles.length&&s.handles.every(h=>s.replayExcluded?.includes(h)||progress.get(h)?.status==='disqualified'||s.sources.some(x=>x.handle===h&&x.kind==='replay'))&&s.slots.length&&planGrid(s,0).slots.every(key=>{const e=livePlayers.get(key);return e?.player&&!e.error&&liveReplayCanvas(e)}))}
 const sceneNames={countdown:'Opening countdown',groups:'Groups / finalists','delay-wait':'Player lineup','song-pick':'Song picker','new-music':'New music',gameplay:'Gameplay','round-wait':'Results',results:'Results',standings:'Standings',intermission:'Standings','phase-results':'Phase results overview'};
 function directorNext(s){
  const scene=({countdown:'groups',groups:s.stage==='ultimate'?'song-pick':'new-music','delay-wait':state.announcementComplete?'gameplay':s.stage==='ultimate'?'song-pick':'new-music','song-pick':'new-music','new-music':'gameplay',gameplay:'results','round-wait':'results',results:'standings'})[s.scene];
@@ -354,7 +372,7 @@ async function command(command){
 function showCollection(){collection.hidden=!studio||!state||state.session.mode!=='replay';if(collection.hidden)return;const s=state.session,handles=s.handles;collection.replaceChildren(node('h3','Replays · '+handles.filter(h=>state.replays?.[h]).length+'/'+handles.length));for(const h of handles){const excluded=s.replayExcluded?.includes(h),row=node('div','');row.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:6px;margin:3px 0';row.append(node('span',playerName(h)+' · '+(excluded?'Skipped':state.replays?.[h]?'Collected':progress.get(h)?.status||'Waiting')));if(s.test&&s.scene!=='gameplay'&&!state.replays?.[h]){const skip=node('button',excluded?'Include':'Skip');skip.onclick=()=>command({type:'studio',action:{type:'test-exclude',handle:h,excluded:!excluded}});row.append(skip)}collection.append(row)}}
 // Give every player a first lookup during the intro. Missing entries retain their own backoff.
 function startScan(g){scanTimer=setInterval(()=>scan(g),300)}
-async function scan(g){if(scanBusy||commandBusy||g!==generation||!state||Object.keys(state.replays||{}).length>=60||state.session.mode!=='replay'||!['countdown','groups','delay-wait','song-pick','new-music','gameplay'].includes(state.session.scene)||Date.now()<state.session.startsAt)return;const h=state.session.handles.filter(h=>!state.session.replayExcluded?.includes(h)&&progress.get(h)?.status!=='disqualified'&&!state.replays?.[h]&&(progress.get(h)?.retryAt||0)<=Date.now()).sort((a,b)=>(progress.get(a)?.lastAttempt||0)-(progress.get(b)?.lastAttempt||0))[0];if(!h)return;scanBusy=true;const page=progress.get(h)?.page||0;progress.set(h,{status:'Searching',page,lastAttempt:Date.now()});showCollection();try{const result=await request('PUT',{handle:h,page});if(g!==generation)return;const p=result.progress;progress.set(h,{status:p.status,page:p.nextPage??0,lastAttempt:Date.now(),retryAt:Date.now()+(p.nextPage==null?15000:0)});if(!state||result.state.revision>state.revision)await refresh(generation)}catch(e){if(g===generation)progress.set(h,{status:e.message||'Retrying',page,lastAttempt:Date.now(),retryAt:Date.now()+15000})}finally{scanBusy=false;if(g===generation)showCollection()}}
+async function scan(g){if(scanBusy||commandBusy||g!==generation||!state||Object.keys(state.replays||{}).length>=50||state.session.mode!=='replay'||!['countdown','groups','delay-wait','song-pick','new-music','gameplay'].includes(state.session.scene)||Date.now()<state.session.startsAt)return;const h=state.session.handles.filter(h=>!state.session.replayExcluded?.includes(h)&&progress.get(h)?.status!=='disqualified'&&!state.replays?.[h]&&(progress.get(h)?.retryAt||0)<=Date.now()).sort((a,b)=>(progress.get(a)?.lastAttempt||0)-(progress.get(b)?.lastAttempt||0))[0];if(!h)return;scanBusy=true;const page=progress.get(h)?.page||0;progress.set(h,{status:'Searching',page,lastAttempt:Date.now()});showCollection();try{const result=await request('PUT',{handle:h,page});if(g!==generation)return;const p=result.progress;progress.set(h,{status:p.status,page:p.nextPage??0,lastAttempt:Date.now(),retryAt:Date.now()+(p.nextPage==null?15000:0)});if(!state||result.state.revision>state.revision)await refresh(generation)}catch(e){if(g===generation)progress.set(h,{status:e.message||'Retrying',page,lastAttempt:Date.now(),retryAt:Date.now()+15000})}finally{scanBusy=false;if(g===generation)showCollection()}}
 function syncStudioPlayers(){
  if(!state)return
  refreshRotation();const s=rotatingSession(state.session)
@@ -367,7 +385,7 @@ function syncStudioPlayers(){
  const active=new Set(s.slots)
  if(displayedGrid?.pending)for(const key of rotatingSession(state.session,0,0,true).slots)active.add(key)
  if(musicKey)active.add(musicKey)
- if(state.timeline.playing&&s.sources.length>9){
+ if(state.timeline.playing&&s.sources.length>6){
   const lead=Math.min(1400,state.timeline.durationMs*.075)
   for(const key of rotatingSession(state.session,lead).slots)active.add(key)
  }

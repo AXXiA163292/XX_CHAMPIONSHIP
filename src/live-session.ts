@@ -25,7 +25,7 @@ export function requestReplayMode(s:LiveSession, handle:string, now:number):Live
   return {...s, mode:'replay', replayRequests:[...new Set([...s.replayRequests,handle])], slots:s.mode==='replay'?s.slots:[], sources:s.sources.filter(x=>x.kind==='replay')}
 }
 export function selectLiveSlots(s:LiveSession, ids:string[]):LiveSession {
-  if(ids.length>9 || new Set(ids).size!==ids.length) throw new Error('Invalid slots')
+  if(ids.length>6 || new Set(ids).size!==ids.length) throw new Error('Invalid slots')
   const sources=ids.map(id=>s.sources.find(x=>x.id===id))
   if(sources.some(x=>!x || (!s.handles.includes(x.handle) && !(s.test && x.handle===s.host)) || x.kind!=='replay')) throw new Error('Invalid source')
   if(new Set(sources.map(x=>x!.handle)).size!==ids.length) throw new Error('One source per player')
