@@ -80,8 +80,8 @@ body:has(#songsPage:not(.hidden) #sbBrowse:not(.hidden) #sbGameLayout.game) main
 #sbBrowse .page-heading{margin:0 0 6px;min-height:0}
 #sbBrowse .page-heading h1{font-size:20px;margin:0}
 #sbBrowse .rank-tabs{margin-bottom:6px;padding:3px}
-#sbBrowse:has(#sbGameLayout.game) .sb-tools{margin:0}
-#sbBrowse:has(#sbGameLayout.game) .sb-diffs{margin:5px 0}
+#sbBrowse .sb-tools{margin:0}
+#sbBrowse .sb-diffs{margin:5px 0}
 #sbBrowse:has(#sbGameLayout.game) #sbFilters{position:absolute;inset:100% 10px auto;max-height:55dvh;overflow:auto;box-shadow:0 12px 30px #0005;border:1px solid var(--line);margin:0}
 #sbGameLayout.game{position:relative;isolation:isolate;overflow:clip;flex:1;min-height:0;display:grid;grid-template-columns:66px minmax(0,1.3fr) minmax(0,1fr);gap:clamp(8px,1.4vw,20px);padding:clamp(8px,1.4vw,20px);background:#172035;color:#f4f7ff;align-items:stretch}
 #sbGameLayout.game:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(115deg,#101827d9,#172035b5),var(--game-cover,none) center/cover;filter:blur(22px);opacity:1;pointer-events:none}
@@ -337,8 +337,8 @@ html[data-theme="dark"] .sb-data-heading{color:var(--dl)}
 #sbGameLayout.game.game-grid .sb-gallery-progress{position:absolute;inset:auto 1% 1%;width:98%;gap:0;display:flex}
 #sbGameLayout.game.game-grid .sb-gallery-mark{width:12.5%!important;height:auto!important;flex:0 0 12.5%;aspect-ratio:1;--mark:#444461}
 #sbGameLayout.game.game-grid .sb-gallery-mark:before{border:1.5px solid white;box-sizing:border-box}#sbGameLayout.game.game-grid .sb-gallery-mark[data-d=ap]:before{background:white;border:0}
-#sbGameLayout.game.game-grid .sb-gallery-mark[data-d=ap]:after{display:block;width:68%;height:68%;background:var(--mark,#444461)}
-.sb-gallery .sb-gallery-mark[data-d=ap]:after{width:68%;height:68%}
+#sbGameLayout.game.game-grid .sb-gallery-mark[data-d=ap]:after{display:block;width:80%;height:80%;background:var(--mark,#444461)}
+.sb-gallery .sb-gallery-mark[data-d=ap]:after{width:85%;height:85%}
 #sbGameLayout.game.game-grid .sb-gallery-mark[data-grade=ap]{--mark:linear-gradient(135deg,#fc8bea,#80fbff)}
 #sbGameLayout.game.game-grid .sb-gallery-mark[data-grade=fc]{--mark:#ff8ad7}
 #sbGameLayout.game.game-grid .sb-gallery-mark:is([data-grade=pass],[data-grade=clear]){--mark:#ffd941}
