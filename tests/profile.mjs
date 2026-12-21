@@ -1,3 +1,4 @@
+import {catalogScore,ratingIndex} from '../src/chart-ratings.ts'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {stripTypeScriptTypes} from 'node:module'
@@ -9,12 +10,12 @@ assert.equal((await handleSiteRoute('/profile/163292','GET',deps)).status,200)
 assert.equal(await handleSiteRoute('/profile/not-a-handle','GET',deps),null)
 const source=readFileSync(new URL('../src/index.ts',import.meta.url),'utf8')
 const methods=stripTypeScriptTypes(source.slice(source.indexOf('async function readPersonalAccount'),source.indexOf('async function personalAccountRoute')))
-const profile=new Function('json','message','rankingStub','readUserDirectory','recoverFavoriteRanks',methods+';return publicProfile')(
- value=>value,status=>status,()=>({bestPerformances:async()=>({rank:2,index:3900,secret:true})}),
+const profile=new Function('catalogLookup','catalogScore','calculatePP','json','message','rankingStub','readUserDirectory','recoverFavoriteRanks',methods+`;personalRatingLookup=async()=>({lookup:catalogLookup});return publicProfile`)(
+ ratingIndex([{id:'2',displayTitle:'Song',msPlayLevel:31,msTotalNoteCount:100}],[]),catalogScore,()=>({pp:200}),value=>value,status=>status,()=>({bestPerformances:async()=>({rank:2,index:3900,secret:true})}),
  async()=>({users:[{handle:'123',displayName:'Song fan',discordId:'secret',rankedMatch:true}]}),recoverFavoriteRanks)
 const settings={shareSongRatings:true}
 const items={'profile.json':{settings},'sorter.json':{ranked:['official:2:Title'],pending:['custom:1']},
- 'scores/test.json':{chart:'2',difficulty:'MASTER',pp:200,title:'Song',comment:'private',uploadedReplay:{private:true}}}
+ 'scores/test.json':{chart:'2',difficulty:'MASTER',noteCount:100,pp:200,title:'Song',comment:'private',uploadedReplay:{private:true}}}
 const env={COMMUNITY_BUCKET:{
  get:async key=>({json:async()=>structuredClone(items[key.replace('personal/123/','')])}),
  list:async({prefix})=>({objects:[{key:prefix+'test.json'}],truncated:false})
@@ -27,3 +28,10 @@ settings.publicFavorites=true
 settings.publicBestScores=false
 assert.deepEqual((await get(false)).favorites,['official:2'])
 const publicScores=await get(true);assert.equal(publicScores.cursor,null);assert.equal(publicScores.scores.length,1);const score=publicScores.scores[0];assert.deepEqual({chart:score.chart,title:score.title,pp:score.pp,difficulty:score.difficulty,publicHandle:score.publicHandle},{chart:'2',title:'Song',pp:200,difficulty:'MASTER',publicHandle:'123'});assert.equal(score.comment,undefined);assert.equal(score.uploadedReplay,undefined)
+
+assert.deepEqual(await profile(env,new URL('https://test/api/profile/123/live-card'),'123',false),{avatar:null,art:null})
+items['profile.json'].customAvatar=true
+items['profile.json'].resultArt=1234
+assert.deepEqual(await profile(env,new URL('https://test/api/profile/123/live-card'),'123',false),{avatar:'/api/profile/123/avatar',art:'/api/profile/123/result-art?v=1234'})
+items['scores/test.json'].chart='not-in-catalog'
+assert.equal((await get(true)).scores.length,0)

@@ -20,6 +20,7 @@ import {
     getCustomLevels,
     getPlaylists,
     refreshDailyAssets,
+    recentRankedEntries,
     getCurrentEdition,
     getLiveEdition,
     type SheetChart,
@@ -1319,7 +1320,7 @@ async function effectiveWebsiteUser(req:Request,env:WorkerEnv){
     if(!sub||sub.kind!=='admin-sub'||sub.actor!==actor.handle)return actor
     return (await readUserDirectory(env)).users.find(u=>u.handle===sub.handle)||actor
 }
-type PersonalAccount = {customAvatar?:boolean;displayName?:string;discordAvatar?:string;settings?:Record<string,unknown>;favorites?:string[];songTiers?:Record<string,string>}
+type PersonalAccount = {resultArt?:number;customAvatar?:boolean;displayName?:string;discordAvatar?:string;settings?:Record<string,unknown>;favorites?:string[];songTiers?:Record<string,string>}
 async function readPersonalAccount(env:WorkerEnv,handle:string):Promise<PersonalAccount>{
     const object=await env.COMMUNITY_BUCKET?.get('personal/'+handle+'/profile.json')
     return object?await object.json<PersonalAccount>():{}
@@ -1379,6 +1380,15 @@ async function scorePage(env:WorkerEnv,url:URL,bucket:R2Bucket,prefix:string,pub
 async function publicProfile(env:WorkerEnv,url:URL,handle:string,scores:boolean){
     const bucket=env.COMMUNITY_BUCKET
     if(!bucket)return message(503,'Profile storage unavailable.')
+    if(url.pathname.endsWith('/live-card')){
+        const account=await readPersonalAccount(env,handle)
+        const base='/api/profile/'+handle
+        return json({avatar:account.customAvatar?base+'/avatar':account.discordAvatar||null,art:account.resultArt?base+'/result-art?v='+account.resultArt:null})
+    }
+    if(url.pathname.endsWith('/result-art')){
+        const object=await bucket.get('personal/'+handle+'/result-art.png')
+        return object?new Response(object.body,{headers:{'Content-Type':'image/png','Cache-Control':'private, max-age=300','X-Content-Type-Options':'nosniff'}}):message(404,'No result artwork.')
+    }
     if(url.pathname.endsWith('/avatar')){
         const account=await readPersonalAccount(env,handle)
         const object=account.customAvatar?await bucket.get('personal/'+handle+'/avatar.png'):null
@@ -1406,9 +1416,9 @@ async function publicProfile(env:WorkerEnv,url:URL,handle:string,scores:boolean)
     if(scores){
         const {page,valid}=await scorePage(env,url,bucket,'personal/'+handle+'/scores/',true)
         const best=new Map<string,Record<string,unknown>>()
-        for(const {chart,difficulty,title,pp,rating,level,noteCount,perfect,great,good,bad,miss,combo,id,playedAt,source,replayUrl,hasUploadedReplay} of valid){
+        for(const {chart,difficulty,title,pp,rating,level,noteCount,perfect,great,good,bad,miss,combo,id,playedAt,source,grade,replayUrl,hasUploadedReplay} of valid){
             const key=JSON.stringify([chart,difficulty])
-            if(Number(pp)>Number(best.get(key)?.pp??-1))best.set(key,{chart,difficulty,title,pp,rating,level,noteCount,perfect,great,good,bad,miss,combo,id,playedAt,source,replayUrl,hasUploadedReplay,publicHandle:handle})
+            if(Number(pp)>Number(best.get(key)?.pp??-1))best.set(key,{chart,difficulty,title,pp,rating,level,noteCount,perfect,great,good,bad,miss,combo,id,playedAt,source,grade,replayUrl,hasUploadedReplay,publicHandle:handle})
         }
         return json({scores:[...best.values()],cursor:page.truncated?page.cursor:null})
     }
@@ -1426,7 +1436,7 @@ async function publicProfile(env:WorkerEnv,url:URL,handle:string,scores:boolean)
 }
 
 async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:URL):Promise<Response|null>{
-    if(path!=='/api/user/account'&&path!=='/api/user/avatar'&&path!=='/api/user/scores'&&path!=='/api/user/sorter'&&path!=='/api/user/rating-comparison')return null
+    if(path!=='/api/user/account'&&path!=='/api/user/avatar'&&path!=='/api/user/result-art'&&path!=='/api/user/scores'&&path!=='/api/user/sorter'&&path!=='/api/user/rating-comparison')return null
     const user=await effectiveWebsiteUser(req,env)
     if(!user)return message(401,'Not authenticated.')
     if(!env.COMMUNITY_BUCKET)return message(503,'Personal storage unavailable.')
@@ -1647,6 +1657,33 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
         return json({scores:valid,cursor:page.truncated?page.cursor:null})
     }
     const account=await readPersonalAccount(env,user.handle)
+    if(path==='/api/user/result-art'){
+        if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
+        const key='personal/'+user.handle+'/result-art.png'
+        if(req.method==='DELETE'){
+            await env.COMMUNITY_BUCKET.delete(key)
+            delete account.resultArt
+        }else if(req.method==='PUT'){
+            const limit=2200000
+            if(!req.body||Number(req.headers.get('Content-Length')||0)>limit)return message(413,'Artwork too large.')
+            const reader=req.body.getReader(),bytes=new Uint8Array(limit)
+            let size=0
+            try{
+                while(true){
+                    const {value,done}=await reader.read()
+                    if(done)break
+                    if(size+value.length>limit)return message(413,'Artwork too large.')
+                    bytes.set(value,size);size+=value.length
+                }
+            }finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
+            const view=new DataView(bytes.buffer)
+            if(size<33||view.getUint32(0)!==0x89504e47||view.getUint32(4)!==0x0d0a1a0a||view.getUint32(12)!==0x49484452||view.getUint32(16)!==960||view.getUint32(20)!==540)return message(400,'Expected a 960 × 540 PNG.')
+            await env.COMMUNITY_BUCKET.put(key,bytes.subarray(0,size),{httpMetadata:{contentType:'image/png'}})
+            account.resultArt=Date.now()
+        }else return message(405,'Method not allowed.')
+        await env.COMMUNITY_BUCKET.put('personal/'+user.handle+'/profile.json',JSON.stringify(account))
+        return json({resultArt:account.resultArt||null})
+    }
     if(path==='/api/user/avatar'){
         const key='personal/'+user.handle+'/avatar.png'
         if(req.method==='GET'){
@@ -1800,7 +1837,7 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
 async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         const url = new URL(req.url)
         const path = url.pathname.replace(/\/+$/, '') || '/'
-        const profile=path.match(/^\/api\/profile\/([0-9]{1,24})(\/(?:scores|avatar))?$/)
+        const profile=path.match(/^\/api\/profile\/([0-9]{1,24})(\/(?:scores|avatar|live-card|result-art))?$/)
         if(profile&&req.method==='GET')return publicProfile(env,url,profile[1],Boolean(profile[2]))
         const personalAccount=await personalAccountRoute(req,env,path,url)
         if(personalAccount)return personalAccount
@@ -1818,6 +1855,14 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(asset.pathname.endsWith('.js'))headers.set('Content-Type','text/javascript; charset=utf-8')
             headers.set('X-Content-Type-Options','nosniff')
             return new Response(response.body,{status:response.status,headers})
+        }
+        if(path==='/api/ranked/additions'&&req.method==='GET'){
+            const cache=caches.default,key=new Request(url.origin+path)
+            const cached=await cache.match(key)
+            if(cached)return cached
+            const response=Response.json(await recentRankedEntries(env),{headers:{'Cache-Control':'public, max-age=300'}})
+            await cache.put(key,response.clone()).catch(()=>{})
+            return response
         }
         if (path === '/api/songs' && req.method === 'GET') {
             const released=await releasedScoreCharts(env,url.searchParams.get('kind')==='custom')

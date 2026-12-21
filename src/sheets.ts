@@ -7,7 +7,7 @@ const METADATA_TAB = 'METADATA_RAW'
 const R2_LEVEL_LIST_KEY = 'server/level-list/index.json'
 const R2_PLAYLISTS_KEY = 'server/playlists/index.json'
 const R2_CONSTANTS_KEY = 'server/constants/index-v2.json'
-const R2_METADATA_ROWS_KEY = 'ranked-match/metadata-raw-v6.json'
+const R2_METADATA_ROWS_KEY = 'ranked-match/metadata-raw-v7.json'
 const REFRESH_CACHE_MS = 2 * 60 * 60 * 1000
 const rankedTierKey = (tier: RankedTier) =>
     `ranked-match/${tier.toUpperCase()}/pool.json`
@@ -385,6 +385,33 @@ async function writeBucketJson<T>(
     })
 }
 
+export const XX_JUDGMENT_TAB='judgment_XX!'
+
+// Match by song ID. Sheet order is independent of METADATA_RAW.
+export function fillMissingJudgments(headers:string[],rows:string[][],extra:string[][]){
+    const labels=extra[0]?.map(x=>x.trim())||[]
+    const id=labels.indexOf('id'),target=headers.findIndex(x=>x.trim()==='id')
+    if(id<0||target<0)return
+    const byId=new Map<string,string[]>()
+    for(const row of extra.slice(1)){
+        const key=row[id]?.trim()
+        if(key)byId.set(key,row)
+    }
+    for(const d of ['hr','ex','ms','ap'] as const){
+        const source=labels.indexOf(d+'Judgment_XX!')
+        if(source<0)continue
+        const native=headers.findIndex(x=>x.trim()===d+'Judgment')
+        let english=headers.findIndex(x=>x.trim()===d+'Judgment_en')
+        if(english<0)english=headers.push(d+'Judgment_en')-1
+        for(const row of rows){
+            const value=byId.get(row[target]?.trim()||'')?.[source]?.trim()
+            if(!value||value==='-'||judgmentConstant(30,value,d,false)===null)continue
+            if([native,english].some(i=>i>=0&&!/^(?:-|N\/A|#N\/A)?$/i.test(row[i]?.trim()||'')))continue
+            row[english]=value
+        }
+    }
+}
+
 function projectMetadataRows(rows: string[][]): string[][] {
     const headerIndex = rows.findIndex(row =>
         row.some(cell => rankingCompactHeader(cell) === 'id') &&
@@ -457,9 +484,13 @@ async function getMetadataRows(
     }
 }
 
-    const rows = projectMetadataRows(
-        await fetchSheet(CUSTOM_SHEET_ID, METADATA_TAB),
-    )
+    const [main,extra]=await Promise.all([
+        fetchSheet(CUSTOM_SHEET_ID,METADATA_TAB),
+        fetchSheet(CUSTOM_SHEET_ID,XX_JUDGMENT_TAB).catch(()=>[]),
+    ])
+    const header=main.findIndex(row=>row.some(cell=>rankingCompactHeader(cell)==='displaytitle'))
+    if(header>=0)fillMissingJudgments(main[header],main.slice(header+1),extra)
+    const rows=projectMetadataRows(main)
 
     if (env) {
         await writeBucketJson(env, R2_METADATA_ROWS_KEY, rows)
@@ -1375,6 +1406,49 @@ export type RefreshTask =
     | { type: 'custom' }
     | { type: 'official'; tier: RankedTier }
 
+type RankedAddition={id:string;difficulty:string;custom:boolean;at:number}
+const additionsKey=(scope:string)=>'ranked-match/changes/'+scope+'.json'
+const rankedIdentity=(c:SheetChart)=>JSON.stringify([c.id,c.difficulty])
+export function poolAdditions(previous:SheetChart[],current:SheetChart[],custom:boolean,at:number){
+    const known=new Set(previous.map(rankedIdentity))
+    const result:RankedAddition[]=[]
+    for(const c of current){
+        const key=rankedIdentity(c)
+        if(known.has(key)||!c.difficulty)continue
+        if(custom&&!Object.values(RANKED_TIERS).some(t=>inRange(Number(c.playLevel),c.difficulty==='APPEND'?t.append:t.main)))continue
+        known.add(key)
+        result.push({id:custom?c.id:c.id.replace(/-(hr|ex|ms|ap)$/,''),difficulty:c.difficulty,custom,at})
+    }
+    return result
+}
+
+async function newRankedEntries(env:Env,scope:RankedTier|'custom',current:SheetChart[]){
+    const custom=scope==='custom'
+    const old=await readBucketJson<SheetChart[]>(env,custom?R2_RANKED_CUSTOM_KEY:rankedTierKey(scope),Infinity)
+    if(!old?.length||!current.length)return []
+    if(!poolAdditions(old,current,custom,0).length)return []
+    if(custom)return poolAdditions(old,current,true,Date.now())
+    const rest=await Promise.all((Object.keys(RANKED_TIERS) as RankedTier[]).filter(t=>t!==scope).map(t=>readBucketJson<SheetChart[]>(env,rankedTierKey(t),Infinity)))
+    if(rest.some(rows=>!rows?.length))return []
+    return poolAdditions(old.concat(...rest.map(rows=>rows||[])),current,false,Date.now())
+}
+async function rememberRankedEntries(env:Env,scope:string,entries:RankedAddition[]){
+    if(!entries.length)return
+    const key=additionsKey(scope)
+    const previous=await readBucketJson<RankedAddition[]>(env,key,Infinity)||[]
+    await writeBucketJson(env,key,entries.concat(previous).slice(0,60))
+}
+export async function recentRankedEntries(env:Env){
+    const feeds=await Promise.all([...Object.keys(RANKED_TIERS),'custom'].map(scope=>readBucketJson<RankedAddition[]>(env,additionsKey(scope),Infinity)))
+    const seen=new Set<string>()
+    return feeds.flatMap(rows=>rows||[]).sort((a,b)=>b.at-a.at).filter(entry=>{
+        const key=JSON.stringify([entry.custom,entry.id,entry.difficulty])
+        if(seen.has(key))return false
+        seen.add(key)
+        return true
+    }).slice(0,60)
+}
+
 export async function refreshDailyAssets(
     env: Env,
     task: RefreshTask,
@@ -1421,7 +1495,9 @@ export async function refreshDailyAssets(
 
             const jacketById = await getCustomJacketMap(env, true)
             const allCustomRanked = buildAllCustomRanked(rows, jacketById)
+            const additions=await newRankedEntries(env,'custom',allCustomRanked)
             await writeBucketJson(env, R2_RANKED_CUSTOM_KEY, allCustomRanked)
+            await rememberRankedEntries(env,'custom',additions).catch(console.warn)
             summary.rankedCustom = allCustomRanked.length
         } catch (error) {
             const msg = error instanceof Error ? error.message : String(error)
@@ -1440,12 +1516,14 @@ export async function refreshDailyAssets(
         task.tier,
     )
 
+        const additions=await newRankedEntries(env,task.tier,charts)
         await writeBucketJson(
             env,
             rankedTierKey(task.tier),
             charts,
         )
 
+        await rememberRankedEntries(env,task.tier,additions).catch(console.warn)
         summary.rankedTiers[task.tier] = charts.length
     } catch (error) {
         const msg = error instanceof Error ? error.message : String(error)

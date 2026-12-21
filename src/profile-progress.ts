@@ -1,0 +1,150 @@
+export const progressScript=String.raw`
+function chartProgress(records,index,kind){
+ const byChart=new Map(),groups=new Map(),bests=new Map()
+ for(const [key,item] of index.ids){
+  if(item.kind!==kind||String(item.song.id).startsWith('tba-'))continue
+  for(const [d,diff] of Object.entries(personalScoreModes)){
+   const level=Number(item.song[d+'PlayLevel'])
+   if(!(level>0))continue
+   const plus=/^(1|true|yes)$/i.test(item.song[d+'IsPlus']),number=level+(plus?.5:0)
+   const group=diff+':'+number
+   if(!groups.has(group))groups.set(group,{diff,number,label:level+(plus?'+':''),charts:[]})
+   const chart={item,d,diff,played:false,clear:false,fc:null,ap:null}
+   byChart.set(key+':'+diff,chart)
+   groups.get(group).charts.push(chart)
+  }
+ }
+ for(const score of records){
+  const info=personalScoreIdentity(score,index),chart=byChart.get(info.key)
+  if(!chart||Number(score.speed??1)!==1)continue
+  chart.played=true
+  const grade=personalScoreGrade(score)[0]
+  if(grade==='AP'||grade==='FC'||grade==='CLEAR')chart.clear=true
+  for(const type of ['fc','ap']){
+   if(grade!=='AP'&&(type==='ap'||grade!=='FC'))continue
+   if(!chart[type]||Number(score.pp)>Number(chart[type].pp))chart[type]=score
+  }
+ }
+ for(const chart of byChart.values()){
+  for(const type of ['fc','ap']){
+   const score=chart[type]
+   if(!score)continue
+   const base=Number(chart.item.song[chart.d+'Ranked']||score.rating)
+   if(!(base>0))continue
+   const constant=chart.d==='ap'?base*Math.pow(1+((39-base)/13)**2,1/13.06):base
+   for(const scope of ['All',chart.diff]){
+    const key=scope+type,old=bests.get(key)
+    if(!old||constant>old.constant)bests.set(key,{constant,scores:[score]})
+    else if(constant===old.constant)old.scores.push(score)
+   }
+  }
+ }
+ return {groups:[...groups.values()].sort((a,b)=>b.number-a.number),bests}
+}
+function showChartProgress(root,records,index,readOnly,initial='official'){
+ const source=make('select'),difficulty=make('select'),panel=make('div','xx-progress'),content=make('div')
+ source.setAttribute('aria-label','Song catalogue')
+ for(const k of ['official','custom'])source.add(new Option(k==='official'?'Official':'Custom',k))
+ source.value=initial
+ difficulty.setAttribute('aria-label','Completion difficulty')
+ const title=make('div','xx-progress-line')
+ title.append(make('h3','','Chart progress'),source)
+ panel.append(title,content)
+ root.replaceChildren(panel)
+ function paint(){
+  const {groups,bests}=chartProgress(records,index,source.value)
+  content.replaceChildren()
+  if(!groups.length){content.append(make('p','muted','No charts available.'));return}
+  const modes=['APPEND','MASTER','EXPERT','HARD','NORMAL','EASY'].filter(d=>groups.some(g=>g.diff===d))
+  const previous=difficulty.value
+  difficulty.replaceChildren(...modes.map(d=>new Option(d,d)))
+  if(modes.includes(previous||'MASTER'))difficulty.value=previous||'MASTER'
+  const table=make('div','xx-records'),details=make('div','xx-record-detail')
+  for(const scope of ['All',...modes]){
+   if(!bests.has(scope+'fc')&&!bests.has(scope+'ap'))continue
+   table.append(make('strong','',scope))
+   for(const type of ['fc','ap']){
+    const entry=bests.get(scope+type)
+    if(!entry){table.append(make('span','muted','–'));continue}
+    const button=make('button','',type.toUpperCase()+' '+entry.constant.toFixed(entry.scores[0].difficulty==='APPEND'?2:1)+(entry.scores.length>1?' ×'+entry.scores.length:''))
+    button.type='button';button.dataset.grade=type
+    button.onclick=()=>{
+     const open=button.getAttribute('aria-expanded')==='true'
+     for(const row of table.querySelectorAll('button'))row.setAttribute('aria-expanded','false')
+     details.replaceChildren()
+     if(open)return
+     button.setAttribute('aria-expanded','true')
+     details.append(make('strong','',scope+' · Best '+type.toUpperCase()))
+     for(const score of entry.scores)details.append(personalScoreRow(score,null,index,readOnly))
+    }
+    table.append(button)
+   }
+  }
+  if(table.childElementCount)content.append(make('h4','','Best constants'),table,details)
+  const bar=make('div','xx-progress-line'),levels=make('div')
+  bar.append(make('h4','','Completion'),difficulty)
+  content.append(bar,levels)
+  function draw(){
+   const selected=groups.filter(g=>g.diff===difficulty.value)
+   levels.replaceChildren()
+   const more=make('details','xx-level-breakdown')
+   more.append(make('summary','','View all '+selected.length+' levels'))
+   for(const group of [{label:'All',charts:selected.flatMap(g=>g.charts)},...selected]){
+    const wrap=make('details','xx-level'),line=make('summary'),n=group.charts.length
+    line.append(make('strong','',group.label),make('span','',n+' charts'))
+    for(const [field,label] of [['played','Played'],['clear','Clear'],['fc','FC'],['ap','AP']]){
+     const value=group.charts.filter(c=>c[field]).length
+     const cell=make('span','',label+' '+value+'/'+n),meter=make('progress')
+     meter.max=n;meter.value=value;meter.setAttribute('aria-label',label+' '+Math.round(100*value/n)+'%')
+     cell.dataset.grade=field;cell.append(meter);if(group.label==='All')cell.append(make('small','',Math.round(1000*value/n)/10+'%'));line.append(cell)
+    }
+    wrap.append(line)
+    wrap.ontoggle=()=>{
+     if(!wrap.open||wrap.childElementCount>1)return
+     const filter=make('select'),list=make('div','xx-goals')
+     filter.setAttribute('aria-label','Remaining charts')
+     for(const [key,label] of [['fc','Missing FC'],['ap','Missing AP'],['clear','Missing clear'],['played','Unplayed']])filter.add(new Option(label,key))
+     function remaining(){
+      list.replaceChildren()
+      for(const chart of group.charts.filter(c=>!c[filter.value])){
+       const s=chart.item.song,a=make('a','',s.displayTitle||s.id)
+       a.href='#songs/'+source.value+'/'+encodeURIComponent(s.id)+'?difficulty='+chart.d
+       a.onclick=e=>{if(e.metaKey||e.ctrlKey)return;e.preventDefault();history.pushState({},'','/'+a.getAttribute('href'));window.dispatchEvent(new PopStateEvent('popstate'))}
+       list.append(a)
+      }
+      if(!list.childElementCount)list.append(make('span','muted','Complete'))
+     }
+     filter.onchange=remaining;wrap.append(filter,list);remaining()
+    }
+    if(group.label==='All'||root.id==='dataCompletion')levels.append(wrap);else more.append(wrap)
+   }
+   if(root.id!=='dataCompletion')levels.append(more)
+  }
+  difficulty.onchange=draw;draw()
+ }
+ source.onchange=paint;paint()
+}
+`
+export const progressStyle=`
+.xx-progress{margin:12px 0;padding:12px;background:var(--surface2);border-radius:14px;text-align:left;min-width:0}
+.xx-progress h3,.xx-progress h4{margin:9px 0}
+.xx-progress .xx-progress-line{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.xx-progress select{width:auto;max-width:60%;padding:7px 10px;font-size:12px}
+.xx-records{display:grid;grid-template-columns:1fr 1.2fr 1.2fr;gap:5px;align-items:center;font-size:12px}
+.xx-records button{padding:7px 2px;min-height:36px;border:0;border-radius:8px;font:800 12px var(--display);color:#322340;background:#f7badb}
+.xx-records button[data-grade=ap]{background:linear-gradient(115deg,#aedfff,#cfc3ff,#ffe7a7)}
+.xx-records button[aria-expanded=true]{outline:2px solid var(--accent)}
+.xx-record-detail:not(:empty){display:grid;gap:6px;margin:12px 0}
+.xx-level{border-top:1px solid var(--line);padding:9px 0}
+.xx-level summary{cursor:pointer;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px 4px;font-size:clamp(10px,2.7vw,12px);font-variant-numeric:tabular-nums}
+.xx-level summary strong,.xx-level summary>span:first-of-type{grid-column:span 2;font-size:13px}
+.xx-level summary strong:before{content:'▸ ';color:var(--accent)}
+.xx-level[open] summary strong:before{content:'▾ '}
+.xx-level-breakdown>summary{cursor:pointer;color:var(--accent);font-weight:800;font-size:13px;padding:8px 0}
+.xx-level summary small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
+.xx-level progress{display:block;width:100%;height:7px;accent-color:var(--accent)}
+.xx-level [data-grade=fc] progress{accent-color:#e168a2}
+.xx-level [data-grade=ap] progress{accent-color:#9974dc}
+.xx-goals{display:grid;max-height:220px;overflow:auto}
+.xx-goals a{padding:9px 0;color:inherit;font-weight:700;font-size:13px}
+`
