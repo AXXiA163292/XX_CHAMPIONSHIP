@@ -178,9 +178,10 @@ function sceneCut(ctx,s,accent){
  g.addColorStop(.55,'#fff');g.addColorStop(1,'#ffffff00')
  ctx.fillStyle=g;ctx.fillRect(x-140,0,280,720)
 }
-function championshipSky(ctx){
+function championshipSky(ctx,base,accent){
+ const tint=(hex,white)=>{const n=parseInt(hex.slice(1),16);return 'rgb('+[16,8,0].map(shift=>Math.round(((n>>shift)&255)*(1-white)+255*white)).join(',')+')'}
  const g=ctx.createLinearGradient(0,0,1280,720)
- g.addColorStop(0,'#ccdafa');g.addColorStop(.6,'#eeeafa');g.addColorStop(1,'#cadde7')
+ g.addColorStop(0,tint(accent,.24));g.addColorStop(.6,tint(accent,.76));g.addColorStop(1,tint(base,.79))
  ctx.fillStyle=g;ctx.fillRect(0,0,1280,720)
 }
 function editionName(s){
@@ -325,7 +326,7 @@ function renderProgramFrame(){
   livePortrait.session=state.session
   for(const handle of s.handles.slice(0,6))livePortrait(handle,s.scene==='round-wait'||s.scene==='results')
  }
- if(['gameplay','results','round-wait'].includes(s.scene)){championshipSky(ctx);liveHeader(ctx,s,base,accent)}
+ if(['gameplay','results','round-wait'].includes(s.scene)){championshipSky(ctx,base,accent);liveHeader(ctx,s,base,accent)}
  if(s.scene==='gameplay'){
   const slots=[...s.slots,...s.handles.filter(h=>!s.replayExcluded?.includes(h)&&!s.sources.some(x=>x.handle===h)).map(h=>'pending:'+h)].slice(0,6)
   {
@@ -358,7 +359,7 @@ function renderProgramFrame(){
  }else if(s.scene==='new-music'){
   const elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now()));
   if(elapsed>=15000){
-   championshipSky(ctx);liveHeader(ctx,s,base,accent)
+   championshipSky(ctx,base,accent);liveHeader(ctx,s,base,accent)
    drawLineup(ctx,s,base,accent)
    surface(ctx,160,579,960,88,base,22)
    imageCard(ctx,programJacket,172,587,72,72,12)
