@@ -99,7 +99,7 @@ function mountArtworkGallery(section){
  if(artworkGalleryKey===key&&artworkGalleryPanel){section.append(artworkGalleryPanel);return}
  artworkGalleryKey=key
  const panel=node('div','');artworkGalleryPanel=panel;section.append(panel)
- panel.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px'
+ panel.style.cssText='display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px'
  panel.append(node('p','Loading edition artwork…'))
  fetch('/api/live/state?id='+encodeURIComponent(key)+'&artwork=1',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Artwork unavailable');return r.json()}).then(async data=>{
   panel.replaceChildren()
@@ -108,8 +108,8 @@ function mountArtworkGallery(section){
    const tile=node('div','');tile.style.cssText='min-width:0;text-align:left'
    const image=document.createElement('canvas');image.width=1920;image.height=1080;image.style.cssText='width:100%;aspect-ratio:16/9;border-radius:8px;cursor:pointer;display:block'
    image.tabIndex=0;image.setAttribute('role','button');image.setAttribute('aria-label','Copy '+entry.label+' artwork')
-   const caption=node('p',entry.label+' · '+entry.chart.title);tile.append(image,caption);panel.append(tile)
-   const ready=(async()=>{const jacket=new Image();jacket.crossOrigin='anonymous';jacket.src=entry.chart.jacketUrl;await Promise.all([jacket.decode(),document.fonts.ready]);const ctx=image.getContext('2d');ctx.scale(1.5,1.5);jacketBackdrop(ctx,jacket,1280,720,'#252440');musicReveal(ctx,2000,entry.chart,jacket,true)})()
+   const caption=node('p',entry.label+' · '+entry.chart.title);caption.style.cssText='font-size:11px;overflow-wrap:anywhere;margin:4px 0';tile.append(image,caption);panel.append(tile)
+   const ready=(async()=>{const jacket=new Image();jacket.crossOrigin='anonymous';jacket.src='/api/live/state?id='+encodeURIComponent(key)+'&artworkJacket='+encodeURIComponent(entry.index);await Promise.all([jacket.decode(),document.fonts.ready]);const ctx=image.getContext('2d');ctx.scale(1.5,1.5);jacketBackdrop(ctx,jacket,1280,720,'#252440');musicReveal(ctx,2000,entry.chart,jacket,true)})()
    ready.catch(()=>{caption.textContent=entry.label+' · Artwork unavailable'})
    image.onclick=async()=>{try{const png=ready.then(()=>new Promise((resolve,reject)=>image.toBlob(blob=>blob?resolve(blob):reject(Error('PNG failed')),'image/png')));await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);caption.textContent='Image copied';setTimeout(()=>caption.textContent=entry.label+' · '+entry.chart.title,1800)}catch{caption.textContent='Unable to copy image'}}
    image.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();image.click()}}
