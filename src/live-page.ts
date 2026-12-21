@@ -325,7 +325,7 @@ document.addEventListener('visibilitychange',()=>{if(!studio&&remoteVideo.srcObj
 function showBranches(p,s){
  const handles=branchRoster(s),menu=node('div',''),list=node('div','')
  menu.className='branch-menu';list.className='branch-list'
- menu.setAttribute('role','group');menu.setAttribute('aria-label','Choose Live view')
+ menu.setAttribute('role','group');menu.setAttribute('aria-label','Choose a stage')
  function choose(choice){
   branchChoice=choice;branchMenu=false;choosingUser=false;viewerStarted=true
   displayedGrid=null;rotationKey='';gameFrame=null;gridCut=null;shownPlan=null
@@ -357,17 +357,17 @@ function showBranches(p,s){
   for(const h of handles)card(list,'',[h],()=>choose({user:h}))
   menu.append(list)
  }else{
-  const main=card(menu,'Main',[],()=>choose(null));main.className='primary'
+  const main=card(menu,'Main Stage',[],()=>choose(null));main.className='primary'
   main.append(node('small','Rotating players'))
-  branchGroups(handles).forEach((group,i)=>card(list,'Branch '+String.fromCharCode(65+i),group,()=>choose({index:i})))
+  branchGroups(handles).forEach((group,i)=>card(list,'Stage '+(i+1),group,()=>choose({index:i})))
   menu.append(list)
-  card(menu,'User',[],()=>{choosingUser=true;render(state.session)})
+  card(menu,'Focus Stage',[],()=>{choosingUser=true;render(state.session)})
  }
  p.append(menu)
 }
 function render(s){program.replaceChildren();const p=node('section','');p.className='live-program';p.setAttribute('aria-label','What spectators see');p.style.position='relative';p.append(programCanvas);syncSourceHosts(rotatingSession(s));program.append(p);{const viewerActions=node('div','');viewerActions.className='viewer-actions';const full=node('button','⛶');full.setAttribute('aria-label','Fullscreen');full.onclick=toggleLiveFullscreen;const pip=node('button','▣');pip.setAttribute('aria-label','Picture-in-picture');pip.onclick=()=>enterLivePip().catch(e=>status.textContent=e.message);viewerActions.style.cssText='position:absolute;right:10px;bottom:10px;z-index:3;display:flex;gap:6px';if(!studio)viewerActions.append(pip);viewerActions.append(full);p.append(viewerActions);if(!studio&&branchRoster(s).length>6){
  if(!viewerStarted||branchMenu)showBranches(p,s)
- else{const change=node('button','Views');change.onclick=()=>{branchMenu=true;render(state.session)};viewerActions.prepend(change)}
+ else{const change=node('button','Stages');change.onclick=()=>{branchMenu=true;render(state.session)};viewerActions.prepend(change)}
 }else if(!studio&&!viewerStarted){const join=node('button','▶ LIVE');join.setAttribute('aria-label','Start live with sound');join.style.cssText='position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;font-size:24px;padding:18px 30px;background:#b92345;color:white;border-radius:12px';join.onclick=()=>{viewerStarted=true;soundEnabled=true;unlockPreview();introBlocked=false;for(const e of livePlayers.values())e.player?.audio?.context?.resume().catch(()=>{});join.remove();syncStudioPlayers();updateProgramAudio();};p.append(join);}if(!studio)return;}const controls=node('section','');controls.className='live-controls';function card(title,full=false){const section=node('section','');section.className='live-control-card'+(full?' live-full':'');section.append(node('h3',title));controls.append(section);return section}const scenes=card('Round control',true),sources=card('Replays',true),broadcast=card('Recording & spectators',true);
 
 function details(parent,label,key){const d=node('details','');d.className='live-details';d.open=openDetails.has(key);d.append(node('summary',label));d.ontoggle=()=>{if(d.open)openDetails.add(key);else openDetails.delete(key)};parent.append(d);return d}
