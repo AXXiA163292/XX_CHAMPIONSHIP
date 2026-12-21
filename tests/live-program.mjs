@@ -17,10 +17,10 @@ state=await changeBroadcast(storage,host,state.revision,{type:'next-round',next:
 assert.deepEqual(state.session.slots,[])
 assert.equal(state.priorPoints['1'],100)
 const html=livePage(true),viewer=livePage(false)
-for(const text of ['programCanvas.captureStream(30)','Record ','archiveChunk','XXNativeArchive.begin','updateLocalIntro','Enable sound','syncSourceHosts(s)'])assert.ok(html.includes(text),text)
-for(const text of ['RTCPeerConnection','Start broadcast','Waiting for the director to start the broadcast','XXNativeCapture'])assert.ok(!html.includes(text),text)
-assert.ok(viewer.includes('p.append(programCanvas);syncSourceHosts(s)'))
-console.log('Replay-only viewing, private access, round continuity, synchronized preview audio and local recording passed')
+for(const text of ['programCanvas.captureStream(60)','Record ','archiveChunk','XXNativeArchive.begin','updateLocalIntro','Enable sound','syncSourceHosts(s)'])assert.ok(html.includes(text),text)
+for(const text of ['getDisplayMedia','Start broadcast','Waiting for the director to start the broadcast','XXNativeCapture'])assert.ok(!html.includes(text),text)
+assert.ok(viewer.includes('p.append(studio?programCanvas:remoteVideo);if(studio)syncSourceHosts(s)'))
+console.log('Studio replay streaming, private access, round continuity, synchronized preview audio and local recording passed')
 
 // A deadline is allowed to start playback without holding the entire show.
 const incomplete=initialBroadcast({...session,public:true,scene:'new-music'},180000,0)
@@ -41,7 +41,7 @@ assert.ok(html.includes('data-show-delay'));assert.ok(html.includes('Replay not 
 // keeps its clock running rather than creating a second audio element.
 const {liveProgramOutputScript}=await import('../src/live-program-output.ts')
 const {runInNewContext}=await import('node:vm')
-const clip=liveProgramOutputScript.slice(liveProgramOutputScript.indexOf('let soundEnabled=studio'),liveProgramOutputScript.indexOf('function updateProgramAudio()'))
+const clip=liveProgramOutputScript.slice(liveProgramOutputScript.indexOf('let soundEnabled='),liveProgramOutputScript.indexOf('function updateProgramAudio()'))
 let created=0,plays=0,seeks=0,pauses=0
 class Audio{
  constructor(){created++;this.readyState=1;this.duration=2;this.paused=true;this.time=0}
