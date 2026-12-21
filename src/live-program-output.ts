@@ -145,7 +145,7 @@ function playCue(key,kind){
 }
 let cutKey='',cutStart=0,previousFrame=null
 function beginScene(s){
- const key=id.value+'/'+s.scene+'/'+state.sceneStartedAt
+ const key=id.value+'/'+s.scene+'/'+state.sceneStartedAt+(s.scene==='new-music'&&introPosition()>=15?'/round-status':'')
  if(key===cutKey)return
  previousFrame=null
  if(cutKey&&!calmMotion?.matches){
@@ -355,6 +355,7 @@ function renderProgramFrame(){
    surface(ctx,160,579,960,88,base,22)
    imageCard(ctx,programJacket,172,587,72,72,12)
    ptext(ctx,state.music?.title||'Selected song',266,623,29,'#fff','left',810,900)
+   sceneCut(ctx,s,accent)
    return
   }
   jacketBackdrop(ctx,programJacket,w,h,base);
