@@ -498,7 +498,9 @@ function tintJudgement(select){
   option.style.color=pair?.[1]||'CanvasText'
  }
 }
-function judgementOptions(){return judgementLabels.map(label=>[judgementKey(label),label])}
+function judgementDisplay(value,individual=false){const raw=String(value||'').trim(),base=raw.replace(/\s*\*+$/,'');return base+(base?(raw.endsWith('**')?(individual?'***':'**'):(individual||raw.endsWith('*')?'*':'')):'')}
+ function judgementFootnotes(parent){const note=make('div');note.style.cssText='font-size:11px;color:gray;margin-top:8px;line-height:1.5';note.append(make('div','','*Chart with strong individual differences'),make('div','','**Judgement from XX! server, not pjsekai.com'));parent.append(note)}
+ function judgementOptions(){return judgementLabels.map(label=>[judgementKey(label),label])}
 function judgementResultRank(value){const key=judgementKey(value);if(key==='unclear')return 0;const i=judgementLabels.findIndex(label=>judgementKey(label)===key);return i<0?judgementLabels.length:i+1}
 function matchesClearStatus(status,grade){
  if(!status)return true
@@ -929,7 +931,8 @@ function renderSong(parent,s,row,initial){
   chartIconLink(links,'Download SUS',val('ChartSus'),true)
   if(links.childElementCount)heading.append(links)
   body.append(heading)
-  facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',tier],['39S',custom?'':Number(String(val('Constant')||'').replace(',','.'))>0?Number(String(val('Constant')).replace(',','.')).toFixed(1):(['ez','nm'].includes(d)?'':'–')],['XX!',val('Ranked')&&(modified||base).toFixed(modified?2:1)]])
+  facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',judgementDisplay(tier,dataElements(s,d).some(e=>/individual differences?/i.test(e)))],['39S',custom?'':Number(String(val('Constant')||'').replace(',','.'))>0?Number(String(val('Constant')).replace(',','.')).toFixed(1):(['ez','nm'].includes(d)?'':'–')],['XX!',val('Ranked')&&(modified||base).toFixed(modified?2:1)]])
+  if(tier)judgementFootnotes(body)
   const elements=dataElements(s,d),tags=make('div','sb-element-tags');for(const element of new Set(elements))tags.append(btn(element,()=>openData(element),'sb-element-tag'))
   data(body,[['Charters',val('Charters')],['Published',val('PublishedAt')],['Likes',val('Likes')],['Elements',elements.length?tags:null],['Comments',custom&&val('Comments')],['Comments',val('Comments_en')||(!custom&&val('Comments'))],['History',val('History_en')||val('History')]])
   const best=make('section','song-personal-best');best.hidden=true;body.append(best);window.xxRefreshSongPersonalBest=()=>{if(best.isConnected)window.xxRenderPersonalBest?.(best,s,kind,d)};window.xxRefreshSongPersonalBest()
@@ -1120,13 +1123,13 @@ async function renderData(){
      if(key!==group){group=key;const heading=chip(make('h3','sb-data-heading',level(x.s,x.d)),x.d);grid=make('div','sb-data-grid');results.append(heading,grid)}
      const row=btn('',()=>{history.pushState({},'','#songs/'+x.kind+'/'+encodeURIComponent(x.s.id)+'?difficulty='+x.d);window.dispatchEvent(new PopStateEvent('popstate'))},'sb-data-card')
      const cover=make('img');cover.loading='lazy';cover.alt='';window.xxSongCover.set(cover,x.s,x.kind,unknown)
-     const copy=make('span','sb-data-copy'),individual=x.elements.some(e=>/individual differences?/i.test(e)),judgement=String(x.tier||'').replace(/\*$/,'')
+     const copy=make('span','sb-data-copy'),individual=x.elements.some(e=>/individual differences?/i.test(e)),judgement=judgementKey(x.tier)
      const palette=judgementPalette
      const tint=palette[judgement.toLowerCase()];if(tint){row.style.setProperty('--tier-bg',tint[0]);row.style.setProperty('--tier-ink',tint[1])}
-     if(judgement)copy.append(make('small','',judgement+(individual||String(x.tier).endsWith('*')?'*':'')))
+     if(judgement)copy.append(make('small','',judgementDisplay(x.tier,individual)))
      row.title=x.s.displayTitle;row.setAttribute('aria-label',x.s.displayTitle+' '+level(x.s,x.d));row.append(cover,copy);grid.append(row)
     }
-
+   if(list.length)judgementFootnotes(results)
   }
   drawPicker();choices();search.value=saved.search||'';minLevel.value=saved.min||'';maxLevel.value=saved.max||'';if(saved.tier!==undefined)tier.value=saved.tier;if(saved.element!==undefined)element.value=saved.element;minLevel.oninput=maxLevel.oninput=tier.onchange=element.onchange=paint;paint();dataRenderedReady=true
  }catch(error){if(token===dataVersion)results.textContent='Could not load chart data.'}
