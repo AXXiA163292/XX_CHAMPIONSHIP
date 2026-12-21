@@ -344,7 +344,7 @@ html[data-theme="dark"] .sb-data-heading{color:var(--dl)}
 #sbGameLayout.game.game-grid .sb-gallery-mark:is([data-grade=pass],[data-grade=clear]){--mark:#ffd941}
 #sbGameLayout.game.game-grid .sb-gallery-mark[data-grade=fail]{--mark:#192d60}
 #sbGameLayout.game.game-grid .sb-card[aria-pressed=true].game-playing .sb-game-bars{display:none}#sbGameLayout.game.game-grid .sb-card[aria-pressed=true].game-playing .sb-game-art .sb-jacket{opacity:1}
-#sbGameSelection{position:relative;box-sizing:border-box;width:100%;max-width:440px;justify-self:center;justify-content:safe center;gap:8px;padding:24px 14px 12px;border:6px solid #302e56;border-radius:34px;background:linear-gradient(150deg,#8889aa91,#343355ee 70%);box-shadow:inset 0 0 0 2px #ffffff38,0 0 0 2px #9998ce77,0 4px 12px #08082266}
+#sbGameSelection{position:relative;box-sizing:border-box;width:100%;max-width:440px;justify-self:center;justify-content:safe center;gap:8px;padding:24px 14px 12px;border:6px solid #302e56;border-radius:34px;background:linear-gradient(150deg,#656580,#363553 70%);box-shadow:inset 0 0 0 2px #ffffff38,0 0 0 2px #9998ce77,0 4px 12px #08082266}
 #sbGameSelection:before{content:"";position:absolute;top:0;left:34%;width:32%;height:12px;background:#302e56;border-radius:0 0 14px 14px}
 #sbGameSelection .sb-game-info{gap:7px}
 #sbGameSelection .sb-game-info>div{overflow:hidden}
@@ -392,7 +392,7 @@ html[data-theme="dark"] .sb-data-heading{color:var(--dl)}
 #sbGameUnits{flex:none;flex-direction:row;overflow-x:auto}
 #sbGameLayout.game .sb-game-results{flex:1;min-height:0;position:relative;z-index:0;margin-bottom:-32px;padding-bottom:38px}
 #sbGameLayout.game #sbGameSelection{z-index:1;isolation:isolate}
-#sbGameSelection{flex:none;align-self:center;width:100%;max-width:560px;max-height:46dvh;overflow:auto;border-radius:32px 32px 0 0;border-bottom:0;padding:24px 16px max(12px,env(safe-area-inset-bottom));gap:12px;justify-content:flex-start;background:linear-gradient(150deg,#8889aac9,#555474f5)}
+#sbGameSelection{flex:none;align-self:center;width:100%;max-width:560px;max-height:46dvh;overflow:auto;border-radius:32px 32px 0 0;border-bottom:0;padding:24px 16px max(12px,env(safe-area-inset-bottom));gap:12px;justify-content:flex-start;background:linear-gradient(150deg,#777894,#555474)}
 #sbGameSelection:before{height:13px;left:30%;width:40%}
 #sbGameSelection .sb-game-info{display:flex;align-items:flex-start;text-align:left;gap:12px;padding-right:24px}
 #sbGameSelection .sb-game-info .sb-jacket{width:clamp(62px,17vw,104px);flex:none;margin:0}
