@@ -109,7 +109,7 @@ function musicImageButton(readSong){
 export const liveProgramOutputScript=String.raw`
 const programCanvas=document.createElement('canvas');programCanvas.width=1280;programCanvas.height=720;programCanvas.style.cssText='width:100%;aspect-ratio:16/9;object-fit:contain;display:block;background:#111827;border-radius:8px';
 const programCtx=programCanvas.getContext('2d',{alpha:false});
-let programStream=null,programAudio=null,programMix=null,programMonitor=null,programRecorder=null,programRecordStarted=0,programQuality=720,programRecording=false,programFailure='',programJacketKey='',programJacket=null,programSong=null,programSongKey='';
+let programStream=null,programAudio=null,programMix=null,programMonitor=null,programRecorder=null,programRecordStarted=0,programQuality=720,programFps=30,programRecording=false,programFailure='',programJacketKey='',programJacket=null,programSong=null,programSongKey='';
 const programReplayInputs=new Map();
 ${musicImageScript}
 function programAsset(field){return '/api/live/state?id='+encodeURIComponent(id.value)+'&round='+encodeURIComponent(state.session.stage+':'+state.session.round)+'&music='+field}
@@ -330,8 +330,8 @@ function replayOverlay(ctx,source,x,y,w,h,accent){
  if(state.outroStartedAt!==undefined||elapsed>=revealAt){
   const revealElapsed=state.outroStartedAt!==undefined?1000+Math.max(0,now-state.outroStartedAt):Math.max(0,elapsed-revealAt)
   const result=(state.results||[]).find(r=>String(r.handle)===String(source.handle)),grade=replayResultGrade(result?.grade)
-  ctx.save();ctx.globalAlpha=Math.max(0,Math.min(1,(revealElapsed-(${LIVE_OUTRO_VISUAL_MS}-700))/700));ctx.fillStyle='#000';ctx.fillRect(x,y,w,h);ctx.restore()
-  if(grade&&revealElapsed<${LIVE_OUTRO_VISUAL_MS}){ctx.save();const fade=Math.max(0,Math.min(1,(${LIVE_OUTRO_VISUAL_MS}-revealElapsed)/700));ctx.globalAlpha=fade;replayTitleCard(ctx,x,y,w,h,grade.title,grade.color,grade.secondary,revealElapsed/${LIVE_OUTRO_VISUAL_MS});ctx.restore()}
+  ctx.save();ctx.globalAlpha=Math.max(0,Math.min(1,(revealElapsed-(${LIVE_OUTRO_VISUAL_MS}+1000-350))/350));ctx.fillStyle='#000';ctx.fillRect(x,y,w,h);ctx.restore()
+  if(grade&&revealElapsed<${LIVE_OUTRO_VISUAL_MS}+1000){ctx.save();const fade=Math.max(0,Math.min(1,(${LIVE_OUTRO_VISUAL_MS}+1000-revealElapsed)/350));ctx.globalAlpha=fade;replayTitleCard(ctx,x,y,w,h,grade.title,grade.color,grade.secondary,revealElapsed/(${LIVE_OUTRO_VISUAL_MS}+1000));ctx.restore()}
   return
  }
  if(t.positionMs>=0)return
@@ -340,7 +340,7 @@ function replayOverlay(ctx,source,x,y,w,h,accent){
  if(u<0||u>=1)return
  ctx.save();ctx.globalAlpha=calmMotion?.matches?1:Math.min(1,(1-u)*4)
  ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip()
- ctx.translate(x,y);jacketBackdrop(ctx,programJacket,w,h,'#35375b')
+ const stage=liveReplayCanvas(livePlayers.get(source.id));ctx.translate(x,y);if(stage?.width&&stage.height){ctx.save();ctx.filter='blur(8px)';ctx.drawImage(stage,-8,-8,w+16,h+16);ctx.restore()}else{ctx.fillStyle='#35375b';ctx.fillRect(0,0,w,h)}
  ctx.fillStyle='#3d4079a6';ctx.fillRect(0,0,w,h)
  const d=Math.min(w*.21,h*.38),left=w*.075,tx=left+d+w*.022
  const diff=String(state.music?.difficulty||'').toUpperCase(),slide=1-Math.pow(1-Math.min(1,Math.max(0,u)*2),3),offset=d*.11*slide
@@ -362,11 +362,11 @@ function renderProgramFrame(){
  if(cardShow!==id.value){cardImages.clear();cardShow=id.value}
  if(state.session!==livePortrait.session){
   livePortrait.session=state.session
-  for(const handle of s.handles.slice(0,6))livePortrait(handle,s.scene==='round-wait'||s.scene==='results')
+  for(const handle of s.handles.slice(0,9))livePortrait(handle,s.scene==='round-wait'||s.scene==='results')
  }
  if(resultScene){const g=ctx.createLinearGradient(0,0,w,h);g.addColorStop(0,'#686681');g.addColorStop(1,'#49465f');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);liveHeader(ctx,s,base,'#f1dce8')}else if(s.scene!=='new-music'){championshipSky(ctx,base,accent);liveHeader(ctx,s,base,accent)}
  if(s.scene==='gameplay'){
-  const slots=[...s.slots,...s.handles.filter(h=>!s.replayExcluded?.includes(h)&&!s.sources.some(x=>x.handle===h)).map(h=>'pending:'+h)].slice(0,6)
+  const slots=[...s.slots,...s.handles.filter(h=>!s.replayExcluded?.includes(h)&&!s.sources.some(x=>x.handle===h)).map(h=>'pending:'+h)].slice(0,9)
   {
    const cols=slots.length<=1?1:slots.length<=4?2:3,rows=Math.max(1,Math.ceil(slots.length/cols))
    const gap=10,label=36,cw=(1240-gap*(cols-1))/cols,ch=(576-gap*(rows-1))/rows
@@ -491,17 +491,17 @@ function updateProgramAudio(){
  if(key!==programSongKey){if(programSong){stopIntro(programSong);programSong.source.disconnect();programSong.gain.disconnect();programSong=null}programSongKey=key;if(url){const audio=new Audio();audio.preload='auto';audio.src=url;const source=programAudio.createMediaElementSource(audio),gain=programAudio.createGain();source.connect(gain);gain.connect(programMix);programSong={audio,source,gain,attempted:false,finished:false}}}
  if(programSong){const {audio,gain}=programSong;gain.gain.value=s.musicVolume*(s.scene==='new-music'?previewFade(audio):1);if(s.scene==='new-music'){const entry=programSong;playIntroOnce(entry,()=>{if(programSong===entry)introBlocked=true});return}const now=Date.now()+liveClockOffset,t=state.timeline,target=s.scene==='new-music'?Math.max(0,(now-(state.sceneStartedAt||now))/1000):Math.max(0,(t.positionMs+(t.playing?Math.max(0,now-t.anchorMs):0))/1000);const playing=s.scene==='new-music'||t.playing&&now>=t.anchorMs&&t.positionMs+Math.max(0,now-t.anchorMs)>=0;if(audio.readyState>=1&&target<audio.duration&&Math.abs(audio.currentTime-target)>.35)try{audio.currentTime=target}catch{}if(playing&&(!Number.isFinite(audio.duration)||target<audio.duration)){if(audio.paused)audio.play().catch(()=>{})}else audio.pause()}
 }
-function setupProgram(){if(programStream)return programStream;if(!programCanvas.captureStream||!window.AudioContext)throw Error('Recording requires canvas capture and Web Audio.');programAudio=new AudioContext();programMix=programAudio.createGain();programMonitor=programAudio.createGain();programMonitor.gain.value=soundEnabled?1:0;const destination=programAudio.createMediaStreamDestination();programMix.connect(destination);programMix.connect(programMonitor);programMonitor.connect(programAudio.destination);programCanvas.width=programQuality===1080?1920:1280;programCanvas.height=programQuality===1080?1080:720;renderProgramFrame();releaseLocalIntro();programStream=programCanvas.captureStream(30);for(const track of destination.stream.getAudioTracks())programStream.addTrack(track);programAudio.resume().catch(()=>{});return programStream}
+function setupProgram(){if(programStream)return programStream;if(!programCanvas.captureStream||!window.AudioContext)throw Error('Recording requires canvas capture and Web Audio.');programAudio=new AudioContext();programMix=programAudio.createGain();programMonitor=programAudio.createGain();programMonitor.gain.value=soundEnabled?1:0;const destination=programAudio.createMediaStreamDestination();programMix.connect(destination);programMix.connect(programMonitor);programMonitor.connect(programAudio.destination);programCanvas.width=programQuality===1080?1920:1280;programCanvas.height=programQuality===1080?1080:720;renderProgramFrame();releaseLocalIntro();programStream=programCanvas.captureStream(programFps);for(const track of destination.stream.getAudioTracks())programStream.addTrack(track);programAudio.resume().catch(()=>{});return programStream}
 function releaseProgram(){for(const key of programReplayInputs.keys())releaseReplayAudio(key);if(programSong){stopIntro(programSong);programSong.source.disconnect();programSong.gain.disconnect();programSong=null;programSongKey=''}programStream?.getTracks().forEach(t=>t.stop());programStream=null;programAudio?.close().catch(()=>{});programAudio=programMix=programMonitor=null}
 async function recordProgram(){
  if(programRecording){programRecorder?.stop();return}
  try{const stream=setupProgram();await programAudio.resume();if(!window.MediaRecorder)throw Error('Recording unsupported on this device.');const mime=['video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(x=>MediaRecorder.isTypeSupported(x));const rec=new MediaRecorder(stream,{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:programQuality===1080?10000000:5000000,audioBitsPerSecond:192000});programRecorder=rec;programRecording=true;programRecordStarted=Date.now();const name=[editionName(state.session),state.session.recordingOnly?'group-video':'edition-live',state.session.recordingOnly?state.session.group||'':'',programRecordStarted,'program'].join('-').replace(/[^a-zA-Z0-9_-]/g,'_')+(rec.mimeType.includes('mp4')?'.mp4':'.webm');let index=0,write=Promise.resolve();rec.ondataavailable=e=>{if(e.data.size){const blob=e.data,i=index++;write=write.then(()=>archiveChunk(name,i,blob));write.catch(err=>{programFailure='Recording storage full: '+err.message;if(rec.state!=='inactive')rec.stop()})}};rec.onstop=async()=>{programRecording=false;programRecorder=null;try{await write;const blob=await archiveChunks(name,rec.mimeType);const item={blob,name,edition:state?.session.edition||'',createdAt:programRecordStarted};await archiveWrite(item);recordingDownloads.push({...item,url:URL.createObjectURL(blob)});await deleteArchiveChunks(name)}catch(e){programFailure='Recording incomplete; saved chunks retained: '+e.message}releaseProgram();if(state)render(state.session)};rec.start(2000);render(state.session)}catch(e){programFailure=e.message;status.textContent=e.message}}
 function programControls(parent){
  const row=node('div','');row.className='director-actions';
- const quality=node('select','');quality.setAttribute('aria-label','Recording quality');for(const q of [720,1080]){const opt=node('option',q+'p · 30fps');opt.value=q;quality.append(opt)}quality.value=programQuality;quality.disabled=programRecording;quality.onchange=()=>programQuality=Number(quality.value);
+ const quality=node('select','');quality.setAttribute('aria-label','Recording quality');for(const q of [720,1080])for(const fps of [30,60]){const opt=node('option',q+'p · '+fps+'fps');opt.value=q+':'+fps;quality.append(opt)}quality.value=programQuality+':'+programFps;quality.disabled=programRecording;quality.onchange=()=>{[programQuality,programFps]=quality.value.split(':').map(Number)};
  const record=node('button',programRecording?'Stop & save recording':'Record '+(state.session.recordingOnly?'group video':'edition'));record.onclick=recordProgram;
  const monitor=node('button',soundEnabled&&!introBlocked?'Mute preview':'Enable sound');monitor.dataset.soundToggle='1';monitor.onclick=toggleReplaySound;
  row.append(quality,record,monitor);if(programFailure){const error=node('p',programFailure);error.style.color='var(--danger)';row.append(error)}parent.append(row);recordingControls(parent)
 }
-let lastFrame=-Infinity;function previewFrame(now){requestAnimationFrame(previewFrame);const period=state?.session.scene==='gameplay'?1000/30:1000/20;if(now-lastFrame<period-1)return;lastFrame=now;try{renderProgramFrame()}catch(e){programFailure=e.message}}requestAnimationFrame(previewFrame);setInterval(()=>{try{updateProgramAudio()}catch(e){programFailure=e.message}},150)
+let lastFrame=-Infinity;function previewFrame(now){requestAnimationFrame(previewFrame);const period=state?.session.scene==='gameplay'?1000/programFps:1000/20;if(now-lastFrame<period-1)return;lastFrame=now;try{renderProgramFrame()}catch(e){programFailure=e.message}}requestAnimationFrame(previewFrame);setInterval(()=>{try{updateProgramAudio()}catch(e){programFailure=e.message}},150)
 `
