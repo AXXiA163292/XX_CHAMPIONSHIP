@@ -38,7 +38,7 @@ await initializeBroadcast(videoStorage,initialBroadcast({...earlier.session,reco
 assert.equal(await readBroadcast(videoStorage,'1'),null)
 await assert.rejects(changeBroadcast(videoStorage,host,0,{type:'program-published',media:{sessionId:'no',tracks:['video']}},start),/Unknown command/)
 const html=livePage(true)
-for(const text of ['Opening countdown','Groups / finalists','Waiting for replay delay','Phase results overview','Next phase','group video','Earlier group videos','SCHEDULE & SONG POOL FORMAT'])assert.ok(html.includes(text),text)
+for(const text of ['Opening countdown','Groups / finalists','Player lineup','Phase results overview','Next phase','group video','Earlier group videos','SCHEDULE & SONG POOL FORMAT'])assert.ok(html.includes(text),text)
 assert.ok(!html.includes('id="duration"'));assert.ok(!html.includes('id="group"'))
 console.log('Edition stream continuity, phase eligibility, earlier group recording privacy, test setup and waiting scenes passed')
 const {normalizeLiveTestPools,applyLiveTestPools,defaultLiveTestPools}=await import('../src/live-championship.ts')

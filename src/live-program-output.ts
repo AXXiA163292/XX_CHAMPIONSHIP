@@ -113,23 +113,18 @@ let programStream=null,programAudio=null,programMix=null,programMonitor=null,pro
 const programReplayInputs=new Map();
 ${musicImageScript}
 function programAsset(field){return '/api/live/state?id='+encodeURIComponent(id.value)+'&round='+encodeURIComponent(state.session.stage+':'+state.session.round)+'&music='+field}
-let jacketDeadline=0,preparedPreview=null,preparedRound=''
+let jacketDeadline=0,preparedRound=''
 function updateJacket(){
  const s=state.session
  const round=[id.value,s.stage,s.group,s.round].join(':')
  if(round!==preparedRound){
+  if(typeof resetPreviewBuffer==='function')resetPreviewBuffer()
   preparedRound=round
-  if(preparedPreview)stopIntro({audio:preparedPreview})
-  preparedPreview=null
  }
  // Start the host's network reads during setup, not on the first frame of the reveal.
  const before=['countdown','groups','song-pick','delay-wait'].includes(s.scene)
  const music=state.music||(before?state.roundChart:null)
- if(before&&!state.announcementComplete&&music?.previewUrl&&!preparedPreview){
-  preparedPreview=new Audio()
-  preparedPreview.preload='auto'
-  preparedPreview.src=programAsset('preview')
- }
+ if(before&&typeof studio!=='undefined'&&studio&&!state.announcementComplete&&music?.previewUrl&&programAudio?.decodeAudioData)preparePreviewBuffer(programAudio)
  const key=music?.jacketUrl?round+':'+music.jacketUrl:''
  if(key===programJacketKey)return
  programJacketKey=key;programJacket=null;jacketDeadline=performance.now()+600
@@ -142,42 +137,13 @@ function updateJacket(){
  }
 }
 const calmMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)')
-let activeCue,localCueAudio,lastCue=''
-document.addEventListener('pointerdown',()=>{if(soundEnabled&&!programAudio&&window.AudioContext){localCueAudio??=new AudioContext();localCueAudio.resume().catch(()=>{})}},{once:true})
-function playCue(key,kind){
- if(key===lastCue)return
- const audio=programAudio||(soundEnabled&&localCueAudio)
- if(!audio||audio.state!=='running')return
- lastCue=key
- const tick=kind==='tick',song=kind==='new-music',start=audio.currentTime+.01
- const bus=audio.createGain()
- bus.gain.value=(state.session.musicVolume??1)*(song?.52:1)
- if(!programAudio)activeCue=bus
- bus.connect(programAudio?programMix:audio.destination)
- if(!tick&&kind!=='start'){
-  const duration=.62,buffer=audio.createBuffer(2,Math.ceil(audio.sampleRate*duration),audio.sampleRate)
-  for(let ch=0;ch<2;ch++){const data=buffer.getChannelData(ch);let low=0;for(let i=0;i<data.length;i++){const t=i/data.length;low=.82*low+.18*(Math.random()*2-1);data[i]=low*Math.pow(Math.sin(Math.PI*t),2)*.24}}
-  const src=audio.createBufferSource(),filter=audio.createBiquadFilter();src.buffer=buffer;filter.type='bandpass';filter.Q.value=.7;filter.frequency.setValueAtTime(380,start);filter.frequency.exponentialRampToValueAtTime(6200,start+.24);filter.frequency.exponentialRampToValueAtTime(1400,start+duration);src.connect(filter).connect(bus);src.start(start)
-  for(const [frequency,offset,volume] of [[110,0,.13],[880,.12,.035],[1760,.17,.025],[2637,.21,.014]]){const osc=audio.createOscillator(),gain=audio.createGain(),at=start+offset;osc.type='sine';osc.frequency.setValueAtTime(frequency*1.12,at);osc.frequency.exponentialRampToValueAtTime(frequency,at+.18);gain.gain.setValueAtTime(.001,at);gain.gain.exponentialRampToValueAtTime(volume,at+.035);gain.gain.exponentialRampToValueAtTime(.001,at+.36);osc.connect(gain).connect(bus);osc.start(at);osc.stop(at+.38)}return
- }
- const duration=tick?.14:.78
- const noise=audio.createBuffer(2,Math.ceil(duration*audio.sampleRate),audio.sampleRate)
- for(let channel=0;channel<2;channel++){
-  const data=noise.getChannelData(channel)
-  let low=0
-  for(let i=0;i<data.length;i++){
-   const t=i/data.length
-   low=.91*low+.09*(Math.random()*2-1)
-   data[i]=low*Math.sin(Math.PI*t)**2*Math.sqrt(channel?t:1-t)
-  }
- }
- const air=audio.createBufferSource(),filter=audio.createBiquadFilter()
- air.buffer=noise;filter.type='lowpass';filter.Q.value=1.6
- filter.frequency.setValueAtTime(190,start)
- filter.frequency.exponentialRampToValueAtTime(tick?950:3800,start+duration*.54)
- filter.frequency.exponentialRampToValueAtTime(350,start+duration)
- air.connect(filter).connect(bus);air.start(start)
+let previewContext=null
+function unlockPreview(){
+ if(!window.AudioContext)return
+ const context=programAudio||(previewContext??=new AudioContext())
+ if(context.state!=='running')context.resume().then(()=>updateProgramAudio()).catch(()=>{})
 }
+document.addEventListener('pointerdown',()=>{if(studio||viewerStarted)unlockPreview()})
 let cutKey='',cutStart=0,previousFrame=null,gameplaySquareCut=false
 function beginScene(s){
  const key=id.value+'/'+s.scene+'/'+state.sceneStartedAt+(s.scene==='new-music'&&introPosition()>=15?'/round-status':'')
@@ -191,17 +157,17 @@ function beginScene(s){
  gameplaySquareCut=s.scene==='gameplay';cutKey=key;cutStart=performance.now()
 }
 function gameplayReveal(ctx,age,accent){
- if(age>=1000)return
+ if(age>=500)return
  ctx.save()
  ctx.fillStyle='#fff'
- if(age<300){
+ if(age<150){
   ctx.drawImage(previousFrame,0,0)
-  const t=age/300
+  const t=age/150
   ctx.globalAlpha=t*t*(3-2*t)
   ctx.fillRect(0,0,1280,720)
   ctx.restore();return
  }
- const t=(age-300)/700,tile=80
+ const t=(age-150)/350,tile=80
  for(let row=0;row<9;row++)for(let col=0;col<16;col++){
   const distance=Math.hypot(col*tile+tile/2-640,row*tile+tile/2-360)/710
   const q=Math.max(0,Math.min(1,(t-distance*.52)/.48))
@@ -211,15 +177,11 @@ function gameplayReveal(ctx,age,accent){
  ctx.restore()
 }
 function sceneCut(ctx,s,accent){
- const now=Date.now()+liveClockOffset,age=performance.now()-cutStart,key=cutKey
- if(s.scene==='countdown'){
-  const seconds=Math.ceil(((state.countdownUntil??s.startsAt)-now)/1000)
-  if(seconds<=3&&seconds>=0)playCue(key+seconds,seconds?'tick':'start')
- }
+ const age=performance.now()-cutStart
  if(!previousFrame)return
- if(age>=(gameplaySquareCut?1000:650)||calmMotion?.matches){previousFrame=null;return}
+ if(age>=(gameplaySquareCut?500:320)||calmMotion?.matches){previousFrame=null;return}
  if(gameplaySquareCut)return gameplayReveal(ctx,age,accent)
- const t=age/650,tile=40,front=-240+1760*t
+ const t=age/320,tile=40,front=-240+1760*t
  ctx.save();ctx.beginPath()
  for(let row=0;row<18;row++)for(let col=0;col<32;col++){const edge=col*tile+((row*73+col*29)%11-5)*18;if(edge>front)ctx.rect(col*tile,row*tile,tile,tile)}
  ctx.clip();ctx.drawImage(previousFrame,0,0);ctx.restore()
@@ -250,7 +212,7 @@ function liveHeader(ctx,s,base,accent){
 }
 function drawLineup(ctx,s,base,accent){
  const handles=s.handles.filter(h=>!s.replayExcluded?.includes(h))
- const page=Math.floor(Math.max(0,Date.now()+liveClockOffset-state.sceneStartedAt-15000)/5000)%Math.max(1,Math.ceil(handles.length/9))
+ const page=Math.floor(Math.max(0,Date.now()+liveClockOffset-state.sceneStartedAt-(s.scene==='new-music'?15000:0))/5000)%Math.max(1,Math.ceil(handles.length/9))
  const players=handles.slice(page*9,page*9+9)
  ptext(ctx,stageTitle(s),640,145,52,base,'center',1000,900)
  const cols=Math.min(3,players.length)
@@ -539,8 +501,8 @@ function renderProgramFrame(){
  }else if(['countdown','groups','delay-wait','intermission'].includes(s.scene)){
   const elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())),presentation=state.presentation||{},groups=presentation.groups||[],format=presentation.format||[],slide=s.scene==='groups'?1:Math.floor(elapsed/8000)%4;
   championshipSky(ctx,base,accent);liveHeader(ctx,s,base,accent);ctx.save();ctx.globalAlpha=.13;ctx.fillStyle=accent;for(let i=0;i<7;i++){ctx.beginPath();ctx.moveTo(820+i*85,52);ctx.lineTo(1150+i*85,52);ctx.lineTo(750+i*85,660);ctx.lineTo(420+i*85,660);ctx.fill()}ctx.restore();
-  ptext(ctx,'XX! CHAMPIONSHIP',50,110,41,base);ptext(ctx,editionName(s),50,175,64,base,'left',1120);ptext(ctx,presentation.theme||'',52,226,25,base,'left',1100);
-  if(s.scene==='delay-wait'){ptext(ctx,'PLEASE STAND BY',w/2,355,55,base,'center');ptext(ctx,'Next replay begins shortly',w/2,433,29,accent,'center')}
+  if(s.scene!=='delay-wait'){ptext(ctx,'XX! CHAMPIONSHIP',50,110,41,base);ptext(ctx,editionName(s),50,175,64,base,'left',1120);ptext(ctx,presentation.theme||'',52,226,25,base,'left',1100)}
+  if(s.scene==='delay-wait'){drawLineup(ctx,s,base,accent)}
   else if(slide===1&&groups.length){const pages=groups.flatMap(g=>Array.from({length:Math.max(1,Math.ceil(g.players.length/12))},(_,i)=>({label:g.label,players:g.players.slice(i*12,(i+1)*12)}))),g=pages[Math.floor(elapsed/8000)%pages.length]||pages[0];ptext(ctx,g.label,50,290,38,base);for(const [i,name] of g.players.entries()){const x=50+(i%3)*400,y=330+Math.floor(i/3)*68;surface(ctx,x,y,380,58,'#192334c9',14,'#ffffff24');const handle=s.handles.find(h=>playerName(h)===name);playerBadge(ctx,handle,x+9,y+7,44,accent);ptext(ctx,name,x+65,y+29,25,'#fff','left',305)}}
   else if(slide===2&&format.length){ptext(ctx,'SCHEDULE & SONG POOL FORMAT',50,290,35,base);for(const [i,phase] of format.slice(0,6).entries()){const y=326+i*49;surface(ctx,50,y,1180,44,'#192334c9',12,'#ffffff24');ptext(ctx,phase.label,70,y+22,24,'#fff');ptext(ctx,new Date(phase.startsAt).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'UTC'})+' UTC',700,y+22,22,'#fff','center');ptext(ctx,phase.rounds+' songs · Total PP',1208,y+22,22,accent,'right')}}
   else if(slide===3){ptext(ctx,'COMPETITION RULES',50,290,38,base);for(const [i,line] of ['Fair play · No random modifiers','Playback speed: 1.00×','Mirror disabled in Group Stage and Finals','Results ranked by total PP'].entries()){surface(ctx,50,330+i*58,1180,50,'#192334c9',12);ptext(ctx,line,75,355+i*58,26,'#fff')}}
@@ -619,8 +581,7 @@ function toggleReplaySound(){
  const retry=introBlocked;soundEnabled=retry?true:!soundEnabled;introBlocked=false;
  if(retry&&localIntro)localIntro.attempted=false;
  if(retry&&programSong)programSong.attempted=false;
- if(soundEnabled&&!programAudio&&window.AudioContext){localCueAudio??=new AudioContext();localCueAudio.resume().catch(()=>{})}
- if(!soundEnabled&&activeCue)activeCue.gain.value=0
+ if(soundEnabled)unlockPreview()
  if(programMonitor)programMonitor.gain.value=soundEnabled?1:0;
  if(soundEnabled)for(const e of livePlayers.values())e.player?.audio?.context?.resume().catch(()=>{});
  updateLocalIntro();if(state)render(state.session)
@@ -636,7 +597,8 @@ function programMusicKey(s){
   const e=livePlayers.get(k)
   return e?.player&&!e.error&&e.files?.bgm
  }
- if(!s.slots.includes(musicSource)||!available(musicSource))musicSource=s.slots.find(available)||null
+ const retained=s.sources?.some(x=>x.id===musicSource&&!s.replayExcluded?.includes(x.handle))??s.slots.includes(musicSource)
+ if(!retained||!available(musicSource))musicSource=s.slots.find(available)||null
  return musicSource
 }
 function syncFallbackSong(entry,t,now){
@@ -662,24 +624,83 @@ function syncFallbackSong(entry,t,now){
   }
  }else if(!audio.paused)audio.pause()
 }
+// Fetch the clip once. A decoded buffer can start at any offset even when
+// the music proxy or upstream provider does not implement byte ranges.
+let previewBuffer=null
+function stopPreviewVoice(){
+ const voice=previewBuffer?.voice
+ if(!voice)return
+ previewBuffer.voice=null
+ try{voice.source.stop()}catch{}
+ voice.source.disconnect();voice.gain.disconnect()
+}
+function resetPreviewBuffer(){
+ stopPreviewVoice()
+ previewBuffer?.controller.abort()
+ previewBuffer=null
+}
+function preparePreviewBuffer(context){
+ const s=state.session,url=programAsset('preview'),key=[id.value,s.stage,s.group,s.round,url].join('|')
+ if(previewBuffer?.key===key)return previewBuffer
+ resetPreviewBuffer()
+ const clip=previewBuffer={key,controller:new AbortController()}
+ fetch(url,{signal:clip.controller.signal,priority:'high'}).then(response=>{
+  if(!response.ok)throw Error('Preview HTTP '+response.status)
+  return response.arrayBuffer()
+ }).then(bytes=>context.decodeAudioData(bytes)).then(buffer=>{
+  if(clip!==previewBuffer)return
+  clip.buffer=buffer
+  updateProgramAudio()
+ }).catch(()=>{
+  if(clip!==previewBuffer)return
+  clip.failed=true
+ })
+ return clip
+}
+function syncPreviewBuffer(){
+ const s=state?.session
+ if(!s||s.scene!=='new-music'||!state.music?.previewUrl||previewComplete()){
+  stopPreviewVoice()
+  if(!s||s.scene==='gameplay')resetPreviewBuffer()
+  return false
+ }
+ if(!studio&&!viewerStarted)return true
+ const context=programAudio||previewContext
+ if(!context?.decodeAudioData)return false
+ const clip=preparePreviewBuffer(context)
+ if(clip.failed)return false
+ if(!clip.buffer||context.state!=='running'){stopPreviewVoice();return true}
+ const offset=introPosition(),now=context.currentTime,end=Math.min(35,clip.buffer.duration)
+ if(offset>=end){stopPreviewVoice();return true}
+ const output=programAudio?programMix:context.destination
+ const voice=clip.voice
+ if(voice&&(voice.output!==output||voice.scene!==state.sceneStartedAt||Math.abs(now-voice.origin-offset)>.12))stopPreviewVoice()
+ if(!clip.voice){
+  const source=context.createBufferSource(),gain=context.createGain()
+  source.buffer=clip.buffer
+  source.connect(gain);gain.connect(output)
+  clip.voice={source,gain,output,origin:now-offset,scene:state.sceneStartedAt}
+  source.start(now,offset,end-offset)
+ }
+ clip.voice.gain.gain.value=(programAudio||soundEnabled?s.musicVolume:0)*previewFade(clip.buffer)
+ return true
+}
 function updateProgramAudio(){
- updateLocalIntro()
+ const buffered=syncPreviewBuffer()
+ if(buffered){if(localIntro)releaseLocalIntro()}else updateLocalIntro()
  if(!programAudio||!programMix||!state)return
  const s=typeof rotatingSession==='function'?rotatingSession(state.session):state.session,replayKey=programMusicKey(s)
  for(const key of programReplayInputs.keys())if(key!==replayKey)releaseReplayAudio(key)
  if(replayKey)routeReplayAudio(replayKey,livePlayers.get(replayKey).player)
  const intro=s.scene==='new-music'
- const url=intro&&!previewComplete()&&state.music?.previewUrl?programAsset('preview'):replayKey&&!programReplayInputs.has(replayKey)?livePlayers.get(replayKey).files.bgm:''
+ const url=intro&&!buffered&&!previewComplete()&&state.music?.previewUrl?programAsset('preview'):replayKey&&!programReplayInputs.has(replayKey)?livePlayers.get(replayKey).files.bgm:''
  const key=url?[id.value,s.stage,s.group,s.round,s.scene,intro?state.sceneStartedAt:'',url].join(':'):''
  if(key!==programSongKey){
   if(programSong){stopIntro(programSong);programSong.source.disconnect();programSong.gain.disconnect();programSong=null}
   introBlocked=false
   programSongKey=key
   if(url){
-   const warm=intro&&preparedPreview&&!preparedPreview.error&&preparedPreview.getAttribute('src')===url
-   const audio=warm?preparedPreview:new Audio()
-   if(warm)preparedPreview=null
-   else{audio.preload='auto';audio.src=url}
+   const audio=new Audio();audio.preload='auto';audio.src=url
    const source=programAudio.createMediaElementSource(audio),gain=programAudio.createGain()
    source.connect(gain);gain.connect(programMix)
    programSong={audio,source,gain,attempted:false,finished:false}
@@ -691,8 +712,8 @@ function updateProgramAudio(){
  if(intro)playIntroOnce(entry,()=>{if(programSong===entry)introBlocked=true})
  else syncFallbackSong(entry,state.timeline,Date.now()+liveClockOffset)
 }
-function setupProgram(){if(programStream)return programStream;if(!programCanvas.captureStream||!window.AudioContext)throw Error('Recording requires canvas capture and Web Audio.');programAudio=new AudioContext();programMix=programAudio.createGain();programMonitor=programAudio.createGain();programMonitor.gain.value=soundEnabled?1:0;const destination=programAudio.createMediaStreamDestination();programMix.connect(destination);programMix.connect(programMonitor);programMonitor.connect(programAudio.destination);programCanvas.width=programQuality===1080?1920:1280;programCanvas.height=programQuality===1080?1080:720;renderProgramFrame();releaseLocalIntro();programStream=programCanvas.captureStream(60);for(const track of destination.stream.getAudioTracks())programStream.addTrack(track);programAudio.resume().catch(()=>{});return programStream}
-function releaseProgram(){for(const key of programReplayInputs.keys())releaseReplayAudio(key);if(programSong){stopIntro(programSong);programSong.source.disconnect();programSong.gain.disconnect();programSong=null;programSongKey=''}programStream?.getTracks().forEach(t=>t.stop());programStream=null;programAudio?.close().catch(()=>{});programAudio=programMix=programMonitor=null}
+function setupProgram(){if(programStream)return programStream;if(!programCanvas.captureStream||!window.AudioContext)throw Error('Recording requires canvas capture and Web Audio.');programAudio=previewContext||new AudioContext();previewContext=null;programMix=programAudio.createGain();programMonitor=programAudio.createGain();programMonitor.gain.value=soundEnabled?1:0;const destination=programAudio.createMediaStreamDestination();programMix.connect(destination);programMix.connect(programMonitor);programMonitor.connect(programAudio.destination);programCanvas.width=programQuality===1080?1920:1280;programCanvas.height=programQuality===1080?1080:720;renderProgramFrame();releaseLocalIntro();programStream=programCanvas.captureStream(60);for(const track of destination.stream.getAudioTracks())programStream.addTrack(track);programAudio.resume().catch(()=>{});return programStream}
+function releaseProgram(){resetPreviewBuffer();for(const key of programReplayInputs.keys())releaseReplayAudio(key);if(programSong){stopIntro(programSong);programSong.source.disconnect();programSong.gain.disconnect();programSong=null;programSongKey=''}programStream?.getTracks().forEach(t=>t.stop());programStream=null;programAudio?.close().catch(()=>{});programAudio=programMix=programMonitor=null}
 async function recordProgram(){
  if(programRecording){programRecorder?.stop();return}
  try{const stream=setupProgram();await programAudio.resume();if(!window.MediaRecorder)throw Error('Recording unsupported on this device.');const mime=['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm;codecs=vp9,opus','video/webm'].find(x=>MediaRecorder.isTypeSupported(x));const rec=new MediaRecorder(stream,{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:programQuality===1080?10000000:5000000,audioBitsPerSecond:192000});programRecorder=rec;programRecording=true;programRecordStarted=Date.now();const session=state.session,edition=session.edition, suffix=session.recordingOnly?(session.stage==='group'?session.group||'':({upper:'U',middle:'M',lower:'L'}[session.stage]||'')):((state.plan?.length??0)===1&&session.stage!=='group'?({upper:'U',middle:'M',lower:'L'}[session.stage]||''):'');const filename=(edition+suffix).replace(/[^a-zA-Z0-9_-]/g,'_')+(rec.mimeType.includes('mp4')?'.mp4':'.webm');const name=programRecordStarted+'-'+filename;let index=0,write=Promise.resolve();rec.ondataavailable=e=>{if(e.data.size){const blob=e.data,i=index++;write=write.then(()=>archiveChunk(name,i,blob));write.catch(err=>{programFailure='Recording storage full: '+err.message;if(rec.state!=='inactive')rec.stop()})}};rec.onstop=async()=>{programRecording=false;programRecorder=null;try{await write;const blob=await archiveChunks(name,rec.mimeType);const item={blob,name:filename,edition,createdAt:programRecordStarted};await archiveWrite(item);recordingDownloads.push({...item,url:URL.createObjectURL(blob)});await deleteArchiveChunks(name)}catch(e){programFailure='Recording incomplete; saved chunks retained: '+e.message}if(!stopTransport)releaseProgram();if(state)render(state.session)};rec.start();render(state.session)}catch(e){programFailure=e.message;status.textContent=e.message}}
@@ -705,7 +726,7 @@ function programControls(parent){
 };
  const record=node('button',programRecording?'Stop & save recording':'Record '+(state.session.recordingOnly?'group video':'edition'));record.onclick=recordProgram;
  const monitor=node('button',soundEnabled&&!introBlocked?'Mute preview':'Enable sound');monitor.dataset.soundToggle='1';monitor.onclick=toggleReplaySound;
- row.append(quality);if(programFailure){const error=node('p',programFailure);error.style.color='var(--danger)';row.append(error)}parent.append(row);recordingControls(parent)
+ row.append(quality,monitor);if(programFailure){const error=node('p',programFailure);error.style.color='var(--danger)';row.append(error)}parent.append(row);recordingControls(parent)
 }
 let autoRecordingKey='',autoRecordingStarting=false;if(studio)setInterval(async()=>{if(!state||autoRecordingStarting)return;const s=state.session,ended=state.phaseComplete&&(state.phaseIndex??0)+1>=(state.plan?.length??1);if(ended){if(programRecording&&Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())>=Math.max(8000,(state.phaseResults||[]).reduce((sum,g)=>sum+Math.max(1,Math.ceil(g.players.length/8))*8000,0)))programRecorder?.stop();return}if(programRecording||autoRecordingKey===id.value||s.scene==='countdown')return;autoRecordingStarting=true;try{await recordProgram();if(programRecording)autoRecordingKey=id.value}finally{autoRecordingStarting=false}},1000);document.addEventListener('pointerdown',()=>{programAudio?.resume().catch(()=>{});for(const entry of programReplayInputs.values())if(entry.audio.context.state==='suspended')entry.audio.context.resume().catch(()=>{});if(introBlocked){introBlocked=false;if(programSong)programSong.attempted=false;updateProgramAudio()}},{passive:true});
 // Use a moving deadline so one late refresh doesn't push every following frame back.
