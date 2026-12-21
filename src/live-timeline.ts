@@ -1,4 +1,8 @@
 import {selectLiveSlots,type LiveSession,type LiveScene} from './live-session.ts'
+export const RESULT_PAGE_MS=12000
+export function resultsDuration(count:number){
+ return Math.max(15000,Math.ceil(count/6)*RESULT_PAGE_MS)
+}
 export const LIVE_REPLAY_PREROLL_MS=8000
 export const LIVE_INTRO_VISUAL_MS=4200
 export const LIVE_OUTRO_LEAD_MS=200

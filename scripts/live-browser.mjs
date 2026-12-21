@@ -76,6 +76,12 @@ try{
  await s.waitForFunction(()=>!!programStream,null,{timeout:10000})
  await v.waitForFunction(()=>programCanvas.isConnected&&state?.revision===1,null,{timeout:10000})
  await v.getByRole('button',{name:'Start live with sound'}).click()
+ await v.getByRole('button',{name:'Fullscreen'}).click()
+ const fillsScreen=()=>{
+  const rect=programCanvas.getBoundingClientRect()
+  return document.fullscreenElement===program&&Math.abs(rect.width-innerWidth)<1&&Math.abs(rect.height-innerHeight)<1&&Math.abs(rect.left)<1&&Math.abs(rect.top)<1
+ }
+ await v.waitForFunction(fillsScreen,null,{timeout:5000})
  const handles=Array.from({length:9},(_,i)=>String(i+1))
  const sources=handles.map(handle=>({handle,id:'replay:'+handle,kind:'replay',offsetMs:0,volume:1,muted:false}))
  Object.assign(state.session,{handles,sources,slots:sources.slice(0,6).map(x=>x.id),scene:'gameplay',automatic:false})
@@ -92,6 +98,9 @@ try{
   return {times:visible.map(e=>e.player.currentTime),expected:(state.timeline.positionMs+Date.now()+liveClockOffset-state.timeline.anchorMs)/1000,canvas:programCanvas.isConnected,remote:!!remoteVideo.srcObject}
  }
  await Promise.all([s,v].map(async page=>{try{await page.waitForFunction(ready,null,{timeout:20000})}catch(e){console.log(await page.evaluate(()=>({studio,scene:state?.session.scene,revision:state?.revision,started:viewerStarted,players:[...livePlayers].map(([key,e])=>({key,status:e.status,error:e.error,paused:e.player?.paused}))})));throw e}}))
+ await v.waitForFunction(fillsScreen,null,{timeout:5000})
+ await v.getByRole('button',{name:'Fullscreen'}).click()
+ await v.waitForFunction(()=>!document.fullscreenElement&&!program.classList.contains('live-wide'))
  const v2=await open('watch')
  await v2.getByRole('button',{name:'Start live with sound'}).click()
  for(const page of [s,v,v2]){

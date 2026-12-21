@@ -1,4 +1,4 @@
-import {LIVE_REPLAY_PREROLL_MS,LIVE_INTRO_VISUAL_MS,LIVE_OUTRO_VISUAL_MS} from './live-timeline.ts'
+import {RESULT_PAGE_MS,LIVE_REPLAY_PREROLL_MS,LIVE_INTRO_VISUAL_MS,LIVE_OUTRO_VISUAL_MS} from './live-timeline.ts'
 // Studio composites one program for the preview, WebRTC and local recording.
 export const musicImageScript=String.raw`
 function fitImage(ctx,im,x,y,w,h,cover=false){if(!im)return;const iw=im.videoWidth||im.naturalWidth||im.width,ih=im.videoHeight||im.naturalHeight||im.height;if(!iw||!ih)return;const scale=cover?Math.max(w/iw,h/ih):Math.min(w/iw,h/ih);ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.drawImage(im,x+(w-iw*scale)/2,y+(h-ih*scale)/2,iw*scale,ih*scale);ctx.restore()}
@@ -107,9 +107,9 @@ function musicImageButton(readSong){
 }
 `
 export const liveProgramOutputScript=String.raw`
-const programCanvas=document.createElement('canvas');programCanvas.width=1280;programCanvas.height=720;programCanvas.style.cssText='width:100%;aspect-ratio:16/9;object-fit:contain;display:block;background:#111827;border-radius:8px';
+const programCanvas=document.createElement('canvas');const defaultHeight=(globalThis.navigator?.hardwareConcurrency||8)<=4?720:900;programCanvas.width=defaultHeight*16/9;programCanvas.height=defaultHeight;programCanvas.style.cssText='width:100%;aspect-ratio:16/9;object-fit:contain;display:block;background:#111827;border-radius:8px';
 const programCtx=programCanvas.getContext('2d',{alpha:false});
-let programStream=null,programAudio=null,programMix=null,programMonitor=null,programRecorder=null,programRecordStarted=0,programQuality=720,programFps=30,programRecording=false,programFailure='',programJacketKey='',programJacket=null,programSong=null,programSongKey='';
+let programStream=null,programAudio=null,programMix=null,programMonitor=null,programRecorder=null,programRecordStarted=0,programQuality=defaultHeight,programFps=30,programRecording=false,programFailure='',programJacketKey='',programJacket=null,programSong=null,programSongKey='';
 const programReplayInputs=new Map();
 ${musicImageScript}
 function programAsset(field){return '/api/live/state?id='+encodeURIComponent(id.value)+'&round='+encodeURIComponent(state.session.stage+':'+state.session.round)+'&music='+field}
@@ -157,17 +157,17 @@ function beginScene(s){
  gameplaySquareCut=s.scene==='gameplay';cutKey=key;cutStart=performance.now()
 }
 function gameplayReveal(ctx,age,accent){
- if(age>=500)return
+ if(age>=1100)return
  ctx.save()
  ctx.fillStyle='#fff'
- if(age<150){
+ if(age<240){
   ctx.drawImage(previousFrame,0,0)
-  const t=age/150
+  const t=age/240
   ctx.globalAlpha=t*t*(3-2*t)
   ctx.fillRect(0,0,1280,720)
   ctx.restore();return
  }
- const t=(age-150)/350,tile=80
+ const t=(age-240)/860,tile=80
  for(let row=0;row<9;row++)for(let col=0;col<16;col++){
   const distance=Math.hypot(col*tile+tile/2-640,row*tile+tile/2-360)/710
   const q=Math.max(0,Math.min(1,(t-distance*.52)/.48))
@@ -179,7 +179,7 @@ function gameplayReveal(ctx,age,accent){
 function sceneCut(ctx,s,accent){
  const age=performance.now()-cutStart
  if(!previousFrame)return
- if(age>=(gameplaySquareCut?500:320)||calmMotion?.matches){previousFrame=null;return}
+ if(age>=(gameplaySquareCut?1100:320)||calmMotion?.matches){previousFrame=null;return}
  if(gameplaySquareCut)return gameplayReveal(ctx,age,accent)
  const t=age/320,tile=40,front=-240+1760*t
  ctx.save();ctx.beginPath()
@@ -435,17 +435,17 @@ function drawGameplay(ctx,s,base,accent){
 
 function standingsRoll(elapsed,slot){
  if(elapsed<500)return ''
- if(elapsed>=2600)return null
+ if(elapsed>=5000)return null
  // Broadcast time keeps every screen on the same drum tick.
  const tick=Math.floor((elapsed-500)/65)
- return String(1000+((tick*3571+slot*2137+tick*slot*97)%9000))
+ return String(((tick*3571+slot*2137+tick*slot*97)%100000))
 }
 function standingsIntro(ctx,players,handles,elapsed,accent){
  const order=new Map(handles.map((h,i)=>[h,i]))
  const lineup=players.slice().sort((a,b)=>(order.get(a.handle)??Infinity)-(order.get(b.handle)??Infinity)||String(a.handle).localeCompare(String(b.handle)))
  const cols=lineup.length<=4?lineup.length:Math.ceil(Math.sqrt(lineup.length*1.6)),rows=Math.ceil(lineup.length/cols)
  const width=Math.min(480,1216/cols),height=516/rows
- const pulse=Math.max(0,1-Math.abs(elapsed-2600)/210)
+ const pulse=Math.max(0,1-Math.abs(elapsed-5000)/210)
  for(const [i,r] of lineup.entries()){
   const col=i%cols,count=Math.min(cols,lineup.length-i+col)
   const w=width-8,h=height-8,x=640+(col-count/2)*width+4,y=124+Math.floor(i/cols)*height
@@ -458,9 +458,12 @@ function standingsIntro(ctx,players,handles,elapsed,accent){
   else playerBadge(ctx,r.handle,x+(w-size)/2,y+2,size,accent)
   surface(ctx,x,top,w,nameH,'#232235',0)
   ptext(ctx,playerName(r.handle),x+w/2,top+nameH/2,nameH*.59,'#fff','center',w-14,800)
-  surface(ctx,x,y+h-scoreH,w,scoreH,'#f5f4ff',0)
+  surface(ctx,x,y+h-scoreH,w,scoreH,'#272538',0)
   const label=roll===null?String(Math.round(r.pp)):roll
-  ptext(ctx,label,x+w/2,y+h-scoreH/2,Math.min(w*.3,scoreH*.64)*(1+pulse*.26),'#454265','center',w-12,900)
+  const digits=label.padStart(5,'0'),step=Math.min((w-14)/digits.length,scoreH*.43)
+  for(let j=0;j<digits.length;j++){
+   ptext(ctx,digits[j],x+w/2+(j-(digits.length-1)/2)*step,y+h-scoreH/2,step*1.42*(1+pulse*.18),j<digits.length-label.length?'#9998a8':'#f5b5d8','center',step,900)
+  }
   ctx.globalAlpha=pulse*.85;ctx.fillStyle='#fff';ctx.fillRect(x,y+h-scoreH,w,scoreH)
   ctx.restore()
  }
@@ -511,14 +514,14 @@ function renderProgramFrame(){
  }else if(['results','round-wait','standings'].includes(s.scene)){
   const isResults=s.scene!=='standings',scores=state.results||[]
   const missing=(s.sources||[]).filter(src=>src.kind==='replay'&&!scores.some(r=>r.handle===src.handle)&&!s.replayExcluded?.includes(src.handle)).map(src=>({handle:src.handle,unavailable:true}))
-  const results=isResults?scores.concat(missing):state.standings||[],pageSize=isResults?6:12,elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())),boardAge=Math.max(0,elapsed-4000),page=isResults?Math.floor(elapsed/8000)%Math.max(1,Math.ceil(results.length/pageSize)):Math.floor(boardAge/5000)%Math.max(1,Math.ceil(results.length/pageSize)),shown=results.slice(page*pageSize,(page+1)*pageSize);
+  const results=isResults?scores.concat(missing):state.standings||[],pageSize=isResults?6:12,elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())),boardAge=Math.max(0,elapsed-8000),page=isResults?Math.min(Math.floor(elapsed/${RESULT_PAGE_MS}),Math.max(0,Math.ceil(results.length/pageSize)-1)):Math.min(Math.floor(boardAge/8000),Math.max(0,Math.ceil(results.length/pageSize)-1)),shown=results.slice(page*pageSize,(page+1)*pageSize);
   ptext(ctx,isResults?'Round results':'Standings',w/2,90,36,'#fff','center',1100,800);
-  if(!isResults&&results.length&&elapsed<4000&&!calmMotion?.matches){
+  if(!isResults&&results.length&&elapsed<8000&&!calmMotion?.matches){
    standingsIntro(ctx,results,s.handles,elapsed,accent)
   }else{
   const columns=isResults?Math.max(1,shown.length):shown.length>6?2:1,rows=Math.max(1,Math.ceil(shown.length/columns)),rh=isResults?522:Math.min(78,500/rows),rw=Math.min(isResults?272:w,(w-64)/columns)
   for(let i=0;i<shown.length;i++){const r=shown[i],x=(w-rw*columns)/2+(i%columns)*rw,y=125+Math.floor(i/columns)*rh;
-   const reveal=calmMotion?.matches?1:1-Math.pow(1-Math.max(0,Math.min(1,((isResults?(results.length>pageSize?elapsed%8000:elapsed):(results.length>pageSize?boardAge%5000:boardAge))-i*75)/520)),3)
+   const reveal=calmMotion?.matches?1:1-Math.pow(1-Math.max(0,Math.min(1,((isResults?(elapsed-page*${RESULT_PAGE_MS}):(boardAge-page*8000))-i*75)/520)),3)
    ctx.save();ctx.globalAlpha=reveal;ctx.translate(0,26*(1-reveal))
    if(isResults)resultPanel(ctx,r,x+5,y+5,rw-10,rh-10,page*pageSize+i+1,accent,base,reveal,results)
    else{
@@ -749,17 +752,17 @@ function updateProgramAudio(){
  if(intro)playIntroOnce(entry,()=>{if(programSong===entry)introBlocked=true})
  else syncFallbackSong(entry,state.timeline,Date.now()+liveClockOffset)
 }
-function setupProgram(){if(programStream)return programStream;if(!programCanvas.captureStream||!window.AudioContext)throw Error('Recording requires canvas capture and Web Audio.');programAudio=previewContext||new AudioContext();previewContext=null;programMix=programAudio.createGain();programMonitor=programAudio.createGain();programMonitor.gain.value=soundEnabled?1:0;const destination=programAudio.createMediaStreamDestination();programMix.connect(destination);programMix.connect(programMonitor);programMonitor.connect(programAudio.destination);programCanvas.width=programQuality===1080?1920:1280;programCanvas.height=programQuality===1080?1080:720;renderProgramFrame();releaseLocalIntro();programStream=programCanvas.captureStream(60);for(const track of destination.stream.getAudioTracks())programStream.addTrack(track);programAudio.resume().catch(()=>{});return programStream}
+function setupProgram(){if(programStream)return programStream;if(!programCanvas.captureStream||!window.AudioContext)throw Error('Recording requires canvas capture and Web Audio.');programAudio=previewContext||new AudioContext();previewContext=null;programMix=programAudio.createGain();programMonitor=programAudio.createGain();programMonitor.gain.value=soundEnabled?1:0;const destination=programAudio.createMediaStreamDestination();programMix.connect(destination);programMix.connect(programMonitor);programMonitor.connect(programAudio.destination);programCanvas.width=programQuality*16/9;programCanvas.height=programQuality;renderProgramFrame();releaseLocalIntro();programStream=programCanvas.captureStream(60);for(const track of destination.stream.getAudioTracks())programStream.addTrack(track);programAudio.resume().catch(()=>{});return programStream}
 function releaseProgram(){resetPreviewBuffer();for(const key of programReplayInputs.keys())releaseReplayAudio(key);if(programSong){stopIntro(programSong);programSong.source.disconnect();programSong.gain.disconnect();programSong=null;programSongKey=''}programStream?.getTracks().forEach(t=>t.stop());programStream=null;programAudio?.close().catch(()=>{});programAudio=programMix=programMonitor=null}
 async function recordProgram(){
  if(programRecording){programRecorder?.stop();return}
- try{const stream=setupProgram();await programAudio.resume();if(!window.MediaRecorder)throw Error('Recording unsupported on this device.');const mime=['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm;codecs=vp9,opus','video/webm'].find(x=>MediaRecorder.isTypeSupported(x));const rec=new MediaRecorder(stream,{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:programQuality===1080?10000000:5000000,audioBitsPerSecond:192000});programRecorder=rec;programRecording=true;programRecordStarted=Date.now();const session=state.session,edition=session.edition, suffix=session.recordingOnly?(session.stage==='group'?session.group||'':({upper:'U',middle:'M',lower:'L'}[session.stage]||'')):((state.plan?.length??0)===1&&session.stage!=='group'?({upper:'U',middle:'M',lower:'L'}[session.stage]||''):'');const filename=(edition+suffix).replace(/[^a-zA-Z0-9_-]/g,'_')+(rec.mimeType.includes('mp4')?'.mp4':'.webm');const name=programRecordStarted+'-'+filename;let index=0,write=Promise.resolve();rec.ondataavailable=e=>{if(e.data.size){const blob=e.data,i=index++;write=write.then(()=>archiveChunk(name,i,blob));write.catch(err=>{programFailure='Recording storage full: '+err.message;if(rec.state!=='inactive')rec.stop()})}};rec.onstop=async()=>{programRecording=false;programRecorder=null;try{await write;const blob=await archiveChunks(name,rec.mimeType);const item={blob,name:filename,edition,createdAt:programRecordStarted};await archiveWrite(item);recordingDownloads.push({...item,url:URL.createObjectURL(blob)});await deleteArchiveChunks(name)}catch(e){programFailure='Recording incomplete; saved chunks retained: '+e.message}if(!stopTransport)releaseProgram();if(state)render(state.session)};rec.start();render(state.session)}catch(e){programFailure=e.message;status.textContent=e.message}}
+ try{const stream=setupProgram();await programAudio.resume();if(!window.MediaRecorder)throw Error('Recording unsupported on this device.');const mime=['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm;codecs=vp9,opus','video/webm'].find(x=>MediaRecorder.isTypeSupported(x));const rec=new MediaRecorder(stream,{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:programQuality===1080?10000000:programQuality===900?7500000:5000000,audioBitsPerSecond:192000});programRecorder=rec;programRecording=true;programRecordStarted=Date.now();const session=state.session,edition=session.edition, suffix=session.recordingOnly?(session.stage==='group'?session.group||'':({upper:'U',middle:'M',lower:'L'}[session.stage]||'')):((state.plan?.length??0)===1&&session.stage!=='group'?({upper:'U',middle:'M',lower:'L'}[session.stage]||''):'');const filename=(edition+suffix).replace(/[^a-zA-Z0-9_-]/g,'_')+(rec.mimeType.includes('mp4')?'.mp4':'.webm');const name=programRecordStarted+'-'+filename;let index=0,write=Promise.resolve();rec.ondataavailable=e=>{if(e.data.size){const blob=e.data,i=index++;write=write.then(()=>archiveChunk(name,i,blob));write.catch(err=>{programFailure='Recording storage full: '+err.message;if(rec.state!=='inactive')rec.stop()})}};rec.onstop=async()=>{programRecording=false;programRecorder=null;try{await write;const blob=await archiveChunks(name,rec.mimeType);const item={blob,name:filename,edition,createdAt:programRecordStarted};await archiveWrite(item);recordingDownloads.push({...item,url:URL.createObjectURL(blob)});await deleteArchiveChunks(name)}catch(e){programFailure='Recording incomplete; saved chunks retained: '+e.message}if(!stopTransport)releaseProgram();if(state)render(state.session)};rec.start();render(state.session)}catch(e){programFailure=e.message;status.textContent=e.message}}
 function programControls(parent){
  const row=node('div','');row.className='director-actions';
- const quality=node('select','');quality.setAttribute('aria-label','Recording quality');for(const q of [720,1080])for(const fps of [30,60]){const opt=node('option',q+'p · '+fps+'fps');opt.value=q+':'+fps;quality.append(opt)}quality.value=programQuality+':'+programFps;quality.disabled=programRecording;quality.onchange=()=>{
+ const quality=node('select','');quality.setAttribute('aria-label','Recording quality');for(const q of [720,900,1080])for(const fps of [30,60]){const opt=node('option',q+'p · '+fps+'fps');opt.value=q+':'+fps;quality.append(opt)}quality.value=programQuality+':'+programFps;quality.disabled=programRecording;quality.onchange=()=>{
  [programQuality,programFps]=quality.value.split(':').map(Number)
- programCanvas.width=programQuality===1080?1920:1280
- programCanvas.height=programQuality===1080?1080:720
+ programCanvas.width=programQuality*16/9
+ programCanvas.height=programQuality
 };
  const record=node('button',programRecording?'Stop & save recording':'Record '+(state.session.recordingOnly?'group video':'edition'));record.onclick=recordProgram;
  const monitor=node('button',soundEnabled&&!introBlocked?'Mute preview':'Enable sound');monitor.dataset.soundToggle='1';monitor.onclick=toggleReplaySound;
@@ -770,7 +773,7 @@ let autoRecordingKey='',autoRecordingStarting=false;if(studio)setInterval(async(
 // Stills only need a heartbeat, but scene and transition changes draw immediately.
 function framePeriod(scene,elapsed,transition,fps){
  if(scene==='gameplay')return 1000/fps
- if(transition||scene==='song-pick'||scene==='results'&&elapsed%8000<1100||scene==='standings'&&(elapsed<5500||(elapsed-4000)%5000<1500))return 1000/30
+ if(transition||scene==='song-pick'||scene==='results'&&elapsed%${RESULT_PAGE_MS}<1100||scene==='standings'&&(elapsed<9500||(elapsed-8000)%8000<1500))return 1000/30
  return 250
 }
 let nextFrameAt=0,frameSession=null,framePeriodMs=0

@@ -2,7 +2,7 @@ import type {LiveTestPools} from './live-championship.ts'
 import type {ChampionshipChart} from './championship.ts'
 import {attachRoundReplay,type RoundReplay} from './live-replays.ts'
 import {canWatchLive,type LiveSession,type LiveStage} from './live-session.ts'
-import {LIVE_REPLAY_PREROLL_MS,LIVE_OUTRO_VISUAL_MS,applyStudioAction,positionAt,updateTimeline,type StudioAction,type LiveTimeline} from './live-timeline.ts'
+import {resultsDuration,LIVE_REPLAY_PREROLL_MS,LIVE_OUTRO_VISUAL_MS,applyStudioAction,positionAt,updateTimeline,type StudioAction,type LiveTimeline} from './live-timeline.ts'
 export type LiveResult={handle:string;pp:number;perfect:number;great:number;good:number;bad:number;miss:number;combo:number;grade:string}
 export type LivePhase={stage:LiveStage;group:string;startsAt:number;endsAt:number;roundCount:number}
 export type LivePresentation={title:string;theme:string;groups:{label:string;players:string[];startsAt:number}[];format:{label:string;rounds:number;startsAt:number}[]}
@@ -91,7 +91,7 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  else if(session.scene==='gameplay'&&outroStartedAt!==undefined&&now>=outroStartedAt+LIVE_OUTRO_VISUAL_MS)session=applyStudioAction(session,actor,{type:'scene',scene:'results'})
  else if(session.scene==='gameplay'&&outroStartedAt===undefined&&timeline.playing&&positionAt(timeline,now)>=timeline.durationMs){outroStartedAt=now;timeline=updateTimeline(timeline,now,{playing:false,positionMs:timeline.durationMs})}
  else if(session.scene==='round-wait')session=applyStudioAction(session,actor,{type:'scene',scene:'results'})
- else if(session.scene==='results'&&elapsed>=15000)session=applyStudioAction(session,actor,{type:'scene',scene:'standings'})
+ else if(session.scene==='results'&&elapsed>=resultsDuration(new Set([...roundResults(state).map(r=>r.handle),...session.sources.filter(r=>r.kind==='replay'&&!session.replayExcluded?.includes(r.handle)).map(r=>r.handle)]).size))session=applyStudioAction(session,actor,{type:'scene',scene:'standings'})
  else throw Error('Not ready to advance')
  break
  }
