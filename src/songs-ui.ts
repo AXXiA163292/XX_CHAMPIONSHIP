@@ -1101,7 +1101,7 @@ window.addEventListener('xx-page',e=>{
    if(!id&&game&&gameSong&&!gameClosed)queueMicrotask(()=>playGameAudio());
   if(id&&id!==openedId){const song=pools[next].find(s=>String(s.id)===id);if(song)openSong(song,new URLSearchParams(location.hash.split('?')[1]||'').get('difficulty'),undefined,true)}
  }
- else {stopGameAudio();gameHeard.clear();gameClosed=false;stopSongPreview();pauseWatchPlayers();for(const audio of $('Detail').querySelectorAll('audio,video'))audio.pause()}
+ else {if(gamePlayingAudio||gameAudioPending)fadeGameView();gameHeard.clear();stopSongPreview();pauseWatchPlayers();for(const audio of $('Detail').querySelectorAll('audio,video'))audio.pause()}
 })
 document.addEventListener('keydown',e=>{if(active&&e.key==='Escape'&&!document.fullscreenElement&&!document.querySelector('dialog[open]')&&!$('Detail').classList.contains('hidden'))leave()})
 })()
