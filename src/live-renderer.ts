@@ -97,12 +97,12 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false,round=''){
  if(!player.isReplay)throw Error('Recorded gameplay unavailable')
  if(!named)await restoreLegacyLiveOptions(player)
  if(livePlayers.get(key)!==entry){player.dispose();return}
- entry.player=player
  entry.startTime=Number.isFinite(player.minTime)&&player.minTime<0?player.minTime:Number.isFinite(player.currentTime)?player.currentTime:0
  if(entry.startTime<0)await player.seek(entry.startTime)
+ if(livePlayers.get(key)!==entry){player.dispose();return}
  if(!liveReplayCanvas(entry))throw Error('Replay renderer has no canvas')
  if(!Number.isFinite(player.duration)||player.duration<=0)throw Error('Invalid replay duration')
- player.bgmVolume=0;player.sfxVolume=0;entry.files=files;entry.status='Ready to play'
+ player.bgmVolume=0;player.sfxVolume=0;entry.files=files;entry.player=player;entry.status='Ready to play'
  player.addEventListener?.('error',e=>{if(livePlayers.get(key)===entry){entry.error=e.detail?.message||'Replay playback failed';player.pause()}})
  }catch(e){if(livePlayers.get(key)===entry){player?.dispose();entry.player=null;entry.error=e.message||'Replay unavailable';host.textContent=entry.error}}
  })()
@@ -125,7 +125,15 @@ async function syncLiveReplay(key,timeline,source,musicVolume=0){
  const discontinuity=entry.lastAnchor!==timeline.anchorMs||entry.lastPosition!==timeline.positionMs||entry.lastOffset!==source.offsetMs||entry.lastPlaying!==timeline.playing
  entry.lastAnchor=timeline.anchorMs;entry.lastPosition=timeline.positionMs;entry.lastOffset=source.offsetMs;entry.lastPlaying=timeline.playing
  const now=performance.now()
- if(drift>(active&&!discontinuity ? .75 : .08)&&(discontinuity||!active||now-(entry.lastSeek||-Infinity)>2000)){entry.lastSeek=now;await player.seek(position)}
+ // Ignore a transient late frame. A director command still takes effect immediately.
+ const recovering=active&&!discontinuity&&drift>.75
+ if(!recovering)entry.driftSince=undefined
+ else entry.driftSince??=now
+ const sustained=recovering&&now-entry.driftSince>=1600&&now-(entry.lastSeek??-Infinity)>4000
+ if(drift>.08&&(discontinuity||!active||sustained)){
+  entry.lastSeek=now;entry.driftSince=undefined
+  await player.seek(position)
+ }
  if(active&&position<player.duration&&player.paused)await player.play()
  }catch(e){entry.error=e.message||'Replay playback failed';console.warn('Live replay synchronization',e)}finally{entry.busy=false}
 }
