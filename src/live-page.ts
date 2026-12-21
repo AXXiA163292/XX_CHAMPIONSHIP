@@ -17,15 +17,18 @@ function playerName(handle){return state?.session.displayNames?.[handle]||handle
 const sourceLayer=node('div',''),sourceHosts=new Map(),openDetails=new Set();
 sourceLayer.className='live-source-layer';sourceLayer.setAttribute('aria-hidden','true');document.body.append(sourceLayer);
 function rotationPool(s){return s.sources.filter(x=>x.kind==='replay'&&!s.replayExcluded?.includes(x.handle)).slice(0,60)}
+let displayedGrid=null
 const gridPlans=new WeakMap()
-function rotatingSession(s,aheadMs=0,steps=0){
+function rotatingSession(s,aheadMs=0,steps=0,raw=false){
  if(s.scene!=='gameplay'||!state)return s;
  const t=state.timeline,p=Math.max(0,Math.min(1,(t.positionMs+(t.playing?Math.max(0,Date.now()+liveClockOffset+aheadMs-t.anchorMs):0))/Math.max(1,t.durationMs)));
  const step=Math.min(9,Math.floor(p*10+1e-8)+steps)
  let plans=gridPlans.get(s)
  if(!plans){plans=new Map();gridPlans.set(s,plans)}
  if(!plans.has(step))plans.set(step,planGrid(s,step))
- return plans.get(step)
+ const target=plans.get(step)
+ if(raw||aheadMs||steps||!displayedGrid||displayedGrid.target!==target.slots.join('|'))return target
+ return {...target,slots:displayedGrid.slots}
 }
 function planGrid(s,step){
  const pool=rotationPool(s)
@@ -44,22 +47,40 @@ function planGrid(s,step){
  return {...s,slots};
 }
 let rotationKey='';
-function refreshRotation(){if(!state||state.session.scene!=='gameplay')return;const s=rotatingSession(state.session),key=s.slots.join('|');if(key!==rotationKey){rotationKey=key;syncSourceHosts(s);}}
+function refreshRotation(){
+ if(!state||state.session.scene!=='gameplay')return
+ const s=rotatingSession(state.session,0,0,true)
+ const key=s.slots.join('|')
+ if(key!==rotationKey||displayedGrid?.pending)syncSourceHosts(s)
+}
 function syncSourceHosts(s){
  const preload=studio?['countdown','groups','delay-wait','song-pick','new-music','gameplay']:['new-music','gameplay',...(state.announcementComplete?['delay-wait']:[])]
  const pool=rotationPool(s)
  // Keep renderers for the current and upcoming grids, not 60 active engines.
- const wanted=new Set(preload.includes(s.scene)?pool.slice(0,18).map(x=>x.id):[])
+ const wanted=new Set(preload.includes(s.scene)?pool.slice(0,9).map(x=>x.id):[])
+ const start=new Set(wanted)
  if(s.scene==='gameplay'){
-  wanted.clear()
-  for(const key of s.slots)wanted.add(key)
-  if(pool.length>9){
-   const next=rotatingSession(state.session,0,1)
-   for(const key of next.slots)wanted.add(key)
-   const music=programMusicKey(s)
-   if(music)wanted.add(music)
+  const target=rotatingSession(state.session,0,0,true).slots
+  const music=programMusicKey(s)
+  const ready=k=>{const e=livePlayers.get(k);return e?.player&&!e.error&&e.lastAnchor!==undefined&&!e.busy}
+  // Keep outgoing players visible until replacements have sought to the show clock.
+  const allowed=new Set(pool.map(x=>x.id))
+  const old=(displayedGrid?.slots||[]).filter(k=>allowed.has(k)&&!target.includes(k)&&ready(k))
+  const slots=target.map(k=>ready(k)||!old.length?k:old.shift())
+  rotationKey=target.join('|')
+  displayedGrid={slots,target:rotationKey,pending:slots.some((k,i)=>k!==target[i])}
+  wanted.clear();start.clear()
+  for(const key of slots)start.add(key)
+  if(music)start.add(music)
+  for(const key of start)wanted.add(key)
+  for(const key of target)wanted.add(key)
+  if(pool.length>9&&!displayedGrid.pending){
+   for(const key of rotatingSession(state.session,0,1).slots)wanted.add(key)
   }
- }
+  // Two spare engines for handover. Other upcoming replays only fetch bytes.
+  for(const key of wanted)if(livePlayers.get(key)?.activated)start.add(key)
+  for(const key of wanted)if(start.size<11&&!livePlayers.get(key)?.error)start.add(key)
+ }else{displayedGrid=null;rotationKey=''}
  for(const [key,host] of sourceHosts)if(!wanted.has(key)){disposeLivePlayer(key);host.remove();sourceHosts.delete(key)}
  // Size hidden renderers to the actual 720p grid instead of drawing nine full-size previews.
  const count=Math.min(9,Math.max(s.slots.length,s.handles.filter(h=>!s.replayExcluded?.includes(h)).length))
@@ -68,7 +89,7 @@ function syncSourceHosts(s){
  if(host.style.width!==width+'px'){
   host.style.width=width+'px';host.style.height=width*9/16+'px'
  }
- if(source.kind==='replay')mountLiveReplay(key,host,id.value,source.handle,false,s.stage+':'+s.round);
+ if(source.kind==='replay')mountLiveReplay(key,host,id.value,source.handle,false,s.stage+':'+s.round,!start.has(key));
 
  }
 
@@ -79,7 +100,7 @@ function hasOpeningReplay(s){
   return entry?.player&&!entry.error&&liveReplayCanvas(entry)
  })
 }
-function replayReady(s){return !!(s.handles.length&&s.handles.every(h=>s.replayExcluded?.includes(h)||progress.get(h)?.status==='disqualified'||s.sources.some(x=>x.handle===h&&x.kind==='replay'))&&s.slots.length&&rotationPool(s).slice(0,18).every(source=>{const e=livePlayers.get(source.id);return e?.player&&!e.error&&liveReplayCanvas(e)}))}
+function replayReady(s){return !!(s.handles.length&&s.handles.every(h=>s.replayExcluded?.includes(h)||progress.get(h)?.status==='disqualified'||s.sources.some(x=>x.handle===h&&x.kind==='replay'))&&s.slots.length&&rotationPool(s).slice(0,9).every(source=>{const e=livePlayers.get(source.id);return e?.player&&!e.error&&liveReplayCanvas(e)}))}
 const sceneNames={countdown:'Opening countdown',groups:'Groups / finalists','delay-wait':'Player lineup','song-pick':'Song picker','new-music':'New music',gameplay:'Gameplay','round-wait':'Results',results:'Results',standings:'Standings',intermission:'Standings','phase-results':'Phase results overview'};
 function directorNext(s){
  const scene=({countdown:'groups',groups:s.stage==='ultimate'?'song-pick':'new-music','delay-wait':state.announcementComplete?'gameplay':s.stage==='ultimate'?'song-pick':'new-music','song-pick':'new-music','new-music':'gameplay',gameplay:'results','round-wait':'results',results:'standings'})[s.scene];
@@ -344,6 +365,7 @@ function syncStudioPlayers(){
  const musicKey=programMusicKey(s)
  // Warm the next grid on the same timeline before the compositor switches slots.
  const active=new Set(s.slots)
+ if(displayedGrid?.pending)for(const key of rotatingSession(state.session,0,0,true).slots)active.add(key)
  if(musicKey)active.add(musicKey)
  if(state.timeline.playing&&s.sources.length>9){
   const lead=Math.min(1400,state.timeline.durationMs*.075)

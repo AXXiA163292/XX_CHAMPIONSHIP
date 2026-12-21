@@ -74,16 +74,36 @@ function liveReplayCanvas(entry){
  return entry.canvas
 }
 function liveReplayStatus(entry){return !entry?'Not loaded':entry.error?'Failed: '+entry.error:entry.player&&liveReplayCanvas(entry)?'Ready to play':entry.status||'Loading replay'}
-function mountLiveReplay(key,host,broadcastId,handle,force=false,round=''){
+// Limit transient decode and GPU allocation peaks across rotations and retries.
+function liveQueue(limit){
+ const pending=[]
+ let running=0
+ function pump(){
+  while(running<limit&&pending.length){
+   const {signal,resolve}=pending.shift()
+   if(signal.aborted){resolve(null);continue}
+   running++
+   resolve(()=>{running--;pump()})
+  }
+ }
+ return signal=>new Promise(resolve=>{pending.push({signal,resolve});pump()})
+}
+const downloadSlot=liveQueue(4),rendererSlot=liveQueue(2)
+function mountLiveReplay(key,host,broadcastId,handle,force=false,round='',standby=false){
  const existing=livePlayers.get(key)
- if(existing&&existing.host===host&&!force)return
+ if(existing&&existing.host===host&&!force){if(!standby)existing.enable();return}
  disposeLivePlayer(key)
  const entry={host,abort:new AbortController(),player:null,busy:false,status:'Downloading replay'}
+ const enabled=new Promise(resolve=>{entry.enable=()=>{entry.activated=true;resolve()}})
+ entry.abort.signal.addEventListener('abort',entry.enable,{once:true})
+ if(!standby)entry.enable()
  livePlayers.set(key,entry)
  host.textContent='Loading replay…'
  ;(async()=>{
- let player
+ let player,release
  try{
+ release=await downloadSlot(entry.abort.signal)
+ if(!release||entry.abort.signal.aborted)return
  const [runtime,files]=await Promise.all([import('/watch-runtime/index.js'),fetch('/api/live/state?id='+encodeURIComponent(broadcastId)+'&handle='+encodeURIComponent(handle)+'&round='+encodeURIComponent(round)+'&replay=manifest',{signal:entry.abort.signal}).then(async r=>{if(!r.ok){const body=await r.json().catch(()=>({}));throw Error(body.message||'Replay manifest HTTP '+r.status)}return r.json()})])
  if(livePlayers.get(key)!==entry)return
  if(!files.replay?.data||!files.replay?.configuration)throw Error('Missing recorded gameplay data')
@@ -96,6 +116,12 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false,round=''){
    if(response.ok)files.replay.data=new Uint8Array(await response.arrayBuffer())
   }).catch(()=>{})
  ])
+ release();release=null
+ entry.status='Buffered'
+ await enabled
+ if(entry.abort.signal.aborted)return
+ release=await rendererSlot(entry.abort.signal)
+ if(!release)return
  entry.status='Starting renderer'
  if(livePlayers.get(key)!==entry)return
  player=await runtime.mountWatchPreview(host,files,{controls:false,settings:false,bgmVolume:0,sfxVolume:0,maxPixelRatio:1,locale:'en',tapIndicators:liveTapIndicators,overrideReplayOptions:true,rememberReplayOverride:false})
@@ -108,9 +134,9 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false,round=''){
  if(livePlayers.get(key)!==entry){player.dispose();return}
  if(!liveReplayCanvas(entry))throw Error('Replay renderer has no canvas')
  if(!Number.isFinite(player.duration)||player.duration<=0)throw Error('Invalid replay duration')
- player.bgmVolume=0;player.sfxVolume=0;entry.files=files;entry.player=player;entry.status='Ready to play'
+ player.bgmVolume=0;player.sfxVolume=0;entry.files={bgm:files.bgm};entry.player=player;entry.status='Ready to play'
  player.addEventListener?.('error',e=>{if(livePlayers.get(key)===entry){entry.error=e.detail?.message||'Replay playback failed';player.pause()}})
- }catch(e){if(livePlayers.get(key)===entry){player?.dispose();entry.player=null;entry.error=e.message||'Replay unavailable';host.textContent=entry.error}}
+ }catch(e){if(livePlayers.get(key)===entry){player?.dispose();entry.player=null;entry.error=e.message||'Replay unavailable';host.textContent=entry.error}}finally{release?.()}
  })()
 }
 async function syncLiveReplay(key,timeline,source,musicVolume=0){
