@@ -101,13 +101,14 @@ async function renderCatalogChanges(){
   copy.append(make('strong','',entry.title+' · '+(personalScoreModes[entry.d]||entry.d.toUpperCase())),make('small','',format(entry.from)+' → '+format(entry.to)))
   link.append(copy);root.append(link)
  }
- $('judgmentChangesPanel').hidden=!root.childElementCount
+ if(!root.childElementCount)root.append(make('p','','No judgement or rating changes recorded yet.'))
+ $('judgmentChangesPanel').hidden=false
 }
 let checkingCatalog=false
 async function checkCatalog(){
  if(checkingCatalog||document.hidden)return
  checkingCatalog=true
- renderCatalogChanges().catch(()=>{})
+ renderCatalogChanges().catch(()=>{$('judgmentChangesList').textContent='Unable to load changes.'})
  try{
   const response=await fetch('/api/songs?v=5&kind=official')
   if(!response.ok)return
