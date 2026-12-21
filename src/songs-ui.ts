@@ -640,7 +640,7 @@ function tabs(){
   b.setAttribute('aria-pressed',String(diff===d));b.disabled=gallery&&!d;return d?chip(b,d):b
  }))
 }
-function setSongView(mode){const keep=game&&mode==='game-gallery';gameGrid=mode==='game-gallery';if(!gameGrid&&mode!=='game'){gameHeard.clear();gameClosed=false;}try{localStorage.setItem('xx.songs.view',mode)}catch{}if(!keep)stopGameAudio();gallery=mode==='gallery';game=gameGrid||mode==='game';if(gallery){$('Sort').value='high';if(!diff)diff='ap'}tabs();filter();if(game)playGameAudio()}$('ViewMode').onclick=()=>setSongView(gameGrid?'list':game?'game-gallery':gallery?'game':'gallery');window.xxRefreshGalleryProgress=()=>{
+function setSongView(mode){const keep=game&&mode==='game-gallery';gameGrid=mode==='game-gallery';if(!gameGrid&&mode!=='game'){gameHeard.clear();gameClosed=false;}try{localStorage.setItem('xx.songs.view',mode)}catch{}if(!keep)stopGameAudio();gallery=mode==='gallery';game=gameGrid||mode==='game';if(gallery&&!diff)diff='ap';tabs();filter();if(game)playGameAudio()}$('ViewMode').onclick=()=>setSongView(gameGrid?'list':game?'game-gallery':gallery?'game':'gallery');window.xxRefreshGalleryProgress=()=>{
  if((!gallery&&!game)||!pools[kind])return
  if($('ClearStatus').value){filter();return}
  progressBySong=window.xxGalleryProgress?.(pools[kind],kind)||new Map()
