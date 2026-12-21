@@ -191,6 +191,7 @@ function beginScene(s){
  gameplaySquareCut=s.scene==='gameplay';cutKey=key;cutStart=performance.now()
 }
 function gameplayReveal(ctx,age,accent){
+ if(age>=1000)return
  ctx.save()
  ctx.fillStyle='#fff'
  if(age<300){
@@ -589,7 +590,7 @@ let soundEnabled=true,localIntro=null,localIntroKey='',introBlocked=false;
 function stopIntro(entry){if(!entry)return;entry.audio.onloadedmetadata=null;entry.audio.pause();entry.audio.removeAttribute('src');entry.audio.load()}
 function releaseLocalIntro(){stopIntro(localIntro);localIntro=null;localIntroKey='';introBlocked=false}
 function previewComplete(){
- return state.session.scene!=='new-music'||introPosition()>=Math.max(35,15+5*Math.ceil(state.session.handles.length/9))
+ return state.session.scene!=='new-music'||introPosition()>=Math.max(35,15+5*Math.ceil((state.session.handles?.length||0)/9))
 }
 function previewFade(audio){return audio.duration>35?Math.max(0,Math.min(1,(35-introPosition())/2)):1}
 function introPosition(){return Math.max(0,(Date.now()+liveClockOffset-(state?.sceneStartedAt??Date.now()))/1000)}
