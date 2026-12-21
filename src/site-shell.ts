@@ -101,7 +101,7 @@ async function renderCatalogChanges(){
   copy.append(make('strong','',entry.title+' · '+(personalScoreModes[entry.d]||entry.d.toUpperCase())),make('small','',format(entry.from)+' → '+format(entry.to)))
   link.append(copy);root.append(link)
  }
- if(!root.childElementCount)root.append(make('p','','No judgement or rating changes recorded yet.'))
+ if(!root.childElementCount)root.append(make('p','','No recent changes'))
  $('judgmentChangesPanel').hidden=false
 }
 let checkingCatalog=false
