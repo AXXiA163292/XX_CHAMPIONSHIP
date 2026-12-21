@@ -111,14 +111,14 @@ async function exportArtworkVideo(key,entry,caption){
   const canvas=document.createElement('canvas');canvas.width=1920;canvas.height=1080
   const ctx=canvas.getContext('2d');ctx.scale(1.5,1.5)
   const dest=context.createMediaStreamDestination();audio=context.createBufferSource();audio.buffer=buffer;audio.connect(dest)
-  stream=canvas.captureStream(30);for(const track of dest.stream.getAudioTracks())stream.addTrack(track)
-  const chunks=[];rec=new MediaRecorder(stream,{mimeType:'video/mp4',videoBitsPerSecond:8000000,audioBitsPerSecond:192000})
+  stream=canvas.captureStream(1);for(const track of dest.stream.getAudioTracks())stream.addTrack(track)
+  const chunks=[];rec=new MediaRecorder(stream,{mimeType:'video/mp4',videoBitsPerSecond:250000,audioBitsPerSecond:192000})
   const done=new Promise((resolve,reject)=>{rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};rec.onerror=()=>reject(Error('MP4 export failed'));rec.onstop=()=>resolve(new Blob(chunks,{type:'video/mp4'}))})
   const draw=elapsed=>{jacketBackdrop(ctx,jacket,1280,720,'#252440');musicReveal(ctx,elapsed,entry.chart,jacket,false)}
-  draw(0);rec.start(1000);const start=context.currentTime;audio.onended=()=>{if(rec.state!=='inactive')rec.stop()};audio.start()
-  const tick=()=>{if(rec.state==='inactive')return;const elapsed=(context.currentTime-start)*1000;draw(elapsed);caption.textContent='Exporting '+Math.min(100,Math.floor(elapsed/(buffer.duration*10)))+'%';frame=requestAnimationFrame(tick)};tick()
+  draw(2000);rec.start(1000);const start=context.currentTime;audio.onended=()=>{if(rec.state!=='inactive')rec.stop()};audio.start()
+  const tick=()=>{if(rec.state==='inactive')return;const elapsed=(context.currentTime-start)*1000;caption.textContent='Exporting '+Math.min(100,Math.floor(elapsed/(buffer.duration*10)))+'%';frame=setTimeout(tick,1000)};tick()
   const blob=await done,url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=(entry.label+' '+entry.chart.title).replace(/[\\/:*?"<>|]/g,'_')+'.mp4';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);caption.textContent='MP4 ready'
- }catch(e){caption.textContent=e.message||'MP4 export failed'}finally{cancelAnimationFrame(frame);if(rec&&rec.state!=='inactive')rec.stop();try{audio?.stop()}catch{}stream?.getTracks().forEach(t=>t.stop());context?.close().catch(()=>{});artworkExportBusy=false;setTimeout(()=>caption.textContent=label,4000)}
+ }catch(e){caption.textContent=e.message||'MP4 export failed'}finally{clearTimeout(frame);if(rec&&rec.state!=='inactive')rec.stop();try{audio?.stop()}catch{}stream?.getTracks().forEach(t=>t.stop());context?.close().catch(()=>{});artworkExportBusy=false;setTimeout(()=>caption.textContent=label,4000)}
 }
 function mountArtworkGallery(section){
  const key=id.value
