@@ -83,7 +83,8 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false,round=''){
  if(!files.replay?.data||!files.replay?.configuration)throw Error('Missing recorded gameplay data')
  entry.status='Preparing player'
  host.replaceChildren()
- await Promise.all([
+ const [named]=await Promise.all([
+  prepareLiveReplaySettings(files,entry.abort.signal),
   shareLiveFiles(files,entry,broadcastId+'|'+round),
   fetch(files.replay.data,{signal:entry.abort.signal}).then(async response=>{
    if(response.ok)files.replay.data=new Uint8Array(await response.arrayBuffer())
@@ -91,9 +92,10 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false,round=''){
  ])
  entry.status='Starting renderer'
  if(livePlayers.get(key)!==entry)return
- player=await runtime.mountWatchPreview(host,files,{controls:false,settings:false,bgmVolume:0,sfxVolume:0,maxPixelRatio:1,locale:'en',tapIndicators:liveTapIndicators,overrideReplayOptions:false,rememberReplayOverride:false})
+ player=await runtime.mountWatchPreview(host,files,{controls:false,settings:false,bgmVolume:0,sfxVolume:0,maxPixelRatio:1,locale:'en',tapIndicators:liveTapIndicators,overrideReplayOptions:true,rememberReplayOverride:false})
  if(livePlayers.get(key)!==entry){player.dispose();return}
  if(!player.isReplay)throw Error('Recorded gameplay unavailable')
+ if(!named)await restoreLegacyLiveOptions(player)
  if(livePlayers.get(key)!==entry){player.dispose();return}
  entry.player=player
  entry.startTime=Number.isFinite(player.minTime)&&player.minTime<0?player.minTime:Number.isFinite(player.currentTime)?player.currentTime:0
