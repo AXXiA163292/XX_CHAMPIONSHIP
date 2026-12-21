@@ -205,15 +205,14 @@ function editionName(s){
 }
 function roundName(s){return String(s.roundLabel || s.round).replace(/^[GFQ](\d+)$/i,'Round $1')}
 function stageTitle(s){
- return s.stage==='group'?'Group '+s.group:s.stage[0].toUpperCase()+s.stage.slice(1)+' Finals'
+ return s.stage==='group'?'Group '+s.group:s.stage==='upper'&&!state.plan?.some(p=>p.stage==='middle')?'Final':s.stage==='ultimate'?'Ultimate Finals':s.stage[0].toUpperCase()+s.stage.slice(1)+' Bracket Finals'
 }
 function liveHeader(ctx,s,base,accent){
  surface(ctx,20,10,1240,50,base,16)
  surface(ctx,30,17,78,36,accent,11)
  ptext(ctx,'XX!',69,35,25,'#10172b','center',68,900)
  ptext(ctx,editionName(s),125,35,21,'#fff','left',430,800)
- ptext(ctx,stageTitle(s),640,35,26,'#fff','center',360,900)
- pill(ctx,roundName(s),1070,17,174,36,accent,'#10172b',20)
+ if(!(s.scene==='new-music'&&Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())>=15000)){ptext(ctx,stageTitle(s),640,35,26,'#fff','center',500,900);pill(ctx,roundName(s),1070,17,174,36,accent,'#10172b',20)}
 }
 function drawLineup(ctx,s,base,accent){
  const handles=s.handles.filter(h=>!s.replayExcluded?.includes(h))
@@ -429,7 +428,7 @@ function renderProgramFrame(){
   }
   if(!shown.length)ptext(ctx,isResults?'No scores available for this round':'No standings available',w/2,h/2,35,'#fff','center');
  }else if(s.scene==='phase-results'){
-  const all=state.phaseResults?.length?state.phaseResults:[{label:s.stage==='group'?'Group '+s.group:s.stage.toUpperCase()+' Finals',players:state.standings||[]}],pages=all.flatMap(g=>Array.from({length:Math.max(1,Math.ceil(g.players.length/8))},(_,i)=>({label:g.label,players:g.players.slice(i*8,(i+1)*8),offset:i*8}))),page=pages[Math.floor((Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now()))/8000)%pages.length]||pages[0];
+  const all=state.phaseResults?.length?state.phaseResults:[{label:stageTitle(s),players:state.standings||[]}],pages=all.flatMap(g=>Array.from({length:Math.max(1,Math.ceil(g.players.length/8))},(_,i)=>({label:g.label,players:g.players.slice(i*8,(i+1)*8),offset:i*8}))),page=pages[Math.floor((Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now()))/8000)%pages.length]||pages[0];
   ptext(ctx,s.stage==='group'?'GROUP PHASE RESULTS':'FINALS RESULTS',w/2,104,40,'#fff','center');ptext(ctx,page.label,w/2,164,28,'#fff','center');for(const [i,r] of page.players.entries()){const y=205+i*52;surface(ctx,180,y,920,46,i%2?'#263040':'#202938',12,'#ffffff18');ptext(ctx,page.offset+i+1,210,y+23,23,accent);playerBadge(ctx,r.handle,252,y+4,38,accent);ptext(ctx,r.displayName||playerName(r.handle),304,y+23,25,'#fff','left',575);livePP(ctx,r,all.find(g=>g.label===page.label)?.players||page.players,1065,y+23,25,'right',200,1,false)}
  }else if(['countdown','groups','delay-wait','intermission'].includes(s.scene)){
   const elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())),presentation=state.presentation||{},groups=presentation.groups||[],format=presentation.format||[],slide=s.scene==='groups'?1:Math.floor(elapsed/8000)%3;
