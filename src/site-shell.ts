@@ -20,8 +20,8 @@ async function loadPublicDirectory(){
   const users=(data.users||[]).sort((a,b)=>a.displayName.localeCompare(b.displayName))
   root.replaceChildren(...users.map(u=>{
    const card=playerLink(u.handle,'','public-user-card'),img=make('img'),name=make('strong','',u.displayName)
-   img.alt='';img.loading='lazy';img.src=u.avatar||'https://storage.sekai.best/sekai-jp-assets/character/member/res001_no001_rip/card_normal.png'
-   img.onerror=()=>{img.hidden=true}
+   img.alt='';img.loading='lazy';if(u.avatar)img.src=u.avatar;else img.style.visibility='hidden'
+   img.onerror=()=>{img.style.visibility='hidden'}
    card.append(img,name);return card
   }))
  }catch{root.textContent='Unable to load users.'}
