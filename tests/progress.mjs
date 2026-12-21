@@ -11,6 +11,12 @@ const rows=[['707','-','High','','','既存'],['3','Top','','','-','']]
 fillMissingJudgments(header,rows,[['jacket','id','hrJudgment_XX!','exJudgment_XX!','msJudgment_XX!','apJudgment_XX!'],['','3','-','','Lower','-'],['','707','Lower','Appropriate','Top','Lower']])
 assert.deepEqual(rows,[['707','Top**','High','Lower**','','既存'],['3','Top','','','-','']])
 assert.equal(chartRating({msPlayLevel:31,msJudgment_en:rows[0][1]},'ms'),31.8)
+const fallbackHeader=['id','exJudgment_en','msJudgment_en','exConstant','msConstant']
+const fallbackRows=[['708','-','-','30.1','35.2']]
+fillMissingJudgments(fallbackHeader,fallbackRows,[['id','exJudgment_XX!','msJudgment_XX!'],['708','Lower','Last Place'],['708','-','-'],['708','','']])
+assert.deepEqual(fallbackRows,[['708','Lower**','Last Place**','30.1','35.2']])
+assert.equal(chartRating({exPlayLevel:30,exJudgment_en:fallbackRows[0][1]},'ex'),29.9)
+assert.equal(chartRating({msPlayLevel:35,msJudgment_en:fallbackRows[0][2]},'ms'),34.2)
 const old={id:'707-ms',difficulty:'MASTER'}
 const added={id:'707-ap',difficulty:'APPEND'}
 assert.deepEqual(poolAdditions([old],[old,added,added],false,120),[{id:'707',difficulty:'APPEND',custom:false,at:120}])
