@@ -401,9 +401,11 @@ export function fillMissingJudgments(headers:string[],rows:string[][],extra:stri
         const source=labels.indexOf(d+'Judgment_XX!')
         if(source<0)continue
         const native=headers.findIndex(x=>x.trim()===d+'Judgment')
+        const constant=headers.findIndex(x=>x.trim()===d+'Constant')
         let english=headers.findIndex(x=>x.trim()===d+'Judgment_en')
         if(english<0)english=headers.push(d+'Judgment_en')-1
         for(const row of rows){
+            if(constant>=0&&Number.isFinite(Number(row[constant]))&&Number(row[constant])>0)continue
             const value=byId.get(row[target]?.trim()||'')?.[source]?.trim()
             if(!value||value==='-'||judgmentConstant(30,value,d,false)===null)continue
             if([native,english].some(i=>i>=0&&!/^(?:-|N\/A|#N\/A)?$/i.test(row[i]?.trim()||'')))continue
