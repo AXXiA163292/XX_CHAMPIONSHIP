@@ -33,7 +33,7 @@ window.xxMountPersonalReplay=function(host,id,publicHandle){
  async function load(){
   const token=++generation;abort?.abort();abort=new AbortController();status.textContent='Loading replay…';if(!status.isConnected)viewport.append(status);play.disabled=timeline.disabled=true
   try{
-   const [runtime,files]=await Promise.all([import('/watch-runtime/index.js'),fetch((publicHandle?'/api/profile/'+encodeURIComponent(publicHandle)+'/scores':'/api/user/scores')+'?id='+encodeURIComponent(id)+'&replay=manifest',{signal:abort.signal}).then(async r=>{if(!r.ok)throw Error('Replay unavailable');return r.json()})])
+   const [runtime,files]=await Promise.all([import('/watch-runtime/index.js'),fetch((publicHandle?'/api/profile/'+encodeURIComponent(publicHandle)+'/scores':'/api/user/scores')+'?id='+encodeURIComponent(id)+'&replay=manifest',{signal:abort.signal}).then(async r=>{if(!r.ok){const detail=await r.json().catch(()=>null);throw Error(detail?.error||detail?.message||('Replay request failed ('+r.status+')'))}return r.json()})])
    if(disposed||token!==generation)return
    if(!files.replay?.data||!files.replay?.configuration)throw Error('Recorded gameplay unavailable')
    const mounted=await runtime.mountWatchPreview(stage,files,{controls:false,settings:false,maxPixelRatio:2,locale:'en',tapIndicators:{size:1.3,opacity:0.9},overrideReplayOptions:false,onProgress:value=>{if(!disposed&&token===generation)status.textContent='Loading replay · '+Math.round(value*100)+'%'}})
@@ -42,7 +42,7 @@ window.xxMountPersonalReplay=function(host,id,publicHandle){
    watchPlayers.add(player);for(const event of ['play','pause','ended','timeupdate','seeked'])player.addEventListener(event,update)
    player.addEventListener('play',()=>{window.xxStopSorterPreview?.();window.xxPauseMusicForPreview?.();stopSongPreview();for(const audio of $('Detail').querySelectorAll('audio,video'))audio.pause();for(const other of watchPlayers)if(other!==player)other.pause()})
    status.remove();play.disabled=timeline.disabled=false;update()
-  }catch(error){if(disposed||token!==generation)return;stage.replaceChildren();status.replaceChildren(make('span','','Replay unavailable'),btn('Retry',load));status.style.pointerEvents='auto';console.warn('Personal replay',error)}
+  }catch(error){if(disposed||token!==generation)return;stage.replaceChildren();status.replaceChildren(make('span','',error.message||'Replay unavailable'),btn('Retry',load));status.style.pointerEvents='auto';console.warn('Personal replay',error)}
  }
  load();return dispose
 }
