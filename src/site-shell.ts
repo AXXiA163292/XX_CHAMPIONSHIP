@@ -155,14 +155,17 @@ async function checkCatalog(){
   localStorage.setItem(key,JSON.stringify(next))
   renderUpdates()
   if(news.length){$('updateList').setAttribute('role','status');markUnread('home')}
-  if(news.length&&prefs.device&&window.Notification?.permission==='granted')new Notification('XX! · Song updates',{body:news[0].text+(news.length>1?' (+'+(news.length-1)+')':''),tag:'xx-songs'})
+  if(news.length&&prefs.device){const body=news[0].text+(news.length>1?' (+'+(news.length-1)+')':'');if(window.XXNativeNotifications?.allowed())window.XXNativeNotifications.show('XX! · Song updates',body);else if(window.Notification?.permission==='granted')new Notification('XX! · Song updates',{body,tag:'xx-songs'})}
  }catch{}finally{checkingCatalog=false}
 }
 const device=$('notify-device')
-device.disabled=!window.Notification
+const nativeAlerts=window.XXNativeNotifications
+device.disabled=!nativeAlerts&&!window.Notification
 if(device.disabled)device.parentElement.style.display='none'
-device.checked=!!prefs.device&&window.Notification?.permission==='granted'
-device.onchange=async()=>{try{prefs.device=device.checked&&(await Notification.requestPermission())==='granted'}catch{prefs.device=false}device.checked=prefs.device;savePrefs()}
+const syncDevice=()=>{device.checked=!!prefs.device&&(nativeAlerts?nativeAlerts.allowed():window.Notification?.permission==='granted')}
+syncDevice()
+window.addEventListener('xx-notification-permission',()=>{prefs.device=!!nativeAlerts?.allowed();savePrefs();syncDevice()})
+device.onchange=async()=>{if(nativeAlerts){prefs.device=device.checked;savePrefs();if(device.checked&&!nativeAlerts.allowed())nativeAlerts.request();return}try{prefs.device=device.checked&&(await Notification.requestPermission())==='granted'}catch{prefs.device=false}syncDevice();savePrefs()}
 setTimeout(checkCatalog,250)
 setInterval(checkCatalog,900000)
 `
