@@ -107,6 +107,8 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false,round='',standb
  const [runtime,files]=await Promise.all([import('/watch-runtime/index.js'),fetch('/api/live/state?id='+encodeURIComponent(broadcastId)+'&handle='+encodeURIComponent(handle)+'&round='+encodeURIComponent(round)+'&replay=manifest',{signal:entry.abort.signal}).then(async r=>{if(!r.ok){const body=await r.json().catch(()=>({}));throw Error(body.message||'Replay manifest HTTP '+r.status)}return r.json()})])
  if(livePlayers.get(key)!==entry)return
  if(!files.replay?.data||!files.replay?.configuration)throw Error('Missing recorded gameplay data')
+ // Live always mutes note sounds. Skip loading and decoding the effect bank.
+ delete files.effect
  entry.status='Preparing player'
  host.replaceChildren()
  const [named]=await Promise.all([
@@ -124,7 +126,12 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false,round='',standb
  if(!release)return
  entry.status='Starting renderer'
  if(livePlayers.get(key)!==entry)return
- player=await runtime.mountWatchPreview(host,files,{controls:false,settings:false,bgmVolume:0,sfxVolume:0,maxPixelRatio:1,locale:'en',tapIndicators:liveTapIndicators,overrideReplayOptions:true,rememberReplayOverride:false})
+ // Only the music source needs decoded PCM. All other players follow the timeline.
+ if(files.bgm){
+  if([...livePlayers.values()].some(e=>e.ownsMusic&&!e.error))delete files.bgm
+  else entry.ownsMusic=true
+ }
+ player=await runtime.mountWatchPreview(host,files,{controls:false,settings:false,bgmVolume:0,sfxVolume:0,maxPixelRatio:1,antialias:false,locale:'en',tapIndicators:liveTapIndicators,overrideReplayOptions:true,rememberReplayOverride:false})
  if(livePlayers.get(key)!==entry){player.dispose();return}
  if(!player.isReplay)throw Error('Recorded gameplay unavailable')
  if(!named)await restoreLegacyLiveOptions(player)
