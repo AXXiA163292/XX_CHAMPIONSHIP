@@ -1,6 +1,6 @@
 import {selectLiveSlots,type LiveSession,type LiveScene} from './live-session.ts'
-export const LIVE_REPLAY_PREROLL_MS=5000
-export const LIVE_INTRO_VISUAL_MS=3200
+export const LIVE_REPLAY_PREROLL_MS=6000
+export const LIVE_INTRO_VISUAL_MS=4200
 export const LIVE_OUTRO_LEAD_MS=200
 export const LIVE_OUTRO_VISUAL_MS=2800
 export type LiveTimeline = {revision:number; anchorMs:number; positionMs:number; playing:boolean; durationMs:number}
