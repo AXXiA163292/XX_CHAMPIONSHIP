@@ -38,7 +38,7 @@ public class MainActivity extends Activity {
   web.getSettings().setMediaPlaybackRequiresUserGesture(false);
   web.getSettings().setAllowFileAccess(false); web.getSettings().setAllowContentAccess(true);
   nativeMusic=new NativeMusic(this,web);
-  web.addJavascriptInterface(nativeMusic,"XXNativeMusic");
+  web.addJavascriptInterface(nativeMusic,"XXNativeMusic");web.addJavascriptInterface(new Object(){@JavascriptInterface public void enter(){runOnUiThread(()->enterLivePip());}},"XXNativeLivePip");
   web.addJavascriptInterface(new Object(){
    @JavascriptInterface public void begin(String name,String mime){runOnUiThread(()->{
     if(!trustedLivePage()||archiveRequested||name==null||!name.matches("[a-zA-Z0-9._-]{1,180}")||!(name.endsWith(".webm")||name.endsWith(".mp4")))return;
@@ -126,6 +126,10 @@ public class MainActivity extends Activity {
   WebView old=authWeb;authWeb=null;root.removeView(old);old.stopLoading();old.destroy();
  }
  private final java.util.concurrent.ExecutorService iconExecutor=java.util.concurrent.Executors.newSingleThreadExecutor();
+ private boolean watchingLive(){if(web==null||!trustedPage())return false;try{Uri u=Uri.parse(web.getUrl());return "/live".equals(u.getPath())&&"1".equals(u.getQueryParameter("watch"))&&u.getQueryParameter("id")!=null;}catch(Exception e){return false;}}
+ private void enterLivePip(){if(android.os.Build.VERSION.SDK_INT>=26&&watchingLive()&&!isInPictureInPictureMode()){try{enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder().setAspectRatio(new android.util.Rational(16,9)).build());}catch(Exception ignored){}}}
+ @Override protected void onUserLeaveHint(){super.onUserLeaveHint();enterLivePip();}
+ @Override public void onPictureInPictureModeChanged(boolean active,android.content.res.Configuration config){super.onPictureInPictureModeChanged(active,config);if(web!=null)web.evaluateJavascript("document.body.classList.toggle('live-pip',"+active+")",null);}
  @Override protected void onResume(){super.onResume();iconExecutor.execute(()->{
   try{
    java.net.HttpURLConnection c=(java.net.HttpURLConnection)new java.net.URL(HOME+"/api/championship").openConnection();
