@@ -328,7 +328,9 @@ html[data-theme="dark"] .sb-data-heading{color:var(--dl)}
 #sbGameLayout.game.game-grid .sb-copy>:not(.sb-gallery-progress){display:none}
 #sbGameLayout.game.game-grid .sb-gallery-progress{position:absolute;inset:auto 1% 1%;width:98%;gap:0;display:flex}
 #sbGameLayout.game.game-grid .sb-gallery-mark{width:12.5%!important;height:auto!important;flex:0 0 12.5%;aspect-ratio:1;--mark:#444461}
-#sbGameLayout.game.game-grid .sb-gallery-mark:before{border:1.5px solid white;box-sizing:border-box}#sbGameLayout.game.game-grid .sb-gallery-mark[data-d=ap]:after{width:80%;height:80%}
+#sbGameLayout.game.game-grid .sb-gallery-mark:before{border:1.5px solid white;box-sizing:border-box}#sbGameLayout.game.game-grid .sb-gallery-mark[data-d=ap]:before{background:white;border:0}
+#sbGameLayout.game.game-grid .sb-gallery-mark[data-d=ap]:after{display:block;width:68%;height:68%;background:var(--mark,#444461)}
+.sb-gallery .sb-gallery-mark[data-d=ap]:after{width:68%;height:68%}
 #sbGameLayout.game.game-grid .sb-gallery-mark[data-grade=ap]{--mark:linear-gradient(135deg,#fc8bea,#80fbff)}
 #sbGameLayout.game.game-grid .sb-gallery-mark[data-grade=fc]{--mark:#ff8ad7}
 #sbGameLayout.game.game-grid .sb-gallery-mark:is([data-grade=pass],[data-grade=clear]){--mark:#ffd941}
