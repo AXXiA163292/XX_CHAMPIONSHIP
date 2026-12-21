@@ -8,9 +8,9 @@ const server=stripTypeScriptTypes(source.slice(source.indexOf('let personalRatin
 let version='v1',catalogReads=0,indexBuilds=0,activeReads=0,maxReads=0
 const assets={head:async()=>({etag:version})}
 const song={id:'1',msPlayLevel:32,msTotalNoteCount:100,msLevelLink:'https://untitledcharts.com/levels/test'}
-const scorePage=new Function('snapshot','songRoute','releasedScoreCharts','ratingIndex','calculatePP','normalizedLink',server+';return scorePage')(
+const scorePage=new Function('snapshot','songRoute','releasedScoreCharts','ratingIndex','calculatePP','normalizedLink','catalogScore',server+';return scorePage')(
  async()=>({json:async()=>{catalogReads++;return [song]}}),async()=>{catalogReads++;return Response.json([song])},async()=>new Set(),
- ()=>{indexBuilds++;return ()=>({song,d:'ms',rating:32})},()=>({pp:99}),String)
+ ()=>{indexBuilds++;return ()=>({song,d:'ms',rating:32,chart:'1'})},()=>({pp:99}),String,(item,score)=>item.chart===score.chart&&item.song.msTotalNoteCount===score.noteCount)
 const keys=Array.from({length:35},(_,i)=>'personal/1/scores/'+i)
 const bucket={list:async({limit,cursor})=>{assert.ok(limit<=24);const start=Number(cursor||0),end=Math.min(start+limit,keys.length);return {objects:keys.slice(start,end).map(key=>({key})),truncated:end<keys.length,cursor:String(end)}},get:async key=>({json:async()=>{activeReads++;maxReads=Math.max(activeReads,maxReads);await Promise.resolve();activeReads--;return {id:key,chart:'1',difficulty:'MASTER',noteCount:100,pp:1,uploadedReplay:{data:'large'},comment:'keep me'}}})}
 const records=[];let cursor=null
