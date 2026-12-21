@@ -317,7 +317,7 @@ function livePortrait(handle,art=false){
  let entry=cardImages.get(key)
  if(!entry){
   entry={};cardImages.set(key,entry)
-  fetch('/api/profile/'+key+'/live-card',{priority:'low'}).then(r=>r.ok?r.json():{}).then(info=>{
+  fetch('/api/profile/'+key+'/live-card',{priority:'high'}).then(r=>r.ok?r.json():{}).then(info=>{
    if(cardImages.get(key)!==entry)return
    if(info.avatar)entry.avatar=portraitImage(info.avatar)
    entry.artUrl=info.art
@@ -643,6 +643,7 @@ function playIntroOnce(entry,onBlocked){
  audio.play().catch(()=>{if(!entry.finished)onBlocked?.()});
 }
 function updateLocalIntro(){
+ if(!studio&&typeof viewerStarted!=='undefined'&&!viewerStarted)return;
  const s=state?.session,url=s?.scene==='new-music'&&!previewComplete()&&state.music?.previewUrl&&!programStream?programAsset('preview'):'';
  const key=url?id.value+':'+s.stage+':'+s.round+':'+state.sceneStartedAt:'';
  if(key!==localIntroKey){releaseLocalIntro();localIntroKey=key;if(url){const audio=new Audio(url);audio.preload='auto';localIntro={audio,attempted:false,finished:false}}}
