@@ -3055,13 +3055,27 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 catalogUrl.searchParams.set('kind',match[1]!)
                 catalogUrl.searchParams.set('row','2')
                 catalogUrl.searchParams.set('id',match[2]!)
-                const released=await releasedScoreCharts(env,custom)
-                const response=await songRoute(catalogUrl,env.SONOLUS_ASSETS_BUCKET,id=>released.has(id.slice(0,3).toUpperCase()))
-                if(!response.ok)return
-                const song=await response.json<Record<string,string>>()
-                if(String(song.id)!==match[2])return
+                const id=match[2]!
+                const response=await songRoute(catalogUrl,env.SONOLUS_ASSETS_BUCKET)
+                let song:Record<string,string>|undefined=response.ok?await response.json<Record<string,string>>():undefined
+                if(String(song?.id)!==id){
+                    const indexUrl=new URL(catalogUrl)
+                    indexUrl.searchParams.delete('id')
+                    indexUrl.searchParams.delete('row')
+                    const index=await songRoute(indexUrl,env.SONOLUS_ASSETS_BUCKET)
+                    if(index.ok){
+                        const entries=await index.json<Record<string,string>[]>()
+                        song=entries.find(entry=>String(entry.id)===id)
+                    }
+                }
+                if(!song||String(song.id)!==id){console.warn('[song embed] Missing metadata',path,response.status);return}
                 const charters=[...new Set(Object.entries(song).filter(([k,v])=>k.endsWith('Charters')&&v).map(([,v])=>String(v)))].join(' · ')
-                return {path,title:song.displayTitle||song.title||song.title_jp||match[2]!,description:custom?charters||song.displayCreatorArtist||'':song.displayCreatorArtist||song.displayComposer||'',image:new URL(song.jacketUrl||fallback,url.origin).href}
+                const coverUrl=new URL(catalogUrl)
+                coverUrl.searchParams.set('row',String(song.row||2))
+                coverUrl.searchParams.set('cover','1')
+                let image=custom?fallback:coverUrl.href
+                if(custom&&song.jacketUrl){try{const jacket=new URL(song.jacketUrl,url.origin);if(jacket.protocol==='https:')image=jacket.href}catch{/* Invalid jacket must not discard text metadata. */}}
+                return {path,title:song.displayTitle||song.title||song.title_jp||id,description:custom?charters||song.displayCreatorArtist||'':song.displayCreatorArtist||song.displayComposer||'',image}
             },
             base: addressOf(req, env),
             readConfig: () => readSiteConfig(env),
