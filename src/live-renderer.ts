@@ -112,10 +112,11 @@ async function syncLiveReplay(key,timeline,source,musicVolume=0){
  if(player.sfxVolume!==0)player.sfxVolume=0
  if(player.bgmVolume!==(audible?musicVolume:0))player.bgmVolume=audible?musicVolume:0
  if(entry.busy)return
- const position=Math.max(0,Math.min(player.duration,(timeline.positionMs+(timeline.playing?Math.max(0,Date.now()+liveClockOffset-timeline.anchorMs):0)+source.offsetMs)/1000))
+ const chartTime=Math.max(-4,Math.min(player.duration,(timeline.positionMs+(timeline.playing?Math.max(0,Date.now()+liveClockOffset-timeline.anchorMs):0)+source.offsetMs)/1000))
+ const position=Math.max(Number.isFinite(player.minTime)?player.minTime:0,chartTime)
  entry.busy=true
  try{
- const active=timeline.playing&&Date.now()+liveClockOffset>=timeline.anchorMs
+ const active=timeline.playing&&Date.now()+liveClockOffset>=timeline.anchorMs&&chartTime>=position
  if(!active||position>=player.duration)player.pause()
  const drift=Math.abs(player.currentTime-position)
  const discontinuity=entry.lastAnchor!==timeline.anchorMs||entry.lastPosition!==timeline.positionMs||entry.lastOffset!==source.offsetMs||entry.lastPlaying!==timeline.playing
