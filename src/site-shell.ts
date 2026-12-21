@@ -76,7 +76,8 @@ function renderUpdates(){
  const list=$('updateList')
  list.replaceChildren()
  const announcements=$('announcementList')
- announcements.replaceChildren(...updates.filter(x=>x.type==='announced'&&prefs.upcoming&&prefs.announced).slice(0,6).map(x=>make('p','',x.text)))
+ $('updatesPanel').after($('announcementsPanel'))
+ announcements.replaceChildren(...updates.filter(x=>x.type==='announced'&&prefs.upcoming).slice(0,6).map(x=>make('p','',x.text)))
  $('announcementsPanel').hidden=!announcements.childElementCount
  const messages=updates.filter(x=>x.type!=='playable'&&x.type!=='ranked'&&x.type!=='announced'&&prefs[x.type]&&(x.type!=='announced'||prefs.upcoming))
  for(const entry of messages.filter(x=>!latestReleases.some(r=>r.text===x.text||x.type==='playable'&&x.text==='Now playable · '+r.song.displayTitle)).slice(0,6)){
