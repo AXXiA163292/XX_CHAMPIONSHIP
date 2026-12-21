@@ -6,7 +6,7 @@ function ptext(ctx,value,x,y,size,color='#fff',align='left',max,weight=700){ctx.
 function livePP(ctx,r,peers,x,y,size,align,max,reveal=1){
  const n=Number(r.pp),rounded=Math.round(n),main=String(Math.round(n*reveal))+' PP';
  const tied=Number.isFinite(n)&&peers.some(p=>p!==r&&!p.unavailable&&Math.round(Number(p.pp))===rounded);
- const fraction=n-rounded,detail=tied?' ('+(fraction<0?'-':'')+Math.abs(fraction).toFixed(2).replace(/0+$/,'').replace(/\.$/,'').replace(/^0(?=\.)/,'')+')':'';
+ const fraction=n-Math.floor(n),detail=tied?' ('+fraction.toFixed(2).replace(/0+$/,'').replace(/\.$/,'').replace(/^0(?=\.)/,'')+')':'';
  ctx.save();ctx.font='800 '+size+'px "Red Hat Display",system-ui,sans-serif';const mw=ctx.measureText(main).width;ctx.font='700 '+size*.58+'px "Red Hat Display",system-ui,sans-serif';const dw=ctx.measureText(detail).width;const scale=Math.min(1,(max||Infinity)/(mw+dw||1));const left=align==='right'?x-(mw+dw)*scale:x-(mw+dw)*scale/2;
  ptext(ctx,main,left,y,size*scale,'#f5b5d8','left',undefined,800);if(detail)ptext(ctx,detail,left+mw*scale,y,size*.58*scale,'#a1a1aa','left',undefined,700);ctx.restore()
 }
