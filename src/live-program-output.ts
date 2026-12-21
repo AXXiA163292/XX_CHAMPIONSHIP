@@ -4,11 +4,11 @@ export const musicImageScript=String.raw`
 function fitImage(ctx,im,x,y,w,h,cover=false){if(!im)return;const iw=im.videoWidth||im.naturalWidth||im.width,ih=im.videoHeight||im.naturalHeight||im.height;if(!iw||!ih)return;const scale=cover?Math.max(w/iw,h/ih):Math.min(w/iw,h/ih);ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.drawImage(im,x+(w-iw*scale)/2,y+(h-ih*scale)/2,iw*scale,ih*scale);ctx.restore()}
 function ptext(ctx,value,x,y,size,color='#fff',align='left',max,weight=700){ctx.fillStyle=color;ctx.font=weight+' '+size+'px "Red Hat Display",system-ui,sans-serif';ctx.textAlign=align;ctx.textBaseline='middle';if(max)ctx.fillText(String(value??''),x,y,max);else ctx.fillText(String(value??''),x,y)}
 function livePP(ctx,r,peers,x,y,size,align,max,reveal=1,showPP=true){
- const n=Number(r.pp),rounded=Math.round(n),main=String(Math.round(n*reveal))+(showPP?'pp':'');
+ const n=Number(r.pp),rounded=Math.round(n),main=String(Math.round(n*reveal));
  const tied=Number.isFinite(n)&&peers.some(p=>p!==r&&!p.unavailable&&Math.round(Number(p.pp))===rounded);
  const fraction=n-Math.floor(n),detail=tied?'('+fraction.toFixed(2).replace(/0+$/,'').replace(/\.$/,'').replace(/^0(?=\.)/,'')+')':'';
- ctx.save();ctx.font='800 '+size+'px "Red Hat Display",system-ui,sans-serif';const mw=ctx.measureText(main).width;ctx.font='700 '+size*.58+'px "Red Hat Display",system-ui,sans-serif';const dw=detail?ctx.measureText(detail).width+2:0;const scale=Math.min(1,(max||Infinity)/(mw+dw||1));const left=align==='right'?x-(mw+dw)*scale:x-(mw+dw)*scale/2;
- ptext(ctx,main,left,y,size*scale,'#f5b5d8','left',undefined,800);if(detail)ptext(ctx,detail,left+(mw+2)*scale,y+size*.19*scale,size*.58*scale,'#a1a1aa','left',undefined,700);ctx.restore()
+ ctx.save();ctx.font='800 '+size+'px "Red Hat Display",system-ui,sans-serif';const mw=ctx.measureText(main).width,sw=showPP?ctx.measureText('pp').width:0;ctx.font='700 '+size*.58+'px "Red Hat Display",system-ui,sans-serif';const dw=detail?ctx.measureText(detail).width+2:0;const scale=Math.min(1,(max||Infinity)/(mw+dw+sw||1));const left=align==='right'?x-(mw+dw+sw)*scale:x-(mw+dw+sw)*scale/2;
+ ptext(ctx,main,left,y,size*scale,'#f5b5d8','left',undefined,800);if(detail)ptext(ctx,detail,left+(mw+2)*scale,y+size*.19*scale,size*.58*scale,'#a1a1aa','left',undefined,700);if(showPP)ptext(ctx,'pp',left+(mw+dw)*scale,y,size*scale,'#f5b5d8','left',undefined,800);ctx.restore()
 }
 function roundRect(ctx,x,y,w,h,r=16){ctx.beginPath();r=Math.min(r,w/2,h/2);if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else{ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}}
 function surface(ctx,x,y,w,h,color,r=16,border){roundRect(ctx,x,y,w,h,r);ctx.fillStyle=color;ctx.fill();if(border){ctx.lineWidth=1.5;ctx.strokeStyle=border;ctx.stroke()}}
