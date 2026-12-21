@@ -61,6 +61,18 @@ function observePressure(entry,reason){
  }
 }
 let stopTransport=null,replacedShow=''
+function startLocalPresence(){
+ if(stopTransport)return
+ const endpoint=new URL('/api/live/state',location.href);endpoint.protocol=location.protocol==='https:'?'wss:':'ws:'
+ let guest=crypto.randomUUID();try{guest=localStorage.xxLiveGuest||guest;localStorage.xxLiveGuest=guest}catch{}
+ endpoint.search=new URLSearchParams({id:id.value,signal:studio?'studio':'viewer',guest})
+ let socket,timer,retry,stopped=false,token=''
+ const send=data=>{if(socket?.readyState===1)socket.send(JSON.stringify(data))}
+ const ping=()=>send({ping:true,playing:!studio&&viewerStarted&&!!state})
+ function connect(){if(stopped)return;if(token)endpoint.searchParams.set('resume',token);socket=new WebSocket(endpoint.href);socket.onopen=ping;socket.onmessage=e=>{const m=JSON.parse(e.data);if(m.token)token=m.token;if(m.count!==undefined&&audience)audience.textContent=String(m.count);if(m.replaced)stopTransport?.()};socket.onclose=()=>{if(!stopped)retry=setTimeout(connect,1000)}}
+ timer=setInterval(ping,3000);connect()
+ stopTransport=()=>{stopped=true;send({bye:true});clearInterval(timer);clearTimeout(retry);socket?.close();stopTransport=null;if(audience)audience.textContent='0'}
+}
 function startTransport(){
  if(stopTransport||replacedShow===id.value)return
  if(!window.RTCPeerConnection){status.textContent='WebRTC unavailable. Update your browser or Android WebView.';return}
