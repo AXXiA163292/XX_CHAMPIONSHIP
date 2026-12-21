@@ -3042,6 +3042,27 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         }
 
         const siteResponse = await handleSiteRoute(path, req.method, {
+            readEmbed: async path => {
+                const fallback=url.origin+'/site/icon.png'
+                const profile=path.match(/^\/profile\/([0-9]{1,24})$/)
+                if(profile){
+                    const handle=profile[1]!,account=await readPersonalAccount(env,handle)
+                    return {path,title:account.displayName||handle,description:handle,image:account.customAvatar?url.origin+'/api/profile/'+handle+'/avatar':account.discordAvatar||fallback}
+                }
+                const match=path.match(/^\/songs\/(official|custom)\/([\w.-]+)$/)
+                if(!match)return
+                const custom=match[1]==='custom',catalogUrl=new URL('/api/songs',url.origin)
+                catalogUrl.searchParams.set('kind',match[1]!)
+                catalogUrl.searchParams.set('row','2')
+                catalogUrl.searchParams.set('id',match[2]!)
+                const released=await releasedScoreCharts(env,custom)
+                const response=await songRoute(catalogUrl,env.SONOLUS_ASSETS_BUCKET,id=>released.has(id.slice(0,3).toUpperCase()))
+                if(!response.ok)return
+                const song=await response.json<Record<string,string>>()
+                if(String(song.id)!==match[2])return
+                const charters=[...new Set(Object.entries(song).filter(([k,v])=>k.endsWith('Charters')&&v).map(([,v])=>String(v)))].join(' · ')
+                return {path,title:song.displayTitle||song.title||song.title_jp||match[2]!,description:custom?charters||song.displayCreatorArtist||'':song.displayCreatorArtist||song.displayComposer||'',image:new URL(song.jacketUrl||fallback,url.origin).href}
+            },
             base: addressOf(req, env),
             readConfig: () => readSiteConfig(env),
             getImage: (keys) => getBucketObject(assetsBucket(env), keys),
