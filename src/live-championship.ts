@@ -65,7 +65,7 @@ export function editionLivePlan(ed:ChampionshipEdition,host:string,test=false,te
  if(recordingGroup&&(!groups.some(g=>g.id===recordingGroup)||recordingGroup===last))throw Error('Choose an earlier group for video production')
  const candidates:{stage:LiveStage;group:string}[]=ultimate?[{stage:'ultimate',group:''}]:recordingGroup?[{stage:'group',group}]:[
   ...(!['finals','finals-replay'].includes(testMode)&&group?[{stage:'group' as const,group}]:[]),
-  ...(testMode==='replay'?[]:[{stage:'upper' as const,group:''},...(!test&&ed.finalsCharts.middleEnabled?[{stage:'middle' as const,group:''}]:[]),...(!test?[{stage:'lower' as const,group:''}]:[])])]
+  ...(testMode==='replay'?[]:[{stage:'upper' as const,group:''},...(!test&&ed.finalsCharts.middleEnabled?[{stage:'middle' as const,group:''}]:[]),...([{stage:'lower' as const,group:''}])])]
  if(!test&&!ultimate&&!recordingGroup&&groups.length&&!last)throw Error('Set the schedule for all groups before creating the edition live')
  const plan=candidates.flatMap(({stage,group})=>{
   if(!liveCharts(ed,stage,group).some(c=>c?.url?.trim()))return []
