@@ -1,10 +1,6 @@
 import {LIVE_REPLAY_PREROLL_MS,LIVE_INTRO_VISUAL_MS,LIVE_OUTRO_VISUAL_MS} from './live-timeline.ts'
 // Director and spectators render the same synchronized replay program. Only local recordings capture canvas output.
-export const liveProgramOutputScript=String.raw`
-const programCanvas=document.createElement('canvas');programCanvas.width=1280;programCanvas.height=720;programCanvas.style.cssText='width:100%;aspect-ratio:16/9;object-fit:contain;display:block;background:#111827;border-radius:8px';
-const programCtx=programCanvas.getContext('2d',{alpha:false});
-let programStream=null,programAudio=null,programMix=null,programMonitor=null,programRecorder=null,programRecordStarted=0,programQuality=720,programRecording=false,programFailure='',programJacketKey='',programJacket=null,programSong=null,programSongKey='';
-const programReplayInputs=new Map();
+export const musicImageScript=String.raw`
 function fitImage(ctx,im,x,y,w,h,cover=false){if(!im)return;const iw=im.videoWidth||im.naturalWidth||im.width,ih=im.videoHeight||im.naturalHeight||im.height;if(!iw||!ih)return;const scale=cover?Math.max(w/iw,h/ih):Math.min(w/iw,h/ih);ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.drawImage(im,x+(w-iw*scale)/2,y+(h-ih*scale)/2,iw*scale,ih*scale);ctx.restore()}
 function ptext(ctx,value,x,y,size,color='#fff',align='left',max,weight=700){ctx.fillStyle=color;ctx.font=weight+' '+size+'px "Red Hat Display",system-ui,sans-serif';ctx.textAlign=align;ctx.textBaseline='middle';if(max)ctx.fillText(String(value??''),x,y,max);else ctx.fillText(String(value??''),x,y)}
 function roundRect(ctx,x,y,w,h,r=16){ctx.beginPath();r=Math.min(r,w/2,h/2);if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else{ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}}
@@ -18,6 +14,93 @@ function jacketBackdrop(ctx,im,w,h,base){
  if(im){if(blurredJacketSource!==im){blurredJacketSource=im;const small=document.createElement('canvas');small.width=32;small.height=18;const sc=small.getContext('2d');fitImage(sc,im,0,0,32,18,true);blurredJacket=document.createElement('canvas');blurredJacket.width=640;blurredJacket.height=360;const bc=blurredJacket.getContext('2d');bc.filter='blur(18px)';bc.drawImage(small,-30,-30,700,420)}ctx.drawImage(blurredJacket,0,0,w,h)}
  const shade=ctx.createLinearGradient(0,0,0,h);shade.addColorStop(0,'#11101c75');shade.addColorStop(.42,'#17142345');shade.addColorStop(1,'#11101cd9');ctx.fillStyle=shade;ctx.fillRect(0,0,w,h)
 }
+let dotTile
+function musicReveal(ctx,elapsed,music,jacket,still=false){
+ const motion=still?1:Math.min(1,Math.max(0,(elapsed-380)/740))
+ const ease=1-(1-motion)**4
+ if(!dotTile){
+  const tile=document.createElement('canvas');tile.width=tile.height=14
+  const g=tile.getContext('2d');g.fillStyle='#fff'
+  for(const a of [3.5,10.5]){g.beginPath();g.arc(a,a,2.8,0,Math.PI*2);g.fill()}
+  dotTile=ctx.createPattern(tile,'repeat')
+ }
+ ctx.save();ctx.globalAlpha=.23;ctx.fillStyle=dotTile;ctx.fillRect(0,0,1280,720)
+ ctx.textBaseline='middle';ctx.textAlign='center';ctx.lineWidth=2
+ ctx.font='1000 193px "Red Hat Display",Arial,sans-serif'
+ ctx.fillStyle=ctx.strokeStyle='#fff'
+ for(let i=-2;i<=2;i++){
+  const y=360+i*178
+  ctx.globalAlpha=i===0?.28:.15
+  if(Math.abs(i)===2)ctx.strokeText('NEW MUSIC',640,y,1160)
+  else ctx.fillText('NEW MUSIC',640,y,1160)
+ }
+ ctx.restore()
+ ctx.save();ctx.translate(640,286+60*(1-ease));ctx.globalAlpha=ease
+ ctx.scale(.78+.22*ease,.78+.22*ease)
+ for(const i of [1,0]){
+  ctx.save()
+  if(i){ctx.translate(21,0);ctx.rotate(.127*ease)}
+  ctx.shadowBlur=28;ctx.shadowColor='#21082d59';ctx.fillStyle='#fff';ctx.fillRect(-219,-219,438,438);ctx.shadowBlur=0
+  imageCard(ctx,jacket,-218,-218,436,436,0);ctx.restore()
+ }
+ ctx.restore()
+ const diff=String(music?.difficulty||'').toUpperCase(),level=String(music?.rating??'')
+ const tint=ctx.createLinearGradient(495,0,785,0)
+ tint.addColorStop(0,diff==='APPEND'?'#9b84fa':difficultyColor(diff));tint.addColorStop(1,diff==='APPEND'?'#f057c8':difficultyColor(diff))
+ ctx.save();ctx.globalAlpha=Math.max(0,2*motion-1);ctx.translate(0,16*(1-motion))
+ ctx.shadowColor='#17133699';ctx.shadowBlur=12
+ if(diff||level){
+  surface(ctx,494,548,292,47,tint,24)
+  ctx.shadowColor='#fff';ctx.shadowBlur=5
+  ptext(ctx,diff+(level?' Lv.':''),level?691:640,572,31,'#fff',level?'right':'center',177,900)
+  if(level)ptext(ctx,level,695,566,58,'#fff','left',80,900)
+ }
+ const title=music?.title||'Selected song'
+ ctx.shadowColor='#141124';ctx.shadowBlur=12;ctx.font='900 62px "Red Hat Display",sans-serif'
+ ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.lineJoin='round'
+ ctx.strokeText(title,640,664,1170);ctx.shadowBlur=0
+ ptext(ctx,title,640,664,62,tint,'center',1170,900)
+ ptext(ctx,music?.author?'Charted by '+music.author:'',640,612,22,'#fff','center',1130)
+ ctx.restore()
+}
+
+function musicImageButton(readSong){
+ const button=document.createElement('button')
+ button.type='button';button.className='button small';button.textContent='Copy New Music image'
+ button.onclick=async event=>{
+  event.stopPropagation()
+  const song=readSong()
+  if(!song?.title||!song.jacketUrl){button.textContent='Waiting for song artwork';setTimeout(()=>button.textContent='Copy New Music image',2200);return}
+  button.disabled=true;button.textContent='Preparing image…'
+  try{
+   const png=(async()=>{
+    const image=new Image();image.crossOrigin='anonymous';image.src=song.jacketUrl
+    await Promise.all([image.decode(),document.fonts.ready])
+    const canvas=document.createElement('canvas');canvas.width=1920;canvas.height=1080
+    const ctx=canvas.getContext('2d');ctx.scale(1.5,1.5)
+    jacketBackdrop(ctx,image,1280,720,'#252440');musicReveal(ctx,2000,song,image,true)
+    return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('PNG failed')),'image/png'))
+   })()
+   try{
+    await navigator.clipboard.write([new ClipboardItem({'image/png':png})])
+    button.textContent='Image copied'
+   }catch{
+    const url=URL.createObjectURL(await png),link=document.createElement('a')
+    link.href=url;link.download=song.title+' - New Music.png';link.click()
+    setTimeout(()=>URL.revokeObjectURL(url),60000);button.textContent='Clipboard unavailable · PNG downloaded'
+   }
+  }catch{button.textContent='Artwork unavailable · Try again'}
+  finally{setTimeout(()=>{button.disabled=false;button.textContent='Copy New Music image'},2300)}
+ }
+ return button
+}
+`
+export const liveProgramOutputScript=String.raw`
+const programCanvas=document.createElement('canvas');programCanvas.width=1280;programCanvas.height=720;programCanvas.style.cssText='width:100%;aspect-ratio:16/9;object-fit:contain;display:block;background:#111827;border-radius:8px';
+const programCtx=programCanvas.getContext('2d',{alpha:false});
+let programStream=null,programAudio=null,programMix=null,programMonitor=null,programRecorder=null,programRecordStarted=0,programQuality=720,programRecording=false,programFailure='',programJacketKey='',programJacket=null,programSong=null,programSongKey='';
+const programReplayInputs=new Map();
+${musicImageScript}
 function programAsset(field){return '/api/live/state?id='+encodeURIComponent(id.value)+'&round='+encodeURIComponent(state.session.stage+':'+state.session.round)+'&music='+field}
 function updateJacket(){const key=state?.music?.jacketUrl?id.value+':'+state.session.stage+':'+state.session.round+':'+state.music.jacketUrl:'';if(key===programJacketKey)return;programJacketKey=key;programJacket=null;if(key){const im=new Image();im.onload=()=>{if(programJacketKey===key)programJacket=im};im.src=programAsset('jacket')}}
 const calmMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)')
@@ -214,55 +297,6 @@ function replayOverlay(ctx,source,x,y,w,h,accent){
  ctx.restore()
  ctx.restore()
 }
-let dotTile
-function musicReveal(ctx,elapsed){
- const motion=calmMotion?.matches?1:Math.min(1,Math.max(0,(elapsed-380)/740))
- const ease=1-(1-motion)**4
- if(!dotTile){
-  const tile=document.createElement('canvas');tile.width=tile.height=14
-  const g=tile.getContext('2d');g.fillStyle='#fff'
-  for(const a of [3.5,10.5]){g.beginPath();g.arc(a,a,2.8,0,Math.PI*2);g.fill()}
-  dotTile=ctx.createPattern(tile,'repeat')
- }
- ctx.save();ctx.globalAlpha=.23;ctx.fillStyle=dotTile;ctx.fillRect(0,0,1280,720)
- ctx.textBaseline='middle';ctx.textAlign='center';ctx.lineWidth=2
- ctx.font='1000 193px "Red Hat Display",Arial,sans-serif'
- ctx.fillStyle=ctx.strokeStyle='#fff'
- for(let i=-2;i<=2;i++){
-  const y=360+i*178
-  ctx.globalAlpha=i===0?.28:.15
-  if(Math.abs(i)===2)ctx.strokeText('NEW MUSIC',640,y,1160)
-  else ctx.fillText('NEW MUSIC',640,y,1160)
- }
- ctx.restore()
- ctx.save();ctx.translate(640,286+60*(1-ease));ctx.globalAlpha=ease
- ctx.scale(.78+.22*ease,.78+.22*ease)
- for(const i of [1,0]){
-  ctx.save()
-  if(i){ctx.translate(21,0);ctx.rotate(.127*ease)}
-  ctx.shadowBlur=28;ctx.shadowColor='#21082d59';ctx.fillStyle='#fff';ctx.fillRect(-219,-219,438,438);ctx.shadowBlur=0
-  imageCard(ctx,programJacket,-218,-218,436,436,0);ctx.restore()
- }
- ctx.restore()
- const diff=String(state.music?.difficulty||'').toUpperCase(),level=String(state.music?.rating??'')
- const tint=ctx.createLinearGradient(495,0,785,0)
- tint.addColorStop(0,diff==='APPEND'?'#9b84fa':difficultyColor(diff));tint.addColorStop(1,diff==='APPEND'?'#f057c8':difficultyColor(diff))
- ctx.save();ctx.globalAlpha=Math.max(0,2*motion-1);ctx.translate(0,16*(1-motion))
- ctx.shadowColor='#17133699';ctx.shadowBlur=12
- if(diff||level){
-  surface(ctx,494,548,292,47,tint,24)
-  ctx.shadowColor='#fff';ctx.shadowBlur=5
-  ptext(ctx,diff+(level?' Lv.':''),level?691:640,572,31,'#fff',level?'right':'center',177,900)
-  if(level)ptext(ctx,level,695,566,58,'#fff','left',80,900)
- }
- const title=state.music?.title||'Selected song'
- ctx.shadowColor='#141124';ctx.shadowBlur=12;ctx.font='900 62px "Red Hat Display",sans-serif'
- ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.lineJoin='round'
- ctx.strokeText(title,640,664,1170);ctx.shadowBlur=0
- ptext(ctx,title,640,664,62,tint,'center',1170,900)
- ptext(ctx,state.music?.author?'Charted by '+state.music.author:'',640,612,22,'#fff','center',1130)
- ctx.restore()
-}
 function renderProgramFrame(){
  if(!programCtx||!state)return;const ctx=programCtx,w=1280,h=720,s=state.session,scale=programCanvas.width/w;ctx.setTransform(scale,0,0,scale,0,0);
  const colors={U:['#30213e','#b9a2f5'],W:['#22374e','#a9ccf8'],P:['#2b432d','#b3dfa4'],S:['#4d3728','#ffd09d'],F:['#4d3025','#e7a18e']};const [base,accent]=colors[s.edition[0]]||['#382b35','#d69ab9'];const back=ctx.createLinearGradient(0,0,w,h);back.addColorStop(0,base);back.addColorStop(1,'#171820');ctx.fillStyle=back;ctx.fillRect(0,0,w,h);surface(ctx,18,12,w-36,44,'#141620b3',16,'#ffffff22');ptext(ctx,'XX!  /  '+editionName(s),36,34,25,accent);ptext(ctx,(s.stage==='group'?'Group '+s.group:s.stage.toUpperCase()+' Finals')+'  ·  '+roundName(s),w-36,34,21,'#fff','right',600,700);
@@ -306,7 +340,7 @@ function renderProgramFrame(){
  }else if(s.scene==='new-music'){
   const elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt||Date.now()));
   jacketBackdrop(ctx,programJacket,w,h,base);
-  musicReveal(ctx,elapsed);sceneCut(ctx,s,accent)
+  musicReveal(ctx,elapsed,state.music,programJacket,calmMotion?.matches);sceneCut(ctx,s,accent)
   return;
  }else if(s.scene==='results'||s.scene==='standings'){
   const isResults=s.scene==='results',results=(isResults?state.results:state.standings)||[],pageSize=isResults?6:12,elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt||Date.now())),page=Math.floor(elapsed/8000)%Math.max(1,Math.ceil(results.length/pageSize)),shown=results.slice(page*pageSize,(page+1)*pageSize);

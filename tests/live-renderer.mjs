@@ -13,7 +13,7 @@ assert.equal(helpers.liveReplayStatus({host,status:'Downloading replay'}),'Downl
 const html=livePage(true)
 for(const v of ['jacketBackdrop(ctx,programJacket','imageCard(ctx,programJacket','function pill(','function surface(','Red Hat Display'])assert.ok(html.includes(v),v)
 assert.ok(!html.includes("ctx.fillStyle='#fffffff5'"))
-for(const v of ['sourceLayer.append(host)','liveReplayCanvas(livePlayers.get(source.id))','Retry replay','Manual scene selection','directorNext(s)','Search for missing replays','Restart replay','routeReplayAudio'])assert.ok(html.includes(v),v)
+for(const v of ['sourceLayer.append(host)','liveReplayCanvas(livePlayers.get(source.id))','Retry replay','Copy New Music image','directorNext(s)','Search for missing replays','Restart replay','routeReplayAudio'])assert.ok(html.includes(v),v)
 assert.ok(!html.includes("livePlayers.get(source.id)?.host.querySelector('canvas')"))
 assert.ok(!liveRendererScript.includes("renderer:'canvas2d'"))
 assert.ok(!html.includes('RTCPeerConnection'))
@@ -50,3 +50,5 @@ const fallback=selectLiveReplayFiles({...source,skinTexture:'v1',backgroundData:
 assert.ok(fallback.skinTexture.includes('/NR-V3-S1-EN/'));assert.equal(fallback.backgroundImage,undefined)
 assert.equal(selectLiveReplayFiles({...source,assetProfile:'sekai'}).backgroundConfiguration,'custom')
 console.log('Live option defaults, named legacy option preservation, four skin variants, chart backgrounds, SFX and touch markers passed')
+
+for(const removed of ['Manual scene selection','Round settings'])assert.ok(!html.includes(removed))
