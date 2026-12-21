@@ -55,12 +55,13 @@ const intro=runInNewContext(clip+'\n({updateLocalIntro,releaseLocalIntro,entry:(
 for(let i=0;i<50;i++)intro.updateLocalIntro()
 assert.equal(created,1);assert.equal(plays,1);assert.equal(seeks,1)
 intro.entry().audio.paused=true
-intro.updateLocalIntro();assert.equal(plays,1)
+await Promise.resolve();await Promise.resolve()
+intro.updateLocalIntro();assert.equal(plays,2)
 intro.mute();intro.updateLocalIntro();assert.equal(intro.entry().audio.muted,true)
-intro.unmute();intro.updateLocalIntro();assert.equal(plays,1)
+intro.unmute();intro.updateLocalIntro();assert.equal(plays,2)
 context.state.session.scene='gameplay';intro.updateLocalIntro();assert.equal(pauses,1);assert.equal(intro.entry(),null)
-context.state.session.scene='new-music';context.state.session.round='G2';intro.updateLocalIntro();assert.equal(created,2);assert.equal(plays,2)
-console.log('New Music preview starts once per scene and never restarts on polling or mute')
+context.state.session.scene='new-music';context.state.session.round='G2';intro.updateLocalIntro();assert.equal(created,2);assert.equal(plays,3)
+console.log('New Music preview retains one audio element and resumes interrupted playback')
 
 // Gameplay holds a silent result reveal, then enters results and standings. An insufficient delay
 // can hold after the announcement without replaying the preview.
