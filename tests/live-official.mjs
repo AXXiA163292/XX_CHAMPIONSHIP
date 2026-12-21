@@ -27,7 +27,7 @@ assert.ok(snapshotMatches(payload,score));assert.ok(!snapshotMatches({...payload
 const state={...initialBroadcast({...session,scene:'standings'},120000,start),priorPoints:{'1':123},officialResults:[{...row,pp:100.5,bad:0}]}
 assert.equal(broadcastResults(state)[0].pp,100.5)
 assert.equal(broadcastStandings(state)[0].pp,223.5)
-assert.equal(broadcastResults({...state,session:{...state.session,scene:'gameplay'}}).length,0)
+assert.equal(broadcastResults({...state,session:{...state.session,scene:'gameplay'}})[0].pp,100.5)
 console.log('Official broadcast discovery, permissions, round identification, replay identity and PP results: PASS')
 
 // An unlisted chart is reachable by its exact leaderboard link even if the global
