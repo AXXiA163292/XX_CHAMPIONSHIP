@@ -19,7 +19,8 @@ assert.equal(state.priorPoints['1'],100)
 const html=livePage(true),viewer=livePage(false)
 for(const text of ['programCanvas.captureStream(60)','Record ','archiveChunk','XXNativeArchive.begin','updateLocalIntro','Enable sound','syncSourceHosts(s)'])assert.ok(html.includes(text),text)
 for(const text of ['getDisplayMedia','Start broadcast','Waiting for the director to start the broadcast','XXNativeCapture'])assert.ok(!html.includes(text),text)
-assert.ok(viewer.includes('p.append(studio?programCanvas:remoteVideo);if(studio)syncSourceHosts(s)'))
+assert.ok(viewer.includes('p.append(programCanvas);syncSourceHosts(rotatingSession(s))'))
+assert.ok(!viewer.includes('p.append(studio?programCanvas:remoteVideo)'))
 console.log('Studio replay streaming, private access, round continuity, synchronized preview audio and local recording passed')
 
 // A deadline is allowed to start playback without holding the entire show.
