@@ -14,7 +14,7 @@ test('All preserves source when two charts have the same ID',async()=>{
   window:{dispatchEvent(){},xxSongCover:{set(img,s,source){covers.push(source)}}},
   get:async url=>{requests.push(url);return [{id:'42',displayTitle:'Shared',msPlayLevel:30}]},
   diffs:()=>['ms'],yes:()=>false,select(){},judgementOptions:()=>[],chip:make,
-  judgementResultRank:()=>0,names:{},level(){},tintJudgement(){},judgementPalette:{},unknown:''
+  judgementKey:()=>'',judgementFootnotes(){},judgementResultRank:()=>0,names:{},level(){},tintJudgement(){},judgementPalette:{},unknown:''
  }
  const code=songScript.slice(songScript.indexOf('let dataVersion=0'),songScript.indexOf(previewScript,songScript.indexOf('async function renderData()')))
  await runInNewContext(code+';renderData()',context)
