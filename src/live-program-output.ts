@@ -149,7 +149,7 @@ function playCue(key,kind){
  filter.frequency.exponentialRampToValueAtTime(350,start+duration)
  air.connect(filter).connect(bus);air.start(start)
 }
-let cutKey='',cutStart=0,previousFrame=null
+let cutKey='',cutStart=0,previousFrame=null,gameplaySquareCut=false
 function beginScene(s){
  const key=id.value+'/'+s.scene+'/'+state.sceneStartedAt+(s.scene==='new-music'&&introPosition()>=15?'/round-status':'')
  if(key===cutKey)return
@@ -159,7 +159,7 @@ function beginScene(s){
   previousFrame.width=1280;previousFrame.height=720
   previousFrame.getContext('2d').drawImage(programCanvas,0,0,1280,720)
  }
- cutKey=key;cutStart=performance.now()
+ gameplaySquareCut=s.scene==='gameplay'&&cutKey.includes('/round-status');cutKey=key;cutStart=performance.now()
 }
 function sceneCut(ctx,s,accent){
  const now=Date.now()+liveClockOffset,age=performance.now()-cutStart,key=cutKey
@@ -168,7 +168,8 @@ function sceneCut(ctx,s,accent){
   if(seconds<=3&&seconds>=0)playCue(key+seconds,seconds?'tick':'start')
  }
  if(!previousFrame)return
- if(age>=650||calmMotion?.matches){previousFrame=null;return}
+ if(age>=(gameplaySquareCut?1000:650)||calmMotion?.matches){previousFrame=null;return}
+ if(gameplaySquareCut){const t=age/1000,tile=64;ctx.save();for(let row=0;row<12;row++)for(let col=0;col<20;col++){const q=Math.max(0,Math.min(1,(t-col*.025-row*.008)*2.1));if(q>=1)continue;const x=col*tile,y=row*tile;ctx.save();ctx.globalAlpha=1-q;ctx.drawImage(previousFrame,x,y,tile,Math.min(tile,720-y),x,y,tile,Math.min(tile,720-y));ctx.globalAlpha=Math.sin(Math.PI*q)*.55;ctx.fillStyle='#fff';ctx.fillRect(x+2,y+2,tile-4,tile-4);ctx.restore()}ctx.restore();return}
  const t=Math.max(0,age/650),tile=40,front=-240+1760*t
  ctx.save();ctx.beginPath()
  for(let row=0;row<18;row++)for(let col=0;col<32;col++){
@@ -335,7 +336,10 @@ function replayOverlay(ctx,source,x,y,w,h,accent){
  ctx.translate(x,y);jacketBackdrop(ctx,programJacket,w,h,'#35375b')
  ctx.fillStyle='#3d4079a6';ctx.fillRect(0,0,w,h)
  const d=Math.min(w*.21,h*.38),left=w*.075,tx=left+d+w*.022
+ const diff=String(state.music?.difficulty||'').toUpperCase(),slide=1-Math.pow(1-Math.min(1,Math.max(0,u)*2),3),offset=d*.11*slide
+ const backing=ctx.createLinearGradient(left,0,left+d,0);backing.addColorStop(0,diff==='APPEND'?'#9b84fa':difficultyColor(diff));backing.addColorStop(1,diff==='APPEND'?'#f057c8':difficultyColor(diff));ctx.fillStyle=backing;ctx.fillRect(left-offset,h*.83-d+offset,d,d)
  imageCard(ctx,programJacket,left,h*.83-d,d,d,1)
+ ptext(ctx,diff,left-offset+d*.035,h*.83+offset-d*.045,d*.075,'#fff','left',d*.95,900)
  ptext(ctx,state.music?.title||'',tx,h*.69,h*.057,'#fff','left',w-tx-w*.04,900)
  ptext(ctx,state.music?.artists||'',tx,h*.76,h*.04,'#fff','left',w-tx-w*.04)
  ptext(ctx,chartCredit(state.music?.author),tx,h*.815,h*.04,'#fff','left',w-tx-w*.04)
