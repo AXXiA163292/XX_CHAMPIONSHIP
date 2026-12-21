@@ -204,7 +204,7 @@ function drawLineup(ctx,s,base,accent){
  const handles=s.handles.filter(h=>!s.replayExcluded?.includes(h))
  const page=Math.floor(Math.max(0,Date.now()+liveClockOffset-state.sceneStartedAt-15000)/5000)%Math.max(1,Math.ceil(handles.length/6))
  const players=handles.slice(page*6,page*6+6)
- ptext(ctx,stageTitle(s),640,145,52,'#242554','center',1000,900)
+ ptext(ctx,stageTitle(s),640,145,52,base,'center',1000,900)
  const cols=Math.min(3,players.length)
  players.forEach((h,i)=>{
   const n=Math.min(cols,players.length-Math.floor(i/cols)*cols)
@@ -368,7 +368,7 @@ function renderProgramFrame(){
     else ptext(ctx,source.id.startsWith('pending:')?'Replay not received':entry?.error?'Replay unavailable':'Loading replay…',x+rw/2,y+rh/2,20,'#cbd5e1','center',rw-10)
     replayOverlay(ctx,source,x,y,rw,rh,accent);ctx.restore()
     playerBadge(ctx,source.handle,x+6,y+rh+3,30,accent)
-    ptext(ctx,playerName(source.handle),x+rw/2,y+rh+18,22,'#242554','center',Math.max(1,rw-80))
+    ptext(ctx,playerName(source.handle),x+rw/2,y+rh+18,22,base,'center',Math.max(1,rw-80))
    }
    if(!slots.length)ptext(ctx,'Waiting for replays',w/2,h/2,38,'#242554','center')
   }
