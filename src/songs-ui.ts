@@ -11,7 +11,7 @@ export const songPage = `
 <button id="sbFilter" aria-expanded="false" aria-controls="sbFilters">Filters</button>
 <select aria-label="Sort songs" id="sbSort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="name">Title A–Z</option><option value="high">Highest level</option><option value="low">Lowest level</option><option value="bpm">Highest BPM</option></select>
 </div>
-<div class="sb-view-tools"><div class="sb-diffs" id="sbDiff"></div><div class="sb-view-choice"><button id="sbSfxToggle" type="button" aria-label="Selection sounds" title="Selection sounds" hidden>♪</button><button id="sbViewMode" type="button" aria-label="List view"></button></div></div>
+<div class="sb-view-tools"><div class="sb-diffs" id="sbDiff"></div><div class="sb-view-choice"><button id="sbViewMode" type="button" aria-label="List view"></button></div></div>
 <div class="sb-fields hidden" id="sbFilters">
 <label>Minimum level<input type="text" inputmode="decimal" id="sbMin" placeholder="Any"></label><label>Maximum level<input type="text" inputmode="decimal" id="sbMax" placeholder="Any"></label>
 <label class="hidden">Charter<input type="search" id="sbCharter" placeholder="Name or handle"></label>
@@ -68,7 +68,7 @@ body:has(#songsPage.hidden) .hero-banner .song-back{display:none}
 html[data-theme="dark"] .sb-diffs button[data-d],html[data-theme="dark"] .sb-diffs button[data-d][aria-pressed=true],html[data-theme="dark"] .sb-chip{background:var(--dl);color:var(--dc)}
 .sb-chip{display:inline-block;flex:none;min-height:0;padding:2px 6px;font-size:11px;white-space:nowrap;line-height:1.55}
 .sb-view-choice{display:flex;gap:3px}.sb .sb-view-choice button{font-size:12px!important;padding:6px!important;min-width:0!important}.sb-view-choice button[aria-pressed="true"]{background:var(--accent);color:var(--surface)}/* XX! stage catalog: full-height workspace, with a compact panel on portrait screens. */
-#sbGameUnits[hidden],#sbGameSelection[hidden],#sbSfxToggle[hidden]{display:none!important}
+#sbGameUnits[hidden],#sbGameSelection[hidden]{display:none!important}
 body:has(#songsPage:not(.hidden) #sbBrowse:not(.hidden) #sbGameLayout.game){padding-bottom:0;overflow:hidden}
 body:has(#songsPage:not(.hidden) #sbBrowse:not(.hidden) #sbGameLayout.game) .hero{display:none!important}
 body:has(#songsPage:not(.hidden) #sbBrowse:not(.hidden) #sbGameLayout.game) main.shell{width:100%;height:calc(100dvh - 68px)}
@@ -81,10 +81,9 @@ body:has(#songsPage:not(.hidden) #sbBrowse:not(.hidden) #sbGameLayout.game) main
 #sbBrowse:has(#sbGameLayout.game) .sb-tools{margin:0}
 #sbBrowse:has(#sbGameLayout.game) .sb-diffs{margin:5px 0}
 #sbBrowse:has(#sbGameLayout.game) #sbFilters{position:absolute;inset:100% 10px auto;max-height:55dvh;overflow:auto;box-shadow:0 12px 30px #0005;border:1px solid var(--line);margin:0}
-#sbSfxToggle{width:34px;min-height:34px;aspect-ratio:1;font-size:19px!important;display:grid;place-items:center}
-#sbGameLayout.game{position:relative;isolation:isolate;overflow:clip;flex:1;min-height:0;display:grid;grid-template-columns:104px minmax(0,1.3fr) minmax(0,1fr);gap:clamp(8px,1.4vw,20px);padding:clamp(8px,1.4vw,20px);background:#172035;color:#f4f7ff;align-items:stretch}
+#sbGameLayout.game{position:relative;isolation:isolate;overflow:clip;flex:1;min-height:0;display:grid;grid-template-columns:66px minmax(0,1.3fr) minmax(0,1fr);gap:clamp(8px,1.4vw,20px);padding:clamp(8px,1.4vw,20px);background:#172035;color:#f4f7ff;align-items:stretch}
 #sbGameLayout.game:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(115deg,#101827d9,#172035b5),var(--game-cover,none) center/cover;filter:blur(22px);opacity:1;pointer-events:none}
-#sbGameLayout.game:has(#sbGameUnits[hidden]){grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}#sbGameLayout.game:has(#sbGameSelection[hidden]){grid-template-columns:104px minmax(0,1fr)}#sbGameLayout.game:has(#sbGameUnits[hidden]):has(#sbGameSelection[hidden]){grid-template-columns:minmax(0,1fr)}
+#sbGameLayout.game:has(#sbGameUnits[hidden]){grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}#sbGameLayout.game:has(#sbGameSelection[hidden]){grid-template-columns:66px minmax(0,1fr)}#sbGameLayout.game:has(#sbGameUnits[hidden]):has(#sbGameSelection[hidden]){grid-template-columns:minmax(0,1fr)}
 #sbGameUnits{display:flex;flex-direction:column;align-items:stretch;gap:6px;min-height:0;overflow:auto;padding:2px;scrollbar-width:thin}
 #sbGameUnits button{min-height:48px;display:grid;gap:4px;justify-items:center;align-content:center;font-size:10px;line-height:1.15;padding:6px 4px;color:#e0e9fa;background:#ffffff0b;border:1px solid #ffffff24;border-radius:12px}
 #sbGameUnits button[aria-pressed=true]{background:var(--accent);color:white;border-color:transparent}
@@ -154,7 +153,7 @@ body:has(#songsPage:not(.hidden) #sbBrowse:not(.hidden) #sbGameLayout.game) main
 #sbBrowse:has(#sbGameLayout.game) .page-heading h1{font-size:17px}
 }
 @media(prefers-reduced-motion:reduce){#sbGameLayout.game .sb-game-bars i{animation:none;height:55%}}
-.sb-view-tools{display:flex;flex-direction:row;align-items:center;gap:4px}.sb-view-tools .sb-view-choice{flex:none;align-self:stretch}.sb-view-tools .sb-diffs{flex:1;min-width:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}.sb .sb-view-tools .sb-diffs button{min-width:0;padding:6px 1px;font-size:clamp(7px,1.9vw,11px);white-space:nowrap}.sb #sbViewMode{width:34px;height:34px;min-height:0;aspect-ratio:1;border-radius:10px;display:grid;place-items:center;padding:4px!important;align-self:center}.sb-view-tools .sb-view-choice{align-self:center}.sb #sbViewMode svg{width:19px;height:19px}.sb-diffs button:disabled{opacity:.35;cursor:not-allowed}#sbList.sb-gallery{grid-template-columns:repeat(auto-fill,minmax(95px,1fr));gap:6px}.sb #sbList.sb-gallery .sb-card{position:relative;display:block;aspect-ratio:1;min-height:0;padding:0;touch-action:pan-y}.sb #sbList.sb-gallery .sb-card .sb-jacket{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;container-type:inline-size}.sb #sbList.sb-gallery .sb-card{overflow:hidden}.sb-gallery .score-jacket-level{font-size:14cqw;min-width:0;min-height:0;padding:2cqw 6cqw;line-height:1.1}.sb-gallery .score-jacket-level{z-index:1}.sb-gallery-progress{position:absolute;bottom:5px;left:5px;right:5px;display:flex;align-items:center;justify-content:space-between;gap:2px;pointer-events:none}.sb-gallery-mark{width:9%;aspect-ratio:1;display:grid;place-items:center;filter:drop-shadow(0 0 1px #fff)}.sb-gallery-mark:before{content:'';width:72%;height:72%;transform:rotate(45deg);border:1px solid #fff;border-radius:2px;background:var(--mark,#50576e)}.sb-gallery-mark[data-d="ap"]:before{width:100%;height:100%;transform:none;border:0;background:#fff;clip-path:polygon(0 0,50% 20%,100% 0,80% 50%,100% 100%,50% 80%,0 100%,20% 50%)}.sb-gallery-mark[data-d="ap"]:after{content:'';position:absolute;width:85%;height:85%;background:var(--mark,#50576e);clip-path:polygon(0 0,50% 20%,100% 0,80% 50%,100% 100%,50% 80%,0 100%,20% 50%)}.sb-gallery-mark{position:relative}.sb-gallery-mark[data-grade="missing"]{--mark:#cbd0d9}.sb-gallery-mark[data-grade="fail"]{--mark:#192d60}.sb-gallery-mark[data-grade="pass"],.sb-gallery-mark[data-grade="clear"]{--mark:#f6d05d}.sb-gallery-mark[data-grade="fc"]{--mark:#f598c8}.sb-gallery-mark[data-grade="ap"]{--mark:linear-gradient(135deg,#ff80c8,#9d8cff,#5ce6ff)}@media(max-width:480px){#sbList.sb-gallery{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.sb-view-tools{display:flex;flex-direction:row;align-items:center;gap:4px}.sb-view-tools .sb-view-choice{flex:none;align-self:stretch}.sb-view-tools .sb-diffs{flex:1;min-width:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}.sb .sb-view-tools .sb-diffs button{min-width:0;padding:6px 1px;font-size:clamp(7px,1.9vw,11px);white-space:nowrap}.sb #sbViewMode{width:34px;height:34px;min-height:0;aspect-ratio:1;border-radius:10px;display:grid;place-items:center;padding:4px!important;align-self:center}.sb-view-tools .sb-view-choice{align-self:center}.sb #sbViewMode svg{width:19px;height:19px}.sb-diffs button:disabled{opacity:.35;cursor:not-allowed}#sbList.sb-gallery{grid-template-columns:repeat(auto-fill,minmax(95px,1fr));gap:6px}.sb #sbList.sb-gallery .sb-card{position:relative;display:block;aspect-ratio:1;min-height:0;padding:0;touch-action:pan-y}.sb #sbList.sb-gallery .sb-card .sb-jacket{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;container-type:inline-size}.sb #sbList.sb-gallery .sb-card{overflow:hidden}.sb-gallery .score-jacket-level{font-size:14cqw;min-width:0;min-height:0;padding:2cqw 6cqw;line-height:1.1}.sb-gallery .score-jacket-level{z-index:1}.sb-gallery-progress{position:absolute;bottom:1%;left:1%;right:1%;display:flex;align-items:center;justify-content:flex-start;gap:0;pointer-events:none}.sb-gallery-mark{width:12.5%;aspect-ratio:1;display:grid;place-items:center;filter:drop-shadow(0 0 1px #fff)}.sb-gallery-mark:before{content:'';width:72%;height:72%;transform:rotate(45deg);border:1px solid #fff;border-radius:2px;background:var(--mark,#50576e)}.sb-gallery-mark[data-d="ap"]:before{width:100%;height:100%;transform:none;border:0;background:#fff;clip-path:polygon(0 0,50% 20%,100% 0,80% 50%,100% 100%,50% 80%,0 100%,20% 50%)}.sb-gallery-mark[data-d="ap"]:after{content:'';position:absolute;width:85%;height:85%;background:var(--mark,#50576e);clip-path:polygon(0 0,50% 20%,100% 0,80% 50%,100% 100%,50% 80%,0 100%,20% 50%)}.sb-gallery-mark{position:relative}.sb-gallery-mark[data-grade="missing"]{--mark:#cbd0d9}.sb-gallery-mark[data-grade="fail"]{--mark:#192d60}.sb-gallery-mark[data-grade="pass"],.sb-gallery-mark[data-grade="clear"]{--mark:#f6d05d}.sb-gallery-mark[data-grade="fc"]{--mark:#f598c8}.sb-gallery-mark[data-grade="ap"]{--mark:linear-gradient(135deg,#ff80c8,#9d8cff,#5ce6ff)}@media(max-width:480px){#sbList.sb-gallery{grid-template-columns:repeat(3,minmax(0,1fr))}}
 #sbList{display:grid;gap:9px;grid-template-columns:repeat(auto-fill,minmax(min(345px,100%),1fr))}
 .sb button.sb-card{display:flex;padding:0;text-align:left;background:var(--surface);overflow:hidden;gap:12px;align-items:center;transition:background .15s}
 .sb-card:hover,.sb button:hover,.sb-link:hover{filter:brightness(.96)}
@@ -316,6 +315,62 @@ html[data-theme="dark"] .sb-data-heading{color:var(--dl)}
 .sb-card .sb-jacket{height:90px;width:90px}
 }
 @media(max-width:370px){.sb-card .sb-jacket{height:82px;width:82px}.sb button.sb-card{gap:7px}.sb-levels .sb-chip{font-size:10px;min-width:18px;padding-inline:3px}}
+#sbGameUnits{border-radius:26px;background:#26244999}
+#sbGameUnits button{background:transparent;border:none;color:white;padding:5px;font-weight:800;overflow-wrap:anywhere}
+#sbGameUnits button[aria-pressed=true]{background:#ffffff19;color:#84fff2}
+#sbGameLayout.game.game-grid #sbList{grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,1.4vw,25px);padding:9px}
+#sbGameLayout.game.game-grid .sb-card{display:block;width:100%;height:auto;min-height:0;aspect-ratio:1;padding:0;border:0;border-radius:4px;box-shadow:none;background:#242547;overflow:visible}
+#sbGameLayout.game.game-grid .sb-card[aria-pressed=true]{outline:3px solid white;outline-offset:3px;color:#91fff2}
+#sbGameLayout.game.game-grid .sb-game-art,#sbGameLayout.game.game-grid .sb-game-art .sb-jacket{display:block;width:100%;height:100%;border-radius:4px}
+#sbGameLayout.game.game-grid .sb-card{container-type:inline-size}
+#sbGameLayout.game.game-grid .sb-game-level{position:absolute;z-index:2;inset:0 auto auto 0;border-radius:2px 2px 7px 2px;width:26%;height:26%;font-size:15cqw;padding:0}
+#sbGameLayout.game.game-grid .sb-copy{display:contents}
+#sbGameLayout.game.game-grid .sb-copy>:not(.sb-gallery-progress){display:none}
+#sbGameLayout.game.game-grid .sb-gallery-progress{position:absolute;inset:auto 1% 1%;width:98%;gap:0;display:flex}
+#sbGameLayout.game.game-grid .sb-gallery-mark{width:12.5%!important;height:auto!important;flex:0 0 12.5%;aspect-ratio:1;--mark:#444461}
+#sbGameLayout.game.game-grid .sb-gallery-mark:before{border:1px solid white;box-sizing:border-box}
+#sbGameLayout.game.game-grid .sb-gallery-mark[data-grade=ap]{--mark:linear-gradient(135deg,#fc8bea,#80fbff)}
+#sbGameLayout.game.game-grid .sb-gallery-mark[data-grade=fc]{--mark:#ff8ad7}
+#sbGameLayout.game.game-grid .sb-gallery-mark:is([data-grade=pass],[data-grade=clear]){--mark:#ffd941}
+#sbGameLayout.game.game-grid .sb-gallery-mark[data-grade=fail]{--mark:#192d60}
+#sbGameLayout.game.game-grid .sb-game-bars{inset:24% 18%}
+#sbGameSelection{position:relative;box-sizing:border-box;width:100%;max-width:440px;justify-self:center;justify-content:safe center;gap:8px;padding:24px 14px 12px;border:6px solid #302e56;border-radius:34px;background:linear-gradient(150deg,#8889aa91,#343355ee 70%);box-shadow:inset 0 0 0 2px #ffffff38,0 0 0 2px #9998ce77,0 4px 12px #08082266}
+#sbGameSelection:before{content:"";position:absolute;top:0;left:34%;width:32%;height:12px;background:#302e56;border-radius:0 0 14px 14px}
+#sbGameSelection .sb-game-info{gap:7px}
+#sbGameSelection .sb-game-info>div{overflow:hidden}
+#sbGameSelection .sb-game-info>div>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sbGameSelection .sb-game-info .sb-jacket{width:min(65%,max(70px,calc(100dvh - 535px)),252px)}
+#sbGameSelection .sb-game-actions{display:flex;justify-content:center}
+#sbGameSelection .sb-game-actions .sb-chart-play{width:46%;border-radius:40px;border:2px solid #81ffeb;color:#81ffeb;font-size:15px;padding:4px}
+#sbGameSelection .sb-game-decide{position:absolute;right:9px;top:14px;width:34px;font-size:22px;background:transparent;border:none;z-index:1}
+#sbGameSelection .sb-game-transport{display:flex;justify-content:center;gap:24px}
+#sbGameSelection .sb-game-transport button,#sbGameSelection .sb-version{display:grid;place-items:center;position:relative;width:48px;min-height:34px;background:transparent;color:white;border:0;padding:0}
+#sbGameSelection .sb-version:has(select:disabled){opacity:.35}
+#sbGameVocalMenu{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+#sbGameSelection .sb-version:focus-within{outline:2px solid #85ffef}
+@media(max-height:700px),(max-width:759px){
+#sbGameSelection{padding:14px 10px 5px;gap:3px;border-width:4px;border-radius:23px}
+#sbGameSelection:before{height:8px}
+#sbGameSelection .sb-game-info{display:flex;text-align:left;align-items:center;padding-right:34px}
+#sbGameSelection .sb-game-info .sb-jacket{width:clamp(44px,9dvh,68px);flex:none}
+#sbGameSelection .sb-game-info h3{font-size:15px}
+#sbGameSelection .sb-game-info>div{font-size:11px}
+#sbGameSelection .sb-game-diffs button{max-width:34px;font-size:14px}
+#sbGameSelection .sb-game-actions .sb-chart-play{min-height:29px;font-size:13px}
+#sbGameSelection .sb-game-transport button,#sbGameSelection .sb-version{min-height:29px}
+#sbGameSelection .sb-game-transport svg{width:22px;height:22px}
+}
+@media(max-width:759px){#sbGameSelection{align-self:center;max-height:47dvh}#sbGameUnits button{flex:none}#sbGameUnits svg{height:21px}}
+@media(max-height:490px) and (orientation:landscape){
+#sbGameLayout.game{display:grid;grid-template-columns:48px minmax(0,1fr) minmax(265px,42%);padding:6px}
+#sbGameUnits{flex-direction:column;overflow:auto}
+#sbGameSelection{align-self:stretch;max-height:100%}
+#sbGameSelection .sb-game-actions{position:relative}
+#sbGameSelection .sb-game-transport{position:absolute;bottom:5px;left:4%;width:92%;justify-content:space-between;pointer-events:none}
+#sbGameSelection .sb-game-transport>*{pointer-events:auto}
+#sbGameSelection{justify-content:space-between}
+}
+
 `
 
 export const songScript = String.raw`
@@ -357,7 +412,7 @@ function jacket(s){
 }
 function chip(el,d){el.style.setProperty('--dc',colors[d]);el.style.setProperty('--dl',lightColors[d]);el.dataset.d=d;return el}
 const pools={},filters=['Query','Sort','Min','Max','Charter','Region','Unit','Type','Tier','Staff','ClearStatus']
-let savedSongView="game";try{savedSongView=localStorage.getItem("xx.songs.view")||"game"}catch{}let game=savedSongView==="game",gameSong=null,gameDiff="",gallery=savedSongView==="gallery",progressBySong=new Map();let kind='official',diff='',limit=36,matches=[],view=0,stop=()=>{},prior=0,active=false,openedId=''
+let savedSongView="game";try{savedSongView=localStorage.getItem("xx.songs.view")||"game"}catch{}let gameGrid=savedSongView==="game-gallery",game=gameGrid||savedSongView==="game",gameSong=null,gameDiff="",gallery=savedSongView==="gallery",progressBySong=new Map();let kind='official',diff='',limit=36,matches=[],view=0,stop=()=>{},prior=0,active=false,openedId=''
 function url(row,id){return '/api/songs?v=5&kind='+kind+(row?'&row='+row:'')+(id?'&id='+encodeURIComponent(id):'')}
 async function get(path){const r=await fetch(path);if(!r.ok)throw Error('Request failed');const rows=await r.json();return Array.isArray(rows)&&path.includes('kind=official')&&window.xxCatalogVisible?rows.filter(window.xxCatalogVisible):rows}
 function message(box,msg,retry){
@@ -442,7 +497,7 @@ function filter(){
  if(game&&gameSong)$('List').children[matches.findIndex(x=>x.s===gameSong)]?.scrollIntoView({block:'nearest',behavior:'instant'})
 }
 let selectionSounds=true,selectionContext=null;try{selectionSounds=localStorage.getItem('xx.songs.sfx')!=='off'}catch{}
-function renderSelectionSounds(){const b=$('SfxToggle');b.setAttribute('aria-pressed',String(selectionSounds));b.title=selectionSounds?'Selection sounds on':'Selection sounds off';b.textContent=selectionSounds?'♪':'♪̸';$('SelectionSounds').value=selectionSounds?'on':'off'}
+function renderSelectionSounds(){$('SelectionSounds').value=selectionSounds?'on':'off'}
 function selectionSound(kind='select'){
  if(!selectionSounds)return
  try{
@@ -451,41 +506,72 @@ function selectionSound(kind='select'){
  }catch{}
 }
 function setSelectionSounds(value){selectionSounds=value;try{localStorage.setItem('xx.songs.sfx',value?'on':'off')}catch{}renderSelectionSounds();if(value)selectionSound()}
-$('SfxToggle').onclick=()=>setSelectionSounds(!selectionSounds);$('SelectionSounds').onchange=()=>setSelectionSounds($('SelectionSounds').value==='on');renderSelectionSounds()
+$('SelectionSounds').onchange=()=>setSelectionSounds($('SelectionSounds').value==='on');renderSelectionSounds()
 const gameHeard=new Set();let gameClosed=false,gamePreviewToken=0,gameAudioKey='',gameAudioPending=false,gamePlayingAudio=null;function syncGamePlayback(){const playing=!!gamePlayingAudio&&!gamePlayingAudio.paused&&!gamePlayingAudio.ended&&!!gameAudioKey;for(const card of $('List').children)card.classList.toggle('game-playing',playing&&card.dataset.gameKey===gameAudioKey);}
 function stopGameAudio(){gameAudioKey='';gameAudioPending=false;++gamePreviewToken;gamePlayingAudio=null;if(game)window.xxStopSorterPreview?.(true);syncGamePlayback()}
 async function playGameAudio(step=0,loop=false){if(!active||!game||!gameSong||openedId||gameClosed)return;const song=gameSong,key=kind+':'+song.id;if(!step&&!loop&&gameAudioKey===key&&(gameAudioPending||gamePlayingAudio&&!gamePlayingAudio.paused&&!gamePlayingAudio.ended)){if(gamePlayingAudio)gamePlayingAudio.loop=true;return;}gameAudioKey=key;gameAudioPending=true;gamePlayingAudio=null;syncGamePlayback();const token=++gamePreviewToken;const audio=await window.xxGamePreview?.(kind,song,step).catch(()=>null);if(token!==gamePreviewToken)return;gameAudioPending=false;gamePlayingAudio=audio;if(!audio){gameAudioKey='';syncGamePlayback();return;}audio.loop=active&&game&&!openedId&&!gameClosed;syncGamePlayback();refreshGameVocal();const finish=()=>{syncGamePlayback();gameHeard.add(key);for(const card of $('List').children)if(card.dataset.gameKey===key)card.classList.add('game-heard')};const volume=audio.volume;audio.addEventListener('timeupdate',()=>{if(token!==gamePreviewToken)return;const remaining=audio.duration-audio.currentTime;if(Number.isFinite(remaining))audio.volume=volume*Math.max(0,Math.min(1,remaining/2))});audio.addEventListener('ended',()=>{if(token!==gamePreviewToken)return;if(game&&active&&!openedId&&!gameClosed&&gameSong===song)playGameAudio(0,true);else{gameAudioKey='';finish()}},{once:true});audio.addEventListener('pause',()=>{if(token===gamePreviewToken&&!audio.ended){gameAudioKey='';finish()}},{once:true});if(audio.paused&&!audio.ended){gameAudioKey='';finish()}}
 function selectGameSong(next,index,scroll=false){
  if(!next)return;const results=$('List').parentElement,top=results.scrollTop,changed=gameSong!==next.s||gameClosed
  gameClosed=false;gameSong=next.s;gameDiff=next.ds[0]||'';if(changed||!gamePlayingAudio||gamePlayingAudio.paused)selectionSound();playGameAudio()
- limit=Math.max(limit,index+1);$('List').replaceChildren();cards(0);drawGameSelection();results.scrollTop=top
+ const list=$('List'),old=list.querySelector('[aria-pressed=true]')
+ if(index>=list.children.length){limit=Math.max(limit,index+1);cards(list.children.length)}
+ const current=list.children[index]
+ if(old!==current){
+  old?.setAttribute('aria-pressed','false')
+  old?.querySelectorAll('.sb-copy small').forEach(el=>el.remove())
+  current?.setAttribute('aria-pressed','true')
+  const progress=current?.querySelector('.sb-gallery-progress')
+  if(!gameGrid&&!current?.querySelector('.sb-copy small'))progress?.before(make('small','',artist(gameSong)),gameVocal(gameSong))
+ }
+ drawGameSelection();results.scrollTop=top
  if(scroll)$('List').children[index]?.scrollIntoView({block:'nearest',behavior:'instant'})
 }
 function gameMove(step){const i=matches.findIndex(x=>x.s===gameSong);selectGameSong(matches[i+step],i+step,true)}
 function syncGamePhone(){const visible=active&&game&&!gameClosed&&!!gameSong&&!openedId&&!$('Browse').classList.contains('hidden');$('GameSelection').hidden=!visible}
 function unitAbbrev(value){const v=value.toLowerCase();if(/virtual|vocaloid/.test(v))return 'VS';if(/leo/.test(v))return 'L/n';if(/more/.test(v))return 'MMJ';if(/vivid/.test(v))return 'VBS';if(/wonder/.test(v))return 'WxS';if(/nightcord|25/.test(v))return 'N25';return value.split(/[\s/・]+/).map(x=>x[0]).join('').slice(0,4).toUpperCase()}
-function drawGameUnits(){const root=$('GameUnits'),order=['All','VS','L/n','MMJ','VBS','WxS','N25','I','O'],options=[...$('Unit').options].sort((a,b)=>{const rank=o=>{const i=order.indexOf(o.value?unitAbbrev(o.value):'All');return i<0?order.length:i};return rank(a)-rank(b)});root.hidden=!game||kind!=='official'||options.length<2;if(root.hidden)return;root.replaceChildren(...options.map(option=>{const b=btn('',()=>{if($('Unit').value!==option.value){selectionSound();$('Unit').value=option.value;filter()}});b.append(make('b','',option.value?unitAbbrev(option.value):'All'));if(option.value)b.append(make('span','',option.textContent));b.title=option.textContent;b.setAttribute('aria-label',option.textContent);b.setAttribute('aria-pressed',String(option.value===$('Unit').value));return b}))}
+function gameIcon(path){return '<svg aria-hidden="true" viewBox="0 0 32 32" width="28" height="28" fill="currentColor"><path fill-rule="evenodd" d="'+path+'"/></svg>'}
+const unitArt={
+ VS:'M12 21V4Q24 6 25 15Q20 11 15 11V23A6 5 0 1 1 12 21',
+ 'L/n':'M20 3L22 11L30 13L23 17L24 25L18 20L11 24L13 16L7 12L16 11Z M18 2C-6 10 0 39 22 24C1 33 4 11 18 2',
+ MMJ:'M16 16C1 4 14 0 16 6C20 0 30 5 16 16 M15 17C0 10 0 24 6 22C4 29 15 31 15 17 M17 17C32 10 32 24 26 22C28 29 17 31 17 17',
+ VBS:'M27 8A14 14 0 1 0 29 19A11 11 0 1 1 27 8 M21 9L23 13L28 14L24 17L24 21L21 18L17 21L18 16L15 14L19 13Z',
+ WxS:'M3 12L10 17L16 8L22 17L29 12L28 26H4Z M16 1L19 4L16 7L13 4Z M14 21L16 23L18 21L16 19Z',
+ N25:'M2 16L10 8L18 16L10 24Z M14 16L22 8L30 16L22 24Z M12 6L16 2L20 6L16 10Z M10 25L16 19L22 25L16 31Z',
+ I:'M4 13H7V20H4Z M11 7H14V26H11Z M18 3H21V29H18Z M25 10H28V23H25Z'
+}
+function drawGameUnits(){const root=$('GameUnits'),order=['All','VS','L/n','MMJ','VBS','WxS','N25','I','O'],options=[...$('Unit').options].sort((a,b)=>{const rank=o=>{const i=order.indexOf(o.value?unitAbbrev(o.value):'All');return i<0?order.length:i};return rank(a)-rank(b)});root.hidden=!game||kind!=='official'||options.length<2;if(root.hidden)return;root.replaceChildren(...options.map(option=>{const b=btn('',()=>{if($('Unit').value!==option.value){selectionSound();$('Unit').value=option.value;filter()}});const symbol=unitArt[unitAbbrev(option.value)]
+ if(symbol)b.innerHTML=gameIcon(symbol);else b.textContent=option.value?option.textContent:'All';b.title=option.textContent;b.setAttribute('aria-label',option.textContent);b.setAttribute('aria-pressed',String(option.value===$('Unit').value));return b}))}
 window.addEventListener('resize',syncGamePhone);
 function refreshGameVocal(){
  const song=gameSong,source=kind;if(!song||!window.xxGameVocalInfo)return
- window.xxGameVocalInfo(source,song).then(info=>{if(gameSong!==song||kind!==source||!game)return;const label=info.singers||vocalists(song)||info.label||'';for(const el of [...$('GameSelection').querySelectorAll('.sb-game-vocal'),...$('List').querySelectorAll('[aria-pressed=true] .sb-game-vocal')]){el.textContent=label?'Vo. '+label:'';el.hidden=!label}const b=$('GameNextVocal');if(b)b.hidden=info.count<2}).catch(()=>{})
+ window.xxGameVocalInfo(source,song).then(info=>{if(gameSong!==song||kind!==source||!game)return;const label=info.singers||vocalists(song)||info.label||'';for(const el of [...$('GameSelection').querySelectorAll('.sb-game-vocal'),...$('List').querySelectorAll('[aria-pressed=true] .sb-game-vocal')]){el.textContent=label?'Vo. '+label:'';el.hidden=!label}const menu=$('GameVocalMenu')
+ if(menu&&info.choices){
+  menu.replaceChildren(...info.choices.map((name,i)=>new Option(name,String(i))))
+  menu.selectedIndex=info.index;menu.disabled=info.count<2;menu.dataset.current=String(info.index)
+ }}).catch(()=>{})
 }
 function gameVocal(s){const label=vocalists(s),el=make('small','sb-game-vocal',label?'Vo. '+label:'');el.hidden=!label;return el}
 function drawGameSelection(){
  syncGamePhone();const root=$('GameSelection');root.replaceChildren();if(!game||!gameSong||gameClosed){$('GameLayout').style.removeProperty('--game-cover');return}
  const selectedIndex=matches.findIndex(x=>x.s===gameSong);window.xxPreloadGamePreviews?.(kind,matches.slice(Math.max(0,selectedIndex-2),selectedIndex+3).map(x=>x.s));const s=gameSong,cover=jacket(s),im=cover.querySelector('img');im.loading='eager';const bg=()=>{if(im.src&&gameSong===s)$('GameLayout').style.setProperty('--game-cover','url('+JSON.stringify(im.src)+')')};im.addEventListener('load',bg);bg()
- const info=make('div','sb-game-info'),copy=make('div');copy.append(make('h3','',s.displayTitle),make('div','',artist(s)),gameVocal(s));info.append(cover,copy);root.append(info);info.style.touchAction='none';let x=0,y=0;info.addEventListener('touchstart',e=>{x=e.touches[0].clientX;y=e.touches[0].clientY},{passive:true});info.addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-x,dy=e.changedTouches[0].clientY-y;if(Math.max(Math.abs(dx),Math.abs(dy))<35)return;if(Math.abs(dx)>Math.abs(dy))gameMove(dx>0?1:-1);else if(dy>0){gameClosed=true;stopGameAudio();drawGameSelection()}else{selectionSound('difficulty');playGameAudio(1)}},{passive:true})
+ const info=make('div','sb-game-info'),copy=make('div');copy.append(make('h3','',s.displayTitle),make('div','',artist(s)),gameVocal(s));info.append(cover,copy);root.append(info);info.style.touchAction='none';let x=0,y=0;info.addEventListener('touchstart',e=>{x=e.touches[0].clientX;y=e.touches[0].clientY},{passive:true});info.addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-x,dy=e.changedTouches[0].clientY-y;if(Math.max(Math.abs(dx),Math.abs(dy))<35)return;if(Math.abs(dx)>Math.abs(dy))gameMove(dx>0?1:-1);else if(dy>0){gameClosed=true;stopGameAudio();drawGameSelection()}else openSong(s,gameDiff)},{passive:true})
  const row=make('div','sb-game-diffs'),available=matches.find(x=>x.s===s)?.ds||[]
  for(const d of [...modes].reverse().filter(d=>d!=='ap'||diffs(s).includes(d))){const b=chip(btn(diffs(s).includes(d)?level(s,d):'–',()=>{if(gameDiff!==d)selectionSound('difficulty');gameDiff=d;diff=d;tabs();filter()}),d);b.title=names[d];b.setAttribute('aria-label',names[d]);b.disabled=!diffs(s).includes(d);b.setAttribute('aria-pressed',String(gameDiff===d));const cell=make('div');cell.append(b,make('small','',names[d]));row.append(cell)}
- row.style.gridTemplateColumns='repeat('+row.childElementCount+',minmax(0,1fr))';root.append(row);const actions=make('div','sb-game-actions');chartIconLink(actions,'Open Sonolus',kind==='custom'?s[gameDiff+'LevelLink']:sonolusSource()==='sekai'?s[gameDiff+'LevelLink']||s[gameDiff+'LevelLinkSbuga']:s[gameDiff+'LevelLinkSbuga']||s[gameDiff+'LevelLink']);const decide=btn('Details',()=>{selectionSound('confirm');openSong(s,gameDiff)},'sb-game-decide');actions.append(decide);root.append(actions);actions.querySelector('a')?.addEventListener('click',()=>{selectionSound('confirm');stopGameAudio()});
-  const transport=make('div','sb-game-transport'),random=btn('Random',()=>{if(matches.length<2)return;const i=matches.findIndex(x=>x.s===gameSong);const j=(i+1+Math.floor(Math.random()*(matches.length-1)))%matches.length;selectGameSong(matches[j],j,true)}),version=btn('Next vocal',()=>{selectionSound('difficulty');playGameAudio(1)});version.id='sbGameNextVocal';version.hidden=true;random.disabled=matches.length<2;transport.append(random,version);root.append(transport);syncGamePlayback();refreshGameVocal()
+ row.style.gridTemplateColumns='repeat('+row.childElementCount+',minmax(0,1fr))';root.append(row);const actions=make('div','sb-game-actions');chartIconLink(actions,'Open Sonolus',kind==='custom'?s[gameDiff+'LevelLink']:sonolusSource()==='sekai'?s[gameDiff+'LevelLink']||s[gameDiff+'LevelLinkSbuga']:s[gameDiff+'LevelLinkSbuga']||s[gameDiff+'LevelLink']);const decide=btn('↗',()=>{selectionSound('confirm');openSong(s,gameDiff)},'sb-game-decide');decide.title='Song details';decide.setAttribute('aria-label',decide.title);root.append(decide,actions);actions.querySelector('a')?.addEventListener('click',()=>{selectionSound('confirm');stopGameAudio()});
+  const transport=make('div','sb-game-transport'),random=btn('',()=>{if(matches.length<2)return;const i=matches.findIndex(x=>x.s===gameSong);const j=(i+1+Math.floor(Math.random()*(matches.length-1)))%matches.length;selectGameSong(matches[j],j,true)}),version=make('label','sb-version'),menu=make('select')
+ random.innerHTML=gameIcon('M3 8H8Q12 8 15 14L13 17Q10 11 8 11H3Z M3 22H8C14 22 15 8 23 8H24V4L31 10L24 16V11H23C18 11 16 25 8 25H3Z M19 17Q21 22 24 22V18L31 24L24 30V25Q20 25 17 20Z')
+ random.title='Random song';random.setAttribute('aria-label',random.title);random.disabled=matches.length<2
+ version.innerHTML=gameIcon('M11 8A5 5 0 0 1 21 8V15A5 5 0 0 1 11 15Z M6 13H9V15A7 7 0 0 0 23 15V13H26V15A10 10 0 0 1 17.5 25V29H14.5V25A10 10 0 0 1 6 15Z')
+ menu.id='sbGameVocalMenu';menu.disabled=true;menu.setAttribute('aria-label','Vocal versions');version.title='Vocal versions'
+ menu.onchange=()=>{const delta=menu.selectedIndex-Number(menu.dataset.current);if(delta&&s===gameSong){selectionSound('difficulty');menu.disabled=true;playGameAudio(delta).finally(refreshGameVocal)}}
+ version.append(menu);transport.append(random,version);root.append(transport);syncGamePlayback();refreshGameVocal()
 }
 function cards(start){
  $('List').classList.toggle('sb-gallery',gallery)
  const fragment=document.createDocumentFragment()
  for(const {s,ds,date:dt} of matches.slice(start,limit)){
   const card=btn('',()=>{selectionSound('confirm');openSong(s,ds[0],card)},'sb-card')
-  if(game){const d=ds[0],copy=make('span','sb-copy'),badge=chip(make('span','sb-game-level',d?level(s,d):'–'),d||'ms'),progress=make('span','sb-gallery-progress');const update=()=>{const grades=progressBySong.get(String(s.id))||{};progress.replaceChildren(...[...modes].reverse().filter(k=>k!=='ap'||diffs(s).includes(k)).map(k=>{const mark=make('span','sb-gallery-mark');mark.dataset.d=k;mark.dataset.grade=diffs(s).includes(k)?grades[k]||'unplayed':'missing';return mark}))};update();card.xxUpdateProgress=update;copy.append(make('strong','',s.displayTitle));if(gameSong===s)copy.append(make('small','',artist(s)),gameVocal(s));copy.append(progress);const art=jacket(s),visual=make('span','sb-game-art');const bars=make('span','sb-game-bars');for(let i=0;i<6;i++){const bar=make('i');bar.style.setProperty('--bar-delay',[-.31,-.82,-.12,-.57,-.94,-.44][i]+'s');bar.style.setProperty('--bar-duration',[.83,1.17,.69,1.39,.97,1.53][i]+'s');bars.append(bar)}visual.append(art,bars);card.append(badge,visual,copy);card.setAttribute('aria-pressed',String(gameSong===s));card.dataset.gameKey=kind+':'+s.id;card.classList.toggle('game-heard',false);card.onclick=()=>selectGameSong({s,ds},matches.findIndex(x=>x.s===s));card.onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();gameMove(e.key==='ArrowDown'?1:-1);$('List').querySelector('[aria-pressed=true]')?.focus({preventScroll:true})}};fragment.append(card);continue}
+  if(game){const d=ds[0],copy=make('span','sb-copy'),badge=chip(make('span','sb-game-level',d?level(s,d):'–'),d||'ms'),progress=make('span','sb-gallery-progress');const update=()=>{const grades=progressBySong.get(String(s.id))||{};progress.replaceChildren(...[...modes].reverse().filter(k=>k!=='ap'||diffs(s).includes(k)).map(k=>{const mark=make('span','sb-gallery-mark');mark.dataset.d=k;mark.dataset.grade=diffs(s).includes(k)?grades[k]||'unplayed':'missing';return mark}))};update();card.xxUpdateProgress=update;copy.append(make('strong','',s.displayTitle));if(!gameGrid&&gameSong===s)copy.append(make('small','',artist(s)),gameVocal(s));copy.append(progress);const art=jacket(s),visual=make('span','sb-game-art');const bars=make('span','sb-game-bars');for(let i=0;i<6;i++){const bar=make('i');bar.style.setProperty('--bar-delay',[-.31,-.82,-.12,-.57,-.94,-.44][i]+'s');bar.style.setProperty('--bar-duration',[.83,1.17,.69,1.39,.97,1.53][i]+'s');bars.append(bar)}visual.append(art,bars);card.append(badge,visual,copy);card.setAttribute('aria-pressed',String(gameSong===s));card.setAttribute('aria-label',s.displayTitle+' '+badge.textContent);card.dataset.gameKey=kind+':'+s.id;card.classList.toggle('game-heard',false);card.onclick=()=>selectGameSong({s,ds},matches.findIndex(x=>x.s===s));card.onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();gameMove(e.key==='ArrowDown'?1:-1);$('List').querySelector('[aria-pressed=true]')?.focus({preventScroll:true})}};fragment.append(card);continue}
   if(gallery){const d=ds[0],source=kind,cover=jacket(s),badge=make('span','score-jacket-level',level(s,d));badge.dataset.diff=d;cover.append(badge);const progress=make('span','sb-gallery-progress');const update=()=>{const grades=progressBySong.get(String(s.id))||{};progress.replaceChildren(...Object.keys(names).filter(k=>k!=='ap'||diffs(s).includes(k)).map(k=>{const mark=make('span','sb-gallery-mark');mark.dataset.d=k;mark.dataset.grade=diffs(s).includes(k)?grades[k]||'unplayed':'missing';mark.title=names[k]+': '+mark.dataset.grade;return mark}))};update();card.xxUpdateProgress=update;cover.append(progress);card.append(cover);card.setAttribute('aria-label',s.displayTitle+' '+names[d]+' '+level(s,d));let timer,held=false,x=0,y=0;const cancel=()=>clearTimeout(timer);card.addEventListener('pointerdown',e=>{if(e.button!==0)return;held=false;x=e.clientX;y=e.clientY;timer=setTimeout(()=>{held=true;window.xxGalleryAddScore?.(s,source,d)},550)});card.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)cancel()});for(const event of ['pointerup','pointercancel','pointerleave'])card.addEventListener(event,cancel);card.addEventListener('contextmenu',e=>e.preventDefault());card.addEventListener('click',e=>{if(held){e.preventDefault();e.stopImmediatePropagation();held=false}},true);fragment.append(card);continue}
   const copy=make('span','sb-copy'),row=make('span','sb-levels')
   for(const d of diffs(s)){
@@ -506,13 +592,13 @@ function cards(start){
 function tabs(){
  $('ClearStatus').parentNode.classList.toggle('hidden',!gallery)
  if(!gallery)$('ClearStatus').value=''
- if(gallery&&!diff)diff='ap';if(game&&!diff)diff='ms';$('SfxToggle').hidden=!game;drawGameUnits();const modeButton=$('ViewMode'),modeName=game?'Game':gallery?'Gallery':'List',nextMode=game?'List':gallery?'Game':'Gallery';modeButton.title=modeName+' view · Switch to '+nextMode;modeButton.setAttribute('aria-label',modeButton.title);modeButton.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(game?'<rect x="3" y="5" width="18" height="14" rx="4"/><path d="M7 12h6M10 9v6M16 10h.01M18 14h.01"/>':gallery?'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>':'<path d="M8 5h13M8 12h13M8 19h13M3 5h.01M3 12h.01M3 19h.01"/>')+'</svg>';$('GameLayout').classList.toggle('game',game);syncGamePhone();$('Diff').style.display='';$('ViewMode').parentNode.parentNode.style.justifyContent='';
+ if(gallery&&!diff)diff='ap';if(game&&!diff)diff='ms';$('GameLayout').classList.toggle('game-grid',gameGrid);drawGameUnits();const modeButton=$('ViewMode'),modeName=gameGrid?'Game gallery':game?'Game':gallery?'Gallery':'List',nextMode=gameGrid?'List':game?'Game gallery':gallery?'Game':'Gallery';modeButton.title=modeName+' view · Switch to '+nextMode;modeButton.setAttribute('aria-label',modeButton.title);modeButton.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(game&&!gameGrid?'<rect x="3" y="5" width="18" height="14" rx="4"/><path d="M7 12h6M10 9v6M16 10h.01M18 14h.01"/>':gallery||gameGrid?'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>':'<path d="M8 5h13M8 12h13M8 19h13M3 5h.01M3 12h.01M3 19h.01"/>')+'</svg>';$('GameLayout').classList.toggle('game',game);syncGamePhone();$('Diff').style.display='';$('ViewMode').parentNode.parentNode.style.justifyContent='';
  $('Diff').replaceChildren(...['',...modes].map(d=>{
   const b=btn(names[d]||'ALL',()=>{if(diff!==d)selectionSound('difficulty');diff=d;tabs();filter()})
   b.setAttribute('aria-pressed',String(diff===d));b.disabled=gallery&&!d;return d?chip(b,d):b
  }))
 }
-function setSongView(mode){if(mode!=='game'){gameHeard.clear();gameClosed=false;}try{localStorage.setItem('xx.songs.view',mode)}catch{}stopGameAudio();gallery=mode==='gallery';game=mode==='game';if(gallery){$('Sort').value='high';if(!diff)diff='ap'}tabs();filter();if(game)playGameAudio()}$('ViewMode').onclick=()=>setSongView(game?'list':gallery?'game':'gallery');window.xxRefreshGalleryProgress=()=>{
+function setSongView(mode){const keep=game&&mode==='game-gallery';gameGrid=mode==='game-gallery';if(!gameGrid&&mode!=='game'){gameHeard.clear();gameClosed=false;}try{localStorage.setItem('xx.songs.view',mode)}catch{}if(!keep)stopGameAudio();gallery=mode==='gallery';game=gameGrid||mode==='game';if(gallery){$('Sort').value='high';if(!diff)diff='ap'}tabs();filter();if(game)playGameAudio()}$('ViewMode').onclick=()=>setSongView(gameGrid?'list':game?'game-gallery':gallery?'game':'gallery');window.xxRefreshGalleryProgress=()=>{
  if((!gallery&&!game)||!pools[kind])return
  if($('ClearStatus').value){filter();return}
  progressBySong=window.xxGalleryProgress?.(pools[kind],kind)||new Map()
