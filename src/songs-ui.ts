@@ -269,7 +269,7 @@ function jacket(s){
 }
 function chip(el,d){el.style.setProperty('--dc',colors[d]);el.style.setProperty('--dl',lightColors[d]);el.dataset.d=d;return el}
 const pools={},filters=['Query','Sort','Min','Max','Charter','Region','Unit','Type','Tier','Staff','ClearStatus']
-let game=false,gameSong=null,gameDiff="",gallery=false,progressBySong=new Map();let kind='official',diff='',limit=36,matches=[],view=0,stop=()=>{},prior=0,active=false,openedId=''
+let savedSongView="list";try{savedSongView=localStorage.getItem("xx.songs.view")||"list"}catch{}let game=savedSongView==="game",gameSong=null,gameDiff="",gallery=savedSongView==="gallery",progressBySong=new Map();let kind='official',diff='',limit=36,matches=[],view=0,stop=()=>{},prior=0,active=false,openedId=''
 function url(row,id){return '/api/songs?v=5&kind='+kind+(row?'&row='+row:'')+(id?'&id='+encodeURIComponent(id):'')}
 async function get(path){const r=await fetch(path);if(!r.ok)throw Error('Request failed');const rows=await r.json();return Array.isArray(rows)&&path.includes('kind=official')&&window.xxCatalogVisible?rows.filter(window.xxCatalogVisible):rows}
 function message(box,msg,retry){
@@ -394,7 +394,7 @@ function tabs(){
   b.setAttribute('aria-pressed',String(diff===d));b.disabled=gallery&&!d;return d?chip(b,d):b
  }))
 }
-function setSongView(mode){stopGameAudio();gallery=mode==='gallery';game=mode==='game';if(gallery){$('Sort').value='high';if(!diff)diff='ap'}tabs();filter();if(game)playGameAudio()}$('ViewMode').onclick=()=>setSongView(game?'list':gallery?'game':'gallery');window.xxRefreshGalleryProgress=()=>{
+function setSongView(mode){try{localStorage.setItem('xx.songs.view',mode)}catch{}stopGameAudio();gallery=mode==='gallery';game=mode==='game';if(gallery){$('Sort').value='high';if(!diff)diff='ap'}tabs();filter();if(game)playGameAudio()}$('ViewMode').onclick=()=>setSongView(game?'list':gallery?'game':'gallery');window.xxRefreshGalleryProgress=()=>{
  if((!gallery&&!game)||!pools[kind])return
  if($('ClearStatus').value){filter();return}
  progressBySong=window.xxGalleryProgress?.(pools[kind],kind)||new Map()
