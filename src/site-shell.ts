@@ -9,24 +9,26 @@ const startSelect=$('startPage')
 for(const tab of drawer.querySelectorAll('[data-page]'))startSelect.add(new Option(tab.lastElementChild.textContent,tab.dataset.page))
 startSelect.value=localStorage.getItem('xx.start')||'home'
 startSelect.onchange=()=>localStorage.setItem('xx.start',startSelect.value)
-$('findPlayer').onsubmit=e=>{
- e.preventDefault()
- const handle=$('findHandle').value.trim().split('#').pop()
- if(!/^[0-9]{1,24}$/.test(handle))return
- history.pushState({xxProfile:true},'','/profile/'+handle+location.hash)
- showPublicPlayer(handle)
+function rememberProfile(){}
+let directoryLoading=false
+async function loadPublicDirectory(){
+ if(directoryLoading)return
+ directoryLoading=true
+ const root=$('publicUsers')
+ try{
+  const data=await api('/api/profiles')
+  const users=(data.users||[]).sort((a,b)=>a.displayName.localeCompare(b.displayName))
+  root.replaceChildren(...users.map(u=>{
+   const card=playerLink(u.handle,'','public-user-card'),img=make('img'),name=make('strong','',u.displayName)
+   img.alt='';img.loading='lazy';img.src=u.avatar||'https://storage.sekai.best/sekai-jp-assets/character/member/res001_no001_rip/card_normal.png'
+   img.onerror=()=>{img.hidden=true}
+   card.append(img,name);return card
+  }))
+ }catch{root.textContent='Unable to load users.'}
+ finally{directoryLoading=false}
 }
-function rememberProfile(handle,name){
- const recent=$('recentPlayers'),key='xx.recentPlayers'
- let players=JSON.parse(sessionStorage.getItem(key)||'[]')
- if(handle){
-  players=[[String(handle),name],...players.filter(x=>x[0]!==String(handle))].slice(0,8)
-  sessionStorage.setItem(key,JSON.stringify(players))
- }
- recent.hidden=!players.length
- recent.querySelector('div').replaceChildren(...players.map(([id,label])=>playerLink(id,label,'button small')))
-}
-rememberProfile()
+window.addEventListener('xx-page',e=>{if(e.detail==='users')loadPublicDirectory()})
+if(location.hash.split('/')[0]==='#users')loadPublicDirectory()
 const prefs=JSON.parse(localStorage.getItem('xx.catalog.controls')||'{}')
 const savePrefs=()=>localStorage.setItem('xx.catalog.controls',JSON.stringify(prefs))
 const catalogRegion=$('catalogRegion')
