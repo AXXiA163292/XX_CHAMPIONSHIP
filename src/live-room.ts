@@ -23,7 +23,7 @@ export class LiveRoom {
             this.send(this.publisher,{leave:id})
             this.report()
         }
-        if(!this.members.size){clearInterval(this.timer);this.timer=undefined}
+        if(!this.members.size&&this.timer!==undefined){clearInterval(this.timer);this.timer=undefined}
     }
     connect(socket:WebSocket, identity:string, studio:boolean, iceServers:unknown){
         const id=crypto.randomUUID()
