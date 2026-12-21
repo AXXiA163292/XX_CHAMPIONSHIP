@@ -99,7 +99,7 @@ async function exportArtworkVideo(key,entry,caption){
  if(artworkExportBusy)return
  artworkExportBusy=true
  let audio,stream,frame,rec,context
- const label=entry.label+'\n'+entry.chart.title
+ const label=entry.label+String.fromCharCode(10)+entry.chart.title
  try{
   if(!window.MediaRecorder||!MediaRecorder.isTypeSupported('video/mp4'))throw Error('MP4 recording unsupported on this device')
   context=new AudioContext();await context.resume()
@@ -134,7 +134,7 @@ function mountArtworkGallery(section){
    const tile=node('div','');tile.style.cssText='min-width:0;text-align:left'
    const image=document.createElement('canvas');image.width=1920;image.height=1080;image.style.cssText='width:100%;aspect-ratio:16/9;border-radius:8px;cursor:pointer;display:block'
    image.tabIndex=0;image.setAttribute('role','button');image.setAttribute('aria-label','Copy '+entry.label+' artwork')
-   const caption=node('p',entry.label+'\n'+entry.chart.title);caption.style.cssText='font-size:11px;white-space:pre-line;overflow-wrap:anywhere;margin:4px 0';tile.append(image,caption);panel.append(tile)
+   const caption=node('p',entry.label+String.fromCharCode(10)+entry.chart.title);caption.style.cssText='font-size:11px;white-space:pre-line;overflow-wrap:anywhere;margin:4px 0';tile.append(image,caption);panel.append(tile)
    const ready=(async()=>{const jacket=new Image();jacket.crossOrigin='anonymous';jacket.src='/api/live/state?id='+encodeURIComponent(key)+'&artworkJacket='+encodeURIComponent(entry.index);await Promise.all([jacket.decode(),document.fonts.ready]);const ctx=image.getContext('2d');ctx.scale(1.5,1.5);jacketBackdrop(ctx,jacket,1280,720,'#252440');musicReveal(ctx,2000,entry.chart,jacket,true)})()
    ready.catch(()=>{caption.textContent=entry.label+' · Artwork unavailable'})
    let holdTimer,held=false,px=0,py=0;const cancelHold=()=>clearTimeout(holdTimer);image.addEventListener('pointerdown',e=>{if(e.button!==0)return;held=false;px=e.clientX;py=e.clientY;holdTimer=setTimeout(()=>{held=true;void exportArtworkVideo(key,entry,caption)},550)});image.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-px,e.clientY-py)>10)cancelHold()});for(const event of ['pointerup','pointercancel','pointerleave'])image.addEventListener(event,cancelHold);image.addEventListener('contextmenu',e=>e.preventDefault());
