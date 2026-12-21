@@ -73,17 +73,10 @@ test('each results page gets reading time',()=>{
  assert.deepEqual([1,6,7,12,13,60].map(resultsDuration),[15000,15000,24000,24000,36000,120000])
 })
 
-test('one bottom-up shutter holds the whole grid until the last replay is ready',()=>{
- const shutter=runInNewContext(script.slice(script.indexOf('function gridShutter'),script.indexOf('function prepareGridCut'))+';gridShutter')
- const cut={start:0}
- assert.equal(shutter(cut,35,false).close,.5)
- assert.equal(shutter(cut,100,false).open,0)
- assert.equal(shutter(cut,350,true).open,0)
- assert.equal(shutter(cut,385,true).open,.5)
- assert.equal(shutter(cut,450,true).open,1)
- const fast={start:0}
- shutter(fast,0,true)
- assert.equal(shutter(fast,140,true).open,1)
+test('stage selection only changes gameplay and rotations cut directly',()=>{
+ assert.ok(!script.includes('gridShutter'))
+ assert.ok(!script.includes('branchView'))
+ assert.ok(script.includes("typeof rotatingSession==='function'?rotatingSession(s):s"))
 })
 test('persistent 150 ms replay drift is corrected while a single slow frame is ignored',async()=>{
  const {liveRendererScript}=await import('../src/live-renderer.ts')
@@ -97,4 +90,9 @@ test('persistent 150 ms replay drift is corrected while a single slow frame is i
  now=250;player.currentTime=4.10
  await tick()
  assert.equal(player.currentTime,4.25)
+})
+
+test('KINGWORLD modified speeds are excluded from Live',async()=>{
+ const {liveLeaderboardSpeed}=await import('../src/score-import.ts')
+ assert.deepEqual(['P | 948985 | 1.05x','P | 988573 | 1.1x','AP | 1000000','P | 940000 | 1.00x'].map(value=>liveLeaderboardSpeed({value})),[1.05,1.1,1,1])
 })

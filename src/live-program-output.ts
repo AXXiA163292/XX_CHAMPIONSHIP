@@ -381,50 +381,8 @@ function programFooter(ctx,s,w,h){
 // The stage, labels and portraits stay still while the replay canvases move.
 // Keep a single backing layer and rebuild it only when the layout or artwork changes.
 let gameFrame=null,portraitRevision=0
-// Stage renderer replacements behind one shutter, including names and borders.
-let shownPlan=null,gridCut=null
-function gridShutter(cut,now,ready){
- if(ready&&cut.openAt==null)cut.openAt=Math.max(now,cut.start+70)
- const close=Math.min(1,Math.max(0,(now-cut.start)/70))
- const open=cut.openAt==null?0:Math.min(1,Math.max(0,(now-cut.openAt)/70))
- const ease=t=>t*t*(3-2*t)
- return {close:ease(close),open:ease(open)}
-}
-function prepareGridCut(s){
- const planned=s.slots
- if(gameFrame&&gameFrame.session.round===s.round&&shownPlan&&shownPlan.length===planned.length&&planned.length===6&&planned.some((key,i)=>shownPlan[i]!==key)){
-  const snapshot=document.createElement('canvas')
-  snapshot.width=programCanvas.width;snapshot.height=programCanvas.height
-  snapshot.getContext('2d').drawImage(programCanvas,0,0)
-  gridCut={snapshot,start:performance.now(),changed:planned.map((key,i)=>shownPlan[i]!==key)}
- }
- shownPlan=planned
-}
-function drawGridCut(ctx,tiles,accent,base){
- if(!gridCut)return
- const ready=shownPlan.every(k=>{
-  const e=livePlayers.get(k)
-  return e?.error||e?.player&&e.lastAnchor!==undefined&&!e.busy
- })
- const {close,open}=gridShutter(gridCut,performance.now(),ready)
- if(open>=1||calmMotion?.matches&&ready){gridCut=null;return}
- for(const [i,tile] of tiles.entries()){
-  if(!gridCut.changed[i])continue
-  const x=tile.x-4,y=tile.y-4,w=tile.rw+8,h=tile.rh+44
-  const edge=y+h*(1-(open||close))
-  ctx.save()
-  ctx.beginPath();ctx.rect(x,y,w,h*(1-open));ctx.clip()
-  if(close<1||calmMotion?.matches)ctx.drawImage(gridCut.snapshot,0,0,1280,720)
-  if(!calmMotion?.matches){
-   ctx.fillStyle=base;ctx.fillRect(x,open?y:edge,w,h)
-   ctx.fillStyle=accent;ctx.fillRect(x,edge-4,w,5)
-  }
-  ctx.restore()
- }
-}
 function drawGameplay(ctx,s,base,accent){
  s=typeof rotatingSession==='function'?rotatingSession(s):s;
- prepareGridCut(s)
  const slotKey=s.slots.join('|');
  const w=1280,h=720
  const ready=gameFrame&&gameFrame.slotKey===slotKey&&gameFrame.session.round===s.round&&gameFrame.width===programCanvas.width&&
@@ -514,7 +472,7 @@ function standingsIntro(ctx,players,handles,elapsed,accent){
  }
 }
 function renderProgramFrame(){
- if(!programCtx||!state)return;const ctx=programCtx,w=1280,h=720,s=typeof branchSession==='function'?branchSession(state.session):state.session,scale=programCanvas.width/w;ctx.setTransform(scale,0,0,scale,0,0);
+ if(!programCtx||!state)return;const ctx=programCtx,w=1280,h=720,s=state.session,scale=programCanvas.width/w;ctx.setTransform(scale,0,0,scale,0,0);
  updateJacket()
  if(s.scene==='new-music'&&programJacketKey&&!programJacket&&performance.now()<jacketDeadline)return
  beginScene(s)
@@ -526,11 +484,10 @@ function renderProgramFrame(){
  }
  if(s.scene==='gameplay'){
   drawGameplay(ctx,s,base,accent)
-  drawGridCut(ctx,gameFrame.tiles,accent,base)
   sceneCut(ctx,s,accent)
   return
  }
- gameFrame=null;shownPlan=null;gridCut=null
+ gameFrame=null
  if(resultScene){
   const g=ctx.createLinearGradient(0,0,w,h);g.addColorStop(0,'#686681');g.addColorStop(1,'#49465f')
   ctx.fillStyle=g;ctx.fillRect(0,0,w,h);liveHeader(ctx,s,base,'#f1dce8')
@@ -559,7 +516,7 @@ function renderProgramFrame(){
   return;
  }else if(['results','round-wait','standings'].includes(s.scene)){
   const isResults=s.scene!=='standings',allRows=(isResults?state.results:state.standings)||[]
-  const scores=s.branchView?allRows.filter(r=>s.handles.includes(r.handle)):allRows
+  const scores=allRows
   const missing=(s.sources||[]).filter(src=>src.kind==='replay'&&!scores.some(r=>r.handle===src.handle)&&!s.replayExcluded?.includes(src.handle)).map(src=>({handle:src.handle,unavailable:true}))
   const results=isResults?scores.concat(missing):scores,pageSize=isResults?6:8,elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())),boardAge=Math.max(0,elapsed-8000),page=isResults?Math.min(Math.floor(elapsed/${RESULT_PAGE_MS}),Math.max(0,Math.ceil(results.length/pageSize)-1)):Math.min(Math.floor(boardAge/8000),Math.max(0,Math.ceil(results.length/pageSize)-1)),shown=results.slice(page*pageSize,(page+1)*pageSize);
   if(!isResults&&!page)shown.sort((a,b)=>Number(a.handle)-Number(b.handle))
@@ -586,7 +543,7 @@ function renderProgramFrame(){
   }
  }else if(s.scene==='phase-results'){
   const groups=state.phaseResults?.length?state.phaseResults:[{label:stageTitle(s),players:state.standings||[]}]
-  const filtered=groups.map(g=>({...g,players:g.players.map((r,i)=>({...r,place:i+1})).filter(r=>!s.branchView||s.handles.includes(r.handle))})).filter(g=>g.players.length)
+  const filtered=groups.map(g=>({...g,players:g.players.map((r,i)=>({...r,place:i+1}))})).filter(g=>g.players.length)
   const all=filtered.length?filtered:[{label:stageTitle(s),players:[]}],pages=all.flatMap(g=>Array.from({length:Math.max(1,Math.ceil(g.players.length/8))},(_,i)=>({label:g.label,players:g.players.slice(i*8,(i+1)*8),offset:i*8}))),page=pages[Math.floor((Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now()))/8000)%pages.length]||pages[0];
   ptext(ctx,s.stage==='group'?'GROUP PHASE RESULTS':'FINALS RESULTS',w/2,104,40,'#fff','center');ptext(ctx,page.label,w/2,164,28,'#fff','center');for(const [i,r] of page.players.entries()){const y=205+i*52;surface(ctx,180,y,920,46,i%2?'#263040':'#202938',12,'#ffffff18');ptext(ctx,r.place,210,y+23,23,accent);playerBadge(ctx,r.handle,252,y+4,38,accent);ptext(ctx,r.displayName||playerName(r.handle),304,y+23,25,'#fff','left',575);livePP(ctx,r,all.find(g=>g.label===page.label)?.players||page.players,1065,y+23,25,'right',200,1,false)}
  }else if(['countdown','groups','delay-wait','intermission'].includes(s.scene)){
@@ -823,7 +780,7 @@ let autoRecordingKey='',autoRecordingStarting=false;if(studio)setInterval(async(
 // Use a moving deadline so one late refresh doesn't push every following frame back.
 // Stills only need a heartbeat, but scene and transition changes draw immediately.
 function framePeriod(scene,elapsed,transition,fps){
- if(scene==='gameplay')return 1000/(typeof gridCut!=='undefined'&&gridCut?60:fps)
+ if(scene==='gameplay')return 1000/fps
  if(transition||scene==='song-pick'||scene==='results'&&elapsed%${RESULT_PAGE_MS}<1100||scene==='standings'&&(elapsed<9500||(elapsed-8000)%8000<1500))return 1000/30
  return 250
 }

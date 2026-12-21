@@ -84,7 +84,7 @@ try{
  await v.waitForFunction(fillsScreen,null,{timeout:5000})
  const handles=Array.from({length:9},(_,i)=>String(i+1))
  const sources=handles.map(handle=>({handle,id:'replay:'+handle,kind:'replay',offsetMs:0,volume:1,muted:false}))
- Object.assign(state.session,{handles,sources,slots:sources.slice(0,6).map(x=>x.id),scene:'gameplay',automatic:false})
+ Object.assign(state.session,{handles,displayNames:Object.fromEntries(handles.map(h=>[h,'Player '+h])),sources,slots:sources.slice(0,6).map(x=>x.id),scene:'gameplay',automatic:false})
  Object.assign(state,{revision:2,durationKnown:true,sceneStartedAt:Date.now(),replays:Object.fromEntries(handles.map(h=>[h,{}]))})
  state.timeline={positionMs:12000,playing:true,durationMs:90000,anchorMs:Date.now()}
  const ready=()=>{
@@ -116,6 +116,7 @@ try{
  await v2.waitForFunction(()=>rotatingSession(state.session).slots.length===4&&livePlayers.size===4)
  await v2.getByRole('button',{name:'Stages'}).click()
  await v2.getByRole('button',{name:'Focus Stage',exact:true}).click()
+ assert.equal(await v2.locator('.focus-grid button').first().innerText(),'Player 1')
  await v2.locator('.branch-list button').first().click()
  await v2.waitForFunction(()=>rotatingSession(state.session).slots.length===1&&livePlayers.size===1)
  await s.waitForFunction(()=>!!programRecording,null,{timeout:10000})

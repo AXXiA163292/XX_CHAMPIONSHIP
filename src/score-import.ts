@@ -269,6 +269,9 @@ export function scoreFromReplay(song:Catalog,d:string,replay:Record<string,unkno
 }
 
 // Test broadcasts use a fresh, distinct set of actual leaderboard players for each chart.
+export function liveLeaderboardSpeed(row:Record<string,unknown>){
+    return Number(String(row.value||'').match(/\|\s*(\d+(?:\.\d+)?)\s*[x×]\s*$/i)?.[1]||1)
+}
 export async function testLeaderboardPlayers(levelUrl:string,limit=60){
     const endpoint=unchLevelEndpoint(levelUrl)
     if(!endpoint)throw Error('Unsupported test chart')
@@ -278,7 +281,7 @@ export async function testLeaderboardPlayers(levelUrl:string,limit=60){
         const response=await chartFetch(url);if(!response)throw Error('Test leaderboard unavailable')
         const data=await response.json<{pageCount:number;records:Record<string,unknown>[]}>()
         if(!Array.isArray(data.records)||!Number.isSafeInteger(data.pageCount))throw Error('Invalid test leaderboard')
-        for(const row of data.records){const user=row.playerUser as Record<string,unknown>|undefined,handle=String(user?.handle??'');if(/^\d{1,20}$/.test(handle)&&!players.has(handle))players.set(handle,String(user?.title||user?.name||handle));if(players.size>=limit)break}
+        for(const row of data.records){if(liveLeaderboardSpeed(row)!==1)continue;const user=row.playerUser as Record<string,unknown>|undefined,handle=String(user?.handle??'');if(/^\d{1,20}$/.test(handle)&&!players.has(handle))players.set(handle,String(user?.title||user?.name||handle));if(players.size>=limit)break}
         if(page+1>=data.pageCount||!data.records.length)break
     }
     if(!players.size)throw Error('No eligible leaderboard players for this test chart')
@@ -338,6 +341,7 @@ export async function scanLiveLeaderboard(chart:{id:string;url:string;title?:str
         if(row){
             const name=String(row.name||'')
             if(!/^[\w.-]{1,250}$/.test(name))throw Error('Invalid leaderboard record.')
+            if(liveLeaderboardSpeed(row)!==1)return {unsupported:true,nextPage:null,replay:null}
             const detailUrl=new URL(leaderboard+encodeURIComponent(name));detailUrl.searchParams.set('levelbg','v3')
             const detail=await chartFetch(detailUrl)
             if(!detail)throw Error('Replay unavailable.')
@@ -349,7 +353,7 @@ export async function scanLiveLeaderboard(chart:{id:string;url:string;title?:str
             const tags=Array.isArray(level?.tags)?level.tags.map(t=>String(t?.title??'').replace(/^#/,'').toUpperCase()):[]
             const d=Object.keys(importDifficulties).find(k=>importDifficulties[k]===String(chart.difficulty??'').toUpperCase())??Object.keys(importDifficulties).find(k=>tags.includes(importDifficulties[k]))
             const rating=Number(chart.rating)||Number(level?.rating)
-            const speed=Number(String(row.value||'').match(/\|\s*(\d+(?:\.\d+)?)x\s*$/i)?.[1]||1)
+            const speed=liveLeaderboardSpeed(row)
             const replayUrl='https://untitledcharts.com/replays/'+encodeURIComponent(String(item.name||name))
             let score:ImportScore|null=null;let bytes:Uint8Array=new Uint8Array()
             const raw=resourceUrl(item.data,endpoint)

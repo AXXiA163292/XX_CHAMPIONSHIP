@@ -12,11 +12,18 @@ export function livePage(studio:boolean){
 .branch-menu .branch-list{display:flex;justify-content:center;flex-wrap:wrap;width:100%;gap:10px}
 .branch-menu button{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:7px;flex:none;min-height:44px;background:#ffffff10;color:white;border:1px solid #ffffff36;border-radius:16px;padding:10px 14px;font-weight:800;font-size:16px;max-width:100%;cursor:pointer}
 .branch-menu button:is(:hover,:focus-visible){background:#ffffff24;border-color:#ffc1df}
-.branch-menu button.primary{background:#ffbbda;color:#321b33;min-width:min(100%,260px);font-size:20px}
+.branch-menu button.primary{background:#ffbbda;color:#321b33;width:min(92%,780px);min-height:clamp(92px,17vw,184px);font-size:clamp(30px,5vw,58px)}
 .branch-menu small{font-size:12px;opacity:.85}
 .branch-people{display:flex;flex-wrap:wrap;justify-content:center;gap:5px}
 .branch-member{display:grid;justify-items:center;gap:3px;font-size:11px;font-variant-numeric:tabular-nums;min-width:40px}
 .branch-member img{width:clamp(30px,4vw,48px);aspect-ratio:1;border-radius:50%;object-fit:cover;background:#ffffff19}
+.branch-menu .focus-grid{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:clamp(2px,.55vw,10px);min-width:620px}
+.branch-menu:has(.focus-grid){align-items:safe center}
+.branch-menu .focus-grid button{padding:5px 1px;min-width:0;border-radius:10px}
+.focus-grid .branch-people,.focus-grid .branch-member{width:100%;min-width:0}
+.focus-grid .branch-member img{width:min(80%,8vh,84px)}
+.branch-member span{max-width:92px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.focus-grid .branch-member span{width:100%;max-width:100%;font-size:clamp(10px,1vw,15px)}
 #program.live-wide,#program.live-wide>.live-program,#program.live-wide>.live-program>canvas{display:block!important;position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-height:none!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;aspect-ratio:auto!important;background:#101018;object-fit:fill!important}
 #program.live-wide{position:fixed!important;z-index:2147483647;overflow:hidden}
 #program.live-wide>.live-controls{display:none!important}
@@ -328,7 +335,7 @@ function showBranches(p,s){
  menu.setAttribute('role','group');menu.setAttribute('aria-label','Choose a stage')
  function choose(choice){
   branchChoice=choice;branchMenu=false;choosingUser=false;viewerStarted=true
-  displayedGrid=null;rotationKey='';gameFrame=null;gridCut=null;shownPlan=null
+  displayedGrid=null;rotationKey='';gameFrame=null
   soundEnabled=true;unlockPreview();introBlocked=false
   for(const e of livePlayers.values())e.player?.audio?.context?.resume().catch(()=>{})
   render(state.session);syncStudioPlayers();updateProgramAudio()
@@ -346,19 +353,20 @@ function showBranches(p,s){
      if(portrait?.src&&img.src!==portrait.src)img.src=portrait.src
     }
     update();img.dataset.handle=h
-    member.append(img,node('span',h));people.append(member)
+    member.title=playerName(h);member.append(img,node('span',playerName(h)));people.append(member)
    }
    button.append(people)
   }
   return button
  }
  if(choosingUser){
+  list.classList.add('focus-grid')
   card(menu,'‹ Back',[],()=>{choosingUser=false;render(state.session)})
   for(const h of handles)card(list,'',[h],()=>choose({user:h}))
   menu.append(list)
  }else{
   const main=card(menu,'Main Stage',[],()=>choose(null));main.className='primary'
-  main.append(node('small','Rotating players'))
+
   branchGroups(handles).forEach((group,i)=>card(list,'Stage '+(i+1),group,()=>choose({index:i})))
   menu.append(list)
   card(menu,'Focus Stage',[],()=>{choosingUser=true;render(state.session)})
