@@ -74,79 +74,25 @@ try{
  const s=await open('studio')
  const v=await open('watch')
  await s.waitForFunction(()=>!!programStream,null,{timeout:10000})
- console.log(await s.evaluate(()=>[status.textContent,!!programStream,programFailure]))
- await s.evaluate(()=>{const osc=programAudio.createOscillator();osc.connect(programMix);osc.start();window.initialTone=osc})
- await v.waitForFunction(()=>remoteVideo.videoWidth>0&&!remoteVideo.paused,null,{timeout:6000})
- await v.evaluate(()=>{
-  const ctx=new AudioContext(),meter=ctx.createAnalyser()
-  ctx.createMediaStreamSource(remoteVideo.srcObject).connect(meter)
-  window.signalMeter=meter
- })
- await v.waitForFunction(()=>{
-  const samples=new Uint8Array(signalMeter.frequencyBinCount)
-  signalMeter.getByteFrequencyData(samples)
-  return Math.max(...samples)>50
- },null,{timeout:10000})
- await s.waitForFunction(()=>audience.value==='1')
- console.log(await v.evaluate(()=>[remoteVideo.videoWidth,remoteVideo.currentTime,remoteVideo.srcObject.getTracks().map(t=>[t.kind,t.muted]),remoteVideo.webkitAudioDecodedByteCount]))
- console.log('audience',await s.locator('#audience').innerText())
- const v2=await open('watch')
- await v2.waitForFunction(()=>remoteVideo.videoWidth>0&&!remoteVideo.paused)
- assert.equal(room.members.size,3)
- assert.equal(room.count(),1)
- console.log('duplicate tabs',room.members.size,room.count())
- // Start six simultaneous sources. Go through the same manifest, mount, canvas,
- // recording, mixing and transport paths as a normal round.
- const handles=['1','2','3','4','5','6']
+ await v.waitForFunction(()=>programCanvas.isConnected&&state?.revision===1,null,{timeout:10000})
+ const handles=Array.from({length:9},(_,i)=>String(i+1))
  const sources=handles.map(handle=>({handle,id:'replay:'+handle,kind:'replay',offsetMs:0,volume:1,muted:false}))
  Object.assign(state.session,{handles,sources,slots:sources.map(x=>x.id),scene:'gameplay',automatic:false})
  Object.assign(state,{revision:2,durationKnown:true,sceneStartedAt:Date.now(),replays:Object.fromEntries(handles.map(h=>[h,{}]))})
- state.timeline={positionMs:-6000,playing:true,durationMs:90000,anchorMs:Date.now()}
- await s.evaluate(()=>refresh(generation))
- await s.waitForFunction(()=>livePlayers.size===6&&[...livePlayers.values()].every(e=>e.player&&!e.player.paused)&&programRecording,null,{timeout:15000})
- await s.evaluate(()=>window.initialTone.stop())
- assert.equal(await s.evaluate(()=>programReplayInputs.size),1)
- await v.waitForTimeout(4200)
- await v.waitForFunction(()=>remoteVideo.readyState>=2&&remoteVideo.videoWidth>0)
- await v.evaluate(()=>{
-  const m=window.metrics={stream:remoteVideo.srcObject,frames:0,gap:0,silence:0,first:performance.now()}
-  let lastFrame=m.first,lastSignal=m.first
-  function frame(now){
-   m.frames++
-   m.gap=Math.max(m.gap,now-lastFrame);lastFrame=now
-   remoteVideo.requestVideoFrameCallback(frame)
-  }
-  remoteVideo.requestVideoFrameCallback(frame)
-  const data=new Uint8Array(signalMeter.frequencyBinCount)
-  m.timer=setInterval(()=>{
-   signalMeter.getByteFrequencyData(data)
-   if(Math.max(...data)>50)lastSignal=performance.now()
-   m.silence=Math.max(m.silence,performance.now()-lastSignal)
-  },100)
- })
- const publisher=room.publisher
- const viewer=[...room.members.keys()].find(id=>id!==publisher)
- for(const id of [publisher,viewer]){
-  const before=room.members.get(id).socket
-  await before.close()
-  for(let i=0;i<30&&(!room.members.get(id)?.socket||room.members.get(id).socket===before);i++)await v.waitForTimeout(200)
-  assert.ok(room.members.get(id)?.socket&&room.members.get(id).socket!==before,'control socket did not resume')
-  await v.waitForTimeout(1500)
+ state.timeline={positionMs:12000,playing:true,durationMs:90000,anchorMs:Date.now()}
+ const ready=()=>livePlayers.size===9&&[...livePlayers.values()].every(e=>e.player&&!e.player.paused)
+ await Promise.all([s.waitForFunction(ready,null,{timeout:20000}),v.waitForFunction(ready,null,{timeout:20000})])
+ const v2=await open('watch')
+ await v2.waitForFunction(ready,null,{timeout:20000})
+ for(const page of [s,v,v2]){
+  const sample=await page.evaluate(()=>({times:[...livePlayers.values()].map(e=>e.player.currentTime),expected:(state.timeline.positionMs+Date.now()+liveClockOffset-state.timeline.anchorMs)/1000,canvas:programCanvas.isConnected,remote:!!remoteVideo.srcObject}))
+  assert.ok(sample.canvas)
+  assert.ok(!sample.remote)
+  assert.equal(sample.times.length,9)
+  assert.ok(sample.times.every(t=>Math.abs(t-sample.expected)<1.5),JSON.stringify(sample))
  }
- const sample=await v.evaluate(()=>{
-  const m=window.metrics
-  clearInterval(m.timer)
-  return {sameStream:m.stream===remoteVideo.srcObject,frames:m.frames,elapsedMs:Math.round(performance.now()-m.first),maxFrameGapMs:Math.round(m.gap),maxSilenceMs:Math.round(m.silence)}
- })
- console.log('Six-panel simulated round with recording and two viewers',JSON.stringify(sample))
- assert.ok(sample.sameStream&&sample.frames>10)
- assert.ok(sample.maxFrameGapMs<2000&&sample.maxSilenceMs<1500)
+ await s.waitForFunction(()=>!!programRecording,null,{timeout:10000})
  assert.equal(await s.evaluate(()=>programFailure),'')
- assert.equal(room.count(),1)
- assert.equal(room.members.size,3)
  assert.deepEqual(errors,[])
- await v.close()
- await v2.close()
- await s.waitForFunction(()=>audience.value==='0')
- console.log('remaining',room.count())
+ console.log('Nine locally rendered replays, synchronized late join and Studio recording passed')
 }finally{await browser.close();clearInterval(room.timer)}
