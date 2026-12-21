@@ -244,27 +244,24 @@ function playerBadge(ctx,handle,x,y,size,accent){
  imageCard(ctx,livePortrait(handle),x+2,y+2,size-4,size-4,size/2)
 }
 function resultPanel(ctx,r,x,y,w,h,rank,accent,base,reveal){
- const art=livePortrait(r.handle,true),aw=w-8,ah=aw*9/16,top=y+ah+4
- const stripe=accent
- surface(ctx,x,y,w,h,accent,14,'#fff')
- surface(ctx,x+4,y+4,aw,ah,base,10)
+ const art=livePortrait(r.handle,true),aw=w-8,ah=Math.min(aw,h*.43),top=y+ah+4
+ surface(ctx,x,y,w,h,'#77758f',16,'#ffffff25')
+ ctx.save();roundRect(ctx,x,y,w,h,16);ctx.clip()
+ surface(ctx,x+4,y+4,aw,ah,'#55536d',10)
  if(art)imageCard(ctx,art,x+4,y+4,aw,ah,10,false)
- surface(ctx,x+4,top,w-8,34,stripe,4)
- playerBadge(ctx,r.handle,x+8,top+3,28,accent)
- ptext(ctx,playerName(r.handle),x+41,top+17,18,base,'left',w-81,900)
- ptext(ctx,r.unavailable?'':'#'+rank,x+w-9,top+17,17,base,'right',32)
- surface(ctx,x+4,top+34,w-8,51,'#fff',3)
- if(r.unavailable){ptext(ctx,'Score unavailable',x+w/2,top+60,18,'#353953','center',w-16);return}
- ptext(ctx,(Number(r.pp)*reveal).toFixed(1)+' PP',x+w/2,top+60,29,'#3f4167','center',w-15,900)
- const fields=[['PERFECT',r.perfect,'#89f4ea'],['GREAT',r.great,'#f1a3e4'],['GOOD',r.good,'#9cc3ff'],['BAD',r.bad,'#ffd397'],['MISS',r.miss,'#ff949e'],['COMBO',r.combo,'#ffffff']]
- const step=(y+h-top-124)/6
- ptext(ctx,String(r.grade||'').replace(/allperfect/i,'ALL PERFECT').replace(/fullcombo/i,'FULL COMBO'),x+w/2,top+102,18,'#ffc4f7','center',w-14,900)
+ surface(ctx,x,top,w,42,'#f8f5fb',0)
+ if(r.unavailable){ptext(ctx,'Score unavailable',x+w/2,top+21,18,'#353953','center',w-16);ctx.restore();return}
+ ptext(ctx,(Number(r.pp)*reveal).toFixed(1)+' PP',x+w/2,top+21,Math.min(32,w*.16),'#a34e79','center',w-12,900)
+ ptext(ctx,playerName(r.handle),x+w/2,top+67,Math.min(27,w*.13),'#fff','center',w-12,900)
+ const fields=[['PERFECT',r.perfect,'#89f4ea'],['GREAT',r.great,'#f1a3e4'],['GOOD',r.good,'#9cc3ff'],['BAD',r.bad,'#9be9c1'],['MISS',r.miss,'#ffffff'],['COMBO',r.combo,'#ffffff']]
+ const step=(y+h-top-100)/6
  for(const [i,[name,value,col]] of fields.entries()){
-  const yy=top+118+(i+.5)*step
-  surface(ctx,x+6,yy-step/2+1,w-12,step-2,'#ffffff13',4)
-  ptext(ctx,name,x+12,yy,15,col,'left',w*.52,800)
-  ptext(ctx,value??0,x+w-12,yy,18,'#fff','right',w*.32,900)
+  const yy=top+94+(i+.5)*step
+  if(i%2===0)surface(ctx,x+7,yy-step/2+2,w-14,step-4,'#53516b',5)
+  ptext(ctx,name,x+13,yy,Math.min(17,w*.085),col,'left',w*.55,800)
+  ptext(ctx,value??0,x+w-13,yy,Math.min(23,w*.115),'#fff','right',w*.36,900)
  }
+ ctx.restore()
 }
 function replayResultGrade(grade){
  const key=String(grade||'').toLowerCase().replace(/[^a-z]/g,'')
@@ -342,13 +339,13 @@ function renderProgramFrame(){
  updateJacket()
  if(s.scene==='new-music'&&programJacketKey&&!programJacket&&performance.now()<jacketDeadline)return
  beginScene(s)
- const colors={U:['#30213e','#b9a2f5'],W:['#22374e','#a9ccf8'],P:['#2b432d','#b3dfa4'],S:['#4d3728','#ffd09d'],F:['#4d3025','#e7a18e']};const [base,accent]=colors[s.edition[0]]||['#382b35','#d69ab9'];const back=ctx.createLinearGradient(0,0,w,h);back.addColorStop(0,base);back.addColorStop(1,accent);ctx.fillStyle=back;ctx.fillRect(0,0,w,h);liveHeader(ctx,s,base,accent)
+ const colors={U:['#30213e','#b9a2f5'],W:['#22374e','#a9ccf8'],P:['#2b432d','#b3dfa4'],S:['#4d3728','#ffd09d'],F:['#4d3025','#e7a18e']};const resultScene=['results','round-wait','standings','phase-results'].includes(s.scene);const [base,accent]=resultScene?['#49465f','#a34e79']:(colors[s.edition[0]]||['#382b35','#d69ab9']);const back=ctx.createLinearGradient(0,0,w,h);back.addColorStop(0,base);back.addColorStop(1,accent);ctx.fillStyle=back;ctx.fillRect(0,0,w,h);liveHeader(ctx,s,base,accent)
  if(cardShow!==id.value){cardImages.clear();cardShow=id.value}
  if(state.session!==livePortrait.session){
   livePortrait.session=state.session
   for(const handle of s.handles.slice(0,6))livePortrait(handle,s.scene==='round-wait'||s.scene==='results')
  }
- if(s.scene!=='new-music'){championshipSky(ctx,base,accent);liveHeader(ctx,s,base,accent)}
+ if(resultScene){const g=ctx.createLinearGradient(0,0,w,h);g.addColorStop(0,'#686681');g.addColorStop(1,'#49465f');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);liveHeader(ctx,s,base,'#f1dce8')}else if(s.scene!=='new-music'){championshipSky(ctx,base,accent);liveHeader(ctx,s,base,accent)}
  if(s.scene==='gameplay'){
   const slots=[...s.slots,...s.handles.filter(h=>!s.replayExcluded?.includes(h)&&!s.sources.some(x=>x.handle===h)).map(h=>'pending:'+h)].slice(0,6)
   {
@@ -396,7 +393,7 @@ function renderProgramFrame(){
   const isResults=s.scene!=='standings',scores=state.results||[]
   const missing=s.sources.filter(src=>src.kind==='replay'&&!scores.some(r=>r.handle===src.handle)&&!s.replayExcluded?.includes(src.handle)).map(src=>({handle:src.handle,unavailable:true}))
   const results=isResults?scores.concat(missing):state.standings||[],pageSize=isResults?6:12,elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())),page=Math.floor(elapsed/8000)%Math.max(1,Math.ceil(results.length/pageSize)),shown=results.slice(page*pageSize,(page+1)*pageSize);
-  ptext(ctx,isResults?'Round results':'Total PP standings',w/2,90,36,base,'center',1100,800);
+  ptext(ctx,isResults?'Round results':'Total PP standings',w/2,90,36,'#fff','center',1100,800);
   const columns=isResults?Math.max(1,shown.length):shown.length>6?2:1,rows=Math.max(1,Math.ceil(shown.length/columns)),rh=isResults?522:Math.min(78,500/rows),rw=Math.min(isResults?272:w,(w-64)/columns)
   for(let i=0;i<shown.length;i++){const r=shown[i],x=(w-rw*columns)/2+(i%columns)*rw,y=125+Math.floor(i/columns)*rh;
    const reveal=calmMotion?.matches?1:1-Math.pow(1-Math.max(0,Math.min(1,((results.length>pageSize?elapsed%8000:elapsed)-i*75)/520)),3)
@@ -407,14 +404,14 @@ function renderProgramFrame(){
     pill(ctx,String(page*pageSize+i+1),x+16,y+18,42,38,i===0&&page===0?accent:'#343844',i===0&&page===0?'#171820':'#fff',20)
     playerBadge(ctx,r.handle,x+67,y+15,44,accent)
     ptext(ctx,playerName(r.handle),x+124,y+37,23,'#fff','left',rw*.6-120,800)
-    ptext(ctx,(Number(r.pp)*reveal).toFixed(1)+'pp',x+rw-18,y+37,25,accent,'right',rw*.34,800)
+    ptext(ctx,(Number(r.pp)*reveal).toFixed(1)+'pp',x+rw-18,y+37,25,'#f5b5d8','right',rw*.34,800)
    }
    ctx.restore()
   }
-  if(!shown.length)ptext(ctx,isResults?'No scores available for this round':'No standings available',w/2,h/2,35,isResults?'#242554':accent,'center');
+  if(!shown.length)ptext(ctx,isResults?'No scores available for this round':'No standings available',w/2,h/2,35,'#fff','center');
  }else if(s.scene==='phase-results'){
   const all=state.phaseResults?.length?state.phaseResults:[{label:s.stage==='group'?'Group '+s.group:s.stage.toUpperCase()+' Finals',players:state.standings||[]}],pages=all.flatMap(g=>Array.from({length:Math.max(1,Math.ceil(g.players.length/8))},(_,i)=>({label:g.label,players:g.players.slice(i*8,(i+1)*8),offset:i*8}))),page=pages[Math.floor((Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now()))/8000)%pages.length]||pages[0];
-  ptext(ctx,s.stage==='group'?'GROUP PHASE RESULTS':'FINALS RESULTS',w/2,104,40,base,'center');ptext(ctx,page.label,w/2,164,28,base,'center');for(const [i,r] of page.players.entries()){const y=205+i*52;surface(ctx,180,y,920,46,i%2?'#263040':'#202938',12,'#ffffff18');ptext(ctx,page.offset+i+1,210,y+23,23,accent);playerBadge(ctx,r.handle,252,y+4,38,accent);ptext(ctx,r.displayName||playerName(r.handle),304,y+23,25,'#fff','left',575);ptext(ctx,Number(r.pp).toFixed(1)+' PP',1065,y+23,25,'#fff','right')}
+  ptext(ctx,s.stage==='group'?'GROUP PHASE RESULTS':'FINALS RESULTS',w/2,104,40,'#fff','center');ptext(ctx,page.label,w/2,164,28,'#fff','center');for(const [i,r] of page.players.entries()){const y=205+i*52;surface(ctx,180,y,920,46,i%2?'#263040':'#202938',12,'#ffffff18');ptext(ctx,page.offset+i+1,210,y+23,23,accent);playerBadge(ctx,r.handle,252,y+4,38,accent);ptext(ctx,r.displayName||playerName(r.handle),304,y+23,25,'#fff','left',575);ptext(ctx,Number(r.pp).toFixed(1)+' PP',1065,y+23,25,'#f5b5d8','right')}
  }else if(['countdown','groups','delay-wait','intermission'].includes(s.scene)){
   const elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())),presentation=state.presentation||{},groups=presentation.groups||[],format=presentation.format||[],slide=s.scene==='groups'?1:Math.floor(elapsed/8000)%3;
   championshipSky(ctx,base,accent);liveHeader(ctx,s,base,accent);ctx.save();ctx.globalAlpha=.13;ctx.fillStyle=accent;for(let i=0;i<7;i++){ctx.beginPath();ctx.moveTo(820+i*85,52);ctx.lineTo(1150+i*85,52);ctx.lineTo(750+i*85,660);ctx.lineTo(420+i*85,660);ctx.fill()}ctx.restore();
