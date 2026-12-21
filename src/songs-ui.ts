@@ -388,7 +388,8 @@ html[data-theme="dark"] .sb-data-heading{color:var(--dl)}
 @media(orientation:portrait){
 #sbGameLayout.game,#sbGameLayout.game:has(#sbGameUnits[hidden]){display:flex;flex-direction:column;padding:6px 8px 0;gap:6px}
 #sbGameUnits{flex:none;flex-direction:row;overflow-x:auto}
-#sbGameLayout.game .sb-game-results{flex:1;min-height:0}
+#sbGameLayout.game .sb-game-results{flex:1;min-height:0;position:relative;z-index:0;margin-bottom:-32px;padding-bottom:38px}
+#sbGameLayout.game #sbGameSelection{z-index:1;isolation:isolate}
 #sbGameSelection{flex:none;align-self:center;width:100%;max-width:560px;max-height:46dvh;overflow:auto;border-radius:32px 32px 0 0;border-bottom:0;padding:24px 16px max(12px,env(safe-area-inset-bottom));gap:12px;justify-content:flex-start;background:linear-gradient(150deg,#8889aac9,#555474f5)}
 #sbGameSelection:before{height:13px;left:30%;width:40%}
 #sbGameSelection .sb-game-info{display:flex;align-items:flex-start;text-align:left;gap:12px;padding-right:24px}
