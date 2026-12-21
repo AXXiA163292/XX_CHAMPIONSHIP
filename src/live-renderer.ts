@@ -83,8 +83,7 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false,round=''){
  if(!files.replay?.data||!files.replay?.configuration)throw Error('Missing recorded gameplay data')
  entry.status='Preparing player'
  host.replaceChildren()
- const [named]=await Promise.all([
-  prepareLiveReplaySettings(files,entry.abort.signal),
+ await Promise.all([
   shareLiveFiles(files,entry,broadcastId+'|'+round),
   fetch(files.replay.data,{signal:entry.abort.signal}).then(async response=>{
    if(response.ok)files.replay.data=new Uint8Array(await response.arrayBuffer())
@@ -92,12 +91,13 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false,round=''){
  ])
  entry.status='Starting renderer'
  if(livePlayers.get(key)!==entry)return
- player=await runtime.mountWatchPreview(host,files,{controls:false,settings:false,bgmVolume:0,sfxVolume:0,maxPixelRatio:1,locale:'en',tapIndicators:liveTapIndicators,overrideReplayOptions:true,rememberReplayOverride:false})
+ player=await runtime.mountWatchPreview(host,files,{controls:false,settings:false,bgmVolume:0,sfxVolume:0,maxPixelRatio:1,locale:'en',tapIndicators:liveTapIndicators,overrideReplayOptions:false,rememberReplayOverride:false})
  if(livePlayers.get(key)!==entry){player.dispose();return}
  if(!player.isReplay)throw Error('Recorded gameplay unavailable')
- if(!named)await restoreLegacyLiveOptions(player)
  if(livePlayers.get(key)!==entry){player.dispose();return}
  entry.player=player
+ entry.startTime=Number.isFinite(player.minTime)&&player.minTime<0?player.minTime:Number.isFinite(player.currentTime)?player.currentTime:0
+ if(entry.startTime<0)await player.seek(entry.startTime)
  if(!liveReplayCanvas(entry))throw Error('Replay renderer has no canvas')
  if(!Number.isFinite(player.duration)||player.duration<=0)throw Error('Invalid replay duration')
  player.bgmVolume=0;player.sfxVolume=0;entry.files=files;entry.status='Ready to play'
@@ -113,10 +113,11 @@ async function syncLiveReplay(key,timeline,source,musicVolume=0){
  if(player.bgmVolume!==(audible?musicVolume:0))player.bgmVolume=audible?musicVolume:0
  if(entry.busy)return
  const chartTime=Math.max(-4,Math.min(player.duration,(timeline.positionMs+(timeline.playing?Math.max(0,Date.now()+liveClockOffset-timeline.anchorMs):0)+source.offsetMs)/1000))
- const position=Math.max(Number.isFinite(player.minTime)?player.minTime:0,chartTime)
+ const start=entry.startTime||0
+ const position=Math.max(start,Math.min(player.duration,chartTime+4+start))
  entry.busy=true
  try{
- const active=timeline.playing&&Date.now()+liveClockOffset>=timeline.anchorMs&&chartTime>=position
+ const active=timeline.playing&&Date.now()+liveClockOffset>=timeline.anchorMs&&chartTime>=-4
  if(!active||position>=player.duration)player.pause()
  const drift=Math.abs(player.currentTime-position)
  const discontinuity=entry.lastAnchor!==timeline.anchorMs||entry.lastPosition!==timeline.positionMs||entry.lastOffset!==source.offsetMs||entry.lastPlaying!==timeline.playing
