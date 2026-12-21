@@ -1,16 +1,16 @@
 import {selectLiveSlots,type LiveSession,type LiveScene} from './live-session.ts'
-export const LIVE_REPLAY_PREROLL_MS=4000
-export const LIVE_INTRO_VISUAL_MS=2200
+export const LIVE_REPLAY_PREROLL_MS=5000
+export const LIVE_INTRO_VISUAL_MS=3200
 export const LIVE_OUTRO_LEAD_MS=200
 export const LIVE_OUTRO_VISUAL_MS=2800
 export type LiveTimeline = {revision:number; anchorMs:number; positionMs:number; playing:boolean; durationMs:number}
 export function positionAt(t:LiveTimeline,now:number):number {
- return Math.max(-4000,Math.min(t.durationMs,t.positionMs+(t.playing?Math.max(0,now-t.anchorMs):0)))
+ return Math.max(-LIVE_REPLAY_PREROLL_MS,Math.min(t.durationMs,t.positionMs+(t.playing?Math.max(0,now-t.anchorMs):0)))
 }
 export function updateTimeline(t:LiveTimeline,now:number,action:{playing?:boolean;positionMs?:number}):LiveTimeline {
  const p=action.positionMs??positionAt(t,now)
  if(!Number.isFinite(p)||!Number.isFinite(now))throw Error('Invalid timeline')
- return {...t,revision:t.revision+1,anchorMs:now,positionMs:Math.max(-4000,Math.min(t.durationMs,p)),playing:action.playing??t.playing}
+ return {...t,revision:t.revision+1,anchorMs:now,positionMs:Math.max(-LIVE_REPLAY_PREROLL_MS,Math.min(t.durationMs,p)),playing:action.playing??t.playing}
 }
 export function clockOffset(sent:number,received:number,server:number):number {
  return server-(sent+received)/2
