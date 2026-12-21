@@ -192,41 +192,20 @@ function beginScene(s){
 }
 function gameplayReveal(ctx,age,accent){
  ctx.save()
+ ctx.fillStyle='#fff'
  if(age<300){
   ctx.drawImage(previousFrame,0,0)
   const t=age/300
   ctx.globalAlpha=t*t*(3-2*t)
-  ctx.fillStyle='#fff'
   ctx.fillRect(0,0,1280,720)
-  ctx.restore()
-  return
+  ctx.restore();return
  }
- // Cover the whole frame in white before opening from the center.
- const t=(age-300)/700
- for(let row=0;row<18;row++)for(let col=0;col<32;col++){
-  const dx=col*40+20-640,dy=row*40+20-360
-  const distance=Math.hypot(dx,dy),seed=(row*37+col*13)%17/17
-  const q=(t-distance/710*.52-seed*.06)/.42
-  if(q>=1)continue
-  if(q<=0){
-   ctx.fillStyle='#fff'
-   ctx.fillRect(col*40,row*40,40,40)
-   continue
-  }
-  const travel=q*q*280/distance,side=41*(1-q*q)
-  ctx.save()
-  ctx.translate(640+dx*(1+travel),360+dy*(1+travel))
-  ctx.rotate((seed-.5)*q*1.6)
-  ctx.globalAlpha=1-q*q*q
-  ctx.fillStyle='#fff'
-  ctx.fillRect(-side/2,-side/2,side,side)
-  ctx.globalAlpha=Math.sin(q*Math.PI)*.65
-  ctx.strokeStyle=accent
-  ctx.lineWidth=1.5
-  ctx.strokeRect(-side*.38,-side*.38,side*.76,side*.76)
-  ctx.fillStyle=accent
-  ctx.fillRect(-side*.22,-side*.22,side*.44,side*.44)
-  ctx.restore()
+ const t=(age-300)/700,tile=80
+ for(let row=0;row<9;row++)for(let col=0;col<16;col++){
+  const distance=Math.hypot(col*tile+tile/2-640,row*tile+tile/2-360)/710
+  const q=Math.max(0,Math.min(1,(t-distance*.52)/.48))
+  ctx.globalAlpha=1-q*q*(3-2*q)
+  ctx.fillRect(col*tile,row*tile,tile,tile)
  }
  ctx.restore()
 }
@@ -237,34 +216,10 @@ function sceneCut(ctx,s,accent){
   if(seconds<=3&&seconds>=0)playCue(key+seconds,seconds?'tick':'start')
  }
  if(!previousFrame)return
- if(age>=(gameplaySquareCut?1000:650)||calmMotion?.matches){previousFrame=null;return}
- if(gameplaySquareCut)return gameplayReveal(ctx,age,accent)
- const t=Math.max(0,age/650),tile=40,front=-240+1760*t
- ctx.save();ctx.beginPath()
- for(let row=0;row<18;row++)for(let col=0;col<32;col++){
-  const jitter=((row*73+col*29)%11-5)*18,edge=col*tile+jitter
-  if(edge>front)ctx.rect(col*tile,row*tile,tile,tile)
- }
- ctx.clip();ctx.drawImage(previousFrame,0,0);ctx.restore()
- ctx.fillStyle='#fff'
- for(let row=0;row<18;row++)for(let col=0;col<32;col++){
-  const jitter=((row*73+col*29)%11-5)*18,edge=col*tile+jitter,d=front-edge
-  if(d>-95&&d<155){
-   const q=(d+95)/250,side=tile*Math.min(1,Math.sin(Math.PI*q)*1.6)
-   const x=col*tile+tile/2+q*18,y=row*tile+tile/2
-   ctx.save()
-   ctx.translate(x,y)
-   ctx.fillRect(-side/2,-side/2,side,side)
-   ctx.strokeStyle=accent;ctx.lineWidth=1.5
-   ctx.globalAlpha=.72*Math.sin(Math.PI*q)
-   ctx.strokeRect(-side*.37,-side*.37,side*.74,side*.74)
-   ctx.rotate(Math.PI*q/2)
-   ctx.fillStyle=accent
-   ctx.fillRect(-side*.17,-side*.17,side*.34,side*.34)
-   ctx.restore()
-  }
- }
+ if(age>=1000||calmMotion?.matches){previousFrame=null;return}
+ return gameplayReveal(ctx,age,accent)
 }
+
 function championshipSky(ctx,base,accent){
  const tint=(hex,white)=>{const n=parseInt(hex.slice(1),16);return 'rgb('+[16,8,0].map(shift=>Math.round(((n>>shift)&255)*(1-white)+255*white)).join(',')+')'}
  const g=ctx.createLinearGradient(0,0,1280,720)
