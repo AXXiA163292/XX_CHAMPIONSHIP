@@ -774,30 +774,30 @@ async function renderData(){
  const heading=make('div','page-heading');heading.append(make('h1','','Data'));root.replaceChildren(heading)
  const switcher=make('div','sb-data-source'),tabs=make('div','rank-tabs')
  if(tab==='rankings'){const toggle=btn('Filters',()=>navigate(source,filterOpen?'rankings':'filters'),'sb-data-filter-toggle'+(filterOpen?' active':''));toggle.setAttribute('aria-expanded',String(filterOpen));if(filterOpen)toggle.setAttribute('aria-controls','sbDataFilterFields');switcher.append(toggle)}
- for(const [key,title] of [['official','Official'],['custom','Custom']])switcher.append(btn(title,()=>navigate(key,filterOpen?'filters':tab),'rank-tab'+(source===key?' active':'')))
+ for(const [key,title] of [['official','Official'],['custom','Custom']]){const b=btn(title,()=>navigate(key,filterOpen?'filters':tab),'rank-tab'+(source===key?' active':''));b.disabled=tab==='strategy'&&key==='custom';switcher.append(b)}
  for(const [key,title] of [['rankings','Tiers'],['patterns','Patterns'],['strategy','Strategy']])tabs.append(btn(title,()=>navigate(source,key),'rank-tab'+(tab===key?' active':'')))
  const controls=make('div','sb-block'),results=make('div','sb-block')
  root.append(switcher,tabs,controls,results);results.textContent='Loading charts…'
- if(tab==='strategy'){switcher.remove();return strategyBrowser(controls,results,token,selected)}
+ if(tab==='strategy'){if(source==='custom'){navigate('official','strategy');return}return strategyBrowser(controls,results,token,selected)}
  if(tab==='patterns'){renderPatternBrowser(source,controls,results,token);return}
  try{
   if(!dataCatalog[source]){const loaded=await get('/api/songs?v=5&kind='+source);if(!Array.isArray(loaded))throw Error('Invalid catalog');dataCatalog[source]=loaded}
   if(token!==dataVersion)return
   const charts=dataCatalog[source].flatMap(s=>diffs(s).filter(d=>dataModes.includes(d)).map(d=>({s,d,n:Number(s[d+'PlayLevel'])+(yes(s[d+'IsPlus'])?.5:0),tier:s[d+'Judgment_en']||s[d+'Judgment']||'',elements:dataElements(s,d)})))
-  let mode=filterOpen?'':'ap'
+  let mode=filterOpen?'':dataModes.find(d=>charts.some(x=>x.d===d))||''
   const picker=make('div','sb-diffs'),minLevel=make('input'),maxLevel=make('input'),element=make('select'),tier=make('select')
   controls.append(picker)
   function choices(){
    const subset=charts.filter(x=>!mode||x.d===mode)
    const elements=[...new Set(subset.flatMap(x=>x.elements))].sort((a,b)=>a.localeCompare(b))
    select(element,[['','All elements'],...elements.map(x=>[x,x])],element.value||selected)
-   select(tier,[['','All judgements'],...judgementOptions(),['none','None']],tier.value)
+   select(tier,[['','All judgements'],...judgementOptions(),['none','None']],tier.value);for(const option of tier.options)option.disabled=!!option.value&&!subset.some(x=>(judgementKey(x.tier)||'none')===option.value);if(tier.selectedOptions[0]?.disabled)tier.value=''
   }
   function drawPicker(){
    picker.replaceChildren()
    for(const d of (filterOpen?['',...dataModes]:dataModes)){
     const b=btn(names[d]||'ALL',()=>{mode=d;selected='';drawPicker();choices();paint()})
-    if(d)chip(b,d);b.setAttribute('aria-pressed',String(mode===d));picker.append(b)
+    if(d)chip(b,d);b.disabled=!!d&&!charts.some(x=>x.d===d);b.setAttribute('aria-pressed',String(mode===d));picker.append(b)
    }
   }
   const search=make('input')
