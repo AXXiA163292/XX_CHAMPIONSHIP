@@ -9,7 +9,7 @@ import {shellScript} from '../src/site-shell.ts'
 const header=['id','msJudgment_en','exJudgment_en','apJudgment_en','hrJudgment_en','hrJudgment']
 const rows=[['707','-','High','','','既存'],['3','Top','','','-','']]
 fillMissingJudgments(header,rows,[['jacket','id','hrJudgment_XX!','exJudgment_XX!','msJudgment_XX!','apJudgment_XX!'],['','3','-','','Lower','-'],['','707','Lower','Appropriate','Top','Lower']])
-assert.deepEqual(rows,[['707','Top','High','Lower','','既存'],['3','Top','','','-','']])
+assert.deepEqual(rows,[['707','Top**','High','Lower**','','既存'],['3','Top','','','-','']])
 assert.equal(chartRating({msPlayLevel:31,msJudgment_en:rows[0][1]},'ms'),31.8)
 const old={id:'707-ms',difficulty:'MASTER'}
 const added={id:'707-ap',difficulty:'APPEND'}
