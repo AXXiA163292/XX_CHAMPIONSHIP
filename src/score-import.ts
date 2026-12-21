@@ -269,11 +269,11 @@ export function scoreFromReplay(song:Catalog,d:string,replay:Record<string,unkno
 }
 
 // Test broadcasts use a fresh, distinct set of actual leaderboard players for each chart.
-export async function testLeaderboardPlayers(levelUrl:string,limit=6){
+export async function testLeaderboardPlayers(levelUrl:string,limit=60){
     const endpoint=unchLevelEndpoint(levelUrl)
     if(!endpoint)throw Error('Unsupported test chart')
     const players=new Map<string,string>()
-    for(let page=0;page<4&&players.size<limit;page++){
+    for(let page=0;page<60&&players.size<Math.min(60,limit);page++){
         const url=new URL(endpoint.href+'/leaderboards/arcade_score_speed/records/list');url.searchParams.set('page',String(page))
         const response=await chartFetch(url);if(!response)throw Error('Test leaderboard unavailable')
         const data=await response.json<{pageCount:number;records:Record<string,unknown>[]}>()
