@@ -939,7 +939,7 @@ function renderSong(parent,s,row,initial){
 
 
 let dataVersion=0
-const dataCatalog={},dataModes=['ap','ms','ex','hr']
+const dataSelectedDifficulty={},dataCatalog={},dataModes=['ap','ms','ex','hr']
 const dataElements=(s,d)=>String(s[d+'Elements_en']||'').split(/[,;|\n、]+/).map(x=>x.trim()).filter(x=>/[A-Za-z]/.test(x)&&!/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(x))
 function openData(element){
  const source=kind==='custom'?'custom':'official'
@@ -1040,7 +1040,7 @@ async function renderData(){
   if(!dataCatalog[source]){const loaded=await get('/api/songs?v=5&kind='+source);if(!Array.isArray(loaded))throw Error('Invalid catalog');dataCatalog[source]=loaded}
   if(token!==dataVersion)return
   const charts=dataCatalog[source].flatMap(s=>diffs(s).filter(d=>dataModes.includes(d)).map(d=>({s,d,n:Number(s[d+'PlayLevel'])+(yes(s[d+'IsPlus'])?.5:0),tier:s[d+'Judgment_en']||s[d+'Judgment']||'',elements:dataElements(s,d)})))
-  let mode=filterOpen?'':dataModes.find(d=>charts.some(x=>x.d===d))||''
+  let mode=dataSelectedDifficulty[source];if(!(mode===''&&filterOpen)&&!charts.some(x=>x.d===mode))mode=dataModes.find(d=>charts.some(x=>x.d===d))||'';dataSelectedDifficulty[source]=mode
   const picker=make('div','sb-diffs'),minLevel=make('input'),maxLevel=make('input'),element=make('select'),tier=make('select')
   controls.append(picker)
   function choices(){
@@ -1052,7 +1052,7 @@ async function renderData(){
   function drawPicker(){
    picker.replaceChildren()
    for(const d of (filterOpen?['',...dataModes]:dataModes)){
-    const b=btn(names[d]||'ALL',()=>{mode=d;selected='';drawPicker();choices();paint()})
+    const b=btn(names[d]||'ALL',()=>{mode=d;dataSelectedDifficulty[source]=d;selected='';drawPicker();choices();paint()})
     if(d)chip(b,d);b.disabled=!!d&&!charts.some(x=>x.d===d);b.setAttribute('aria-pressed',String(mode===d));picker.append(b)
    }
   }
