@@ -1644,6 +1644,18 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             return json(retained||score,201)
         }
         if(req.method!=='GET')return message(405,'Method not allowed.')
+        if(url.searchParams.get('version')==='1'){
+            const entries:string[]=[]
+            let cursor:string|undefined
+            do{
+                const page=await bucket.list({prefix,limit:1000,cursor})
+                for(const object of page.objects)entries.push(JSON.stringify([object.key,object.etag]))
+                cursor=page.truncated?page.cursor:undefined
+            }while(cursor)
+            const catalog=await personalRatingLookup(env,url)
+            const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([catalog.key,entries.sort()])))
+            return json({version:catalog.key?Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join(''):null})
+        }
         const {page,valid}=await scorePage(env,url,bucket,prefix,false)
         if(!['163292','283420'].includes(user.handle)){
             const retained:Record<string,unknown>[]=[]
