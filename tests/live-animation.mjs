@@ -76,14 +76,14 @@ test('each results page gets reading time',()=>{
 test('one bottom-up shutter holds the whole grid until the last replay is ready',()=>{
  const shutter=runInNewContext(script.slice(script.indexOf('function gridShutter'),script.indexOf('function prepareGridCut'))+';gridShutter')
  const cut={start:0}
- assert.equal(shutter(cut,50,false).close,.5)
+ assert.equal(shutter(cut,35,false).close,.5)
  assert.equal(shutter(cut,100,false).open,0)
  assert.equal(shutter(cut,350,true).open,0)
- assert.equal(shutter(cut,400,true).open,.5)
+ assert.equal(shutter(cut,385,true).open,.5)
  assert.equal(shutter(cut,450,true).open,1)
  const fast={start:0}
  shutter(fast,0,true)
- assert.equal(shutter(fast,200,true).open,1)
+ assert.equal(shutter(fast,140,true).open,1)
 })
 test('persistent 150 ms replay drift is corrected while a single slow frame is ignored',async()=>{
  const {liveRendererScript}=await import('../src/live-renderer.ts')

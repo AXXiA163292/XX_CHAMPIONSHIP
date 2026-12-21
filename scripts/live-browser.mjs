@@ -102,7 +102,7 @@ try{
  await v.getByRole('button',{name:'Fullscreen'}).click()
  await v.waitForFunction(()=>!document.fullscreenElement&&!program.classList.contains('live-wide'))
  const v2=await open('watch')
- await v2.getByRole('button',{name:'Start live with sound'}).click()
+ await v2.getByRole('button',{name:/^Main/}).click()
  for(const page of [s,v,v2]){
   const sample=await (await page.waitForFunction(ready,null,{timeout:20000})).jsonValue()
   assert.ok(sample.canvas)
@@ -110,6 +110,14 @@ try{
   assert.equal(sample.times.length,6)
   assert.ok(sample.times.every(t=>Math.abs(t-sample.expected)<1.5),JSON.stringify(sample))
  }
+ assert.equal(await v2.evaluate(()=>programCanvas.height),1080)
+ await v2.getByRole('button',{name:'Views'}).click()
+ await v2.getByRole('button',{name:/Branch B/}).click()
+ await v2.waitForFunction(()=>rotatingSession(state.session).slots.length===4&&livePlayers.size===4)
+ await v2.getByRole('button',{name:'Views'}).click()
+ await v2.getByRole('button',{name:'User',exact:true}).click()
+ await v2.locator('.branch-list button').first().click()
+ await v2.waitForFunction(()=>rotatingSession(state.session).slots.length===1&&livePlayers.size===1)
  await s.waitForFunction(()=>!!programRecording,null,{timeout:10000})
  assert.equal(await s.evaluate(()=>programFailure),'')
  assert.deepEqual(errors,[])

@@ -8,6 +8,15 @@ export function livePage(studio:boolean){
  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="modulepreload" href="/watch-runtime/index.js"><title>XX! Live</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@400;500;600;700;800;900&display=swap"><style>${liveStudioStyle}.live-intro{position:relative;overflow:hidden;isolation:isolate;min-height:220px;display:grid;place-items:center;text-align:center;padding:20px}.live-intro-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(20px) brightness(.35);z-index:-2}.live-intro-type{position:absolute;inset:0;overflow:hidden;font-size:clamp(36px,8vw,100px);font-weight:900;line-height:.9;opacity:.22;z-index:-1;animation:live-type 8s linear infinite}.live-intro-card{animation:live-reveal .8s .4s both}.live-intro-card img{width:min(28vw,180px);border-radius:8px}.live-intro-card h2{margin:8px}.live-intro-card p{margin:4px}@keyframes live-type{from{transform:translateY(-10%)}to{transform:translateY(10%)}}@keyframes live-reveal{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:scale(1)}}[data-round-status]{padding-bottom:9px;background:linear-gradient(90deg,var(--accent,#8ad9f8) var(--ready,0%),#80808030 0) bottom/100% 3px no-repeat;font-variant-numeric:tabular-nums}
 .director-actions button{min-height:42px;border-radius:10px}.director-actions button:active{transform:scale(.98)}
 .live-program canvas{box-shadow:0 10px 32px #0002}
+.branch-menu{position:absolute;inset:0;z-index:6;overflow:auto;background:linear-gradient(155deg,#15172af5,#34233af7);color:white;display:flex;flex-direction:column;align-items:center;padding:clamp(8px,2vw,24px);gap:10px;overscroll-behavior:contain}
+.branch-menu .branch-list{display:flex;justify-content:center;flex-wrap:wrap;width:100%;gap:10px}
+.branch-menu button{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:7px;flex:none;min-height:44px;background:#ffffff10;color:white;border:1px solid #ffffff36;border-radius:16px;padding:10px 14px;font-weight:800;font-size:16px;max-width:100%;cursor:pointer}
+.branch-menu button:is(:hover,:focus-visible){background:#ffffff24;border-color:#ffc1df}
+.branch-menu button.primary{background:#ffbbda;color:#321b33;min-width:min(100%,260px);font-size:20px}
+.branch-menu small{font-size:12px;opacity:.85}
+.branch-people{display:flex;flex-wrap:wrap;justify-content:center;gap:5px}
+.branch-member{display:grid;justify-items:center;gap:3px;font-size:11px;font-variant-numeric:tabular-nums;min-width:40px}
+.branch-member img{width:clamp(30px,4vw,48px);aspect-ratio:1;border-radius:50%;object-fit:cover;background:#ffffff19}
 #program.live-wide,#program.live-wide>.live-program,#program.live-wide>.live-program>canvas{display:block!important;position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-height:none!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;aspect-ratio:auto!important;background:#101018;object-fit:fill!important}
 #program.live-wide{position:fixed!important;z-index:2147483647;overflow:hidden}
 #program.live-wide>.live-controls{display:none!important}
@@ -22,15 +31,37 @@ function playerName(handle){return state?.session.displayNames?.[handle]||handle
 const sourceLayer=node('div',''),sourceHosts=new Map(),openDetails=new Set();
 sourceLayer.className='live-source-layer';sourceLayer.setAttribute('aria-hidden','true');document.body.append(sourceLayer);
 function rotationPool(s){return s.sources.filter(x=>x.kind==='replay'&&!s.replayExcluded?.includes(x.handle)).slice(0,50)}
+let branchChoice=null,branchMenu=false,choosingUser=false
+function branchRoster(s){
+ return [...new Set([...s.handles,...rotationPool(s).map(x=>x.handle)])].filter(h=>!s.replayExcluded?.includes(h)).sort((a,b)=>Number(a)-Number(b))
+}
+function branchGroups(handles){
+ const n=Math.ceil(handles.length/6),groups=[]
+ for(let i=0,start=0;i<n;i++){
+  const size=Math.floor(handles.length/n)+(i<handles.length%n?1:0)
+  groups.push(handles.slice(start,start+size));start+=size
+ }
+ return groups
+}
+const viewCache=new WeakMap()
+function branchSession(s){
+ if(!branchChoice||s.branchView)return s
+ const cached=viewCache.get(s)
+ if(cached?.choice===branchChoice)return cached.session
+ const handles=branchChoice.user?[branchChoice.user]:branchGroups(branchRoster(s))[branchChoice.index]||[]
+ const sources=rotationPool(s).filter(x=>handles.includes(x.handle))
+ const session={...s,branchView:true,handles,sources,slots:sources.map(x=>x.id)}
+ viewCache.set(s,{choice:branchChoice,session})
+ return session
+}
 let displayedGrid=null
 const gridPlans=new WeakMap()
 function rotatingSession(s,aheadMs=0,steps=0,raw=false){
+ s=branchSession(s)
  if(s.scene!=='gameplay'||!state)return s;
  const t=state.timeline,p=Math.max(0,Math.min(1,(t.positionMs+(t.playing?Math.max(0,Date.now()+liveClockOffset+aheadMs-t.anchorMs):0))/Math.max(1,t.durationMs)));
  const tenth=Math.floor(p*10+1e-8)
- // At 49, split a single slot in the last opening grid.
- const split=tenth===5&&rotationPool(s).length===49
- const step=split&&p<.55?(steps?5.5:5):split&&!steps?5.5:Math.min(9,tenth+steps)
+ const step=Math.min(9,tenth+steps)
  let plans=gridPlans.get(s)
  if(!plans){plans=new Map();gridPlans.set(s,plans)}
  if(!plans.has(step))plans.set(step,planGrid(s,step))
@@ -39,40 +70,39 @@ function rotatingSession(s,aheadMs=0,steps=0,raw=false){
  return {...target,slots:displayedGrid.slots}
 }
 function planGrid(s,step){
- const pool=rotationPool(s)
- if(pool.length<=6)return {...s,slots:pool.map(x=>x.id)}
- const scores=new Map((state.results||[]).map(r=>[r.handle,r]));
- const ranked=pool.slice().sort((a,b)=>{const x=scores.get(a.handle)||{},y=scores.get(b.handle)||{};return (Number(y.pp)||0)-(Number(x.pp)||0)||(Number(y.perfect)||0)-(Number(x.perfect)||0)||(Number(y.combo)||0)-(Number(x.combo)||0)||a.handle.localeCompare(b.handle)});
- const top=ranked.slice(0,3),finalists=ranked.slice(3,6)
- // Seed the draws per round so all viewers get identical placements.
+ const pool=rotationPool(s).sort((a,b)=>Number(a.handle)-Number(b.handle))
+ // The same round seed gives every viewer the same draw without a pinned seat.
  let seed=Array.from([s.edition,s.stage,s.group,s.round].join(':')).reduce((a,c)=>(Math.imul(a,31)+c.charCodeAt(0))>>>0,0)
- function draw(n){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return Math.floor(seed*n/4294967296)}
- const early=pool.length===50?[top[draw(3)]]:top
- const others=pool.filter(x=>!top.includes(x)&&!finalists.includes(x))
- const opening=[...others,...finalists].slice(0,(pool.length===49?37:36)-early.length)
- for(const x of early)opening.splice(draw(opening.length+1),0,x)
- if(step<6){
-  const slots=Array.from({length:6},(_,j)=>opening[(Math.floor(step)*6+j)%opening.length].id)
-  if(step===5.5)slots[5]=opening[36].id
-  return {...s,slots}
+ function shuffle(items){
+  for(let i=items.length-1;i>0;i--){
+   seed=(Math.imul(seed,1664525)+1013904223)>>>0
+   const j=Math.floor(seed*(i+1)/4294967296)
+   ;[items[i],items[j]]=[items[j],items[i]]
+  }
+  return items
  }
- const center=draw(2)?1:4,positions=[0,1,2,3,4,5].filter(j=>j!==center)
- const pins=[center,positions.splice(draw(5),1)[0],positions.splice(draw(4),1)[0]]
- const slots=Array(6),offset=draw(3)
- top.forEach((x,j)=>slots[pins[(j+offset)%3]]=x.id)
- const unseen=others.filter(x=>!opening.includes(x))
- const order=[...unseen,...others.filter(x=>opening.includes(x)),...finalists]
- positions.forEach((j,k)=>slots[j]=(step===9?finalists[k]:order[((step-6)*3+k)%order.length]).id)
- return {...s,slots};
+ shuffle(pool)
+ if(pool.length<=6)return {...s,slots:pool.map(x=>x.id)}
+ const scores=new Map((state.results||[]).map(r=>[r.handle,r]))
+ const finalists=pool.slice().sort((a,b)=>{
+  const x=scores.get(a.handle)||{},y=scores.get(b.handle)||{}
+  return (y.pp||0)-(x.pp||0)||(y.perfect||0)-(x.perfect||0)||(y.combo||0)-(x.combo||0)||Number(a.handle)-Number(b.handle)
+ }).slice(0,6)
+ const draw=step===9?finalists:Array.from({length:6},(_,i)=>pool[(step*6+i)%pool.length])
+ seed=(seed+Math.imul(step,2654435761))>>>0
+ return {...s,slots:shuffle(draw).map(x=>x.id)}
 }
 let rotationKey='';
 function refreshRotation(){
+ if(typeof studio!=='undefined'&&!studio&&!viewerStarted)return
  if(!state||state.session.scene!=='gameplay')return
  const s=rotatingSession(state.session,0,0,true)
  const key=s.slots.join('|')
  if(key!==rotationKey||displayedGrid?.pending)syncSourceHosts(s)
 }
 function syncSourceHosts(s){
+ s=branchSession(s)
+ if(!studio&&!viewerStarted&&branchRoster(state.session).length>6)return
  const preload=studio?['countdown','groups','delay-wait','song-pick','new-music','gameplay']:['new-music','gameplay',...(state.announcementComplete?['delay-wait']:[])]
  const pool=rotationPool(s)
  // Keep renderers for the current and upcoming grids, with only two extra engines.
@@ -105,7 +135,7 @@ function syncSourceHosts(s){
  for(const [key,host] of sourceHosts)if(!wanted.has(key)){disposeLivePlayer(key);host.remove();sourceHosts.delete(key)}
  // Size hidden renderers to the output grid instead of drawing nine full-size previews.
  const count=Math.min(6,Math.max(s.slots.length,s.handles.filter(h=>!s.replayExcluded?.includes(h)).length))
- const width=programCanvas.height>720?(count>4?352:count>2?528:800):(count>4?288:count>2?448:640)
+ const width=programCanvas.height===1080?(count>4?384:count>2?576:count>1?864:1248):programCanvas.height>720?(count>4?352:count>2?528:800):(count>4?288:count>2?448:640)
  for(const key of wanted){const source=s.sources.find(x=>x.id===key);if(!source)continue;let host=sourceHosts.get(key);if(!host){host=node('div','');host.dataset.replayKey=key;sourceLayer.append(host);sourceHosts.set(key,host)}
  if(host.style.width!==width+'px'){
   host.style.width=width+'px';host.style.height=width*9/16+'px'
@@ -292,7 +322,53 @@ async function enterLivePip(){
  if(!remoteVideo.srcObject){remoteVideo.muted=true;remoteVideo.srcObject=programCanvas.captureStream(30);await remoteVideo.play()}if(!document.pictureInPictureElement)await remoteVideo.requestPictureInPicture()
 }
 document.addEventListener('visibilitychange',()=>{if(!studio&&remoteVideo.srcObject&&document.hidden&&!window.XXNativeLivePip)enterLivePip().catch(()=>{})})
-function render(s){program.replaceChildren();const p=node('section','');p.className='live-program';p.setAttribute('aria-label','What spectators see');p.style.position='relative';p.append(programCanvas);syncSourceHosts(rotatingSession(s));program.append(p);{const viewerActions=node('div','');viewerActions.className='viewer-actions';const full=node('button','⛶');full.setAttribute('aria-label','Fullscreen');full.onclick=toggleLiveFullscreen;const pip=node('button','▣');pip.setAttribute('aria-label','Picture-in-picture');pip.onclick=()=>enterLivePip().catch(e=>status.textContent=e.message);viewerActions.style.cssText='position:absolute;right:10px;bottom:10px;z-index:3;display:flex;gap:6px';if(!studio)viewerActions.append(pip);viewerActions.append(full);p.append(viewerActions);if(!studio&&!viewerStarted){const join=node('button','▶ LIVE');join.setAttribute('aria-label','Start live with sound');join.style.cssText='position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;font-size:24px;padding:18px 30px;background:#b92345;color:white;border-radius:12px';join.onclick=()=>{viewerStarted=true;soundEnabled=true;unlockPreview();introBlocked=false;for(const e of livePlayers.values())e.player?.audio?.context?.resume().catch(()=>{});join.remove();syncStudioPlayers();updateProgramAudio();};p.append(join);}if(!studio)return;}const controls=node('section','');controls.className='live-controls';function card(title,full=false){const section=node('section','');section.className='live-control-card'+(full?' live-full':'');section.append(node('h3',title));controls.append(section);return section}const scenes=card('Round control',true),sources=card('Replays',true),broadcast=card('Recording & spectators',true);
+function showBranches(p,s){
+ const handles=branchRoster(s),menu=node('div',''),list=node('div','')
+ menu.className='branch-menu';list.className='branch-list'
+ menu.setAttribute('role','group');menu.setAttribute('aria-label','Choose Live view')
+ function choose(choice){
+  branchChoice=choice;branchMenu=false;choosingUser=false;viewerStarted=true
+  displayedGrid=null;rotationKey='';gameFrame=null;gridCut=null;shownPlan=null
+  soundEnabled=true;unlockPreview();introBlocked=false
+  for(const e of livePlayers.values())e.player?.audio?.context?.resume().catch(()=>{})
+  render(state.session);syncStudioPlayers();updateProgramAudio()
+ }
+ function card(parent,label,members,action){
+  const button=node('button',label)
+  button.onclick=action;parent.append(button)
+  if(members.length){
+   const people=node('span','');people.className='branch-people'
+   for(const h of members){
+    const member=node('span',''),img=document.createElement('img')
+    member.className='branch-member';img.alt=''
+    function update(){
+     const portrait=livePortrait(h)||defaultPortrait
+     if(portrait?.src&&img.src!==portrait.src)img.src=portrait.src
+    }
+    update();img.dataset.handle=h
+    member.append(img,node('span',h));people.append(member)
+   }
+   button.append(people)
+  }
+  return button
+ }
+ if(choosingUser){
+  card(menu,'‹ Back',[],()=>{choosingUser=false;render(state.session)})
+  for(const h of handles)card(list,'',[h],()=>choose({user:h}))
+  menu.append(list)
+ }else{
+  const main=card(menu,'Main',[],()=>choose(null));main.className='primary'
+  main.append(node('small','Rotating players'))
+  branchGroups(handles).forEach((group,i)=>card(list,'Branch '+String.fromCharCode(65+i),group,()=>choose({index:i})))
+  menu.append(list)
+  card(menu,'User',[],()=>{choosingUser=true;render(state.session)})
+ }
+ p.append(menu)
+}
+function render(s){program.replaceChildren();const p=node('section','');p.className='live-program';p.setAttribute('aria-label','What spectators see');p.style.position='relative';p.append(programCanvas);syncSourceHosts(rotatingSession(s));program.append(p);{const viewerActions=node('div','');viewerActions.className='viewer-actions';const full=node('button','⛶');full.setAttribute('aria-label','Fullscreen');full.onclick=toggleLiveFullscreen;const pip=node('button','▣');pip.setAttribute('aria-label','Picture-in-picture');pip.onclick=()=>enterLivePip().catch(e=>status.textContent=e.message);viewerActions.style.cssText='position:absolute;right:10px;bottom:10px;z-index:3;display:flex;gap:6px';if(!studio)viewerActions.append(pip);viewerActions.append(full);p.append(viewerActions);if(!studio&&branchRoster(s).length>6){
+ if(!viewerStarted||branchMenu)showBranches(p,s)
+ else{const change=node('button','Views');change.onclick=()=>{branchMenu=true;render(state.session)};viewerActions.prepend(change)}
+}else if(!studio&&!viewerStarted){const join=node('button','▶ LIVE');join.setAttribute('aria-label','Start live with sound');join.style.cssText='position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;font-size:24px;padding:18px 30px;background:#b92345;color:white;border-radius:12px';join.onclick=()=>{viewerStarted=true;soundEnabled=true;unlockPreview();introBlocked=false;for(const e of livePlayers.values())e.player?.audio?.context?.resume().catch(()=>{});join.remove();syncStudioPlayers();updateProgramAudio();};p.append(join);}if(!studio)return;}const controls=node('section','');controls.className='live-controls';function card(title,full=false){const section=node('section','');section.className='live-control-card'+(full?' live-full':'');section.append(node('h3',title));controls.append(section);return section}const scenes=card('Round control',true),sources=card('Replays',true),broadcast=card('Recording & spectators',true);
 
 function details(parent,label,key){const d=node('details','');d.className='live-details';d.open=openDetails.has(key);d.append(node('summary',label));d.ontoggle=()=>{if(d.open)openDetails.add(key);else openDetails.delete(key)};parent.append(d);return d}
 const roundInfo=node('div','');roundInfo.className='director-round';roundInfo.append(node('strong',editionName(s)+' · '+(s.stage==='group'?'Group '+(s.group||''):s.stage.toUpperCase())+' · '+roundName(s)+(state.roundChart?.title?' · '+state.roundChart.title:'')));const ready=node('p','');ready.dataset.roundStatus='1';const lag=node('p','');lag.dataset.showDelay='1';roundInfo.append(ready,lag);scenes.append(roundInfo);
@@ -344,6 +420,10 @@ function applyStudioState(next,g,fromCommand=false){
  if(!next.session)return
  const changed=state&&(state.session.round!==next.session.round||state.session.stage!==next.session.stage||state.session.group!==next.session.group)
  if(changed){
+  displayedGrid=null;rotationKey=''
+  if(branchChoice&&(next.session.stage!==state.session.stage||next.session.group!==state.session.group||!branchSession(next.session).handles.some(h=>branchRoster(next.session).includes(h)))){
+   branchChoice=null;viewerStarted=false;branchMenu=false;choosingUser=false
+  }
   generation++;clearTimeout(timer);clearInterval(scanTimer)
   startPoll(generation);if(studio)startScan(generation)
   progress.clear()
@@ -438,7 +518,7 @@ let advancing=false,nextAdvanceAt=0;if(studio)setInterval(async()=>{
   else if(s.scene==='delay-wait'&&!state.announcementComplete&&announceReady)action=s.stage==='ultimate'?{type:'ultimate-pick'}:{type:'studio',action:{type:'scene',scene:'new-music'}};
   else if(s.scene==='song-pick'&&elapsed>=5000)action={type:'studio',action:{type:'scene',scene:'new-music'}};
   else if(s.scene==='new-music'&&previewComplete()&&!(state.durationKnown&&(ready||showDue)&&(!state.replayStartAt||now>=state.replayStartAt)))action={type:'studio',action:{type:'scene',scene:'delay-wait'}};
-  else if((s.scene==='standings'&&elapsed>=Math.max(18000,8000+8000*Math.ceil((state.standings||[]).length/6))||s.scene==='intermission')&&state.roundComplete&&!state.phaseComplete){
+  else if((s.scene==='standings'&&elapsed>=Math.max(18000,8000+8000*Math.ceil((state.standings||[]).length/8))||s.scene==='intermission')&&state.roundComplete&&!state.phaseComplete){
    if(Number(s.round.slice(1))<state.roundCount)action={type:'next-round'};
    else action={type:'studio',action:{type:'scene',scene:'phase-results'}};
   }else if((s.scene==='phase-results'&&elapsed>=Math.max(8000,(state.phaseResults||[]).reduce((sum,g)=>sum+Math.max(1,Math.ceil(g.players.length/8))*8000,0))||s.scene==='intermission')&&state.phaseComplete){
@@ -459,7 +539,7 @@ function pollDelay(){
  return 1000
 }
 function startPoll(g){clearTimeout(timer);const poll=async()=>{if(g!==generation)return;await refresh(g);if(g===generation)timer=setTimeout(poll,pollDelay())};timer=setTimeout(poll,750)}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&id.value)refresh(generation)});function openBroadcast(){releaseLocalIntro();if(programRecording){status.textContent='Stop recording before switching shows.';return}resetPreviewBuffer();rotationKey='';stopTransport?.();for(const key of livePlayers.keys())disposeLivePlayer(key);clearInterval(timer);clearInterval(scanTimer);progress.clear();for(const host of sourceHosts.values())host.remove();sourceHosts.clear();collection.hidden=true;generation++;state=null;viewerStarted=false;program.replaceChildren();if(!id.value)return;document.body.classList.add('broadcast-open');document.getElementById('backLive').hidden=false;history.replaceState(null,'','/live?'+(studio?'studio=1&':'watch=1&')+'id='+encodeURIComponent(id.value));status.textContent='Loading synchronized broadcast…';const g=generation;refresh(g);startPoll(g);if(studio)startScan(g)}document.getElementById('open').onclick=openBroadcast;
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&id.value)refresh(generation)});function openBroadcast(){releaseLocalIntro();if(programRecording){status.textContent='Stop recording before switching shows.';return}resetPreviewBuffer();rotationKey='';stopTransport?.();for(const key of livePlayers.keys())disposeLivePlayer(key);clearInterval(timer);clearInterval(scanTimer);progress.clear();for(const host of sourceHosts.values())host.remove();sourceHosts.clear();collection.hidden=true;generation++;state=null;viewerStarted=false;branchMenu=false;choosingUser=false;branchChoice=null;displayedGrid=null;program.replaceChildren();if(!id.value)return;document.body.classList.add('broadcast-open');document.getElementById('backLive').hidden=false;history.replaceState(null,'','/live?'+(studio?'studio=1&':'watch=1&')+'id='+encodeURIComponent(id.value));status.textContent='Loading synchronized broadcast…';const g=generation;refresh(g);startPoll(g);if(studio)startScan(g)}document.getElementById('open').onclick=openBroadcast;
 if(studio){document.getElementById('create').hidden=!!id.value;const testMode=document.getElementById('testMode');document.getElementById('clearPools').onclick=()=>{
  for(const field of document.querySelectorAll('.test-pools input[type=url]'))field.value=''
  document.querySelector('.test-pools section:not([hidden]) input')?.focus()
