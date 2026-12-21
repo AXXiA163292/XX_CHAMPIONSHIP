@@ -512,7 +512,7 @@ border-top:1px solid var(--accent);background:var(--accent);box-shadow:0 -5px 20
 #siteDrawer .bottom-tab span:last-child{font-size:16px}
 #siteDrawer .bottom-tab:is(:hover,.active){background:#ffffff24;box-shadow:inset 3px 0 white}
 @media(prefers-reduced-motion:no-preference){#siteDrawer[open]{animation:slideMenu .18s ease-out}@keyframes slideMenu{from{transform:translateX(-100%)}}}
-#siteMenu{position:relative}#siteMenu.new-updates:after{content:'';position:absolute;top:6px;right:2px;width:8px;height:8px;border-radius:50%;background:#ffcf65;box-shadow:0 0 0 2px var(--accent)}
+#siteMenu{position:relative}#siteMenu.new-updates:after{content:'';position:absolute;top:6px;right:2px;width:8px;height:8px;border-radius:50%;background:#ff394f;box-shadow:0 0 0 2px var(--accent)}#siteDrawer .bottom-tab.new-updates:after{content:'';width:8px;height:8px;border-radius:50%;background:#ff394f;margin-left:auto;flex:none}
 #siteMenu,#quickSettings{background:none;color:inherit;border:0;font:22px/1 var(--display);width:38px;min-height:42px;padding:0;cursor:pointer}
 .topbar-inner{gap:6px}.topbar-inner .brand{margin-right:auto}.header-actions{gap:5px}
 :root{--music-nav-height:env(safe-area-inset-bottom,0px)!important}
@@ -1639,6 +1639,7 @@ if(e.target===$('imageLightbox')||e.target.classList.contains('image-lightbox-wr
 });
 
 function renderPosts(){
+window.xxTrackNews?.(state.posts);
 var announcements=$('announcementList');$('updatesPanel').before($('announcementsPanel'));$('announcementsPanel').after($('judgmentChangesPanel'));announcements.replaceChildren();var latest=state.posts.filter(p=>p.category==='announcements').sort((a,b)=>(Date.parse(b.time)||Number(b.time)||0)-(Date.parse(a.time)||Number(a.time)||0))[0];if(latest){var card=make('button','home-announcement');card.type='button';card.append(make('strong','',latest.title||'Untitled'),make('small','',dateText(latest.time)));card.onclick=()=>openPost(latest);announcements.append(card)}$('announcementsPanel').hidden=!latest;
 var list=$('postList');
 var visible=state.posts.filter(p=>state.filter==='all'||p.category===state.filter);
