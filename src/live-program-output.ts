@@ -275,19 +275,41 @@ function replayResultGrade(grade){
  return null
 }
 function replayTitleCard(ctx,x,y,w,h,title,color,secondary,progress){
- const t=calmMotion?.matches?1:Math.min(1,progress*6),ap=title==='ALL PERFECT',fail=title==='SHOW FAILED'
- ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.globalAlpha=t
- ctx.fillStyle='#06091e9c';ctx.fillRect(x,y,w,h)
+ const ap=title==='ALL PERFECT',fc=title==='FULL COMBO',fail=title==='SHOW FAILED',celebrate=ap||fc
+ const reduced=!!calmMotion?.matches,p=Math.max(0,Math.min(1,progress)),t=reduced?1:Math.min(1,p*6),ease=1-(1-t)**3
+ const size=Math.min(w,h),font=Math.min(w*.102,h*.203),label=title+(ap?'!!':fail?'...':'!')
+ ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.globalAlpha=ease
+ ctx.fillStyle=fail?'#050817c9':'#06091e9c';ctx.fillRect(x,y,w,h)
  ctx.translate(x+w/2,y+h/2)
- const scale=1+.22*(1-t)**3
- ctx.scale(scale,scale)
- const colors=ap?['#fff5ad','#ffaedd','#dcaaff','#a8beff','#74ffef']:fail?['#c4f3fc','#b9b9da']:title==='FULL COMBO'?['#ffe2dc','#ffbfed','#c8c8ff']:['#ffffdb','#ffe7cd']
- const ink=ctx.createLinearGradient(-w*.35,0,w*.35,0)
- colors.forEach((c,i)=>ink.addColorStop(i/(colors.length-1),c))
- ctx.textAlign='center';ctx.textBaseline='middle'
- ctx.font='900 '+Math.min(w*.102,h*.203)+'px "FOT-Rodin ProN","FOT-Rodin Pro","FOT-Rodin","Arial Black","Red Hat Display",sans-serif'
- ctx.fillStyle=ink;ctx.fillText(title+(ap?'!!':fail?'...':'!'),0,0,w*.82)
- ctx.restore()
+ const colors=ap?['#fff5ad','#ffaedd','#dcaaff','#a8beff','#74ffef']:fail?['#c4f3fc','#b9b9da']:fc?['#ffe2dc','#ffbfed','#c8c8ff']:['#ffffdb','#ffe7cd']
+ const ink=ctx.createLinearGradient(-w*.4,0,w*.4,0);colors.forEach((c,i)=>ink.addColorStop(i/(colors.length-1),c))
+ ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='900 '+font+'px "FOT-Rodin ProN","FOT-Rodin Pro","Arial Black","Red Hat Display",sans-serif'
+ if(celebrate){
+  const motion=reduced?1:p,burst=1-Math.pow(1-Math.min(1,motion*3),3)
+  const glow=ctx.createRadialGradient(0,0,0,0,0,size*.68);glow.addColorStop(0,ap?'#b8eaff55':'#f49cdb66');glow.addColorStop(.5,ap?'#b6a5ff22':'#b989ff22');glow.addColorStop(1,'#ffffff00')
+  ctx.fillStyle=glow;ctx.fillRect(-w/2,-h/2,w,h)
+  if(ap){
+   ctx.save();ctx.globalAlpha=.12*ease;ctx.strokeStyle=ink;ctx.lineWidth=Math.max(.6,size*.002)
+   for(const direction of [-1,1])ctx.strokeText(label,0,direction*font*(.8+.35*burst),w*.86)
+   ctx.restore()
+  }
+  for(let k=0;k<(ap?3:2);k++){
+   const q=Math.max(0,Math.min(1,motion*2.7-k*.19)),radius=size*(.12+.55*(1-(1-q)**3))
+   ctx.save();ctx.globalAlpha=(1-q)*.75*ease;ctx.strokeStyle=k%2?secondary:'#fff';ctx.lineWidth=Math.max(.7,size*.003)
+   ctx.beginPath();if(ap){ctx.rotate(Math.PI/4+k*.15);ctx.rect(-radius*.72,-radius*.72,radius*1.44,radius*1.44)}else ctx.arc(0,0,radius,0,Math.PI*2);ctx.stroke();ctx.restore()
+  }
+  for(let k=0;k<(ap?54:32);k++){
+   const a=k*2.39996323,seed=((k*73+19)%101)/101,d=size*(.08+seed*.65)*(.4+.6*burst),px=Math.cos(a)*d*1.55,py=Math.sin(a)*d
+   const twinkle=reduced?.7:.35+.65*Math.pow(Math.sin(k*1.7+motion*13),2),r=size*(.003+seed*.008)
+   ctx.globalAlpha=ease*twinkle*(.85-.35*motion);ctx.fillStyle=colors[k%colors.length];ctx.save();ctx.translate(px,py)
+   if(ap&&k%3===0){ctx.rotate(Math.PI/4+motion*.8);ctx.fillRect(-r/2,-r/2,r,r)}else{ctx.beginPath();ctx.moveTo(0,-r*1.7);ctx.lineTo(r*.28,-r*.28);ctx.lineTo(r,0);ctx.lineTo(r*.28,r*.28);ctx.lineTo(0,r*1.7);ctx.lineTo(-r*.28,r*.28);ctx.lineTo(-r,0);ctx.lineTo(-r*.28,-r*.28);ctx.closePath();ctx.fill()}ctx.restore()
+  }
+ }else if(!fail){
+  ctx.globalAlpha=.3*(1-p)*ease;ctx.strokeStyle=color;ctx.lineWidth=Math.max(1,size*.003);ctx.beginPath();ctx.moveTo(-w*.32*ease,font*.65);ctx.lineTo(w*.32*ease,font*.65);ctx.stroke()
+ }
+ ctx.globalAlpha=ease;const scale=celebrate?1+.22*(1-ease):1;ctx.scale(scale,scale)
+ if(celebrate){ctx.shadowColor=secondary;ctx.shadowBlur=size*.035*(1-.65*p)}
+ ctx.fillStyle=ink;ctx.fillText(label,0,0,w*.82);ctx.restore()
 }
 function replayOverlay(ctx,source,x,y,w,h,accent){
  const now=Date.now()+liveClockOffset,t=state.timeline
