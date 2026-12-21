@@ -2096,7 +2096,10 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                             try{
                                 const round=championshipLiveRound(edition,phase.stage,phase.group,i,actor,state.session.test,state.testHandles??state.session.handles)
                                 const chart=round.chart.url?await resolveChampionshipChartMetadata(round.chart):round.chart
-                                return {label:(phase.stage==='group'?'G':'F')+(i+1),chart,index}
+                                const multipleGroups=new Set(plan.filter(p=>p.stage==='group').map(p=>p.group)).size>1
+                                const multipleFinals=new Set(plan.filter(p=>p.stage!=='group').map(p=>p.stage)).size>1
+                                const prefix=phase.stage==='group'?'G'+(multipleGroups?String(phase.group??'').replace(/^Group\s+/i,'').toUpperCase():''):'F'+(multipleFinals?({upper:'U',middle:'M',lower:'L',ultimate:'X'} as Record<string,string>)[phase.stage]||'':'')
+                                return {label:prefix+(i+1),chart,index}
                             }catch{return null}
                         }))
                         return json({artwork:artwork.filter(Boolean)})
