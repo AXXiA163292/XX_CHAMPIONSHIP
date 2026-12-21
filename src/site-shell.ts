@@ -55,7 +55,7 @@ window.xxCatalogVisible=catalogVisible
 window.xxRegionFilter=!!prefs.region
 const feedKey='xx.updates.'+(prefs.region||'all')
 let updates=JSON.parse(localStorage.getItem(feedKey)||'[]')
-let latestReleases=[],latestAnnouncements=null
+let latestReleases=[]
 function releaseDate(song,region){
  const dates=(region?[region]:['jp','en','kr','cn','tc']).map(r=>Number(song['stamp_'+r])).filter(n=>n>0)
  return dates.length?Math.min(...dates):0
@@ -75,10 +75,7 @@ async function rankedReleases(songs){
 function renderUpdates(){
  const list=$('updateList')
  list.replaceChildren()
- const announcements=$('announcementList')
- $('updatesPanel').before($('announcementsPanel'))
- announcements.replaceChildren(...(latestAnnouncements??updates.filter(x=>x.type==='announced')).slice(0,6).map(x=>make('p','',x.text)))
- $('announcementsPanel').hidden=!announcements.childElementCount
+
  const messages=updates.filter(x=>x.type!=='playable'&&x.type!=='ranked'&&x.type!=='announced'&&prefs[x.type]&&(x.type!=='announced'||prefs.upcoming))
  for(const entry of messages.filter(x=>!latestReleases.some(r=>r.text===x.text||x.type==='playable'&&x.text==='Now playable · '+r.song.displayTitle)).slice(0,6)){
   const line=make('p','',entry.text)
@@ -123,7 +120,7 @@ async function checkCatalog(){
   }
   if(!Object.keys(next).length)return
   const releases=rows.filter(s=>catalogVisible(s)&&!String(s.id).startsWith('tba-')&&next[s.id]).map(song=>({song,kind:'official',at:releaseDate(song,prefs.region),label:'New release'})).filter(x=>x.at>=Date.now()-30*86400000&&x.at<=Date.now()).sort((a,b)=>b.at-a.at).slice(0,12)
-  latestAnnouncements=rows.filter(s=>String(s.id).startsWith('tba-')).map(s=>({text:'Upcoming · '+(s.displayTitle||s.romanizedTitle||s.id)}));latestReleases=releases;renderUpdates()
+  latestReleases=releases;renderUpdates()
   try{
    const ranked=await rankedReleases(rows)
    const stampKey=feedKey+'.rankedAt',previous=localStorage.getItem(stampKey)
