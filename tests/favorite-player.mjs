@@ -19,7 +19,7 @@ console.log('Persistent player shuffle across reload and single-song playback: P
 
 const tick=()=>new Promise(r=>setImmediate(r))
 c.musicStart(keys);await tick();c.musicCycleRepeat();assert.equal(c.musicPlayer.repeat,'all');c.musicStartTrack(2);await tick();c.musicPlayer.audio.emit('ended');await tick();assert.equal(c.musicPlayer.key,keys[0]);c.musicCycleRepeat();assert.equal(c.musicPlayer.repeat,'one');c.musicPlayer.audio.emit('ended');await tick();assert.equal(c.musicPlayer.key,keys[0]);c.musicClose();c.musicStart(keys);await tick();assert.equal(c.musicPlayer.repeat,'one');c.musicCycleRepeat();assert.equal(c.musicPlayer.repeat,'off')
-c.musicSetPanel('queue');assert.equal(el('musicQueuePanel').classList.contains('hidden'),false);c.musicQueueChange(2,'next');assert.deepEqual(Array.from(c.musicPlayer.order),[keys[0],keys[2],keys[1]]);c.musicQueueChange(2,'remove');assert.deepEqual(Array.from(c.musicPlayer.order),[keys[0],keys[2]]);c.musicQueueAdd(keys[1]);assert.deepEqual(Array.from(c.musicPlayer.order),[keys[0],keys[2],keys[1]])
+c.musicSetCollapsed(false);c.musicSetPanel('queue');assert.equal(el('musicQueuePanel').classList.contains('hidden'),false);c.musicQueueChange(2,'next');assert.deepEqual(Array.from(c.musicPlayer.order),[keys[0],keys[2],keys[1]]);c.musicQueueChange(2,'remove');assert.deepEqual(Array.from(c.musicPlayer.order),[keys[0],keys[2]]);c.musicQueueAdd(keys[1]);assert.deepEqual(Array.from(c.musicPlayer.order),[keys[0],keys[2],keys[1]])
 catalog.get(keys[0]).audioDetail={japaneseLyrics:'original',romajiLyrics:'romanized',englishLyrics:'translation'};c.musicSetPanel('lyrics');assert.equal(el('musicLyricLanguage').value,'romaji');assert.equal(el('musicLyricText').textContent,'romanized');assert.equal(c.musicLyricsOptions({englishLyrics:'English only'})[0].key,'english');assert.equal(c.musicLyricsOptions({koreanLyrics:'original',romanjaLyrics:'romanized'})[0].key,'romanja');assert.equal(c.musicParseLyrics('[00:02.50]Line A\n[00:04]Line B')[0].at,2.5)
 c.musicSetPanel('sleep');c.musicSleepSet(15);const deadline=c.musicSleepState.deadline;assert.equal(c.musicSleepRemaining(deadline-15000),100);c.musicPlayer.audio.currentTime=20;c.musicSleepTick(deadline);assert.equal(c.musicSleepState.end,true);assert.equal(c.musicPlayer.paused,false);assert.equal(c.musicSleepRemaining(),80);c.musicPlayer.audio.emit('ended');assert.equal(c.musicPlayer.paused,true);assert.equal(c.musicSleepState.end,false);assert.equal(fakeInterval,null)
 await c.musicToggle();c.musicSleepSet(0);c.musicPlayer.audio.currentTime=90;assert.equal(c.musicSleepRemaining(),10);c.musicPlayer.audio.emit('ended');assert.equal(c.musicPlayer.paused,true);assert.equal(c.musicPlayer.key,keys[0]);assert.equal(c.musicSleepState.end,false);c.musicClose()
@@ -32,7 +32,7 @@ c.MediaMetadata=class{constructor(data){Object.assign(this,data)}};el('musicCove
 console.log('Device media artwork and tier metadata: PASS')
 
 c.musicStart(keys);await tick();const playingAudio=c.musicPlayer.audio,expanded=el('musicExpandedContent'),mini=el('musicMiniJacket');
-c.musicSetPanel('queue');el('musicCollapseToggle').onclick();assert.equal(c.musicCollapsed,true);assert.ok(el('musicNowPlaying').classList.contains('collapsed'));assert.equal(expanded.inert,true);assert.equal(mini.tabIndex,0);assert.equal(c.musicPlayer.audio,playingAudio);assert.equal(c.musicPlayer.paused,false);
+c.musicSetCollapsed(false);c.musicSetPanel('queue');el('musicCollapseToggle').onclick();assert.equal(c.musicCollapsed,true);assert.ok(el('musicNowPlaying').classList.contains('collapsed'));assert.equal(expanded.inert,true);assert.equal(mini.tabIndex,0);assert.equal(c.musicPlayer.audio,playingAudio);assert.equal(c.musicPlayer.paused,false);
 c.musicNext();await tick();assert.equal(c.musicPlayer.key,keys[1]);assert.equal(el('musicNowPlaying').dataset.tier,'SS');assert.equal(c.musicCollapsed,true);assert.equal(c.musicPanel,'queue');
 mini.onclick();assert.equal(c.musicCollapsed,false);assert.equal(expanded.inert,false);assert.equal(mini.tabIndex,-1);assert.equal(c.musicPanel,'queue');assert.equal(c.musicPlayer.paused,false);
 el('musicNowPlaying').onclick({target:{closest:()=>({})}});assert.equal(c.musicCollapsed,false);el('musicNowPlaying').onclick({target:{closest:()=>null}});assert.equal(c.musicCollapsed,true);
@@ -41,7 +41,7 @@ assert.match(html,/id="musicMiniJacket"[^>]*><img id="musicMiniCover"/);assert.m
 console.log('Collapsible tier-colored player, continued playback and accessible restore: PASS')
 c.musicStart([keys[0]]);await tick();assert.equal(c.musicCollapsed,true);assert.equal(c.musicPlayer.paused,false)
 c.musicStart(keys);await tick();assert.equal(c.musicCollapsed,true);c.musicClose();
-console.log('Single tracks open reduced and multi-song playlists open expanded: PASS')
+console.log('Single tracks and multi-song playlists open reduced: PASS')
 
 // Auxiliary panel expansion must not be included in the playback bar height.
 const barSizes=new Map(),pageSizes=new Map();
@@ -50,7 +50,7 @@ el('html').style.setProperty=(k,v)=>pageSizes.set(k,v);
 el('musicExpandedContent').getBoundingClientRect=()=>({height:108});
 el('musicQueuePanel').getBoundingClientRect=()=>({height:360});
 el('musicLyricsPanel').getBoundingClientRect=()=>({height:480});
-c.musicStart(keys);await tick();assert.equal(barSizes.get('--music-expanded-height'),'109px');assert.equal(pageSizes.get('--music-player-height'),'109px');
+c.musicStart(keys);await tick();assert.equal(c.musicCollapsed,true);assert.equal(pageSizes.get('--music-player-height'),'70px');c.musicSetCollapsed(false);assert.equal(barSizes.get('--music-expanded-height'),'109px');assert.equal(pageSizes.get('--music-player-height'),'109px');
 c.musicSetPanel('queue');assert.equal(el('musicQueuePanel').inert,false);assert.equal(el('musicLyricsPanel').inert,true);assert.equal(barSizes.get('--music-expanded-height'),'109px');
 c.musicSetPanel('lyrics');assert.equal(el('musicQueuePanel').inert,true);assert.equal(el('musicLyricsPanel').inert,false);assert.equal(barSizes.get('--music-expanded-height'),'109px');assert.equal(pageSizes.get('--music-player-height'),'109px');
 c.musicSetPanel('lyrics');assert.equal(el('musicLyricsPanel').inert,true);assert.equal(barSizes.get('--music-expanded-height'),'109px');c.musicClose();
