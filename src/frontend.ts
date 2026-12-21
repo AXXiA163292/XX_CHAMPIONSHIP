@@ -931,6 +931,7 @@ async function startSonolusLogin(id,status){
 function startDiscordLogin(e){e.preventDefault();location.assign('/auth/discord/login');}
 $('headerLoginForm').addEventListener('submit',startDiscordLogin);
 $('playerLoginForm').addEventListener('submit',startDiscordLogin);
+(()=>{const header=$('topbar');if(!header)return;let start=null;header.style.touchAction='pan-x';header.addEventListener('touchstart',e=>{start=e.touches.length===1?{x:e.touches[0].clientX,y:e.touches[0].clientY}:null},{passive:true});header.addEventListener('touchcancel',()=>{start=null},{passive:true});header.addEventListener('touchend',e=>{if(!start)return;const t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;start=null;if(dy>=65&&dy>Math.abs(dx)*1.5){e.preventDefault();location.reload()}},{passive:false})})();
 $('playerLogout').addEventListener('click',()=>{api('/api/auth/logout',{method:'POST'}).then(()=>{state.adminToken='';state.admin=false;clearPlayer();location.reload();}).catch(err=>setStatus($('logoutStatus'),err.message,'error'));});
 var personalAccount=null;
 var personalSettingsTimer=0,personalSettingsSnapshot='';
