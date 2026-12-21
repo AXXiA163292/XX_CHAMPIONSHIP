@@ -239,14 +239,14 @@ function playerBadge(ctx,handle,x,y,size,accent){
 }
 function resultPanel(ctx,r,x,y,w,h,rank,accent,base,reveal){
  const art=livePortrait(r.handle,true),aw=w-8,ah=aw*9/16,top=y+ah+4
- const stripe=r.unavailable?base:rank===1?'#ffaf31':'#3585ef'
+ const stripe=accent
  surface(ctx,x,y,w,h,accent,14,'#fff')
  surface(ctx,x+4,y+4,aw,ah,base,10)
  if(art)imageCard(ctx,art,x+4,y+4,aw,ah,10,false)
  surface(ctx,x+4,top,w-8,34,stripe,4)
  playerBadge(ctx,r.handle,x+8,top+3,28,accent)
- ptext(ctx,playerName(r.handle),x+41,top+17,18,'#fff','left',w-81,900)
- ptext(ctx,r.unavailable?'':'#'+rank,x+w-9,top+17,17,'#fff','right',32)
+ ptext(ctx,playerName(r.handle),x+41,top+17,18,base,'left',w-81,900)
+ ptext(ctx,r.unavailable?'':'#'+rank,x+w-9,top+17,17,base,'right',32)
  surface(ctx,x+4,top+34,w-8,51,'#fff',3)
  if(r.unavailable){ptext(ctx,'Score unavailable',x+w/2,top+60,18,'#353953','center',w-16);return}
  ptext(ctx,(Number(r.pp)*reveal).toFixed(1)+' PP',x+w/2,top+60,29,'#3f4167','center',w-15,900)
