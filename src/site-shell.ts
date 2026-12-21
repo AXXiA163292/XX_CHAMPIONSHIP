@@ -76,11 +76,6 @@ function renderUpdates(){
  const list=$('updateList')
  list.replaceChildren()
 
- const messages=updates.filter(x=>x.type!=='playable'&&x.type!=='ranked'&&x.type!=='announced'&&prefs[x.type]&&(x.type!=='announced'||prefs.upcoming))
- for(const entry of messages.filter(x=>!latestReleases.some(r=>r.text===x.text||x.type==='playable'&&x.text==='Now playable · '+r.song.displayTitle)).slice(0,6)){
-  const line=make('p','',entry.text)
-  list.append(line)
- }
  for(const entry of latestReleases.filter(r=>r.at>=Date.now()-30*86400000&&(r.type!=='ranked'||prefs.ranked)).slice(0,12)){
   const {song,kind,d,at,label}=entry,link=make('a','xx-release'),img=make('img'),copy=make('span')
   link.href='#songs/'+kind+'/'+encodeURIComponent(song.id)+(d?'?difficulty='+d:'')
@@ -92,10 +87,27 @@ function renderUpdates(){
 }
 $('updateSettings').onclick=()=>setPage('settings')
 renderUpdates()
+async function renderCatalogChanges(){
+ const results=await Promise.all(['official','custom'].map(async kind=>{
+  const data=await api('/api/songs?kind='+kind+'&changes=1')
+  return (data.changes||[]).map(change=>({...change,kind,at:data.at}))
+ }))
+ const root=$('judgmentChangesList')
+ root.replaceChildren()
+ const format=v=>[v.level,v.judgment,v.constant?'('+v.constant+')':''].filter(Boolean).join(' ')
+ for(const entry of results.flat().sort((a,b)=>b.at-a.at)){
+  const link=make('a','xx-release'),copy=make('span')
+  link.href='#songs/'+entry.kind+'/'+encodeURIComponent(entry.id)+'?difficulty='+entry.d
+  copy.append(make('strong','',entry.title+' · '+(personalScoreModes[entry.d]||entry.d.toUpperCase())),make('small','',format(entry.from)+' → '+format(entry.to)))
+  link.append(copy);root.append(link)
+ }
+ $('judgmentChangesPanel').hidden=!root.childElementCount
+}
 let checkingCatalog=false
 async function checkCatalog(){
  if(checkingCatalog||document.hidden)return
  checkingCatalog=true
+ renderCatalogChanges().catch(()=>{})
  try{
   const response=await fetch('/api/songs?v=5&kind=official')
   if(!response.ok)return
