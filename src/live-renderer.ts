@@ -65,8 +65,14 @@ async function shareLiveFiles(files,entry,scope){
  await visit(files)
 }
 let liveClockOffset=0
-function disposeLivePlayer(key){const entry=livePlayers.get(key);if(!entry)return;livePlayers.delete(key);entry.abort.abort();entry.player?.dispose();entry.host.replaceChildren()}
-function liveReplayCanvas(entry){return entry?.player?.canvas||entry?.host.querySelector('canvas')||entry?.host.querySelector('.sonolus-next-rush-preview')?.shadowRoot?.querySelector('canvas')||null}
+function disposeLivePlayer(key){const entry=livePlayers.get(key);if(!entry)return;livePlayers.delete(key);if(typeof releaseReplayAudio==='function')releaseReplayAudio(key);entry.abort.abort();entry.player?.dispose();entry.host.replaceChildren()}
+function liveReplayCanvas(entry){
+ if(!entry)return null
+ if(entry.player?.canvas)return entry.player.canvas
+ if(entry.canvas?.isConnected)return entry.canvas
+ entry.canvas=entry.host?.querySelector('canvas')||entry.host?.querySelector('.sonolus-next-rush-preview')?.shadowRoot?.querySelector('canvas')||null
+ return entry.canvas
+}
 function liveReplayStatus(entry){return !entry?'Not loaded':entry.error?'Failed: '+entry.error:entry.player&&liveReplayCanvas(entry)?'Ready to play':entry.status||'Loading replay'}
 function mountLiveReplay(key,host,broadcastId,handle,force=false,round=''){
  const existing=livePlayers.get(key)
@@ -98,7 +104,7 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false,round=''){
  if(!named)await restoreLegacyLiveOptions(player)
  if(livePlayers.get(key)!==entry){player.dispose();return}
  entry.startTime=Number.isFinite(player.minTime)&&player.minTime<0?player.minTime:Number.isFinite(player.currentTime)?player.currentTime:0
- if(entry.startTime<0)await player.seek(entry.startTime)
+ if(entry.startTime<0&&Math.abs(player.currentTime-entry.startTime)>.001)await player.seek(entry.startTime)
  if(livePlayers.get(key)!==entry){player.dispose();return}
  if(!liveReplayCanvas(entry))throw Error('Replay renderer has no canvas')
  if(!Number.isFinite(player.duration)||player.duration<=0)throw Error('Invalid replay duration')
@@ -120,7 +126,7 @@ async function syncLiveReplay(key,timeline,source,musicVolume=0){
  entry.busy=true
  try{
  const active=timeline.playing&&Date.now()+liveClockOffset>=timeline.anchorMs&&chartTime>=-4
- if(!active||position>=player.duration)player.pause()
+ if((!active||position>=player.duration)&&!player.paused)player.pause()
  const drift=Math.abs(player.currentTime-position)
  const discontinuity=entry.lastAnchor!==timeline.anchorMs||entry.lastPosition!==timeline.positionMs||entry.lastOffset!==source.offsetMs||entry.lastPlaying!==timeline.playing
  entry.lastAnchor=timeline.anchorMs;entry.lastPosition=timeline.positionMs;entry.lastOffset=source.offsetMs;entry.lastPlaying=timeline.playing
@@ -134,6 +140,7 @@ async function syncLiveReplay(key,timeline,source,musicVolume=0){
   entry.lastSeek=now;entry.driftSince=undefined
   await player.seek(position)
  }
+ if(livePlayers.get(key)!==entry)return
  if(active&&position<player.duration&&player.paused){if(player.audio?.context?.state==='suspended')player.audio.context.resume().catch(()=>{});await player.play()}
  }catch(e){if(e.name!=='NotAllowedError'&&e.name!=='AbortError')entry.error=e.message||'Replay playback failed';console.warn('Live replay synchronization',e)}finally{entry.busy=false}
 }

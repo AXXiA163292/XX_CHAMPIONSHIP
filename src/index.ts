@@ -2067,15 +2067,18 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 if(!state||(studio && (!actor||actor!==state.session.host||!await isWebsiteAdmin(req,env))))return message(403,'Broadcast unavailable.')
                 const guest=url.searchParams.get('guest')||''
                 if(!actor&&!/^[a-f0-9-]{36}$/.test(guest))return message(400,'Missing viewer ID.')
+                const resume=url.searchParams.get('resume')||''
+                if(resume&&!/^[a-f0-9-]{36}$/.test(resume))return message(400,'Invalid reconnect token.')
                 return stub.fetch('https://live.internal/',{headers:{
-                    Upgrade:'websocket',role:studio?'studio':'viewer',identity:actor?'user:'+actor:'guest:'+guest,
+                    Upgrade:'websocket',resume,role:studio?'studio':'viewer',identity:actor?'user:'+actor:'guest:'+guest,
                     ice:env.LIVE_ICE_SERVERS||'[{"urls":"stun:stun.cloudflare.com:3478"}]'
                 }})
             }
             if(url.searchParams.has('media'))return message(410,'Live capture and media relay have been removed.')
             if(req.method==='GET'&&url.searchParams.has('music')){
                 const state=await stub.liveRead(actor) as unknown as BroadcastState|null
-                if(!state||!state.roundChart||!['song-pick','new-music','gameplay','results','standings','intermission'].includes(state.session.scene))return message(404,'Music unavailable.')
+                const preloading=state&&actor===state.session.host&&['countdown','groups','delay-wait'].includes(state.session.scene)
+                if(!state||!state.roundChart||(!preloading&&!['song-pick','new-music','gameplay','results','standings','intermission'].includes(state.session.scene)))return message(404,'Music unavailable.')
                 if(url.searchParams.get('round')!==state.session.stage+':'+state.session.round)return message(404,'Round changed.')
                 const field=url.searchParams.get('music')
                 const raw=field==='jacket'?state.roundChart.jacketUrl:field==='preview'?state.roundChart.previewUrl:undefined
@@ -2119,7 +2122,10 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     }
                     const timing=!state.session.test&&!state.session.recordingOnly&&state.roundChart?await env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('main')).liveReadRoundTiming(state.session.edition,state.session.stage==='group'?state.session.group??'':state.session.stage,state.roundChart.id).catch(()=>undefined):undefined
                     const originalStartAt=timing?.startedAt
-                    return json({state:{...state,...(originalStartAt?{originalStartAt,replayStartAt:originalStartAt+180000,originalEndAt:timing?.endedAt}:{}),session:{...state.session,viewerEligible:state.session.test||state.session.handles.includes(actor)},standings:broadcastStandings(state),music:broadcastMusic(state),results:broadcastResults(state)},serverTime:Date.now()})
+                    const schedule={originalStartAt,originalEndAt:timing?.endedAt,replayStartAt:originalStartAt?originalStartAt+180000:state.replayStartAt}
+                    // Studio only needs clock and schedule updates between revisions.
+                    if(url.searchParams.get('after')===String(state.revision))return json({state:{revision:state.revision,...schedule},serverTime:Date.now()})
+                    return json({state:{...state,...schedule,session:{...state.session,viewerEligible:state.session.test||state.session.handles.includes(actor)},standings:broadcastStandings(state),music:broadcastMusic(state),results:broadcastResults(state)},serverTime:Date.now()})
                 }
                 const {roundChart,replays,priorPoints,officialResults,testPools,testHandles,...visible}=state
                 return json({state:{...visible,standings:broadcastStandings(state),music:broadcastMusic(state),results:broadcastResults(state),session:{...visible.session,replayRequests:[],viewerEligible:!!actor&&state.session.handles.includes(actor)}},serverTime:Date.now()})

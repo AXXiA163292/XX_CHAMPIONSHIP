@@ -699,7 +699,7 @@ export class Championship extends DurableObject<Env> {
         server.accept()
         this.liveRoom??=new LiveRoom()
         this.liveRoom.connect(server,request.headers.get('identity')!,request.headers.get('role')==='studio',
-            JSON.parse(request.headers.get('ice')||'[]'))
+            JSON.parse(request.headers.get('ice')||'[]'),request.headers.get('resume')||'')
         return new Response(null,{status:101,webSocket:client})
     }
     async liveRead(actor?:string) {

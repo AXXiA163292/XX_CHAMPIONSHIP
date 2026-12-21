@@ -1,50 +1,89 @@
-// One room per broadcast Durable Object. Only signaling passes through the Worker.
-type Member = {socket:WebSocket, identity:string, seen:number, playing:boolean}
+// The control socket can briefly disappear while WebRTC is still carrying media.
+// Keep each peer's routing ID through the same grace period as its viewer count.
+const leaseMs = 15000
+type Member = {
+    socket:WebSocket|null
+    identity:string
+    token:string
+    seen:number
+    playing:boolean
+    retryAt:number
+}
 export class LiveRoom {
     members = new Map<string,Member>()
     publisher = ''
     timer?:ReturnType<typeof setInterval>
     count(now=Date.now()){
-        return new Set([...this.members.values()].filter(m=>m.playing && now-m.seen<15000).map(m=>m.identity)).size
+        const viewers=new Set<string>()
+        for(const m of this.members.values())if(m.playing && now-m.seen<leaseMs)viewers.add(m.identity)
+        return viewers.size
     }
     send(id:string, message:unknown){
-        try { this.members.get(id)?.socket.send(JSON.stringify(message)) } catch { this.drop(id) }
+        const m=this.members.get(id)
+        if(!m?.socket)return
+        try { m.socket.send(JSON.stringify(message)) } catch { this.detach(m) }
+    }
+    private detach(member:Member){
+        const socket=member.socket
+        member.socket=null
+        try { socket?.close(1000,'Disconnected') } catch {}
     }
     report(){ this.send(this.publisher,{count:this.count()}) }
     drop(id:string){
         const member=this.members.get(id)
         if(!member)return
         this.members.delete(id)
-        try { member.socket.close(1000,'Left broadcast') } catch {}
+        this.detach(member)
         if(id===this.publisher){
             this.publisher=''
             for(const [key,m] of this.members){m.playing=false;this.send(key,{waiting:true})}
         }else{
             this.send(this.publisher,{leave:id})
-            this.report()
+            if(member.playing)this.report()
         }
         if(!this.members.size&&this.timer!==undefined){clearInterval(this.timer);this.timer=undefined}
     }
-    connect(socket:WebSocket, identity:string, studio:boolean, iceServers:unknown){
-        const id=crypto.randomUUID()
-        if(studio && this.publisher){
+    connect(socket:WebSocket, identity:string, studio:boolean, iceServers:unknown, resume=''){
+        const now=Date.now()
+        // The resume token is never shared with the other end of the media link.
+        const match=resume?[...this.members].find(([key,m])=>
+            m.token===resume && m.identity===identity && (key===this.publisher)===studio && now-m.seen<leaseMs
+        ):undefined
+        if(studio && this.publisher && !match){
+            // An old, disconnected tab must not take over a newer Studio.
+            if(resume && now-(this.members.get(this.publisher)?.seen??0)<leaseMs){
+                socket.send(JSON.stringify({replaced:true}))
+                socket.close(1000,'Studio replaced')
+                return
+            }
             this.send(this.publisher,{replaced:true})
             this.drop(this.publisher)
         }
-        this.members.set(id,{socket,identity,seen:Date.now(),playing:false})
-        socket.addEventListener('close',()=>this.drop(id))
-        socket.addEventListener('error',()=>this.drop(id))
+        const id=match?.[0]??crypto.randomUUID()
+        const member:Member=match?.[1]??{socket:null,identity,token:crypto.randomUUID(),seen:now,playing:false,retryAt:0}
+        this.detach(member)
+        member.socket=socket
+        member.seen=now
+        this.members.set(id,member)
+        const detach=()=>{if(member.socket===socket)this.detach(member)}
+        socket.addEventListener('close',detach)
+        socket.addEventListener('error',detach)
         socket.addEventListener('message',e=>{
-            const m=this.members.get(id)
-            if(!m)return
+            if(member.socket!==socket)return
             if(typeof e.data!=='string'||e.data.length>65536)return this.drop(id)
             let data
             try{data=JSON.parse(e.data)}catch{return this.drop(id)}
+            if(data?.bye)return this.drop(id)
             if(data?.ping){
-                m.seen=Date.now()
+                member.seen=Date.now()
                 this.send(id,{pong:true})
                 const playing=!studio && !!this.publisher && data.playing===true
-                if(m.playing!==playing){m.playing=playing;this.report()}
+                if(member.playing!==playing){member.playing=playing;this.report()}
+                return
+            }
+            if(!studio && data?.retry && this.publisher && Date.now()>=member.retryAt){
+                member.retryAt=Date.now()+3000
+                this.send(this.publisher,{join:id})
                 return
             }
             const target=studio?data?.peer:this.publisher
@@ -54,14 +93,16 @@ export class LiveRoom {
             }
         })
         this.timer??=setInterval(()=>{
-            for(const [key,m] of this.members)if(Date.now()-m.seen>=15000)this.drop(key)
+            const now=Date.now()
+            for(const [key,m] of this.members)if(now-m.seen>=leaseMs)this.drop(key)
         },500)
-        this.send(id,{iceServers})
+        const roster=studio&&match?[...this.members.keys()].filter(key=>key!==id):undefined
+        this.send(id,{iceServers,token:member.token,resumed:!!match,roster})
         if(studio){
             this.publisher=id
             this.report()
-            for(const key of this.members.keys())if(key!==id)this.send(id,{join:key})
-        }else if(this.publisher)this.send(this.publisher,{join:id})
-        else this.send(id,{waiting:true})
+            if(!match)for(const key of this.members.keys())if(key!==id)this.send(id,{join:key})
+        }else if(!this.publisher)this.send(id,{waiting:true})
+        else if(!match)this.send(this.publisher,{join:id})
     }
 }

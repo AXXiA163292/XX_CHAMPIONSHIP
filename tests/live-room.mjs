@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import {LiveRoom} from '../src/live-room.ts'
 import {livePage} from '../src/live-page.ts'
 
-function join(room,identity,studio=false){
+function join(room,identity,studio=false,resume=''){
  const socket=new EventTarget(),messages=[]
  socket.send=data=>messages.push(JSON.parse(data))
  socket.close=()=>socket.dispatchEvent(new Event('close'))
- room.connect(socket,identity,studio,[])
+ room.connect(socket,identity,studio,[],resume)
  return {messages,send:data=>socket.dispatchEvent(new MessageEvent('message',{data:JSON.stringify(data)})),close:socket.close}
 }
 test('count playback, deduplicate tabs, ignore Studio and expire at 15 seconds',t=>{
@@ -52,4 +52,45 @@ test('both generated scripts parse and only management has the counter',()=>{
   assert.equal(html.includes('id="audience"'),studio)
   new Function(html.split('<script>')[1].split('</script>')[0])
  }
+})
+test('a brief control outage preserves media routes and reconciles joins and leaves',t=>{
+ t.mock.timers.enable({apis:['Date','setInterval'],now:100})
+ const room=new LiveRoom()
+ const host=join(room,'director',true),viewer=join(room,'mobile')
+ const peer=host.messages.at(-1).join
+ viewer.send({ping:true,playing:true})
+ viewer.close()
+ host.close()
+ t.mock.timers.tick(6000)
+ const returning=join(room,'mobile',false,viewer.messages[0].token)
+ assert.equal(returning.messages[0].resumed,true)
+ const later=join(room,'web')
+ const back=join(room,'director',true,host.messages[0].token)
+ assert.equal(back.messages[0].resumed,true)
+ assert.equal(back.messages[0].roster.length,2)
+ assert.ok(back.messages[0].roster.includes(peer))
+ assert.equal(back.messages.some(msg=>msg.join),false)
+ assert.equal(room.count(),1)
+ returning.send({sdp:{type:'answer'}})
+ assert.equal(back.messages.at(-1).peer,peer)
+ later.send({bye:true})
+ assert.equal(room.members.size,2)
+ returning.send({retry:true})
+ assert.equal(back.messages.at(-1).join,peer)
+ assert.equal(returning.messages.some(m=>m.waiting),false)
+ t.mock.timers.tick(15000)
+ assert.equal(room.members.size,0)
+})
+test('tokens cannot resume another identity, role or replaced publisher',t=>{
+ const room=new LiveRoom()
+ t.after(()=>clearInterval(room.timer))
+ const host=join(room,'director',true),viewer=join(room,'director')
+ const other=join(room,'other',false,viewer.messages[0].token)
+ assert.equal(other.messages[0].resumed,false)
+ const wrongRole=join(room,'director',false,host.messages[0].token)
+ assert.equal(wrongRole.messages[0].resumed,false)
+ const next=join(room,'director',true)
+ const stale=join(room,'director',true,host.messages[0].token)
+ assert.equal(stale.messages[0].replaced,true)
+ assert.equal(next.messages.some(m=>m.replaced),false)
 })

@@ -4,7 +4,7 @@ on:
     paths:
       - 'src/live-*.ts'
       - 'scripts/live-browser.mjs'
-      - 'tests/live-room.mjs'
+      - 'tests/live-*.mjs'
       - '.github/workflows/live-browser.yml'
   workflow_dispatch:
 permissions:
@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: node --test tests/live-room.mjs
+      - run: node --test tests/live-room.mjs tests/live-performance.mjs tests/live-animation.mjs
       - run: npm install --prefix "$RUNNER_TEMP/live" playwright@1.56.1
       - run: "$RUNNER_TEMP/live/node_modules/.bin/playwright install --with-deps chromium"
       - run: NODE_PATH="$RUNNER_TEMP/live/node_modules" node scripts/live-browser.mjs

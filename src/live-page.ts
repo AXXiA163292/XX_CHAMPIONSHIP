@@ -5,7 +5,7 @@ import {liveRendererScript} from './live-renderer.ts'
 import {liveStudioStyle} from './live-studio.ts'
 import {LIVE_OUTRO_VISUAL_MS} from './live-timeline.ts'
 export function livePage(studio:boolean){
- return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="modulepreload" href="/watch-runtime/index.js"><title>XX! Live</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@400;500;600;700;800;900&display=swap"><style>${liveStudioStyle}.live-intro{position:relative;overflow:hidden;isolation:isolate;min-height:220px;display:grid;place-items:center;text-align:center;padding:20px}.live-intro-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(20px) brightness(.35);z-index:-2}.live-intro-type{position:absolute;inset:0;overflow:hidden;font-size:clamp(36px,8vw,100px);font-weight:900;line-height:.9;opacity:.22;z-index:-1;animation:live-type 8s linear infinite}.live-intro-card{animation:live-reveal .8s .4s both}.live-intro-card img{width:min(28vw,180px);border-radius:8px}.live-intro-card h2{margin:8px}.live-intro-card p{margin:4px}@keyframes live-type{from{transform:translateY(-10%)}to{transform:translateY(10%)}}@keyframes live-reveal{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:scale(1)}}[data-round-status]{padding-bottom:9px;background:linear-gradient(90deg,var(--accent,#8ad9f8) var(--ready,0%),#80808030 0) bottom/100% 3px no-repeat;font-variant-numeric:tabular-nums}
+ return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">${studio?'<link rel="modulepreload" href="/watch-runtime/index.js">':''}<title>XX! Live</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@400;500;600;700;800;900&display=swap"><style>${liveStudioStyle}.live-intro{position:relative;overflow:hidden;isolation:isolate;min-height:220px;display:grid;place-items:center;text-align:center;padding:20px}.live-intro-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(20px) brightness(.35);z-index:-2}.live-intro-type{position:absolute;inset:0;overflow:hidden;font-size:clamp(36px,8vw,100px);font-weight:900;line-height:.9;opacity:.22;z-index:-1;animation:live-type 8s linear infinite}.live-intro-card{animation:live-reveal .8s .4s both}.live-intro-card img{width:min(28vw,180px);border-radius:8px}.live-intro-card h2{margin:8px}.live-intro-card p{margin:4px}@keyframes live-type{from{transform:translateY(-10%)}to{transform:translateY(10%)}}@keyframes live-reveal{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:scale(1)}}[data-round-status]{padding-bottom:9px;background:linear-gradient(90deg,var(--accent,#8ad9f8) var(--ready,0%),#80808030 0) bottom/100% 3px no-repeat;font-variant-numeric:tabular-nums}
 .director-actions button{min-height:42px;border-radius:10px}.director-actions button:active{transform:scale(.98)}
 .live-program canvas{box-shadow:0 10px 32px #0002}
 body.live-pip .live-header,body.live-pip #events,body.live-pip #idPanel,body.live-pip #status,body.live-pip .viewer-actions{display:none!important}body.live-pip .live-wrap,body.live-pip #program,body.live-pip .live-program{margin:0!important;padding:0!important;width:100vw!important;max-width:none!important;height:100vh!important}body.live-pip canvas{width:100%!important;height:100%!important;object-fit:contain}body.live-pip .live-controls,body.live-pip #collection{display:none!important}body.live-pip .live-studio .live-program{position:fixed!important;inset:0!important;max-height:none!important;width:100vw!important}body.live-pip #program{display:block!important}.live-header{flex-wrap:wrap}</style></head><body><header class="live-header"><a class="live-brand" href="/">XX!</a><h1>${studio?'LIVE STUDIO':'Live'}</h1>${studio?'<span title="Spectators" style="display:inline-flex;align-items:center;gap:5px"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><output id="audience" aria-label="Spectators">0</output></span>':''}<a class="live-button" href="/live" id="backLive" hidden>All shows</a><a class="live-button" href="/">Home</a></header><div class="live-wrap"><section id="events" class="live-panel" hidden></section><details class="live-panel" id="idPanel"><summary>Open show by ID</summary><div class="live-create"><input id="id" placeholder="Show ID" aria-label="Show ID"><button id="open">Open</button></div></details><section id="create" class="live-panel" hidden><h2>Test replay show</h2><div class="live-create"><label>Edition <select id="edition" aria-label="Edition"></select></label><label>Test format <select id="testMode"><option value="edition-replay">Group + finals replays</option><option value="replay">Group replays only</option><option value="finals-replay">Finals replays only</option></select></label><label>Test spectator handles <input id="handles" placeholder="Optional handles, comma-separated"></label></div><div class="test-pools"><section id="testGroups"><h3>Group stage</h3>${Array.from({length:6},(_,i)=>'<label>G'+(i+1)+'<input type="url" id="testG'+(i+1)+'" value="'+defaultLiveTestPools.group[i]+'" placeholder="UntitledCharts level URL"></label>').join('')}</section><section id="testFinals"><h3>Finals</h3>${Array.from({length:4},(_,i)=>'<label>F'+(i+1)+'<input type="url" id="testF'+(i+1)+'" value="'+defaultLiveTestPools.finals[i]+'" placeholder="UntitledCharts level URL"></label>').join('')}</section></div><div class="director-actions"><button id="launch" class="primary">Create test</button><button id="resetPools">Restore default charts</button></div></section><p id="status"></p><section id="collection" hidden></section><main id="program"></main></div><script>
@@ -18,7 +18,13 @@ const sourceLayer=node('div',''),sourceHosts=new Map(),openDetails=new Set();
 sourceLayer.className='live-source-layer';sourceLayer.setAttribute('aria-hidden','true');document.body.append(sourceLayer);
 function syncSourceHosts(s){
  const preload=['countdown','groups','delay-wait','song-pick','new-music','gameplay'];const wanted=new Set(preload.includes(s.scene)?s.slots:[]);for(const [key,host] of sourceHosts)if(!wanted.has(key)){disposeLivePlayer(key);host.remove();sourceHosts.delete(key)}
+ // Size hidden renderers to the actual 720p grid instead of drawing nine full-size previews.
+ const count=Math.min(9,Math.max(s.slots.length,s.handles.filter(h=>!s.replayExcluded?.includes(h)).length))
+ const width=count>6?288:count>4?416:count>2?448:640
  for(const key of wanted){const source=s.sources.find(x=>x.id===key);if(!source)continue;let host=sourceHosts.get(key);if(!host){host=node('div','');host.dataset.replayKey=key;sourceLayer.append(host);sourceHosts.set(key,host)}
+ if(host.style.width!==width+'px'){
+  host.style.width=width+'px';host.style.height=width*9/16+'px'
+ }
  if(source.kind==='replay')mountLiveReplay(key,host,id.value,source.handle,false,s.stage+':'+s.round);
 
  }
@@ -33,22 +39,23 @@ function directorNext(s){
  if((s.scene==='phase-results'||s.scene==='intermission')&&state.phaseComplete&&(state.phaseIndex??0)+1<(state.plan?.length??0))return {label:'Next phase',action:{type:'next-phase'}}
  return null
 }
+function setDirectorText(element,value){if(element.textContent!==value)element.textContent=value}
 function directorStatus(){
  if(!studio||!state)return;const s=state.session,ready=s.slots.filter(k=>{const e=livePlayers.get(k);return e?.player&&!e.error&&liveReplayCanvas(e)}).length;
- const summary=program.querySelector('[data-round-status]');if(summary){summary.style.setProperty('--ready',100*ready/Math.max(1,s.slots.length)+'%');summary.textContent='Round '+Number(s.round.slice(1))+'/'+(state.roundCount||'?')+' · '+ready+'/'+s.slots.length+' screens ready';}
+ const summary=program.querySelector('[data-round-status]');if(summary){summary.style.setProperty('--ready',100*ready/Math.max(1,s.slots.length)+'%');setDirectorText(summary,'Round '+Number(s.round.slice(1))+'/'+(state.roundCount||'?')+' · '+ready+'/'+s.slots.length+' screens ready');}
  for(const next of program.querySelectorAll('[data-next-gate=outro]'))next.disabled=Date.now()+liveClockOffset<state.outroStartedAt+${LIVE_OUTRO_VISUAL_MS};for(const next of program.querySelectorAll('[data-next-gate=replays]'))next.disabled=!previewComplete()||!state.durationKnown||(!s.test&&!s.recordingOnly&&state.replayStartAt?Date.now()+liveClockOffset<state.replayStartAt:!replayReady(s));
  const lineup=s.scene==='new-music'&&introPosition()>=15
- for(const step of program.querySelectorAll('[data-announcement]'))step.textContent=lineup?'Round status':'New music'
- const hint=program.querySelector('[data-ready-hint]');if(hint)hint.textContent=state.session.scene==='gameplay'?(state.outroStartedAt!==undefined?'Replay result reveal':'Replay playback synchronized'):replayReady(s)?state.durationKnown?'Replays ready · '+(state.replayStartAt&&Date.now()+liveClockOffset<state.replayStartAt?'Gameplay in '+Math.ceil((state.replayStartAt-Date.now()-liveClockOffset)/1000)+'s':s.test?'Test playback':'Ready for playback'):'Preparing synchronized timeline…':'Collecting replays · late replays will not stop the show.';
- const lag=program.querySelector('[data-show-delay]');if(lag){const fmt=ms=>{const sec=Math.max(0,Math.round(ms/1000));return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')};lag.textContent=s.test?'Test · no delay':s.recordingOnly?'Local video':state.originalStartAt?'Delay: '+fmt(s.scene==='gameplay'?Date.now()+liveClockOffset-Math.max(0,state.timeline.positionMs+(state.timeline.playing?Date.now()+liveClockOffset-state.timeline.anchorMs:0))-state.originalStartAt:state.replayStartAt-state.originalStartAt)+' / 3:00 target':'Delay: 3:00 target · waiting for room start'}
+ for(const step of program.querySelectorAll('[data-announcement]'))setDirectorText(step,lineup?'Round status':'New music')
+ const hint=program.querySelector('[data-ready-hint]');if(hint)setDirectorText(hint,state.session.scene==='gameplay'?(state.outroStartedAt!==undefined?'Replay result reveal':'Replay playback synchronized'):replayReady(s)?state.durationKnown?'Replays ready · '+(state.replayStartAt&&Date.now()+liveClockOffset<state.replayStartAt?'Gameplay in '+Math.ceil((state.replayStartAt-Date.now()-liveClockOffset)/1000)+'s':s.test?'Test playback':'Ready for playback'):'Preparing synchronized timeline…':'Collecting replays · late replays will not stop the show.');
+ const lag=program.querySelector('[data-show-delay]');if(lag){const fmt=ms=>{const sec=Math.max(0,Math.round(ms/1000));return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')};setDirectorText(lag,s.test?'Test · no delay':s.recordingOnly?'Local video':state.originalStartAt?'Delay: '+fmt(s.scene==='gameplay'?Date.now()+liveClockOffset-Math.max(0,state.timeline.positionMs+(state.timeline.playing?Date.now()+liveClockOffset-state.timeline.anchorMs:0))-state.originalStartAt:state.replayStartAt-state.originalStartAt)+' / 3:00 target':'Delay: 3:00 target · waiting for room start')}
  const clock=program.querySelector('[data-replay-clock]');if(clock){const t=state.timeline,seconds=Math.max(0,Math.min(t.durationMs,t.positionMs+(t.playing?Math.max(0,Date.now()+liveClockOffset-t.anchorMs):0))/1000);const fmt=v=>Math.floor(v/60)+':'+String(Math.floor(v%60)).padStart(2,'0');const seek=program.querySelector('[data-test-seek]')
  if(seek){
   seek.max=String(t.durationMs)
   if(!seek.dataset.dragging)seek.value=String(Math.round(seconds*1000))
   else return
  }
- clock.textContent=fmt(seconds)+' / '+fmt(t.durationMs/1000)+(t.playing?' · Playing':' · Paused')}
- for(const el of program.querySelectorAll('[data-source-status]')){const key=el.dataset.sourceStatus,source=s.sources.find(x=>x.id===key),entry=livePlayers.get(key);el.textContent=source?.kind==='replay'?(s.slots.includes(key)?liveReplayStatus(entry):'Collected · not selected'):'Unavailable'}
+ setDirectorText(clock,fmt(seconds)+' / '+fmt(t.durationMs/1000)+(t.playing?' · Playing':' · Paused'))}
+ for(const el of program.querySelectorAll('[data-source-status]')){const key=el.dataset.sourceStatus,source=s.sources.find(x=>x.id===key),entry=livePlayers.get(key);setDirectorText(el,source?.kind==='replay'?(s.slots.includes(key)?liveReplayStatus(entry):'Collected · not selected'):'Unavailable')}
  for(const el of program.querySelectorAll('[data-retry-replay]'))el.hidden=!livePlayers.get(el.dataset.retryReplay)?.error;
 }
 
@@ -122,6 +129,25 @@ async function exportArtworkVideo(key,entry,caption){
   const blob=await done;if(!blob.size)throw Error('Empty MP4 export');const name=entry.label+'.mp4';const url=URL.createObjectURL(blob),link=node('a','Download MP4');link.href=url;link.download=name;link.style.display='block';const tile=caption.parentElement;const previous=tile.querySelector('[data-artwork-download]');if(previous){URL.revokeObjectURL(previous.href);previous.remove()}link.dataset.artworkDownload='1';tile.append(link);if(window.XXNativeArchive?.begin){link.onclick=e=>{e.preventDefault();if(pendingArchive){status.textContent='Another download is in progress';return}pendingArchive={name,blob};window.XXNativeArchive.begin(name,blob.type)}}link.click();caption.textContent='MP4 ready'
  }catch(e){caption.textContent=e.message||'MP4 export failed'}finally{clearTimeout(frame);if(rec&&rec.state!=='inactive')rec.stop();try{audio?.stop()}catch{}stream?.getTracks().forEach(t=>t.stop());context?.close().catch(()=>{});artworkExportBusy=false;setTimeout(()=>caption.textContent=label,4000)}
 }
+// Draw the 1080p copy only on demand. A gallery thumbnail needs 1/36 as many pixels.
+async function drawGalleryImage(canvas,key,entry){
+ const jacket=new Image()
+ jacket.fetchPriority='low'
+ jacket.src='/api/live/state?id='+encodeURIComponent(key)+'&artworkJacket='+encodeURIComponent(entry.index)
+ await Promise.all([jacket.decode(),document.fonts.ready])
+ const ctx=canvas.getContext('2d')
+ ctx.setTransform(canvas.width/1280,0,0,canvas.height/720,0,0)
+ jacketBackdrop(ctx,jacket,1280,720,'#252440')
+ musicReveal(ctx,2000,entry.chart,jacket,true)
+}
+function onArtworkVisible(target,draw){
+ if(!window.IntersectionObserver){draw();return}
+ const observer=new IntersectionObserver(entries=>{
+  if(!entries.some(item=>item.isIntersecting))return
+  observer.disconnect();draw()
+ },{rootMargin:'80px'})
+ observer.observe(target)
+}
 function mountArtworkGallery(section){
  const key=id.value
  if(artworkGalleryKey===key&&artworkGalleryPanel){section.append(artworkGalleryPanel);return}
@@ -129,21 +155,23 @@ function mountArtworkGallery(section){
  const panel=node('div','');artworkGalleryPanel=panel;section.append(panel)
  panel.style.cssText='display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px'
  panel.append(node('p','Loading edition artwork…'))
+ onArtworkVisible(panel,()=>{
+ if(artworkGalleryPanel!==panel)return
  fetch('/api/live/state?id='+encodeURIComponent(key)+'&artwork=1',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Artwork unavailable');return r.json()}).then(async data=>{
   panel.replaceChildren()
   if(!data.artwork?.length){panel.append(node('p','No scheduled artwork available'));return}
   for(const entry of data.artwork){
    const tile=node('div','');tile.style.cssText='min-width:0;text-align:left'
-   const image=document.createElement('canvas');image.width=1920;image.height=1080;image.style.cssText='width:100%;aspect-ratio:16/9;border-radius:8px;cursor:pointer;display:block'
+   const image=document.createElement('canvas');image.width=320;image.height=180;image.style.cssText='width:100%;aspect-ratio:16/9;border-radius:8px;cursor:pointer;display:block'
    image.tabIndex=0;image.setAttribute('role','button');image.setAttribute('aria-label','Copy '+entry.label+'.png');image.title=entry.label+'.png'
    const caption=node('p',entry.label+String.fromCharCode(10)+entry.chart.title);caption.style.cssText='font-size:11px;white-space:pre-line;overflow-wrap:anywhere;margin:4px 0';tile.append(image,caption);panel.append(tile)
-   const ready=(async()=>{const jacket=new Image();jacket.crossOrigin='anonymous';jacket.src='/api/live/state?id='+encodeURIComponent(key)+'&artworkJacket='+encodeURIComponent(entry.index);await Promise.all([jacket.decode(),document.fonts.ready]);const ctx=image.getContext('2d');ctx.scale(1.5,1.5);jacketBackdrop(ctx,jacket,1280,720,'#252440');musicReveal(ctx,2000,entry.chart,jacket,true)})()
-   ready.catch(()=>{caption.textContent=entry.label+' · Artwork unavailable'})
+   onArtworkVisible(image,()=>drawGalleryImage(image,key,entry).catch(()=>{caption.textContent=entry.label+' · Artwork unavailable'}))
    let holdTimer,held=false,px=0,py=0;const cancelHold=()=>clearTimeout(holdTimer);image.addEventListener('pointerdown',e=>{if(e.button!==0)return;held=false;px=e.clientX;py=e.clientY;holdTimer=setTimeout(()=>{held=true;void exportArtworkVideo(key,entry,caption)},550)});image.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-px,e.clientY-py)>10)cancelHold()});for(const event of ['pointerup','pointercancel','pointerleave'])image.addEventListener(event,cancelHold);image.addEventListener('contextmenu',e=>e.preventDefault());
-   image.onclick=async()=>{if(held){held=false;return}try{const png=ready.then(()=>new Promise((resolve,reject)=>image.toBlob(blob=>blob?resolve(new File([blob],entry.label+'.png',{type:'image/png'})):reject(Error('PNG failed')),'image/png')));await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);caption.textContent='Image copied';setTimeout(()=>caption.textContent=entry.label+' · '+entry.chart.title,1800)}catch{caption.textContent='Unable to copy image'}}
+   image.onclick=async()=>{if(held){held=false;return}try{const copy=document.createElement('canvas');copy.width=1920;copy.height=1080;const png=drawGalleryImage(copy,key,entry).then(()=>new Promise((resolve,reject)=>copy.toBlob(blob=>blob?resolve(new File([blob],entry.label+'.png',{type:'image/png'})):reject(Error('PNG failed')),'image/png')));await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);caption.textContent='Image copied';setTimeout(()=>caption.textContent=entry.label+' · '+entry.chart.title,1800)}catch{caption.textContent='Unable to copy image'}}
    image.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();image.click()}}
   }
  }).catch(()=>{panel.replaceChildren(node('p','Artwork unavailable. Reopen the broadcast to retry.'));artworkGalleryKey=''})
+ })
 }
 let spectatorFullscreenAttempted=false;
 async function enterLivePip(){
@@ -190,13 +218,89 @@ function sampleLiveClock(server,sent,received){
  bestClockRtt=received-clockSampleAt>30000?rtt:Math.min(bestClockRtt,rtt)
  clockSampleAt=received
 }
-async function request(method='GET',body){const sent=Date.now();const response=await fetch('/api/live/state?id='+encodeURIComponent(id.value),{method,cache:'no-store',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});if(!response.ok){const error=await response.json().catch(()=>({}));throw Object.assign(Error(error.message||('Live unavailable ('+response.status+')')),{httpStatus:response.status})}const result=await response.json();if(method==='GET')sampleLiveClock(result.serverTime,sent,Date.now());return method==='PUT'?result:result.state}
-async function refresh(g){try{const next=await request();if(g!==generation)return;if(!state||next.revision>state.revision){if(state&&(state.session.round!==next.session.round||state.session.stage!==next.session.stage||state.session.group!==next.session.group)){generation++;clearInterval(timer);clearInterval(scanTimer);const nextGeneration=generation;startPoll(nextGeneration);if(studio)scanTimer=setInterval(()=>scan(nextGeneration),5000);progress.clear();for(const key of livePlayers.keys())disposeLivePlayer(key)}state=next;render(state.session);if(!programStream)setupProgram();if(!stopTransport)startTransport()}else if(next.revision===state.revision){state.originalStartAt=next.originalStartAt;state.originalEndAt=next.originalEndAt;state.replayStartAt=next.replayStartAt;}status.textContent='';showCollection()}catch(e){if(g===generation){status.textContent=e.message;if(state&&(!e.httpStatus||e.httpStatus>=500||e.httpStatus===429))return;releaseLocalIntro();for(const key of livePlayers.keys())disposeLivePlayer(key);stopTransport?.();program.replaceChildren();state=null}}}
-let commandBusy=false;async function command(command){if(!state||commandBusy)return;commandBusy=true;for(const e of livePlayers.values())if(e.player?.audio?.context?.state==='suspended')void e.player.audio.context.resume().catch(()=>{});try{await request('PATCH',{revision:state.revision,command});await refresh(generation)}catch(e){status.textContent=e.message}finally{commandBusy=false}}
+async function request(method='GET',body){const sent=Date.now();const response=await fetch('/api/live/state?id='+encodeURIComponent(id.value)+(method==='GET'&&state?'&after='+state.revision:''),{method,cache:'no-store',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});if(!response.ok){const error=await response.json().catch(()=>({}));throw Object.assign(Error(error.message||('Live unavailable ('+response.status+')')),{httpStatus:response.status})}const result=await response.json();if(method==='GET')sampleLiveClock(result.serverTime,sent,Date.now());return method==='PUT'?result:result.state}
+function applyStudioState(next,g,fromCommand=false){
+ if(g!==generation||!next||state&&next.revision<state.revision)return
+ if(state&&next.revision===state.revision){
+  if(!fromCommand){
+   state.originalStartAt=next.originalStartAt
+   state.originalEndAt=next.originalEndAt
+   state.replayStartAt=next.replayStartAt
+  }
+  return
+ }
+ if(!next.session)return
+ const changed=state&&(state.session.round!==next.session.round||state.session.stage!==next.session.stage||state.session.group!==next.session.group)
+ if(changed){
+  generation++;clearTimeout(timer);clearInterval(scanTimer)
+  startPoll(generation);startScan(generation)
+  progress.clear()
+  for(const key of livePlayers.keys())disposeLivePlayer(key)
+ }else if(fromCommand&&state){
+  // PATCH already returns the committed state. Preserve the extra schedule data from GET.
+  next.originalStartAt=state.originalStartAt
+  next.originalEndAt=state.originalEndAt
+  if(state.originalStartAt)next.replayStartAt=state.replayStartAt
+ }
+ state=next
+ render(state.session)
+ if(!programStream)setupProgram()
+ else updateJacket()
+ if(!stopTransport)startTransport()
+ updateProgramAudio()
+ syncStudioPlayers()
+ showCollection()
+}
+async function refresh(g){
+ try{
+  const next=await request()
+  if(g!==generation)return
+  status.textContent=''
+  applyStudioState(next,g)
+ }catch(e){
+  if(g!==generation)return
+  status.textContent=e.message
+  if(state&&(!e.httpStatus||e.httpStatus>=500||e.httpStatus===429))return
+  releaseLocalIntro()
+  for(const key of livePlayers.keys())disposeLivePlayer(key)
+  stopTransport?.();program.replaceChildren();state=null
+ }
+}
+let commandBusy=false
+async function command(command){
+ if(!state||commandBusy)return
+ const g=generation
+ commandBusy=true
+ for(const e of livePlayers.values())if(e.player?.audio?.context?.state==='suspended')void e.player.audio.context.resume().catch(()=>{})
+ try{
+  const next=await request('PATCH',{revision:state.revision,command})
+  applyStudioState(next,g,true)
+ }catch(e){
+  if(g===generation){status.textContent=e.message;if(e.httpStatus===409)await refresh(g)}
+ }finally{commandBusy=false}
+}
 function showCollection(){collection.hidden=!studio||!state||state.session.mode!=='replay';if(collection.hidden)return;const s=state.session,handles=s.handles;collection.replaceChildren(node('h3','Replays · '+handles.filter(h=>state.replays?.[h]).length+'/'+handles.length));for(const h of handles){const excluded=s.replayExcluded?.includes(h),row=node('div','');row.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:6px;margin:3px 0';row.append(node('span',playerName(h)+' · '+(excluded?'Skipped':state.replays?.[h]?'Collected':progress.get(h)?.status||'Waiting')));if(s.test&&s.scene!=='gameplay'&&!state.replays?.[h]){const skip=node('button',excluded?'Include':'Skip');skip.onclick=()=>command({type:'studio',action:{type:'test-exclude',handle:h,excluded:!excluded}});row.append(skip)}collection.append(row)}}
+// Give every player a first lookup during the intro. Missing entries retain their own backoff.
+function startScan(g){scanTimer=setInterval(()=>scan(g),1250)}
 async function scan(g){if(scanBusy||commandBusy||g!==generation||!state||state.session.mode!=='replay'||!['countdown','groups','delay-wait','song-pick','new-music','gameplay'].includes(state.session.scene)||Date.now()<state.session.startsAt)return;const h=state.session.handles.filter(h=>!state.session.replayExcluded?.includes(h)&&progress.get(h)?.status!=='disqualified'&&!state.replays?.[h]&&(progress.get(h)?.retryAt||0)<=Date.now()).sort((a,b)=>(progress.get(a)?.lastAttempt||0)-(progress.get(b)?.lastAttempt||0))[0];if(!h)return;scanBusy=true;const page=progress.get(h)?.page||0;progress.set(h,{status:'Searching',page,lastAttempt:Date.now()});showCollection();try{const result=await request('PUT',{handle:h,page});if(g!==generation)return;const p=result.progress;progress.set(h,{status:p.status,page:p.nextPage??0,lastAttempt:Date.now(),retryAt:Date.now()+(p.nextPage==null?15000:0)});if(!state||result.state.revision>state.revision)await refresh(generation)}catch(e){if(g===generation)progress.set(h,{status:e.message||'Retrying',page,lastAttempt:Date.now(),retryAt:Date.now()+15000})}finally{scanBusy=false;if(g===generation)showCollection()}}
-setInterval(()=>{directorStatus();if(state?.session.scene!=='gameplay')for(const e of livePlayers.values())e.player?.pause();if(state?.session.scene==='gameplay')for(const source of state.session.sources)if(state.session.slots.includes(source.id))void syncLiveReplay(source.id,state.timeline,source,source.id===state.session.slots.find(key=>livePlayers.get(key)?.files?.bgm)&&(!programStream||programReplayInputs.has(source.id))?state.session.musicVolume:0)},200);
-let advancing=false,nextAdvanceAt=0;setInterval(async()=>{
+function syncStudioPlayers(){
+ if(!state)return
+ const s=state.session
+ if(s.scene!=='gameplay'){
+  for(const e of livePlayers.values())if(e.player&&!e.player.paused)e.player.pause()
+  return
+ }
+ const musicKey=programMusicKey(s)
+ for(const source of s.sources)if(s.slots.includes(source.id)){
+  const audible=source.id===musicKey&&(!programStream||programReplayInputs.has(source.id))
+  void syncLiveReplay(source.id,state.timeline,source,audible?s.musicVolume:0)
+ }
+}
+if(studio){
+ setInterval(directorStatus,250)
+ setInterval(syncStudioPlayers,100)
+}
+let advancing=false,nextAdvanceAt=0;if(studio)setInterval(async()=>{
  if(!studio||advancing||commandBusy||!state||state.session.mode!=='replay')return;
  const s=state.session,t=state.timeline,now=Date.now()+liveClockOffset,elapsed=now-(state.sceneStartedAt||now);
  const ready=replayReady(s),scheduled=!!state.replayStartAt&&!s.test&&!s.recordingOnly,announceReady=scheduled?now>=state.replayStartAt-35000:s.test||s.recordingOnly||ready,showDue=scheduled&&now>=state.replayStartAt;
@@ -229,12 +333,12 @@ function pollDelay(){
  const t=state?.timeline
  if(state?.session.scene==='gameplay'&&t?.playing&&state.outroStartedAt===undefined){
   const remaining=t.durationMs-t.positionMs-Math.max(0,Date.now()+liveClockOffset-t.anchorMs)
-  if(remaining<2200&&remaining>-3000)return Math.max(200,remaining+60)
+  if(remaining>5000)return 3000
  }
- return studio?1000:750
+ return 1000
 }
 function startPoll(g){clearTimeout(timer);const poll=async()=>{if(g!==generation)return;await refresh(g);if(g===generation)timer=setTimeout(poll,pollDelay())};timer=setTimeout(poll,750)}
-document.addEventListener('visibilitychange',()=>{if(studio&&!document.hidden&&id.value)refresh(generation)});function openBroadcast(){releaseLocalIntro();if(programRecording){status.textContent='Stop recording before switching shows.';return}stopTransport?.();for(const key of livePlayers.keys())disposeLivePlayer(key);clearInterval(timer);clearInterval(scanTimer);progress.clear();for(const host of sourceHosts.values())host.remove();sourceHosts.clear();collection.hidden=true;generation++;state=null;program.replaceChildren();if(!id.value)return;document.body.classList.add('broadcast-open');document.getElementById('backLive').hidden=false;history.replaceState(null,'','/live?'+(studio?'studio=1&':'watch=1&')+'id='+encodeURIComponent(id.value));if(!studio){render(null);status.textContent='Connecting to Studio…';startTransport();return}const g=generation;refresh(g);startPoll(g);if(studio)scanTimer=setInterval(()=>scan(g),5000)}document.getElementById('open').onclick=openBroadcast;
-if(studio){document.getElementById('create').hidden=!!id.value;const testMode=document.getElementById('testMode');document.getElementById('resetPools').onclick=()=>{const defaults=${JSON.stringify(defaultLiveTestPools)};for(const [prefix,list] of [['G',defaults.group],['F',defaults.finals]])list.forEach((url,i)=>document.getElementById('test'+prefix+(i+1)).value=url)};const updatePools=()=>{document.getElementById('testGroups').hidden=['finals','finals-replay'].includes(testMode.value);document.getElementById('testFinals').hidden=testMode.value==='replay'};testMode.onchange=updatePools;updatePools();document.getElementById('launch').onclick=async()=>{const value=k=>document.getElementById(k).value;const button=document.getElementById('launch');button.disabled=true;try{clearInterval(timer);generation++;id.value='test-'+crypto.randomUUID();await request('POST',{edition:value('edition'),testMode:value('testMode'),testPools:{group:Array.from({length:6},(_,i)=>value('testG'+(i+1))),finals:Array.from({length:4},(_,i)=>value('testF'+(i+1)))},test:true,testHandles:value('handles').split(',').map(x=>x.trim()).filter(Boolean)});location.href='/live?studio=1&id='+encodeURIComponent(id.value)}catch(e){id.value='';status.textContent=e.message}finally{button.disabled=false}}}openBroadcast();showEvents();archiveLoad().catch(()=>{});
+document.addEventListener('visibilitychange',()=>{if(studio&&!document.hidden&&id.value)refresh(generation)});function openBroadcast(){releaseLocalIntro();if(programRecording){status.textContent='Stop recording before switching shows.';return}stopTransport?.();for(const key of livePlayers.keys())disposeLivePlayer(key);clearInterval(timer);clearInterval(scanTimer);progress.clear();for(const host of sourceHosts.values())host.remove();sourceHosts.clear();collection.hidden=true;generation++;state=null;program.replaceChildren();if(!id.value)return;document.body.classList.add('broadcast-open');document.getElementById('backLive').hidden=false;history.replaceState(null,'','/live?'+(studio?'studio=1&':'watch=1&')+'id='+encodeURIComponent(id.value));if(!studio){render(null);status.textContent='Connecting to Studio…';startTransport();return}const g=generation;refresh(g);startPoll(g);if(studio)startScan(g)}document.getElementById('open').onclick=openBroadcast;
+if(studio){document.getElementById('create').hidden=!!id.value;const testMode=document.getElementById('testMode');document.getElementById('resetPools').onclick=()=>{const defaults=${JSON.stringify(defaultLiveTestPools)};for(const [prefix,list] of [['G',defaults.group],['F',defaults.finals]])list.forEach((url,i)=>document.getElementById('test'+prefix+(i+1)).value=url)};const updatePools=()=>{document.getElementById('testGroups').hidden=['finals','finals-replay'].includes(testMode.value);document.getElementById('testFinals').hidden=testMode.value==='replay'};testMode.onchange=updatePools;updatePools();document.getElementById('launch').onclick=async()=>{const value=k=>document.getElementById(k).value;const button=document.getElementById('launch');button.disabled=true;try{clearInterval(timer);generation++;id.value='test-'+crypto.randomUUID();await request('POST',{edition:value('edition'),testMode:value('testMode'),testPools:{group:Array.from({length:6},(_,i)=>value('testG'+(i+1))),finals:Array.from({length:4},(_,i)=>value('testF'+(i+1)))},test:true,testHandles:value('handles').split(',').map(x=>x.trim()).filter(Boolean)});location.href='/live?studio=1&id='+encodeURIComponent(id.value)}catch(e){id.value='';status.textContent=e.message}finally{button.disabled=false}}}openBroadcast();if(!id.value)showEvents();if(studio)archiveLoad().catch(()=>{});
 </script></body></html>`
 }
