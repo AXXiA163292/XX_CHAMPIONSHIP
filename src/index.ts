@@ -2082,15 +2082,15 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 const state=await stub.liveRead(actor) as unknown as BroadcastState|null
                 if(!state)return message(404,'Broadcast unavailable.')
                 if(actor===state.session.host){
-                    if(url.searchParams.get('artwork')==='1'||url.searchParams.has('artworkJacket')){
+                    if(url.searchParams.get('artwork')==='1'||url.searchParams.has('artworkJacket')||url.searchParams.has('artworkPreview')){
                         let edition=(await readChampionshipStore(env)).editions.find(e=>e.code===state.session.edition)
                         if(!edition)return message(404,'Edition unavailable.')
                         if(state.session.test&&state.testPools)edition=applyLiveTestPools(edition,state.testPools)
                         const plan=editionLivePlan(edition,actor,state.session.test,state.testMode??'edition',state.testHandles??state.session.handles)
                         const entries=plan.flatMap(phase=>Array.from({length:phase.roundCount},(_,i)=>({phase,i})))
-                        if(url.searchParams.has('artworkJacket')){
-                            const entry=entries[Number(url.searchParams.get('artworkJacket'))];if(!entry)return message(404,'Artwork unavailable.')
-                            try{const round=championshipLiveRound(edition,entry.phase.stage,entry.phase.group,entry.i,actor,state.session.test,state.testHandles??state.session.handles);const chart=round.chart.url?await resolveChampionshipChartMetadata(round.chart):round.chart;if(!chart.jacketUrl)return message(404,'Artwork unavailable.');const response=await chartFetch(new URL(chart.jacketUrl));if(!response?.body)return message(404,'Artwork unavailable.');return new Response(response.body,{headers:{'Content-Type':response.headers.get('Content-Type')||'image/png','Cache-Control':'private, max-age=300'}})}catch{return message(404,'Artwork unavailable.')}
+                        if(url.searchParams.has('artworkJacket')||url.searchParams.has('artworkPreview')){
+                            const entry=entries[Number(url.searchParams.get('artworkJacket')??url.searchParams.get('artworkPreview'))];if(!entry)return message(404,'Artwork unavailable.')
+                            try{const round=championshipLiveRound(edition,entry.phase.stage,entry.phase.group,entry.i,actor,state.session.test,state.testHandles??state.session.handles);const chart=round.chart.url?await resolveChampionshipChartMetadata(round.chart):round.chart;const asset=url.searchParams.has('artworkPreview')?chart.previewUrl:chart.jacketUrl;if(!asset)return message(404,'Artwork unavailable.');const response=await chartFetch(new URL(asset));if(!response?.body)return message(404,'Artwork unavailable.');return new Response(response.body,{headers:{'Content-Type':response.headers.get('Content-Type')||(url.searchParams.has('artworkPreview')?'audio/mpeg':'image/png'),'Cache-Control':'private, max-age=300'}})}catch{return message(404,'Artwork unavailable.')}
                         }
                         const artwork=await Promise.all(entries.map(async ({phase,i},index)=>{
                             try{
