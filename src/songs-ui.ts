@@ -70,7 +70,7 @@ html[data-theme="dark"] .sb-diffs button[data-d],html[data-theme="dark"] .sb-dif
 .sb-view-choice{display:flex;gap:3px}.sb .sb-view-choice button{font-size:12px!important;padding:6px!important;min-width:0!important}.sb-view-choice button[aria-pressed="true"]{background:var(--accent);color:var(--surface)}/* XX! stage catalog: full-height workspace, with a compact panel on portrait screens. */
 #sbGameUnits[hidden],#sbGameSelection[hidden]{display:none!important}
 body:has(#songsPage:not(.hidden) #sbBrowse:not(.hidden) #sbGameLayout.game){padding-bottom:0;overflow:hidden}
-body:has(#songsPage:not(.hidden) #sbBrowse:not(.hidden) #sbGameLayout.game) .hero{display:none!important}
+body:has(#songsPage:not(.hidden) #sbBrowse:not(.hidden)) .hero{display:none!important}
 body:has(#songsPage:not(.hidden) #sbBrowse:not(.hidden) #sbGameLayout.game) main.shell{width:100%;height:calc(100dvh - 68px)}
 #songsPage:has(#sbBrowse:not(.hidden) #sbGameLayout.game){height:100%;padding:0}
 #sbBrowse:has(#sbGameLayout.game){height:100%;display:flex;flex-direction:column;min-height:0;background:#141d2e;color:#f4f7ff}
