@@ -1058,13 +1058,17 @@ function renderPatternBrowser(source,controls,results,token){
  difficulty.onchange=lyrics.onchange=()=>{clearTimeout(timer);load()};load()
 }
 ${strategyScript}
+const dataFilterMemory=new Map();let dataRenderedHash='',dataRenderedReady=false;
 async function renderData(){
+ if(dataRenderedReady&&dataRenderedHash===location.hash&&document.getElementById('dataPage')?.childElementCount)return;
+ dataRenderedHash=location.hash;dataRenderedReady=false;
  dataPatternObserver?.disconnect();dataPatternObserver=null
  const root=document.getElementById('dataPage'),token=++dataVersion
  if(!root)return
  const parts=location.hash.split('/'),source=['all','custom'].includes(parts[1])?parts[1]:'official',tab=['patterns','strategy'].includes(parts[2])?parts[2]:'rankings',filterOpen=parts[2]==='filters'
  let selected='';try{selected=decodeURIComponent(parts.slice(3).join('/'))}catch{}
  const navigate=(s,t)=>{songRoute('#data/'+s+'/'+t);renderData()}
+ const filterKey=location.hash,saved=dataFilterMemory.get(filterKey)||{};
  const heading=make('div','page-heading');heading.append(make('h1','','Data'));root.replaceChildren(heading)
  const switcher=make('div','sb-data-source'),tabs=make('div','rank-tabs')
  if(tab==='rankings'){const toggle=btn('Filters',()=>navigate(source,filterOpen?'rankings':'filters'),'sb-data-filter-toggle'+(filterOpen?' active':''));toggle.setAttribute('aria-expanded',String(filterOpen));if(filterOpen)toggle.setAttribute('aria-controls','sbDataFilterFields');switcher.append(toggle)}
@@ -1105,6 +1109,7 @@ async function renderData(){
   if(filterOpen){const fields=make('div','sb-data-filter-fields');fields.id='sbDataFilterFields';const range=make('div','sb-data-level-range');for(const [input,label] of [[minLevel,'Min lvl'],[maxLevel,'Max lvl']]){input.type='text';input.placeholder=label;input.maxLength=4;input.autocomplete='off';input.setAttribute('aria-label',label);range.append(input)}fields.append(range,tier,element);controls.append(fields)}
   const parseLevel=value=>{const match=/^([0-9]+)([+])?$/.exec(value.trim());return match?Number(match[1])+(match[2]?0.5:0):null}
   function paint(){
+   dataFilterMemory.set(filterKey,{search:search.value,min:minLevel.value,max:maxLevel.value,tier:tier.value,element:element.value});
    tintJudgement(tier)
    const min=parseLevel(minLevel.value),max=parseLevel(maxLevel.value)
    const list=charts.filter(x=>(!search.value||Number.isFinite(window.xxSongSearch.score(x.s.searchIndex,search.value)))&&(!mode||x.d===mode)&&(!filterOpen||((min===null||x.n>=min)&&(max===null||x.n<=max)&&(!tier.value||(judgementKey(x.tier)||'none')===tier.value)&&(!element.value||x.elements.includes(element.value))))).sort((a,b)=>b.n-a.n||dataModes.indexOf(a.d)-dataModes.indexOf(b.d)||judgementResultRank(a.tier)-judgementResultRank(b.tier)||String(a.s.displayTitle||'').localeCompare(String(b.s.displayTitle||'')))
@@ -1123,7 +1128,7 @@ async function renderData(){
     }
 
   }
-  drawPicker();choices();minLevel.oninput=maxLevel.oninput=tier.onchange=element.onchange=paint;paint()
+  drawPicker();choices();search.value=saved.search||'';minLevel.value=saved.min||'';maxLevel.value=saved.max||'';if(saved.tier!==undefined)tier.value=saved.tier;if(saved.element!==undefined)element.value=saved.element;minLevel.oninput=maxLevel.oninput=tier.onchange=element.onchange=paint;paint();dataRenderedReady=true
  }catch(error){if(token===dataVersion)results.textContent='Could not load chart data.'}
 }
 ${previewScript}
