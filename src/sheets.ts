@@ -409,7 +409,7 @@ export function fillMissingJudgments(headers:string[],rows:string[][],extra:stri
             const value=byId.get(row[target]?.trim()||'')?.[source]?.trim()
             if(!value||value==='-'||judgmentConstant(30,value,d,false)===null)continue
             if([native,english].some(i=>i>=0&&!/^(?:-|N\/A|#N\/A)?$/i.test(row[i]?.trim()||'')))continue
-            row[english]=value
+            row[english]=value.replace(/\s*\*+$/,'')+'**'
         }
     }
 }
