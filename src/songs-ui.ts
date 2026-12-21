@@ -768,18 +768,17 @@ async function renderData(){
  dataPatternObserver?.disconnect();dataPatternObserver=null
  const root=document.getElementById('dataPage'),token=++dataVersion
  if(!root)return
- const parts=location.hash.split('/'),source=parts[1]==='custom'?'custom':'official',tab=['patterns','completion','strategy'].includes(parts[2])?parts[2]:'rankings',filterOpen=parts[2]==='filters'
+ const parts=location.hash.split('/'),source=parts[1]==='custom'?'custom':'official',tab=['patterns','strategy'].includes(parts[2])?parts[2]:'rankings',filterOpen=parts[2]==='filters'
  let selected='';try{selected=decodeURIComponent(parts.slice(3).join('/'))}catch{}
  const navigate=(s,t)=>{songRoute('#data/'+s+'/'+t);renderData()}
  const heading=make('div','page-heading');heading.append(make('h1','','Data'));root.replaceChildren(heading)
  const switcher=make('div','sb-data-source'),tabs=make('div','rank-tabs')
  if(tab==='rankings'){const toggle=btn('Filters',()=>navigate(source,filterOpen?'rankings':'filters'),'sb-data-filter-toggle'+(filterOpen?' active':''));toggle.setAttribute('aria-expanded',String(filterOpen));if(filterOpen)toggle.setAttribute('aria-controls','sbDataFilterFields');switcher.append(toggle)}
  for(const [key,title] of [['official','Official'],['custom','Custom']])switcher.append(btn(title,()=>navigate(key,filterOpen?'filters':tab),'rank-tab'+(source===key?' active':'')))
- for(const [key,title] of [['rankings','Tiers'],['patterns','Patterns'],['strategy','Strategy'],['completion','Completion']])tabs.append(btn(title,()=>navigate(source,key),'rank-tab'+(tab===key?' active':'')))
+ for(const [key,title] of [['rankings','Tiers'],['patterns','Patterns'],['strategy','Strategy']])tabs.append(btn(title,()=>navigate(source,key),'rank-tab'+(tab===key?' active':'')))
  const controls=make('div','sb-block'),results=make('div','sb-block')
  root.append(switcher,tabs,controls,results);results.textContent='Loading charts…'
  if(tab==='strategy'){switcher.remove();return strategyBrowser(controls,results,token,selected)}
- if(tab==='completion'){controls.remove();switcher.remove();results.id='dataCompletion';results.dataset.kind=source;window.xxDataProgress(results,source);return}
  if(tab==='patterns'){renderPatternBrowser(source,controls,results,token);return}
  try{
   if(!dataCatalog[source]){const loaded=await get('/api/songs?v=5&kind='+source);if(!Array.isArray(loaded))throw Error('Invalid catalog');dataCatalog[source]=loaded}
