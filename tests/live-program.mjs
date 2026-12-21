@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {createLiveSession} from '../src/live-session.ts'
 import {initialBroadcast,initializeBroadcast,changeBroadcast,readBroadcast,broadcastResults,broadcastStandings} from '../src/live-state.ts'
-import {LIVE_OUTRO_LEAD_MS,LIVE_OUTRO_VISUAL_MS} from '../src/live-timeline.ts'
+import {LIVE_REPLAY_PREROLL_MS,LIVE_OUTRO_VISUAL_MS} from '../src/live-timeline.ts'
 import {livePage} from '../src/live-page.ts'
 const map=new Map(),storage={get:async k=>map.get(k),put:async(k,v)=>map.set(k,v),transaction:async f=>f(storage)}
 const host='163292',session=createLiveSession({edition:'W27',stage:'upper',test:false,public:false,handles:['1','2'],host,startsAt:0,round:'F1'})
@@ -30,11 +30,11 @@ await assert.rejects(changeBroadcast(storage2,host,late.revision,{type:'advance'
 await assert.rejects(changeBroadcast(storage2,host,late.revision,{type:'advance',allowIncomplete:true},34999))
 late=await changeBroadcast(storage2,host,late.revision,{type:'advance',allowIncomplete:true},35000)
 assert.equal(late.session.scene,'gameplay')
-assert.equal(late.timeline.anchorMs,38000)
+assert.equal(late.timeline.anchorMs,35000);assert.equal(late.timeline.positionMs,-LIVE_REPLAY_PREROLL_MS)
 late=await persistRoundReplay(storage2,host,late.revision,{handle:'1',score:{pp:100,grade:'allPerfect'}})
 assert.deepEqual(late.session.slots,['replay:1'])
 late=await changeBroadcast(storage2,host,late.revision,{type:'duration',durationMs:120000,estimated:false},40000)
-assert.equal(late.timeline.anchorMs,38000);assert.equal(late.timeline.durationMs,120000)
+assert.equal(late.timeline.anchorMs,35000);assert.equal(late.timeline.durationMs,120000)
 assert.ok(html.includes('data-show-delay'));assert.ok(html.includes('Replay not received'))
 
 // Announcement playback is a one-shot even during repeated polls, and muting
@@ -66,7 +66,7 @@ console.log('New Music preview starts once per scene and never restarts on polli
 late=await changeBroadcast(storage2,host,late.revision,{type:'advance'},162000)
 assert.equal(late.session.scene,'gameplay')
 assert.equal(late.timeline.playing,false)
-assert.equal(late.outroStartedAt,162000+LIVE_OUTRO_LEAD_MS)
+assert.equal(late.outroStartedAt,162000)
 assert.equal(broadcastResults(late)[0].grade,'allPerfect')
 await assert.rejects(changeBroadcast(storage2,host,late.revision,{type:'advance'},late.outroStartedAt+LIVE_OUTRO_VISUAL_MS-1),/Not ready/)
 late=await changeBroadcast(storage2,host,late.revision,{type:'advance'},late.outroStartedAt+LIVE_OUTRO_VISUAL_MS)
