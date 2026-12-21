@@ -1349,14 +1349,21 @@ async function personalRatingLookup(env:WorkerEnv,url:URL){
 
 async function scorePage(env:WorkerEnv,url:URL,bucket:R2Bucket,prefix:string,publicView:boolean){
         // Scores may include large replay JSON. Keep page I/O and peak parse memory bounded.
-        const page=await bucket.list({prefix,limit:16,cursor:url.searchParams.get('cursor')||undefined})
+        const page=await bucket.list({prefix,limit:4,cursor:url.searchParams.get('cursor')||undefined})
         const scores:(Record<string,unknown>|null)[]=[]
         for(const entry of page.objects){
+            const metadataKey=entry.key.replace('/scores/','/score-metadata/')
+            const cached=await bucket.get(metadataKey)
+            if(cached){
+                const record=await cached.json<{etag:string;score:Record<string,unknown>}>()
+                if(record.etag===entry.etag){scores.push(record.score);continue}
+            }
             const obj=await bucket.get(entry.key)
             if(!obj)continue
             const score=await obj.json<Record<string,unknown>>()
             score.hasUploadedReplay=Boolean(score.uploadedReplay||score.hasUploadedReplay)
             delete score.uploadedReplay
+            if(obj.etag)await bucket.put(metadataKey,JSON.stringify({etag:obj.etag,score}))
             scores.push(score)
         }
         if(scores.some(Boolean)){
