@@ -965,12 +965,21 @@ function patternPreviewPanel(source,hit){
  previewImage.onerror=()=>{if(++index<images.length)previewImage.src=images[index];else{previewImage.remove();loading.textContent='Chart image unavailable';}}
  wrap.append(loading,previewImage);if(images.length)previewImage.src=images[0];else loading.textContent='Chart image unavailable';return wrap
 }
+function dataSources(source){return source==='all'?['official','custom']:[source]}
+async function dataSongs(source){
+ if(!dataCatalog[source]){
+  const loaded=await get('/api/songs?v=5&kind='+source)
+  if(!Array.isArray(loaded))throw Error('Invalid catalog')
+  dataCatalog[source]=loaded
+ }
+ return dataCatalog[source]
+}
 function renderPatternBrowser(source,controls,results,token){
  const query=make('input'),difficulty=make('select'),lyrics=make('input'),label=make('label'),bar=make('div','sb-pattern-tools')
  query.type='search';query.placeholder='Search patterns';query.maxLength=160;query.setAttribute('aria-label','Pattern keyword')
  select(difficulty,[['','All difficulties'],...['ap','ms','ex','hr','nm','ez'].map(d=>[d,names[d]])],'')
  lyrics.type='checkbox';label.className='sb-lyrics-search-option';label.append(lyrics,document.createTextNode('Lyrics'));label.title='Include lyrics in pattern search';lyrics.setAttribute('aria-label','Search lyrics too');bar.append(query,difficulty,label);controls.append(bar)
- let generation=0,timer,offset=0,loading=false,observer=null
+ let generation=0,timer,pages=[],loading=false,observer=null
  const stopWatching=()=>{observer?.disconnect();if(dataPatternObserver===observer)dataPatternObserver=null;observer=null}
  function watchNext(){
   if(token!==dataVersion)return
@@ -981,19 +990,30 @@ function renderPatternBrowser(source,controls,results,token){
  async function load(append=false){
   if(append&&loading)return
   const turn=++generation;loading=true;stopWatching()
-  if(!append){offset=0;results.textContent='Loading patterns…'}
-  const searched=query.value.trim(),params=new URLSearchParams({kind:source,patterns:'1',query:searched,difficulty:difficulty.value,lyrics:lyrics.checked?'1':'0',offset:String(offset)})
+  if(!append){
+   pages=dataSources(source).map(kind=>({kind,offset:0,total:0,more:true}))
+   results.textContent='Loading patterns…'
+  }
+  const searched=query.value.trim()
   try{
-   const data=await get('/api/songs?'+params)
-   if(source==='official'&&window.xxRegionFilter){
-    dataCatalog.official??=await get('/api/songs?v=5&kind=official')
-    const visible=new Set(dataCatalog.official.map(s=>String(s.id)))
-    data.results=data.results.filter(hit=>visible.has(String(hit.id)))
-   }
+   const next=await Promise.all(pages.map(async page=>{
+    if(!page.more)return {...page,hits:[]}
+    const {kind,offset}=page
+    const params=new URLSearchParams({kind,patterns:'1',query:searched,difficulty:difficulty.value,lyrics:lyrics.checked?'1':'0',offset:String(offset)})
+    const data=await get('/api/songs?'+params)
+    const end=offset+data.results.length
+    let hits=data.results
+    if(kind==='official'&&window.xxRegionFilter){
+     const visible=new Set((await dataSongs(kind)).map(s=>String(s.id)))
+     hits=hits.filter(hit=>visible.has(String(hit.id)))
+    }
+    return {kind,offset:end,total:data.total,more:end>offset&&end<data.total,hits}
+   }))
    if(turn!==generation||token!==dataVersion)return
-   if(!append)results.replaceChildren(make('h3','',data.total+' results'))
+   pages=next
+   if(!append)results.replaceChildren(make('h3','',pages.reduce((n,page)=>n+page.total,0)+' results'))
    results.querySelector('.sb-pattern-sentinel')?.remove()
-   for(const hit of data.results){
+   for(const {kind:source,hits} of pages)for(const hit of hits){
     const card=make('article','sb-block'),top=make('div','sb-pattern-result'),img=make('img'),copy=make('div'),jacketLink=make('a','sb-pattern-jacket-link')
     img.alt='';img.loading='lazy';window.xxSongCover.set(img,hit,source,unknown)
     jacketLink.href='#songs/'+source+'/'+encodeURIComponent(hit.id)+'?difficulty='+hit.d;jacketLink.setAttribute('aria-label','Open '+hit.displayTitle+' song information');jacketLink.append(img)
@@ -1017,8 +1037,8 @@ function renderPatternBrowser(source,controls,results,token){
     }
     card.append(previewSlot);results.append(card)
    }
-   offset+=data.results.length;loading=false
-   if(offset<data.total&&data.results.length)watchNext()
+   loading=false
+   if(pages.some(page=>page.more))watchNext()
   }catch{if(turn===generation&&token===dataVersion){loading=false;results.querySelector('.sb-pattern-sentinel')?.remove();if(!append)results.replaceChildren();const retry=make('div','sb-pattern-retry');message(retry,'Could not load patterns.',()=>{retry.remove();load(append)});results.append(retry)}}
  }
  query.oninput=()=>{clearTimeout(timer);generation++;stopWatching();timer=setTimeout(()=>load(),300)}
@@ -1029,22 +1049,24 @@ async function renderData(){
  dataPatternObserver?.disconnect();dataPatternObserver=null
  const root=document.getElementById('dataPage'),token=++dataVersion
  if(!root)return
- const parts=location.hash.split('/'),source=parts[1]==='custom'?'custom':'official',tab=['patterns','strategy'].includes(parts[2])?parts[2]:'rankings',filterOpen=parts[2]==='filters'
+ const parts=location.hash.split('/'),source=['all','custom'].includes(parts[1])?parts[1]:'official',tab=['patterns','strategy'].includes(parts[2])?parts[2]:'rankings',filterOpen=parts[2]==='filters'
  let selected='';try{selected=decodeURIComponent(parts.slice(3).join('/'))}catch{}
  const navigate=(s,t)=>{songRoute('#data/'+s+'/'+t);renderData()}
  const heading=make('div','page-heading');heading.append(make('h1','','Data'));root.replaceChildren(heading)
  const switcher=make('div','sb-data-source'),tabs=make('div','rank-tabs')
  if(tab==='rankings'){const toggle=btn('Filters',()=>navigate(source,filterOpen?'rankings':'filters'),'sb-data-filter-toggle'+(filterOpen?' active':''));toggle.setAttribute('aria-expanded',String(filterOpen));if(filterOpen)toggle.setAttribute('aria-controls','sbDataFilterFields');switcher.append(toggle)}
- for(const [key,title] of [['official','Official'],['custom','Custom']]){const b=btn(title,()=>navigate(key,filterOpen?'filters':tab),'rank-tab'+(source===key?' active':''));b.disabled=tab==='strategy'&&key==='custom';switcher.append(b)}
+ for(const [key,title] of [['all','All'],['official','Official'],['custom','Custom']]){const b=btn(title,()=>navigate(key,filterOpen?'filters':tab),'rank-tab'+(source===key?' active':''));b.setAttribute('aria-pressed',String(source===key));b.disabled=tab==='strategy'&&key==='custom';switcher.append(b)}
  for(const [key,title] of [['rankings','Tiers'],['patterns','Patterns'],['strategy','Strategy']])tabs.append(btn(title,()=>navigate(source,key),'rank-tab'+(tab===key?' active':'')))
  const controls=make('div','sb-block'),results=make('div','sb-block')
  root.append(switcher,tabs,controls,results);results.textContent='Loading charts…'
  if(tab==='strategy'){if(source==='custom'){navigate('official','strategy');return}return strategyBrowser(controls,results,token,selected)}
  if(tab==='patterns'){renderPatternBrowser(source,controls,results,token);return}
  try{
-  if(!dataCatalog[source]){const loaded=await get('/api/songs?v=5&kind='+source);if(!Array.isArray(loaded))throw Error('Invalid catalog');dataCatalog[source]=loaded}
+  const catalogs=await Promise.all(dataSources(source).map(async kind=>({kind,songs:await dataSongs(kind)})))
   if(token!==dataVersion)return
-  const charts=dataCatalog[source].flatMap(s=>diffs(s).filter(d=>dataModes.includes(d)).map(d=>({s,d,n:Number(s[d+'PlayLevel'])+(yes(s[d+'IsPlus'])?.5:0),tier:s[d+'Judgment_en']||s[d+'Judgment']||'',elements:dataElements(s,d)})))
+  const charts=catalogs.flatMap(({kind,songs})=>songs.flatMap(s=>diffs(s).filter(d=>dataModes.includes(d)).map(d=>({
+   kind,s,d,n:Number(s[d+'PlayLevel'])+(yes(s[d+'IsPlus'])?.5:0),tier:s[d+'Judgment_en']||s[d+'Judgment']||'',elements:dataElements(s,d)
+  }))))
   let mode=dataSelectedDifficulty[source];if(!(mode===''&&filterOpen)&&!charts.some(x=>x.d===mode))mode=dataModes.find(d=>charts.some(x=>x.d===d))||'';dataSelectedDifficulty[source]=mode
   const picker=make('div','sb-diffs'),minLevel=make('input'),maxLevel=make('input'),element=make('select'),tier=make('select')
   controls.append(picker)
@@ -1065,7 +1087,7 @@ async function renderData(){
   if(filterOpen){
    search.type='search';search.placeholder='Search songs or artists';search.setAttribute('aria-label',search.placeholder)
    search.oninput=paint;controls.append(search)
-   for(const s of dataCatalog[source])s.searchIndex??=window.xxSongSearch.index(s,[artist(s)])
+   for(const {songs} of catalogs)for(const s of songs)s.searchIndex??=window.xxSongSearch.index(s,[artist(s)])
   }
   if(filterOpen){const fields=make('div','sb-data-filter-fields');fields.id='sbDataFilterFields';const range=make('div','sb-data-level-range');for(const [input,label] of [[minLevel,'Min lvl'],[maxLevel,'Max lvl']]){input.type='text';input.placeholder=label;input.maxLength=4;input.autocomplete='off';input.setAttribute('aria-label',label);range.append(input)}fields.append(range,tier,element);controls.append(fields)}
   const parseLevel=value=>{const match=/^([0-9]+)([+])?$/.exec(value.trim());return match?Number(match[1])+(match[2]?0.5:0):null}
@@ -1078,8 +1100,8 @@ async function renderData(){
    for(const x of list){
      const key=x.d+':'+x.n
      if(key!==group){group=key;const heading=chip(make('h3','sb-data-heading',level(x.s,x.d)),x.d);grid=make('div','sb-data-grid');results.append(heading,grid)}
-     const row=btn('',()=>{history.pushState({},'','#songs/'+source+'/'+encodeURIComponent(x.s.id)+'?difficulty='+x.d);window.dispatchEvent(new PopStateEvent('popstate'))},'sb-data-card')
-     const cover=make('img');cover.loading='lazy';cover.alt='';window.xxSongCover.set(cover,x.s,source,unknown)
+     const row=btn('',()=>{history.pushState({},'','#songs/'+x.kind+'/'+encodeURIComponent(x.s.id)+'?difficulty='+x.d);window.dispatchEvent(new PopStateEvent('popstate'))},'sb-data-card')
+     const cover=make('img');cover.loading='lazy';cover.alt='';window.xxSongCover.set(cover,x.s,x.kind,unknown)
      const copy=make('span','sb-data-copy'),individual=x.elements.some(e=>/individual differences?/i.test(e)),judgement=String(x.tier||'').replace(/\*$/,'')
      const palette=judgementPalette
      const tint=palette[judgement.toLowerCase()];if(tint){row.style.setProperty('--tier-bg',tint[0]);row.style.setProperty('--tier-ink',tint[1])}

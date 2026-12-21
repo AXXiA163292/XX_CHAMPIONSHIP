@@ -1,0 +1,49 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {runInNewContext} from 'node:vm'
+import {liveProgramOutputScript as script} from '../src/live-program-output.ts'
+import {LIVE_REPLAY_PREROLL_MS} from '../src/live-timeline.ts'
+
+function frame(){
+ const calls=[],stack=[]
+ const ctx=new Proxy({globalAlpha:1,save(){stack.push(this.globalAlpha)},restore(){this.globalAlpha=stack.pop()}},{
+  get(target,key){
+   if(key in target)return target[key]
+   return (...args)=>{calls.push({key,args,alpha:target.globalAlpha});return {addColorStop(){}}}
+  }
+ })
+ return {ctx,calls}
+}
+test('white frame precedes outward gameplay tiles',()=>{
+ const draw=runInNewContext(script.slice(script.indexOf('function gameplayReveal'),script.indexOf('function sceneCut'))+';gameplayReveal',{previousFrame:{}})
+ const at=ms=>{const {ctx,calls}=frame();draw(ctx,ms,'#abcdff');return calls}
+ assert.equal(at(150).find(c=>c.key==='fillRect').alpha,.5)
+ assert.equal(at(300).filter(c=>c.key==='fillRect').length,32*18)
+ const nearest=ms=>Math.min(...at(ms).filter(c=>c.key==="translate").map(({args:[x,y]})=>Math.hypot(x-640,y-360)))
+ assert.ok(nearest(450)>Math.hypot(20,20)&&nearest(520)>nearest(450))
+ assert.equal(at(1000).length,0)
+})
+test('difficulty backing slides from cover before the delayed replay reveal',()=>{
+ const timeline={durationMs:120000,playing:false}
+ const draw=runInNewContext(script.slice(script.indexOf('function replayOverlay'),script.indexOf('function renderProgramFrame'))+';replayOverlay',{
+  state:{timeline,music:{difficulty:'MASTER'}},liveClockOffset:0,calmMotion:{matches:false},liveReplayCanvas:()=>null,
+  livePlayers:new Map(),difficultyColor:()=>'',programJacket:null,imageCard(){},ptext(){},chartCredit(){}
+ })
+ function at(ms){
+  timeline.positionMs=ms-LIVE_REPLAY_PREROLL_MS
+  const {ctx,calls}=frame();draw(ctx,{},0,0,1000,600,'#fff')
+  return calls.filter(c=>c.key==='fillRect').at(-1)
+ }
+ assert.equal(at(1050).args[0],75)
+ assert.ok(at(1400).args[0]<75&&at(1400).args[0]>at(1900).args[0])
+ assert.equal(at(4100).alpha,1)
+ assert.ok(at(4600).alpha<1)
+ assert.equal(at(5200),undefined)
+})
+test('both All Perfect outlines fade while central text stays visible',()=>{
+ const draw=runInNewContext(script.slice(script.indexOf('function replayTitleCard'),script.indexOf('function replayOverlay'))+';replayTitleCard',{calmMotion:{matches:false}})
+ function at(p){const {ctx,calls}=frame();draw(ctx,0,0,640,360,'ALL PERFECT','#fff','#fff',p);return calls}
+ assert.equal(at(.3).filter(c=>c.key==='strokeText'&&c.alpha>0).length,2)
+ assert.equal(at(.45).filter(c=>c.key==='strokeText'&&c.alpha>0).length,0)
+ assert.equal(at(.45).find(c=>c.key==='fillText').alpha,1)
+})
