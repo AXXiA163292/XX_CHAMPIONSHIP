@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {createLiveSession} from '../src/live-session.ts'
-import {initialBroadcast,initializeBroadcast,changeBroadcast,readBroadcast,broadcastResults} from '../src/live-state.ts'
+import {initialBroadcast,initializeBroadcast,changeBroadcast,readBroadcast,broadcastResults,broadcastStandings} from '../src/live-state.ts'
 import {LIVE_OUTRO_LEAD_MS,LIVE_OUTRO_VISUAL_MS} from '../src/live-timeline.ts'
 import {livePage} from '../src/live-page.ts'
 const map=new Map(),storage={get:async k=>map.get(k),put:async(k,v)=>map.set(k,v),transaction:async f=>f(storage)}
@@ -27,13 +27,14 @@ const incomplete=initialBroadcast({...session,public:true,scene:'new-music'},180
 const m=new Map(),storage2={get:async k=>m.get(k),put:async(k,v)=>m.set(k,v),transaction:async f=>f(storage2)}
 let late=await initializeBroadcast(storage2,{...incomplete,durationKnown:true,durationEstimated:true},host)
 await assert.rejects(changeBroadcast(storage2,host,late.revision,{type:'advance'},15000))
-late=await changeBroadcast(storage2,host,late.revision,{type:'advance',allowIncomplete:true},15000)
+await assert.rejects(changeBroadcast(storage2,host,late.revision,{type:'advance',allowIncomplete:true},34999))
+late=await changeBroadcast(storage2,host,late.revision,{type:'advance',allowIncomplete:true},35000)
 assert.equal(late.session.scene,'gameplay')
-assert.equal(late.timeline.anchorMs,18000)
+assert.equal(late.timeline.anchorMs,38000)
 late=await persistRoundReplay(storage2,host,late.revision,{handle:'1',score:{pp:100,grade:'allPerfect'}})
 assert.deepEqual(late.session.slots,['replay:1'])
-late=await changeBroadcast(storage2,host,late.revision,{type:'duration',durationMs:120000,estimated:false},20000)
-assert.equal(late.timeline.anchorMs,18000);assert.equal(late.timeline.durationMs,120000)
+late=await changeBroadcast(storage2,host,late.revision,{type:'duration',durationMs:120000,estimated:false},40000)
+assert.equal(late.timeline.anchorMs,38000);assert.equal(late.timeline.durationMs,120000)
 assert.ok(html.includes('data-show-delay'));assert.ok(html.includes('Replay not received'))
 
 // Announcement playback is a one-shot even during repeated polls, and muting
@@ -62,23 +63,24 @@ console.log('New Music preview starts once per scene and never restarts on polli
 
 // Gameplay holds a silent result reveal, then enters results and standings. An insufficient delay
 // can hold after the announcement without replaying the preview.
-late=await changeBroadcast(storage2,host,late.revision,{type:'advance'},142000)
+late=await changeBroadcast(storage2,host,late.revision,{type:'advance'},162000)
 assert.equal(late.session.scene,'gameplay')
 assert.equal(late.timeline.playing,false)
-assert.equal(late.outroStartedAt,142000+LIVE_OUTRO_LEAD_MS)
+assert.equal(late.outroStartedAt,162000+LIVE_OUTRO_LEAD_MS)
 assert.equal(broadcastResults(late)[0].grade,'allPerfect')
 await assert.rejects(changeBroadcast(storage2,host,late.revision,{type:'advance'},late.outroStartedAt+LIVE_OUTRO_VISUAL_MS-1),/Not ready/)
 late=await changeBroadcast(storage2,host,late.revision,{type:'advance'},late.outroStartedAt+LIVE_OUTRO_VISUAL_MS)
 assert.equal(late.session.scene,'results')
 assert.equal(late.outroStartedAt,undefined)
-late=await changeBroadcast(storage2,host,late.revision,{type:'advance'},162000)
+assert.equal(broadcastStandings(late)[0].pp,100)
+late=await changeBroadcast(storage2,host,late.revision,{type:'advance'},182000)
 assert.equal(late.session.scene,'standings')
-const next=initialBroadcast({...session,test:false,round:'F2'},120000,168000)
-late=await changeBroadcast(storage2,host,late.revision,{type:'next-round',next:{...next,replayStartAt:180000}},168000)
+const next=initialBroadcast({...session,test:false,round:'F2'},120000,188000)
+late=await changeBroadcast(storage2,host,late.revision,{type:'next-round',next:{...next,replayStartAt:200000}},188000)
 assert.equal(late.session.scene,'new-music')
-late=await changeBroadcast(storage2,host,late.revision,{type:'studio',action:{type:'scene',scene:'delay-wait'}},183000)
+late=await changeBroadcast(storage2,host,late.revision,{type:'studio',action:{type:'scene',scene:'delay-wait'}},223000)
 assert.equal(late.announcementComplete,true)
-late=await changeBroadcast(storage2,host,late.revision,{type:'advance',allowIncomplete:true},185000)
+late=await changeBroadcast(storage2,host,late.revision,{type:'advance',allowIncomplete:true},225000)
 assert.equal(late.session.scene,'gameplay')
 console.log('Silent replay result reveal and deadline holds passed')
 const gradeScript=liveProgramOutputScript.slice(liveProgramOutputScript.indexOf('function replayResultGrade'),liveProgramOutputScript.indexOf('function replayTitleCard'))
@@ -89,9 +91,12 @@ console.log('Independent replay grade labels passed')
 
 const previewAudio={duration:27,paused:false,ended:false}
 const previewState={session:{scene:'new-music'},sceneStartedAt:1000,music:{previewUrl:'test'}}
-const previewReady=runInNewContext(liveProgramOutputScript.slice(liveProgramOutputScript.indexOf('function previewComplete'),liveProgramOutputScript.indexOf('function playIntroOnce'))+'\npreviewComplete',{state:previewState,Date:{now:()=>21000},liveClockOffset:0,programStream:null,localIntro:{audio:previewAudio}})
+let testTime=21000
+const previewReady=runInNewContext(liveProgramOutputScript.slice(liveProgramOutputScript.indexOf('function previewComplete'),liveProgramOutputScript.indexOf('function playIntroOnce'))+'\npreviewComplete',{state:previewState,Date:{now:()=>testTime},liveClockOffset:0,programStream:null,localIntro:{audio:previewAudio}})
 assert.equal(previewReady(),false)
 previewAudio.ended=true
+assert.equal(previewReady(),false)
+testTime=36000
 assert.equal(previewReady(),true)
 const labels=runInNewContext(liveProgramOutputScript.slice(liveProgramOutputScript.indexOf('function editionName'),liveProgramOutputScript.indexOf('function drawLineup'))+'\n({editionName,roundName})',{state:{}})
 assert.equal(labels.editionName({edition:'W27'}),'Winter 2027')
