@@ -1349,24 +1349,26 @@ async function personalRatingLookup(env:WorkerEnv,url:URL){
 
 async function scorePage(env:WorkerEnv,url:URL,bucket:R2Bucket,prefix:string,publicView:boolean){
         // Scores may include large replay JSON. Keep page I/O and peak parse memory bounded.
-        const page=await bucket.list({prefix,limit:4,cursor:url.searchParams.get('cursor')||undefined})
+        const page=await bucket.list({prefix,limit:12,cursor:url.searchParams.get('cursor')||undefined})
         const scores:(Record<string,unknown>|null)[]=[]
-        for(const entry of page.objects){
-            const metadataKey=entry.key.replace('/scores/','/score-metadata/')
-            // A missing, stale or malformed sidecar must never hide the source score.
-            if(entry.etag){
-                try{
-                    const cached=await bucket.get(metadataKey)
-                    const record=await cached?.json<{etag:string;score:Record<string,unknown>}>()
-                    if(record?.etag===entry.etag&&record?.score&&typeof record.score==='object'){scores.push(record.score);continue}
-                }catch{/* fall back to the original score */}
-            }
+        // Read compact sidecars concurrently, but parse large replay-bearing originals one at a time.
+        const sidecars=await Promise.all(page.objects.map(async entry=>{
+            if(!entry.etag)return null
+            try{
+                const cached=await bucket.get(entry.key.replace('/scores/','/score-metadata/'))
+                const record=await cached?.json<{etag:string;score:Record<string,unknown>}>()
+                return record?.etag===entry.etag&&record?.score&&typeof record.score==='object'?record.score:null
+            }catch{return null}
+        }))
+        for(let i=0;i<page.objects.length;i++){
+            const entry=page.objects[i],cached=sidecars[i]
+            if(cached){scores.push(cached);continue}
             const obj=await bucket.get(entry.key)
             if(!obj)continue
             const score=await obj.json<Record<string,unknown>>()
             score.hasUploadedReplay=Boolean(score.uploadedReplay||score.hasUploadedReplay)
             delete score.uploadedReplay
-            if(obj.etag)await bucket.put(metadataKey,JSON.stringify({etag:obj.etag,score})).catch(()=>{})
+            if(obj.etag)await bucket.put(entry.key.replace('/scores/','/score-metadata/'),JSON.stringify({etag:obj.etag,score})).catch(()=>{})
             scores.push(score)
         }
         if(scores.some(Boolean)){
