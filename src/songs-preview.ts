@@ -20,9 +20,21 @@ window.xxMountPersonalReplay=function(host,id,publicHandle){
  const play=btn('',()=>{if(player){if(player.paused)player.play().catch(console.warn);else player.pause()}},'sb-watch-play'),fullscreen=btn('',()=>document.fullscreenElement?document.exitFullscreen():panel.requestFullscreen?.().catch(()=>{}),'sb-watch-full')
  play.append(make('span','sb-play-icon'));fullscreen.append(make('span','sb-full-icon'));play.setAttribute('aria-label','Play replay');fullscreen.setAttribute('aria-label','Fullscreen')
  play.disabled=true;timeline.type='range';timeline.min='0';timeline.max='1';timeline.step='0.01';timeline.value='0';timeline.disabled=true;timeline.setAttribute('aria-label','Replay playback position')
- controls.append(timeline,duration);if(panel.requestFullscreen)controls.append(fullscreen);viewport.append(stage,play,status);panel.append(viewport,controls);host.replaceChildren(panel)
- const format=s=>{const n=Math.max(0,Math.floor(s||0));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')}
- function update(){if(!player)return;const total=Math.max(0,player.duration||0),time=Math.max(0,Math.min(total,player.currentTime||0));timeline.max=String(total||1);timeline.value=String(time);timeline.style.setProperty('--progress',total?100*time/total+'%':'0%');duration.textContent=format(time)+' / '+format(total);panel.classList.toggle('playing',!player.paused);play.setAttribute('aria-label',player.paused?'Play replay':'Pause replay')}
+ const download=btn('↓',exportReplay,'sb-watch-full');download.title='Download replay as MP4';download.setAttribute('aria-label',download.title);download.disabled=true;
+ controls.append(timeline,duration);if(panel.requestFullscreen)controls.append(fullscreen);controls.append(download);viewport.append(stage,play,status);panel.append(viewport,controls);host.replaceChildren(panel)
+ const format=s=>{const n=Math.floor(Math.abs(s||0));return (s<0?'−':'')+Math.floor(n/60)+':'+String(n%60).padStart(2,'0')}
+ async function exportReplay(){
+ if(!player||download.disabled)return;
+ const p=player,canvas=p.canvas||stage.querySelector('canvas')||stage.querySelector('.sonolus-next-rush-preview')?.shadowRoot?.querySelector('canvas'),audio=p.audio;
+ const mime=window.MediaRecorder&&['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4'].find(x=>MediaRecorder.isTypeSupported(x));
+ if(!mime||!canvas?.captureStream||!audio?.context||!audio?.gain){alert('MP4 recording with audio is not supported on this device.');return}
+ let stream,destination,rec;const chunks=[];download.disabled=true;play.disabled=timeline.disabled=true;download.textContent='0%';
+ const progress=()=>{download.textContent=Math.min(100,Math.round(100*Math.max(0,p.currentTime)/p.duration))+'%'};
+ try{p.pause();await audio.context.resume();await p.seek(Number.isFinite(p.minTime)?p.minTime:0);destination=audio.context.createMediaStreamDestination();audio.gain.connect(destination);stream=canvas.captureStream(30);for(const track of destination.stream.getAudioTracks())stream.addTrack(track);rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:8000000,audioBitsPerSecond:192000});rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+ const finished=new Promise((resolve,reject)=>{rec.onstop=resolve;rec.onerror=()=>reject(Error('MP4 recording failed'))});const end=()=>{if(rec.state==='recording')rec.stop()};p.addEventListener('ended',end,{once:true});p.addEventListener('timeupdate',progress);abort.signal.addEventListener('abort',end,{once:true});rec.start(1000);try{await p.play();await finished;if(!disposed){const url=URL.createObjectURL(new Blob(chunks,{type:'video/mp4'})),a=make('a');a.href=url;a.download='XX-replay-'+String(id).replace(/[^a-zA-Z0-9_-]/g,'_')+'.mp4';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)}}finally{p.removeEventListener('ended',end);p.removeEventListener('timeupdate',progress);abort.signal.removeEventListener('abort',end)}
+ }catch(e){if(!disposed)alert(e.message||'MP4 export failed')}finally{if(rec?.state==='recording')rec.stop();if(destination)try{audio.gain.disconnect(destination)}catch{}stream?.getTracks().forEach(t=>t.stop());download.textContent='↓';download.disabled=play.disabled=timeline.disabled=false}
+ }
+ function update(){if(!player)return;const total=Math.max(0,player.duration||0),time=Math.max(Number.isFinite(player.minTime)?player.minTime:0,Math.min(total,player.currentTime||0));timeline.min=String(Number.isFinite(player.minTime)?player.minTime:0);timeline.max=String(total||1);timeline.value=String(time);timeline.style.setProperty('--progress',total?100*time/total+'%':'0%');duration.textContent=format(time)+' / '+format(total);panel.classList.toggle('playing',!player.paused);play.setAttribute('aria-label',player.paused?'Play replay':'Pause replay')}
  timeline.oninput=()=>player?.seek(timeline.valueAsNumber).catch(console.warn)
  stage.onclick=()=>play.click()
  function pause(){player?.pause()}
@@ -41,7 +53,7 @@ window.xxMountPersonalReplay=function(host,id,publicHandle){
    player=mounted;if(!player.isReplay){player.dispose();player=null;throw Error('Recorded gameplay unavailable')}
    watchPlayers.add(player);for(const event of ['play','pause','ended','timeupdate','seeked'])player.addEventListener(event,update)
    player.addEventListener('play',()=>{window.xxStopSorterPreview?.();window.xxPauseMusicForPreview?.();stopSongPreview();for(const audio of $('Detail').querySelectorAll('audio,video'))audio.pause();for(const other of watchPlayers)if(other!==player)other.pause()})
-   status.remove();play.disabled=timeline.disabled=false;update()
+   if(Number.isFinite(player.minTime)&&player.minTime<0)await player.seek(player.minTime);status.remove();download.disabled=play.disabled=timeline.disabled=false;update()
   }catch(error){if(disposed||token!==generation)return;stage.replaceChildren();status.replaceChildren(make('span','',error.message||'Replay unavailable'),btn('Retry',load));status.style.pointerEvents='auto';console.warn('Personal replay',error)}
  }
  load();return dispose
