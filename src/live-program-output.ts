@@ -233,7 +233,7 @@ function gameplayReveal(ctx,age,accent){
 function sceneCut(ctx,s,accent){
  const now=Date.now()+liveClockOffset,age=performance.now()-cutStart,key=cutKey
  if(s.scene==='countdown'){
-  const seconds=Math.ceil((s.startsAt-now)/1000)
+  const seconds=Math.ceil(((state.countdownUntil??s.startsAt)-now)/1000)
   if(seconds<=3&&seconds>=0)playCue(key+seconds,seconds?'tick':'start')
  }
  if(!previousFrame)return
