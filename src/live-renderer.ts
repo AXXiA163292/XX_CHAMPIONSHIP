@@ -126,15 +126,15 @@ async function syncLiveReplay(key,timeline,source,musicVolume=0){
  entry.lastAnchor=timeline.anchorMs;entry.lastPosition=timeline.positionMs;entry.lastOffset=source.offsetMs;entry.lastPlaying=timeline.playing
  const now=performance.now()
  // Ignore a transient late frame. A director command still takes effect immediately.
- const recovering=active&&!discontinuity&&drift>.75
+ const recovering=active&&!discontinuity&&drift>.25
  if(!recovering)entry.driftSince=undefined
  else entry.driftSince??=now
- const sustained=recovering&&now-entry.driftSince>=1600&&now-(entry.lastSeek??-Infinity)>4000
+ const sustained=recovering&&now-entry.driftSince>=350&&now-(entry.lastSeek??-Infinity)>1200
  if(drift>.08&&(discontinuity||!active||position>=player.duration||sustained)){
   entry.lastSeek=now;entry.driftSince=undefined
   await player.seek(position)
  }
- if(active&&position<player.duration&&player.paused)await player.play()
- }catch(e){entry.error=e.message||'Replay playback failed';console.warn('Live replay synchronization',e)}finally{entry.busy=false}
+ if(active&&position<player.duration&&player.paused){if(player.audio?.context?.state==='suspended')player.audio.context.resume().catch(()=>{});await player.play()}
+ }catch(e){if(e.name!=='NotAllowedError'&&e.name!=='AbortError')entry.error=e.message||'Replay playback failed';console.warn('Live replay synchronization',e)}finally{entry.busy=false}
 }
 `
