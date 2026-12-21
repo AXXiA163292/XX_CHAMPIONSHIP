@@ -67,6 +67,7 @@ export function renderSitePage(args: {
     config: SiteConfig
     hasSocialCard: boolean
     hasIcon: boolean
+    embed?: {title:string;description:string;image:string;path:string}
 }): string {
     const base = args.base.replace(/\/+$/, '')
     const config = normalizeSiteConfig(args.config)
@@ -74,8 +75,10 @@ export function renderSitePage(args: {
     const bannerUrl = `${base}/sonolus/server/banner`
     const sonolusHost = base.replace(/^https?:\/\//, '')
     const sonolusUrl = `https://open.sonolus.com/${sonolusHost}/`
-    const embedTitle = "AXX!A's Server"
-    const embedDescription = 'XX!'
+    const embedTitle = args.embed?.title || "AXX!A's Server"
+    const embedDescription = args.embed?.description || 'XX!'
+    const embedImage = args.embed?.image || iconUrl
+    const embedUrl = base+(args.embed?.path||'/')
 
     const favicon = args.hasIcon
         ? `<link rel="icon" type="image/png" href="${escapeHtml(iconUrl)}">`
@@ -86,23 +89,24 @@ export function renderSitePage(args: {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>XX!</title>
+<title>${escapeHtml(args.embed?.title||'XX!')}</title>
+<script>if(/^\\/songs\\/(official|custom)\\/[^/]+$/.test(location.pathname)){history.replaceState(null,'','/#'+location.pathname.slice(1)+location.search)}</script>
 <meta name="application-name" content="XX!">
 <meta name="apple-mobile-web-app-title" content="XX!">
 <meta name="robots" content="index,follow">
 <meta name="theme-color" content="#a34e79"><script>try{var t=localStorage.getItem('xx_theme_user')||localStorage.getItem('xx_theme')||'system',c=localStorage.getItem('xx_color_user')||localStorage.getItem('xx_color')||'default',m=new Date().getMonth();document.documentElement.dataset.theme=t==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;document.documentElement.dataset.season=c==='seasonal'?(m<2||m===11?'WINTER':m<5?'SPRING':m<8?'SUMMER':'FALL'):c==='default'?'':c;}catch(e){}</script>
-<link rel="canonical" href="https://xx.axxia163292.workers.dev/">
+<link rel="canonical" href="${escapeHtml(embedUrl)}">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://xx.axxia163292.workers.dev/">
+<meta property="og:url" content="${escapeHtml(embedUrl)}">
 <meta property="og:title" content="${escapeHtml(embedTitle)}">
 <meta property="og:description" content="${escapeHtml(embedDescription)}">
-<meta property="og:image" content="${escapeHtml(iconUrl)}">
-<meta property="og:image:secure_url" content="${escapeHtml(iconUrl)}">
-<meta property="og:image:alt" content="XX! server icon">
+<meta property="og:image" content="${escapeHtml(embedImage)}">
+<meta property="og:image:secure_url" content="${escapeHtml(embedImage)}">
+<meta property="og:image:alt" content="${escapeHtml(embedTitle)}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${escapeHtml(embedTitle)}">
 <meta name="twitter:description" content="${escapeHtml(embedDescription)}">
-<meta name="twitter:image" content="${escapeHtml(iconUrl)}">
+<meta name="twitter:image" content="${escapeHtml(embedImage)}">
 ${favicon}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2956,6 +2960,7 @@ const SITE_IMAGE_KEYS = ['server/XX!.png']
 
 export type SiteRouteDeps = {
     base: string
+    readEmbed?: (path:string) => Promise<{title:string;description:string;image:string;path:string}|undefined>
     readConfig: () => Promise<SiteConfig>
     getImage: (keys: string[]) => Promise<R2ObjectBody | null>
 }
@@ -2978,10 +2983,11 @@ export async function handleSiteRoute(
         })
     }
 
-    if (path === '/' || /^\/profile\/[0-9]{1,24}$/.test(path)) {
-        const [config,image] = await Promise.all([
+    if (path === '/' || /^\/profile\/[0-9]{1,24}$/.test(path) || /^\/songs\/(official|custom)\/[\w.-]+$/.test(path)) {
+        const [config,image,embed] = await Promise.all([
             deps.readConfig(),
             deps.getImage(SITE_IMAGE_KEYS),
+            deps.readEmbed?.(path).catch(()=>undefined),
         ])
         return new Response(
             renderSitePage({
@@ -2989,6 +2995,7 @@ export async function handleSiteRoute(
                 config,
                 hasSocialCard:Boolean(image),
                 hasIcon:Boolean(image),
+                embed,
             }),
             {
                 headers:{
