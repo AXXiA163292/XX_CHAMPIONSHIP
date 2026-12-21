@@ -166,17 +166,24 @@ function sceneCut(ctx,s,accent){
  if(s.scene==='countdown'){
   const seconds=Math.ceil((s.startsAt-now)/1000)
   if(seconds<=3&&seconds>=0)playCue(key+seconds,seconds?'tick':'start')
- }else if(age<180&&previousFrame)playCue(key,s.scene)
+ }
  if(!previousFrame)return
- if(age>=780||calmMotion?.matches){previousFrame=null;return}
- const t=age/780,x=-144+1568*t*t*(3-2*t)
- ctx.save();ctx.beginPath();ctx.rect(x,0,1536,720);ctx.clip()
- ctx.drawImage(previousFrame,0,0)
- ctx.restore()
- const g=ctx.createLinearGradient(x-140,0,x+140,0)
- g.addColorStop(0,'#ffffff00');g.addColorStop(.45,'#fff')
- g.addColorStop(.55,'#fff');g.addColorStop(1,'#ffffff00')
- ctx.fillStyle=g;ctx.fillRect(x-140,0,280,720)
+ if(age>=650||calmMotion?.matches){previousFrame=null;return}
+ const t=Math.max(0,age/650),tile=40,front=-240+1760*t
+ ctx.save();ctx.beginPath()
+ for(let row=0;row<18;row++)for(let col=0;col<32;col++){
+  const jitter=((row*73+col*29)%11-5)*18,edge=col*tile+jitter
+  if(edge>front)ctx.rect(col*tile,row*tile,tile,tile)
+ }
+ ctx.clip();ctx.drawImage(previousFrame,0,0);ctx.restore()
+ ctx.fillStyle='#fff'
+ for(let row=0;row<18;row++)for(let col=0;col<32;col++){
+  const jitter=((row*73+col*29)%11-5)*18,edge=col*tile+jitter,d=front-edge
+  if(d>-95&&d<155){
+   const q=(d+95)/250,side=tile*Math.min(1,Math.sin(Math.PI*q)*1.6)
+   ctx.fillRect(col*tile+(tile-side)/2+q*18,row*tile+(tile-side)/2,side,side)
+  }
+ }
 }
 function championshipSky(ctx,base,accent){
  const tint=(hex,white)=>{const n=parseInt(hex.slice(1),16);return 'rgb('+[16,8,0].map(shift=>Math.round(((n>>shift)&255)*(1-white)+255*white)).join(',')+')'}
