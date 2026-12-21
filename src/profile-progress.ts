@@ -60,7 +60,7 @@ function showChartProgress(root,records,index,readOnly,initial='official'){
   difficulty.replaceChildren(...modes.map(d=>new Option(d,d)))
   if(modes.includes(previous||'MASTER'))difficulty.value=previous||'MASTER'
   const table=make('div','xx-records'),details=make('div','xx-record-detail')
-  for(const scope of ['All',...modes]){
+  for(const scope of ['All','APPEND','MASTER','EXPERT']){
    if(!bests.has(scope+'fc')&&!bests.has(scope+'ap'))continue
    table.append(make('strong','',scope))
    for(const type of ['fc','ap']){
@@ -81,9 +81,11 @@ function showChartProgress(root,records,index,readOnly,initial='official'){
    }
   }
   if(table.childElementCount)content.append(make('h4','','Best constants'),table,details)
-  const bar=make('div','xx-progress-line'),levels=make('div')
-  bar.append(make('h4','','Completion'),difficulty)
-  content.append(bar,levels)
+  const bar=make('div','xx-progress-line'),levels=make('div'),picker=make('div','xx-progress-difficulties')
+  picker.setAttribute('role','group');picker.setAttribute('aria-label','Completion difficulty')
+  for(const mode of modes){const button=make('button','',mode);button.type='button';button.dataset.diff=mode;button.setAttribute('aria-pressed',String(difficulty.value===mode));button.onclick=()=>{difficulty.value=mode;for(const b of picker.children)b.setAttribute('aria-pressed',String(b===button));draw()};picker.append(button)}
+  bar.append(make('h4','','Completion'))
+  content.append(bar,picker,levels)
   function draw(){
    const selected=groups.filter(g=>g.diff===difficulty.value)
    levels.replaceChildren()
@@ -130,6 +132,7 @@ export const progressStyle=`
 .xx-progress h3,.xx-progress h4{margin:9px 0}
 .xx-progress .xx-progress-line{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .xx-progress select{width:auto;max-width:60%;padding:7px 10px;font-size:12px}
+.xx-progress-difficulties{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 10px}.xx-progress-difficulties button{flex:1;padding:7px 4px;border:2px solid transparent;border-radius:7px;font:800 11px var(--display);color:#322340;opacity:.65}.xx-progress-difficulties button[aria-pressed=true]{opacity:1;border-color:currentColor}.xx-progress-difficulties [data-diff=APPEND]{background:#d5a7bb}.xx-progress-difficulties [data-diff=MASTER]{background:#b6a7d5}.xx-progress-difficulties [data-diff=EXPERT]{background:#e99999}.xx-progress-difficulties [data-diff=HARD]{background:#facd9d}.xx-progress-difficulties [data-diff=NORMAL]{background:#b8d9a7}.xx-progress-difficulties [data-diff=EASY]{background:#a5c4f5}
 .xx-records{display:grid;grid-template-columns:1fr 1.2fr 1.2fr;gap:5px;align-items:center;font-size:12px}
 .xx-records button{padding:7px 2px;min-height:36px;border:0;border-radius:8px;font:800 12px var(--display);color:#322340;background:#f7badb}
 .xx-records button[data-grade=ap]{background:linear-gradient(115deg,#aedfff,#cfc3ff,#ffe7a7)}
