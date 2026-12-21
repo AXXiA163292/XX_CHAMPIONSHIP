@@ -25,7 +25,8 @@ assert.equal(state.session.scene,'song-pick');assert.equal(broadcastMusic(state)
 await assert.rejects(change(host,{type:'studio',action:{type:'scene',scene:'new-music'}},start+4999),/Wait/)
 state=await change(host,{type:'studio',action:{type:'scene',scene:'new-music'}},start+5000)
 await assert.rejects(change('1',{type:'capture',id:'phone',kind:'screen'},start+5001),/Unknown command/); const {persistRoundReplay}=await import('../src/live-state.ts'); for(const handle of session.handles)state=await persistRoundReplay(storage,host,state.revision,{handle,score:{pp:100}})
-state=await change(host,{type:'studio',action:{type:'scene',scene:'gameplay'}},start+6000)
+await assert.rejects(change(host,{type:'studio',action:{type:'scene',scene:'gameplay'}},start+6000),/Round status/)
+state=await change(host,{type:'studio',action:{type:'scene',scene:'gameplay'}},start+40000)
 const row={id:'match',handle:'1',group:'ultimate',mode:'pp',kind:'tournament',chartId:'F1',levelUrl:pick.url,endedAtUTC:new Date(start+120000).toISOString(),points:700}
 edition.rounds=[row,{...row,group:'X'}]
 assert.deepEqual(officialRoundPlays(edition,session,pick),[row])
