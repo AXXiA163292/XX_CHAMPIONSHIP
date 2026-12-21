@@ -550,7 +550,7 @@ function renderProgramFrame(){
   return;
  }else if(['results','round-wait','standings'].includes(s.scene)){
   const isResults=s.scene!=='standings',scores=state.results||[]
-  const missing=s.sources.filter(src=>src.kind==='replay'&&!scores.some(r=>r.handle===src.handle)&&!s.replayExcluded?.includes(src.handle)).map(src=>({handle:src.handle,unavailable:true}))
+  const missing=(s.sources||[]).filter(src=>src.kind==='replay'&&!scores.some(r=>r.handle===src.handle)&&!s.replayExcluded?.includes(src.handle)).map(src=>({handle:src.handle,unavailable:true}))
   const results=isResults?scores.concat(missing):state.standings||[],pageSize=isResults?6:12,elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())),page=Math.floor(elapsed/8000)%Math.max(1,Math.ceil(results.length/pageSize)),shown=results.slice(page*pageSize,(page+1)*pageSize);
   ptext(ctx,isResults?'Round results':'Standings',w/2,90,36,'#fff','center',1100,800);
   const columns=isResults?Math.max(1,shown.length):shown.length>6?2:1,rows=Math.max(1,Math.ceil(shown.length/columns)),rh=isResults?522:Math.min(78,500/rows),rw=Math.min(isResults?272:w,(w-64)/columns)
