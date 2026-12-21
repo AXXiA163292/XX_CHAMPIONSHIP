@@ -498,7 +498,7 @@ function tintJudgement(select){
   option.style.color=pair?.[1]||'CanvasText'
  }
 }
-function judgementDisplay(value,individual=false){const raw=String(value||'').trim(),base=raw.replace(/\s*\*+$/,'');return base+(base?(raw.endsWith('**')?(individual?'***':'**'):(individual||raw.endsWith('*')?'*':'')):'')}
+function judgementDisplay(value,individual=false){const raw=String(value||'').trim(),base=raw.replace(/\\s*\\*+$/,'');return base+(base?(raw.endsWith('**')?(individual?'***':'**'):(individual||raw.endsWith('*')?'*':'')):'')}
  function judgementFootnotes(parent){const note=make('div');note.style.cssText='font-size:11px;color:gray;margin-top:8px;line-height:1.5';note.append(make('div','','*Chart with strong individual differences'),make('div','','**Judgement from XX! server, not pjsekai.com'));parent.append(note)}
  function judgementOptions(){return judgementLabels.map(label=>[judgementKey(label),label])}
 function judgementResultRank(value){const key=judgementKey(value);if(key==='unclear')return 0;const i=judgementLabels.findIndex(label=>judgementKey(label)===key);return i<0?judgementLabels.length:i+1}
