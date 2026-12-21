@@ -1867,6 +1867,17 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             return new Response(readable,{headers:{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store'}})
         }
         const profile=path.match(/^\/api\/profile\/([0-9]{1,24})(\/(?:scores|avatar|live-card|result-art))?$/)
+        if(path==='/api/profiles'&&req.method==='GET'){
+            const {users}=await readUserDirectory(env)
+            const profiles=[]
+            for(let i=0;i<users.length;i+=16){
+                profiles.push(...await Promise.all(users.slice(i,i+16).map(async u=>{
+                    const account=await readPersonalAccount(env,u.handle).catch(()=>null)
+                    return {handle:u.handle,displayName:account?.displayName||u.displayName||u.handle,avatar:account?.customAvatar?'/api/profile/'+u.handle+'/avatar':account?.discordAvatar||null}
+                })))
+            }
+            return json({users:profiles})
+        }
         if(profile&&req.method==='GET')return publicProfile(env,url,profile[1],Boolean(profile[2]))
         const personalAccount=await personalAccountRoute(req,env,path,url)
         if(personalAccount)return personalAccount
