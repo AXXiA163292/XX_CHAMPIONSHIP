@@ -216,8 +216,14 @@ function sceneCut(ctx,s,accent){
   if(seconds<=3&&seconds>=0)playCue(key+seconds,seconds?'tick':'start')
  }
  if(!previousFrame)return
- if(age>=1000||calmMotion?.matches){previousFrame=null;return}
- return gameplayReveal(ctx,age,accent)
+ if(age>=(gameplaySquareCut?1000:650)||calmMotion?.matches){previousFrame=null;return}
+ if(gameplaySquareCut)return gameplayReveal(ctx,age,accent)
+ const t=age/650,tile=40,front=-240+1760*t
+ ctx.save();ctx.beginPath()
+ for(let row=0;row<18;row++)for(let col=0;col<32;col++){const edge=col*tile+((row*73+col*29)%11-5)*18;if(edge>front)ctx.rect(col*tile,row*tile,tile,tile)}
+ ctx.clip();ctx.drawImage(previousFrame,0,0);ctx.restore()
+ ctx.fillStyle='#fff'
+ for(let row=0;row<18;row++)for(let col=0;col<32;col++){const d=front-col*tile-((row*73+col*29)%11-5)*18;if(d>-95&&d<155){const q=(d+95)/250,side=tile*Math.min(1,Math.sin(Math.PI*q)*1.6);ctx.fillRect(col*tile+tile/2-side/2+q*18,row*tile+tile/2-side/2,side,side)}}
 }
 
 function championshipSky(ctx,base,accent){
@@ -243,13 +249,13 @@ function liveHeader(ctx,s,base,accent){
 }
 function drawLineup(ctx,s,base,accent){
  const handles=s.handles.filter(h=>!s.replayExcluded?.includes(h))
- const page=Math.floor(Math.max(0,Date.now()+liveClockOffset-state.sceneStartedAt-15000)/5000)%Math.max(1,Math.ceil(handles.length/6))
- const players=handles.slice(page*6,page*6+6)
+ const page=Math.floor(Math.max(0,Date.now()+liveClockOffset-state.sceneStartedAt-15000)/5000)%Math.max(1,Math.ceil(handles.length/9))
+ const players=handles.slice(page*9,page*9+9)
  ptext(ctx,stageTitle(s),640,145,52,base,'center',1000,900)
  const cols=Math.min(3,players.length)
  players.forEach((h,i)=>{
   const n=Math.min(cols,players.length-Math.floor(i/cols)*cols)
-  const x=640+(i%cols-(n-1)/2)*385,y=(players.length>3?300:395)+Math.floor(i/cols)*175
+  const x=640+(i%cols-(n-1)/2)*385,y=(players.length>6?235:players.length>3?300:395)+Math.floor(i/cols)*160
   surface(ctx,x-180,y-65,360,130,base,22,accent)
   playerBadge(ctx,h,x-160,y-42,84,accent)
   ptext(ctx,playerName(h),x-60,y,26,'#fff','left',225,900)
@@ -583,19 +589,21 @@ let soundEnabled=true,localIntro=null,localIntroKey='',introBlocked=false;
 function stopIntro(entry){if(!entry)return;entry.audio.onloadedmetadata=null;entry.audio.pause();entry.audio.removeAttribute('src');entry.audio.load()}
 function releaseLocalIntro(){stopIntro(localIntro);localIntro=null;localIntroKey='';introBlocked=false}
 function previewComplete(){
- return state.session.scene!=='new-music'||introPosition()>=35
+ return state.session.scene!=='new-music'||introPosition()>=Math.max(35,15+5*Math.ceil(state.session.handles.length/9))
 }
 function previewFade(audio){return audio.duration>35?Math.max(0,Math.min(1,(35-introPosition())/2)):1}
 function introPosition(){return Math.max(0,(Date.now()+liveClockOffset-(state?.sceneStartedAt??Date.now()))/1000)}
 // Play each announcement once. Polling, volume updates and metadata events must not
 // restart the clip or repeatedly seek while the audio is buffering.
 function playIntroOnce(entry,onBlocked){
- if(entry.attempted||entry.finished)return;
- const audio=entry.audio;entry.attempted=true;
- const align=()=>{audio.onloadedmetadata=null;if(entry.finished)return;const target=introPosition();if(Number.isFinite(audio.duration)&&target>=audio.duration){entry.finished=true;audio.pause();return}if(target>0.15)try{audio.currentTime=target}catch{}};
- if(audio.readyState>=1)align();else audio.onloadedmetadata=align;
- if(entry.finished)return;
- audio.play().catch(()=>{if(!entry.finished)onBlocked?.()});
+ if(entry.finished)return
+ const audio=entry.audio,target=introPosition()
+ if(audio.readyState<1)return
+ if(Number.isFinite(audio.duration)&&target>=audio.duration){entry.finished=true;audio.pause();return}
+ const delta=target-audio.currentTime
+ if(!audio.seeking&&Math.abs(delta)>(audio.paused ? .08 : .35)){try{audio.currentTime=target}catch{}}
+ audio.playbackRate=Math.abs(delta)>.05&&Math.abs(delta)<=.35?1+Math.max(-.03,Math.min(.03,delta/3)):1
+ if(audio.paused&&!entry.starting){entry.starting=true;audio.play().catch(()=>onBlocked?.()).finally(()=>{entry.starting=false})}
 }
 function updateLocalIntro(){
  if(!studio&&typeof viewerStarted!=='undefined'&&!viewerStarted)return;
