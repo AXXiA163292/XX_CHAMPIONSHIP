@@ -323,17 +323,17 @@ html[data-theme="dark"] .sb-data-heading{color:var(--dl)}
 #sbGameLayout.game.game-grid .sb-card[aria-pressed=true]{outline:3px solid white;outline-offset:3px;color:#91fff2}
 #sbGameLayout.game.game-grid .sb-game-art,#sbGameLayout.game.game-grid .sb-game-art .sb-jacket{display:block;width:100%;height:100%;border-radius:4px}
 #sbGameLayout.game.game-grid .sb-card{container-type:inline-size}
-#sbGameLayout.game.game-grid .sb-game-level{position:absolute;z-index:2;inset:0 auto auto 0;border-radius:2px 2px 7px 2px;width:26%;height:26%;font-size:15cqw;padding:0}
+#sbGameLayout.game.game-grid .sb-game-level{position:absolute;z-index:2;inset:0 auto auto 0;border-radius:4px 0 8px 0;width:max-content;height:auto;min-width:0;min-height:0;max-width:100%;box-sizing:border-box;font-size:14cqw;padding:2cqw 6cqw;line-height:1.1;white-space:nowrap}
 #sbGameLayout.game.game-grid .sb-copy{display:contents}
 #sbGameLayout.game.game-grid .sb-copy>:not(.sb-gallery-progress){display:none}
 #sbGameLayout.game.game-grid .sb-gallery-progress{position:absolute;inset:auto 1% 1%;width:98%;gap:0;display:flex}
 #sbGameLayout.game.game-grid .sb-gallery-mark{width:12.5%!important;height:auto!important;flex:0 0 12.5%;aspect-ratio:1;--mark:#444461}
-#sbGameLayout.game.game-grid .sb-gallery-mark:before{border:1px solid white;box-sizing:border-box}
+#sbGameLayout.game.game-grid .sb-gallery-mark:before{border:1.5px solid white;box-sizing:border-box}#sbGameLayout.game.game-grid .sb-gallery-mark[data-d=ap]:after{width:80%;height:80%}
 #sbGameLayout.game.game-grid .sb-gallery-mark[data-grade=ap]{--mark:linear-gradient(135deg,#fc8bea,#80fbff)}
 #sbGameLayout.game.game-grid .sb-gallery-mark[data-grade=fc]{--mark:#ff8ad7}
 #sbGameLayout.game.game-grid .sb-gallery-mark:is([data-grade=pass],[data-grade=clear]){--mark:#ffd941}
 #sbGameLayout.game.game-grid .sb-gallery-mark[data-grade=fail]{--mark:#192d60}
-#sbGameLayout.game.game-grid .sb-game-bars{inset:24% 18%}
+#sbGameLayout.game.game-grid .sb-card[aria-pressed=true].game-playing .sb-game-bars{display:none}#sbGameLayout.game.game-grid .sb-card[aria-pressed=true].game-playing .sb-game-art .sb-jacket{opacity:1}
 #sbGameSelection{position:relative;box-sizing:border-box;width:100%;max-width:440px;justify-self:center;justify-content:safe center;gap:8px;padding:24px 14px 12px;border:6px solid #302e56;border-radius:34px;background:linear-gradient(150deg,#8889aa91,#343355ee 70%);box-shadow:inset 0 0 0 2px #ffffff38,0 0 0 2px #9998ce77,0 4px 12px #08082266}
 #sbGameSelection:before{content:"";position:absolute;top:0;left:34%;width:32%;height:12px;background:#302e56;border-radius:0 0 14px 14px}
 #sbGameSelection .sb-game-info{gap:7px}
@@ -592,7 +592,7 @@ function cards(start){
 function tabs(){
  $('ClearStatus').parentNode.classList.toggle('hidden',!gallery)
  if(!gallery)$('ClearStatus').value=''
- if(gallery&&!diff)diff='ap';if(game&&!diff)diff='ms';$('GameLayout').classList.toggle('game-grid',gameGrid);drawGameUnits();const modeButton=$('ViewMode'),modeName=gameGrid?'Game gallery':game?'Game':gallery?'Gallery':'List',nextMode=gameGrid?'List':game?'Game gallery':gallery?'Game':'Gallery';modeButton.title=modeName+' view · Switch to '+nextMode;modeButton.setAttribute('aria-label',modeButton.title);modeButton.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(game&&!gameGrid?'<rect x="3" y="5" width="18" height="14" rx="4"/><path d="M7 12h6M10 9v6M16 10h.01M18 14h.01"/>':gallery||gameGrid?'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>':'<path d="M8 5h13M8 12h13M8 19h13M3 5h.01M3 12h.01M3 19h.01"/>')+'</svg>';$('GameLayout').classList.toggle('game',game);syncGamePhone();$('Diff').style.display='';$('ViewMode').parentNode.parentNode.style.justifyContent='';
+ if(gallery&&!diff)diff='ap';if(game&&!diff)diff='ms';$('GameLayout').classList.toggle('game-grid',gameGrid);drawGameUnits();const modeButton=$('ViewMode'),modeName=gameGrid?'Game gallery':game?'Game':gallery?'Gallery':'List',nextMode=gameGrid?'List':game?'Game gallery':gallery?'Game':'Gallery';modeButton.title=modeName+' view · Switch to '+nextMode;modeButton.setAttribute('aria-label',modeButton.title);modeButton.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(nextMode==='Game'?'<rect x="3" y="5" width="18" height="14" rx="4"/><path d="M7 12h6M10 9v6M16 10h.01M18 14h.01"/>':nextMode==='Gallery'||nextMode==='Game gallery'?'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>':'<path d="M8 5h13M8 12h13M8 19h13M3 5h.01M3 12h.01M3 19h.01"/>')+'</svg>';$('GameLayout').classList.toggle('game',game);syncGamePhone();$('Diff').style.display='';$('ViewMode').parentNode.parentNode.style.justifyContent='';
  $('Diff').replaceChildren(...['',...modes].map(d=>{
   const b=btn(names[d]||'ALL',()=>{if(diff!==d)selectionSound('difficulty');diff=d;tabs();filter()})
   b.setAttribute('aria-pressed',String(diff===d));b.disabled=gallery&&!d;return d?chip(b,d):b
