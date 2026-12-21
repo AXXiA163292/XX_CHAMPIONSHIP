@@ -64,7 +64,7 @@ window.addEventListener('xx-page',e=>{unreadPages.delete(e.detail);paintUnread()
 window.xxTrackNews=posts=>{const key='xx.news.snapshot',ids=posts.map(p=>String(p.id||p.title+'|'+p.time)),old=JSON.parse(localStorage.getItem(key)||'null');if(old&&ids.some(id=>!old.includes(id)))markUnread('news');localStorage.setItem(key,JSON.stringify(ids))};
 paintUnread();
 function releaseDate(song,region){
- const dates=(region?[region]:['jp','en','kr','cn','tc']).map(r=>Number(song['stamp_'+r])).filter(n=>n>0)
+ const dates=['jp','en','kr','cn','tc'].map(r=>Number(song['stamp_'+r])).filter(n=>Number.isFinite(n)&&n>0);if(region&&!Number(song['stamp_'+region]))return 0
  return dates.length?Math.min(...dates):0
 }
 async function rankedReleases(songs){
@@ -83,11 +83,11 @@ function renderUpdates(){
  const list=$('updateList')
  list.replaceChildren()
 
- for(const entry of latestReleases.filter(r=>r.at>=Date.now()-30*86400000&&(r.type!=='ranked'||prefs.ranked)).slice(0,12)){
+ for(const entry of latestReleases.filter(r=>r.at>=Date.now()-30*86400000&&r.at<=Date.now()&&(r.type!=='ranked'||prefs.ranked)).slice(0,12)){
   const {song,kind,d,at,label}=entry,link=make('a','xx-release'),img=make('img'),copy=make('span')
   link.href='#songs/'+kind+'/'+encodeURIComponent(song.id)+(d?'?difficulty='+d:'')
   img.loading='lazy';img.alt='';window.xxSongCover.set(img,song,kind,UNKNOWN_JACKET)
-  copy.append(make('strong','',song.displayTitle),make('small','',new Date(at).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})))
+  copy.append(make('strong','',song.displayTitle),make('small','',entry.type==='ranked'?'Added to ranked match pool':new Date(at).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})))
   link.append(img,copy);list.append(link)
  }
  $('updatesPanel').hidden=!list.childElementCount
