@@ -94,6 +94,32 @@ async function archiveDelete(item){const db=await archiveDB();try{await new Prom
 function recordingControls(parent){for(const item of recordingDownloads){const a=node('a','Download '+item.name);a.href=item.url;a.download=item.name;if(window.XXNativeArchive?.begin)a.onclick=e=>{e.preventDefault();if(pendingArchive)return;pendingArchive=item;window.XXNativeArchive.begin(item.name,item.blob.type)};const row=node('div','');const remove=node('button','Delete local recording');remove.onclick=()=>{if(confirm('Delete this local recording?'))archiveDelete(item).catch(e=>status.textContent=e.message)};row.append(a,remove);parent.append(row)}}
 
 let artworkGalleryKey='',artworkGalleryPanel=null
+let artworkExportBusy=false
+async function exportArtworkVideo(key,entry,caption){
+ if(artworkExportBusy)return
+ artworkExportBusy=true
+ let audio,stream,frame,rec,context
+ const label=entry.label+'\n'+entry.chart.title
+ try{
+  if(!window.MediaRecorder||!MediaRecorder.isTypeSupported('video/mp4'))throw Error('MP4 recording unsupported on this device')
+  context=new AudioContext();await context.resume()
+  caption.textContent='Preparing MP4…'
+  const jacket=new Image();jacket.src='/api/live/state?id='+encodeURIComponent(key)+'&artworkJacket='+encodeURIComponent(entry.index)
+  const response=await fetch('/api/live/state?id='+encodeURIComponent(key)+'&artworkPreview='+encodeURIComponent(entry.index))
+  if(!response.ok)throw Error('Song preview unavailable')
+  const [buffer]=await Promise.all([response.arrayBuffer().then(b=>context.decodeAudioData(b)),jacket.decode(),document.fonts.ready])
+  const canvas=document.createElement('canvas');canvas.width=1920;canvas.height=1080
+  const ctx=canvas.getContext('2d');ctx.scale(1.5,1.5)
+  const dest=context.createMediaStreamDestination();audio=context.createBufferSource();audio.buffer=buffer;audio.connect(dest)
+  stream=canvas.captureStream(30);for(const track of dest.stream.getAudioTracks())stream.addTrack(track)
+  const chunks=[];rec=new MediaRecorder(stream,{mimeType:'video/mp4',videoBitsPerSecond:8000000,audioBitsPerSecond:192000})
+  const done=new Promise((resolve,reject)=>{rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};rec.onerror=()=>reject(Error('MP4 export failed'));rec.onstop=()=>resolve(new Blob(chunks,{type:'video/mp4'}))})
+  const draw=elapsed=>{jacketBackdrop(ctx,jacket,1280,720,'#252440');musicReveal(ctx,elapsed,entry.chart,jacket,false)}
+  draw(0);rec.start(1000);const start=context.currentTime;audio.onended=()=>{if(rec.state!=='inactive')rec.stop()};audio.start()
+  const tick=()=>{if(rec.state==='inactive')return;const elapsed=(context.currentTime-start)*1000;draw(elapsed);caption.textContent='Exporting '+Math.min(100,Math.floor(elapsed/(buffer.duration*10)))+'%';frame=requestAnimationFrame(tick)};tick()
+  const blob=await done,url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=(entry.label+' '+entry.chart.title).replace(/[\\/:*?"<>|]/g,'_')+'.mp4';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);caption.textContent='MP4 ready'
+ }catch(e){caption.textContent=e.message||'MP4 export failed'}finally{cancelAnimationFrame(frame);if(rec&&rec.state!=='inactive')rec.stop();try{audio?.stop()}catch{}stream?.getTracks().forEach(t=>t.stop());context?.close().catch(()=>{});artworkExportBusy=false;setTimeout(()=>caption.textContent=label,4000)}
+}
 function mountArtworkGallery(section){
  const key=id.value
  if(artworkGalleryKey===key&&artworkGalleryPanel){section.append(artworkGalleryPanel);return}
@@ -111,7 +137,8 @@ function mountArtworkGallery(section){
    const caption=node('p',entry.label+'\n'+entry.chart.title);caption.style.cssText='font-size:11px;white-space:pre-line;overflow-wrap:anywhere;margin:4px 0';tile.append(image,caption);panel.append(tile)
    const ready=(async()=>{const jacket=new Image();jacket.crossOrigin='anonymous';jacket.src='/api/live/state?id='+encodeURIComponent(key)+'&artworkJacket='+encodeURIComponent(entry.index);await Promise.all([jacket.decode(),document.fonts.ready]);const ctx=image.getContext('2d');ctx.scale(1.5,1.5);jacketBackdrop(ctx,jacket,1280,720,'#252440');musicReveal(ctx,2000,entry.chart,jacket,true)})()
    ready.catch(()=>{caption.textContent=entry.label+' · Artwork unavailable'})
-   image.onclick=async()=>{try{const png=ready.then(()=>new Promise((resolve,reject)=>image.toBlob(blob=>blob?resolve(blob):reject(Error('PNG failed')),'image/png')));await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);caption.textContent='Image copied';setTimeout(()=>caption.textContent=entry.label+' · '+entry.chart.title,1800)}catch{caption.textContent='Unable to copy image'}}
+   let holdTimer,held=false,px=0,py=0;const cancelHold=()=>clearTimeout(holdTimer);image.addEventListener('pointerdown',e=>{if(e.button!==0)return;held=false;px=e.clientX;py=e.clientY;holdTimer=setTimeout(()=>{held=true;void exportArtworkVideo(key,entry,caption)},550)});image.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-px,e.clientY-py)>10)cancelHold()});for(const event of ['pointerup','pointercancel','pointerleave'])image.addEventListener(event,cancelHold);image.addEventListener('contextmenu',e=>e.preventDefault());
+   image.onclick=async()=>{if(held){held=false;return}try{const png=ready.then(()=>new Promise((resolve,reject)=>image.toBlob(blob=>blob?resolve(blob):reject(Error('PNG failed')),'image/png')));await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);caption.textContent='Image copied';setTimeout(()=>caption.textContent=entry.label+' · '+entry.chart.title,1800)}catch{caption.textContent='Unable to copy image'}}
    image.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();image.click()}}
   }
  }).catch(()=>{panel.replaceChildren(node('p','Artwork unavailable. Reopen the broadcast to retry.'));artworkGalleryKey=''})
