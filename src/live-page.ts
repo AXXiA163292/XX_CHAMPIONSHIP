@@ -376,7 +376,7 @@ let advancing=false,nextAdvanceAt=0;if(studio)setInterval(async()=>{
   else if(s.scene==='delay-wait'&&!state.announcementComplete&&announceReady)action=s.stage==='ultimate'?{type:'ultimate-pick'}:{type:'studio',action:{type:'scene',scene:'new-music'}};
   else if(s.scene==='song-pick'&&elapsed>=5000)action={type:'studio',action:{type:'scene',scene:'new-music'}};
   else if(s.scene==='new-music'&&previewComplete()&&!(state.durationKnown&&(ready||showDue)&&(!state.replayStartAt||now>=state.replayStartAt)))action={type:'studio',action:{type:'scene',scene:'delay-wait'}};
-  else if((s.scene==='standings'&&elapsed>=15000||s.scene==='intermission')&&state.roundComplete&&!state.phaseComplete){
+  else if((s.scene==='standings'&&elapsed>=Math.max(15000,4000+5000*Math.ceil((state.standings||[]).length/12))||s.scene==='intermission')&&state.roundComplete&&!state.phaseComplete){
    if(Number(s.round.slice(1))<state.roundCount)action={type:'next-round'};
    else action={type:'studio',action:{type:'scene',scene:'phase-results'}};
   }else if((s.scene==='phase-results'&&elapsed>=Math.max(8000,(state.phaseResults||[]).reduce((sum,g)=>sum+Math.max(1,Math.ceil(g.players.length/8))*8000,0))||s.scene==='intermission')&&state.phaseComplete){

@@ -432,6 +432,39 @@ function drawGameplay(ctx,s,base,accent){
   ctx.restore()
  }
 }
+
+function standingsRoll(elapsed,slot){
+ if(elapsed<500)return ''
+ if(elapsed>=2600)return null
+ // Broadcast time keeps every screen on the same drum tick.
+ const tick=Math.floor((elapsed-500)/65)
+ return String(1000+((tick*3571+slot*2137+tick*slot*97)%9000))
+}
+function standingsIntro(ctx,players,handles,elapsed,accent){
+ const order=new Map(handles.map((h,i)=>[h,i]))
+ const lineup=players.slice().sort((a,b)=>(order.get(a.handle)??Infinity)-(order.get(b.handle)??Infinity)||String(a.handle).localeCompare(String(b.handle)))
+ const cols=lineup.length<=4?lineup.length:Math.ceil(Math.sqrt(lineup.length*1.6)),rows=Math.ceil(lineup.length/cols)
+ const width=Math.min(480,1216/cols),height=516/rows
+ const pulse=Math.max(0,1-Math.abs(elapsed-2600)/210)
+ for(const [i,r] of lineup.entries()){
+  const col=i%cols,count=Math.min(cols,lineup.length-i+col)
+  const w=width-8,h=height-8,x=640+(col-count/2)*width+4,y=124+Math.floor(i/cols)*height
+  const nameH=Math.min(52,h*.25),scoreH=Math.min(118,h*.4),top=y+h-scoreH-nameH
+  const size=Math.min(w*.75,top-y-4),roll=standingsRoll(elapsed,i)
+  ctx.save();roundRect(ctx,x,y,w,h,Math.min(18,h*.1));ctx.clip()
+  surface(ctx,x,y,w,h,'#302d46',0)
+  const art=lineup.length<=9&&livePortrait(r.handle,true)
+  if(art)fitImage(ctx,art,x,y,w,top-y,true)
+  else playerBadge(ctx,r.handle,x+(w-size)/2,y+2,size,accent)
+  surface(ctx,x,top,w,nameH,'#232235',0)
+  ptext(ctx,playerName(r.handle),x+w/2,top+nameH/2,nameH*.59,'#fff','center',w-14,800)
+  surface(ctx,x,y+h-scoreH,w,scoreH,'#f5f4ff',0)
+  const label=roll===null?String(Math.round(r.pp)):roll
+  ptext(ctx,label,x+w/2,y+h-scoreH/2,Math.min(w*.3,scoreH*.64)*(1+pulse*.26),'#454265','center',w-12,900)
+  ctx.globalAlpha=pulse*.85;ctx.fillStyle='#fff';ctx.fillRect(x,y+h-scoreH,w,scoreH)
+  ctx.restore()
+ }
+}
 function renderProgramFrame(){
  if(!programCtx||!state)return;const ctx=programCtx,w=1280,h=720,s=state.session,scale=programCanvas.width/w;ctx.setTransform(scale,0,0,scale,0,0);
  updateJacket()
@@ -478,11 +511,14 @@ function renderProgramFrame(){
  }else if(['results','round-wait','standings'].includes(s.scene)){
   const isResults=s.scene!=='standings',scores=state.results||[]
   const missing=(s.sources||[]).filter(src=>src.kind==='replay'&&!scores.some(r=>r.handle===src.handle)&&!s.replayExcluded?.includes(src.handle)).map(src=>({handle:src.handle,unavailable:true}))
-  const results=isResults?scores.concat(missing):state.standings||[],pageSize=isResults?6:12,elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())),page=Math.floor(elapsed/8000)%Math.max(1,Math.ceil(results.length/pageSize)),shown=results.slice(page*pageSize,(page+1)*pageSize);
+  const results=isResults?scores.concat(missing):state.standings||[],pageSize=isResults?6:12,elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())),boardAge=Math.max(0,elapsed-4000),page=isResults?Math.floor(elapsed/8000)%Math.max(1,Math.ceil(results.length/pageSize)):Math.floor(boardAge/5000)%Math.max(1,Math.ceil(results.length/pageSize)),shown=results.slice(page*pageSize,(page+1)*pageSize);
   ptext(ctx,isResults?'Round results':'Standings',w/2,90,36,'#fff','center',1100,800);
+  if(!isResults&&results.length&&elapsed<4000&&!calmMotion?.matches){
+   standingsIntro(ctx,results,s.handles,elapsed,accent)
+  }else{
   const columns=isResults?Math.max(1,shown.length):shown.length>6?2:1,rows=Math.max(1,Math.ceil(shown.length/columns)),rh=isResults?522:Math.min(78,500/rows),rw=Math.min(isResults?272:w,(w-64)/columns)
   for(let i=0;i<shown.length;i++){const r=shown[i],x=(w-rw*columns)/2+(i%columns)*rw,y=125+Math.floor(i/columns)*rh;
-   const reveal=calmMotion?.matches?1:1-Math.pow(1-Math.max(0,Math.min(1,((results.length>pageSize?elapsed%8000:elapsed)-i*75)/520)),3)
+   const reveal=calmMotion?.matches?1:1-Math.pow(1-Math.max(0,Math.min(1,((isResults?(results.length>pageSize?elapsed%8000:elapsed):(results.length>pageSize?boardAge%5000:boardAge))-i*75)/520)),3)
    ctx.save();ctx.globalAlpha=reveal;ctx.translate(0,26*(1-reveal))
    if(isResults)resultPanel(ctx,r,x+5,y+5,rw-10,rh-10,page*pageSize+i+1,accent,base,reveal,results)
    else{
@@ -495,6 +531,7 @@ function renderProgramFrame(){
    ctx.restore()
   }
   if(!shown.length)ptext(ctx,isResults?'No scores available for this round':'No standings available',w/2,h/2,35,'#fff','center');
+  }
  }else if(s.scene==='phase-results'){
   const all=state.phaseResults?.length?state.phaseResults:[{label:stageTitle(s),players:state.standings||[]}],pages=all.flatMap(g=>Array.from({length:Math.max(1,Math.ceil(g.players.length/8))},(_,i)=>({label:g.label,players:g.players.slice(i*8,(i+1)*8),offset:i*8}))),page=pages[Math.floor((Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now()))/8000)%pages.length]||pages[0];
   ptext(ctx,s.stage==='group'?'GROUP PHASE RESULTS':'FINALS RESULTS',w/2,104,40,'#fff','center');ptext(ctx,page.label,w/2,164,28,'#fff','center');for(const [i,r] of page.players.entries()){const y=205+i*52;surface(ctx,180,y,920,46,i%2?'#263040':'#202938',12,'#ffffff18');ptext(ctx,page.offset+i+1,210,y+23,23,accent);playerBadge(ctx,r.handle,252,y+4,38,accent);ptext(ctx,r.displayName||playerName(r.handle),304,y+23,25,'#fff','left',575);livePP(ctx,r,all.find(g=>g.label===page.label)?.players||page.players,1065,y+23,25,'right',200,1,false)}
@@ -733,7 +770,7 @@ let autoRecordingKey='',autoRecordingStarting=false;if(studio)setInterval(async(
 // Stills only need a heartbeat, but scene and transition changes draw immediately.
 function framePeriod(scene,elapsed,transition,fps){
  if(scene==='gameplay')return 1000/fps
- if(transition||scene==='song-pick'||scene==='results'&&elapsed%8000<1100||scene==='standings'&&elapsed%8000<1500)return 1000/30
+ if(transition||scene==='song-pick'||scene==='results'&&elapsed%8000<1100||scene==='standings'&&(elapsed<5500||(elapsed-4000)%5000<1500))return 1000/30
  return 250
 }
 let nextFrameAt=0,frameSession=null,framePeriodMs=0

@@ -50,3 +50,19 @@ test('both All Perfect outlines fade while central text stays visible',()=>{
  assert.equal(at(.45).filter(c=>c.key==='strokeText'&&c.alpha>0).length,0)
  assert.equal(at(.45).find(c=>c.key==='fillText').alpha,1)
 })
+
+test('standings shuffle in lineup order and lock together on broadcast time',()=>{
+ const labels=[]
+ const draw=runInNewContext(script.slice(script.indexOf('function standingsRoll'),script.indexOf('function renderProgramFrame'))+';standingsIntro',{
+  surface(){},roundRect(){},playerBadge(){},livePortrait(){},playerName:h=>h,ptext:(_,label)=>labels.push(label)
+ })
+ const players=[{handle:'B',pp:4880},{handle:'A',pp:4876}]
+ function at(ms){labels.length=0;draw(frame().ctx,players,['A','B'],ms,'#fff');return labels.slice()}
+ assert.deepEqual(at(499),['A','','B',''])
+ assert.notDeepEqual(at(500),at(565))
+ assert.deepEqual(at(1200),at(1200))
+ assert.notDeepEqual(at(2599),at(2600))
+ assert.deepEqual(at(2600),['A','4876','B','4880'])
+ assert.deepEqual(at(3950),at(2600))
+ assert.equal(players[0].handle,'B')
+})
