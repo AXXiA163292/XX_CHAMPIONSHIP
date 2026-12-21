@@ -53,7 +53,7 @@ assert.deepEqual(recoverFavoriteRanks({...legacy,ranked:[second,first]}),[second
 
 // Swiping must not interrupt playback or persist a preference for a single vocal.
 let stops=0,labels=[],plays=[],preferences=[],trackList=[{id:'one',label:'SEKAI',src:'one'}];
-const playback=vm.createContext({window:{},favoritePlaybackState(){},sorterCatalog:new Map([['official:1',{}]]),sorterAudioVersion:0,sorterAudio:null,sorterHeard:new Set(),sorterGetTracks:async()=>trackList,sorterTrackIndex:()=>0,sorterPreferenceKey:k=>k,localStorage:{setItem:(k,v)=>preferences.push([k,v])},sorterUpdateBadge:(k,t)=>labels.push(t),setStatus:()=>{},$:()=>null,Audio:class{constructor(src){this.src=src;}async play(){plays.push(this.src)}pause(){}addEventListener(){}}});
+const playback=vm.createContext({document:{hidden:false},window:{},favoritePlaybackState(){},sorterCatalog:new Map([['official:1',{}]]),sorterAudioVersion:0,sorterAudio:null,sorterHeard:new Set(),sorterGetTracks:async()=>trackList,sorterTrackIndex:()=>0,sorterPreferenceKey:k=>k,localStorage:{setItem:(k,v)=>preferences.push([k,v])},sorterUpdateBadge:(k,t)=>labels.push(t),setStatus:()=>{},$:()=>null,Audio:class{constructor(src){this.src=src;}async play(){plays.push(this.src)}pause(){}addEventListener(){}}});
 playback.sorterStop=()=>{stops++;playback.sorterAudioVersion++};
 vm.runInContext(script.slice(script.indexOf('async function sorterPlay'),script.indexOf('function sorterCard')),playback);
 await playback.sorterPlay('official:1',1);assert.equal(stops,0);assert.equal(plays.length,0);assert.equal(preferences.length,0);
