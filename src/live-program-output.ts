@@ -339,7 +339,8 @@ function resultPanel(ctx,r,x,y,w,h,rank,accent,base,reveal,peers){
  surface(ctx,x,top,w,42,'#20232f',0)
  if(r.unavailable){ptext(ctx,'Score unavailable',x+w/2,top+21,18,'#353953','center',w-16);ctx.restore();return}
  livePP(ctx,r,peers,x+w/2,top+21,Math.min(32,w*.16),'center',w-12,reveal,false)
- ptext(ctx,playerName(r.handle),x+w/2,top+67,Math.min(27,w*.13),'#fff','center',w-12,900)
+ playerBadge(ctx,r.handle,x+8,top+48,38,accent)
+ ptext(ctx,playerName(r.handle),x+52,top+67,Math.min(27,w*.13),'#fff','left',w-60,900)
  const fields=[['PERFECT',r.perfect,'#89f4ea'],['GREAT',r.great,'#f1a3e4'],['GOOD',r.good,'#9cc3ff'],['BAD',r.bad,'#9be9c1'],['MISS',r.miss,'#ffffff'],['COMBO',r.combo,'#ffffff']]
  const step=(y+h-top-100)/6
  for(const [i,[name,value,col]] of fields.entries()){
