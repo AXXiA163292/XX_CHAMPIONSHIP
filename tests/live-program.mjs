@@ -65,17 +65,19 @@ console.log('New Music preview retains one audio element and resumes interrupted
 
 // Gameplay holds a silent result reveal, then enters results and standings. An insufficient delay
 // can hold after the announcement without replaying the preview.
-late=await changeBroadcast(storage2,host,late.revision,{type:'advance'},162000)
+const gameplayEnd=late.timeline.anchorMs+late.timeline.durationMs+LIVE_REPLAY_PREROLL_MS
+await assert.rejects(changeBroadcast(storage2,host,late.revision,{type:'advance'},gameplayEnd-1),/Not ready/)
+late=await changeBroadcast(storage2,host,late.revision,{type:'advance'},gameplayEnd)
 assert.equal(late.session.scene,'gameplay')
 assert.equal(late.timeline.playing,false)
-assert.equal(late.outroStartedAt,162000)
+assert.equal(late.outroStartedAt,gameplayEnd)
 assert.equal(broadcastResults(late)[0].grade,'allPerfect')
 await assert.rejects(changeBroadcast(storage2,host,late.revision,{type:'advance'},late.outroStartedAt+LIVE_OUTRO_VISUAL_MS-1),/Not ready/)
 late=await changeBroadcast(storage2,host,late.revision,{type:'advance'},late.outroStartedAt+LIVE_OUTRO_VISUAL_MS)
 assert.equal(late.session.scene,'results')
 assert.equal(late.outroStartedAt,undefined)
 assert.equal(broadcastStandings(late)[0].pp,100)
-late=await changeBroadcast(storage2,host,late.revision,{type:'advance'},182000)
+late=await changeBroadcast(storage2,host,late.revision,{type:'advance'},gameplayEnd+LIVE_OUTRO_VISUAL_MS+15000)
 assert.equal(late.session.scene,'standings')
 const next=initialBroadcast({...session,test:false,round:'F2'},120000,188000)
 late=await changeBroadcast(storage2,host,late.revision,{type:'next-round',next:{...next,replayStartAt:200000}},188000)
