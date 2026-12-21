@@ -371,6 +371,39 @@ html[data-theme="dark"] .sb-data-heading{color:var(--dl)}
 #sbGameSelection{justify-content:space-between}
 }
 
+/* Game picker: docked portrait phone and compact landscape phone */
+#sbGameSelection .sb-game-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-width:0}
+#sbGameSelection .sb-game-controls .sb-game-actions{flex:1;justify-content:flex-end}
+#sbGameSelection .sb-game-controls .sb-chart-play{width:min(100%,150px)}
+#sbGameSelection .sb-game-controls .sb-game-transport{position:static;width:auto;gap:8px;pointer-events:auto}
+#sbGameSelection .sb-game-controls .sb-game-transport>*{width:34px}
+@media(orientation:portrait){
+#sbGameLayout.game,#sbGameLayout.game:has(#sbGameUnits[hidden]){display:flex;flex-direction:column;padding:6px 8px 0;gap:6px}
+#sbGameUnits{flex:none;flex-direction:row;overflow-x:auto}
+#sbGameLayout.game .sb-game-results{flex:1;min-height:0}
+#sbGameSelection{flex:none;align-self:center;width:100%;max-width:560px;max-height:46dvh;overflow:auto;border-radius:32px 32px 0 0;border-bottom:0;padding:24px 16px max(12px,env(safe-area-inset-bottom));gap:12px;justify-content:flex-start;background:linear-gradient(150deg,#8889aac9,#555474f5)}
+#sbGameSelection:before{height:13px;left:30%;width:40%}
+#sbGameSelection .sb-game-info{display:flex;align-items:flex-start;text-align:left;gap:12px;padding-right:24px}
+#sbGameSelection .sb-game-info .sb-jacket{width:clamp(62px,17vw,104px);flex:none;margin:0}
+#sbGameSelection .sb-game-info h3{font-size:clamp(15px,4vw,22px)}
+#sbGameSelection .sb-game-info>div{font-size:12px}
+#sbGameSelection .sb-game-diffs button{max-width:44px;font-size:17px}
+#sbGameSelection .sb-game-diffs small{font-size:9px}
+}
+@media(orientation:landscape){
+#sbGameLayout.game{display:grid;grid-template-columns:clamp(40px,6vw,66px) minmax(0,1.35fr) minmax(0,1fr);gap:10px;padding:8px}
+#sbGameSelection{align-self:stretch;max-height:100%;max-width:420px;justify-content:safe center;padding:18px 12px 10px;gap:7px;overflow:auto;container-type:size}
+#sbGameSelection .sb-game-info{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:6px;padding:0}
+#sbGameSelection .sb-game-info .sb-jacket{width:min(66%,39cqh);max-width:220px;align-self:center;margin:0 auto}
+#sbGameSelection .sb-game-info h3{font-size:clamp(12px,5.5cqw,20px)}
+#sbGameSelection .sb-game-info>div{font-size:clamp(10px,4cqw,14px)}
+#sbGameSelection .sb-game-diffs button{max-width:min(42px,13cqh);font-size:clamp(11px,5cqw,19px)}
+#sbGameSelection .sb-game-diffs small{font-size:clamp(6px,2.7cqw,10px)}
+#sbGameSelection .sb-game-controls{flex-wrap:wrap;justify-content:center;gap:4px}
+#sbGameSelection .sb-game-controls .sb-game-actions{flex:0 0 100%;justify-content:center}
+#sbGameSelection .sb-game-controls .sb-game-transport{justify-content:center}
+}
+
 `
 
 export const songScript = String.raw`
@@ -557,14 +590,14 @@ function drawGameSelection(){
  const info=make('div','sb-game-info'),copy=make('div');copy.append(make('h3','',s.displayTitle),make('div','',artist(s)),gameVocal(s));info.append(cover,copy);root.append(info);info.style.touchAction='none';let x=0,y=0;info.addEventListener('touchstart',e=>{x=e.touches[0].clientX;y=e.touches[0].clientY},{passive:true});info.addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-x,dy=e.changedTouches[0].clientY-y;if(Math.max(Math.abs(dx),Math.abs(dy))<35)return;if(Math.abs(dx)>Math.abs(dy))gameMove(dx>0?1:-1);else if(dy>0){gameClosed=true;stopGameAudio();drawGameSelection()}else openSong(s,gameDiff)},{passive:true})
  const row=make('div','sb-game-diffs'),available=matches.find(x=>x.s===s)?.ds||[]
  for(const d of [...modes].reverse().filter(d=>d!=='ap'||diffs(s).includes(d))){const b=chip(btn(diffs(s).includes(d)?level(s,d):'–',()=>{if(gameDiff!==d)selectionSound('difficulty');gameDiff=d;diff=d;tabs();filter()}),d);b.title=names[d];b.setAttribute('aria-label',names[d]);b.disabled=!diffs(s).includes(d);b.setAttribute('aria-pressed',String(gameDiff===d));const cell=make('div');cell.append(b,make('small','',names[d]));row.append(cell)}
- row.style.gridTemplateColumns='repeat('+row.childElementCount+',minmax(0,1fr))';root.append(row);const actions=make('div','sb-game-actions');chartIconLink(actions,'Open Sonolus',kind==='custom'?s[gameDiff+'LevelLink']:sonolusSource()==='sekai'?s[gameDiff+'LevelLink']||s[gameDiff+'LevelLinkSbuga']:s[gameDiff+'LevelLinkSbuga']||s[gameDiff+'LevelLink']);const decide=btn('↗',()=>{selectionSound('confirm');openSong(s,gameDiff)},'sb-game-decide');decide.title='Song details';decide.setAttribute('aria-label',decide.title);root.append(decide,actions);actions.querySelector('a')?.addEventListener('click',()=>{selectionSound('confirm');stopGameAudio()});
+ row.style.gridTemplateColumns='repeat('+row.childElementCount+',minmax(0,1fr))';root.append(row);const actions=make('div','sb-game-actions');chartIconLink(actions,'Open Sonolus',kind==='custom'?s[gameDiff+'LevelLink']:sonolusSource()==='sekai'?s[gameDiff+'LevelLink']||s[gameDiff+'LevelLinkSbuga']:s[gameDiff+'LevelLinkSbuga']||s[gameDiff+'LevelLink']);const decide=btn('↗',()=>{selectionSound('confirm');openSong(s,gameDiff)},'sb-game-decide');decide.title='Song details';decide.setAttribute('aria-label',decide.title);root.append(decide);actions.querySelector('a')?.addEventListener('click',()=>{selectionSound('confirm');stopGameAudio()});
   const transport=make('div','sb-game-transport'),random=btn('',()=>{if(matches.length<2)return;const i=matches.findIndex(x=>x.s===gameSong);const j=(i+1+Math.floor(Math.random()*(matches.length-1)))%matches.length;selectGameSong(matches[j],j,true)}),version=make('label','sb-version'),menu=make('select')
  random.innerHTML=gameIcon('M3 8H8Q12 8 15 14L13 17Q10 11 8 11H3Z M3 22H8C14 22 15 8 23 8H24V4L31 10L24 16V11H23C18 11 16 25 8 25H3Z M19 17Q21 22 24 22V18L31 24L24 30V25Q20 25 17 20Z')
  random.title='Random song';random.setAttribute('aria-label',random.title);random.disabled=matches.length<2
  version.innerHTML=gameIcon('M11 8A5 5 0 0 1 21 8V15A5 5 0 0 1 11 15Z M6 13H9V15A7 7 0 0 0 23 15V13H26V15A10 10 0 0 1 17.5 25V29H14.5V25A10 10 0 0 1 6 15Z')
  menu.id='sbGameVocalMenu';menu.disabled=true;menu.setAttribute('aria-label','Vocal versions');version.title='Vocal versions'
  menu.onchange=()=>{const delta=menu.selectedIndex-Number(menu.dataset.current);if(delta&&s===gameSong){selectionSound('difficulty');menu.disabled=true;playGameAudio(delta).finally(refreshGameVocal)}}
- version.append(menu);transport.append(random,version);root.append(transport);syncGamePlayback();refreshGameVocal()
+ version.append(menu);transport.append(random,version);const controls=make('div','sb-game-controls');controls.append(transport,actions);root.append(controls);syncGamePlayback();refreshGameVocal()
 }
 function cards(start){
  $('List').classList.toggle('sb-gallery',gallery)
