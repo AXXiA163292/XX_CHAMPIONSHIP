@@ -64,7 +64,7 @@ window.addEventListener('xx-page',e=>{unreadPages.delete(e.detail);paintUnread()
 window.xxTrackNews=posts=>{const key='xx.news.snapshot',ids=posts.map(p=>String(p.id||p.title+'|'+p.time)),old=JSON.parse(localStorage.getItem(key)||'null');if(old&&ids.some(id=>!old.includes(id)))markUnread('news');localStorage.setItem(key,JSON.stringify(ids))};
 paintUnread();
 function releaseDate(song,region){
- const dates=['jp','en','kr','cn','tc'].map(r=>Number(song['stamp_'+r])).filter(n=>Number.isFinite(n)&&n>0);if(region&&!Number(song['stamp_'+region]))return 0
+ const dates=['jp','en','kr','cn','tc'].map(r=>Number(song['stamp_'+r])).filter(n=>Number.isFinite(n)&&n>0);if(region)return Number(song['stamp_'+region])||0
  return dates.length?Math.min(...dates):0
 }
 async function rankedReleases(songs){
