@@ -270,7 +270,7 @@ function chip(el,d){el.style.setProperty('--dc',colors[d]);el.style.setProperty(
 const pools={},filters=['Query','Sort','Min','Max','Charter','Region','Unit','Type','Tier','Staff','ClearStatus']
 let gallery=false,progressBySong=new Map();let kind='official',diff='',limit=36,matches=[],view=0,stop=()=>{},prior=0,active=false,openedId=''
 function url(row,id){return '/api/songs?v=5&kind='+kind+(row?'&row='+row:'')+(id?'&id='+encodeURIComponent(id):'')}
-async function get(path){const r=await fetch(path);if(!r.ok)throw Error('Request failed');return r.json()}
+async function get(path){const r=await fetch(path);if(!r.ok)throw Error('Request failed');const rows=await r.json();return Array.isArray(rows)&&path.includes('kind=official')&&window.xxCatalogVisible?rows.filter(window.xxCatalogVisible):rows}
 function message(box,msg,retry){
  const el=make('div','sb-empty',msg)
  if(retry)el.append(btn('Try again',retry))
@@ -290,8 +290,19 @@ function release(s,d){
  if(kind==='official')return s.first.day
  return date(s[d+'PublishedAt'])||date(s.publishedAt)||date(s.releasedAt)||diffs(s).map(x=>date(s[x+'PublishedAt'])).sort().pop()||''
 }
+const judgementPalette={'lowest-':['#eeeeee','#222222'],'last place':['#ffffd9','#222222'],'lower':['#e6fbe8','#222222'],'appropriate':['#e3fbfc','#222222'],'high':['#fce8f1','#222222'],'top':['#c9b8f5','#222222'],'top+':['#8265d8','#ffeb66'],'unclear':['#bdbdbd','#222222']}
 const judgementLabels=['Top+','Top','High','Appropriate','Lower','Last Place','Lowest-','Unclear']
 const judgementKey=value=>String(value||'').trim().replace(/\s*\*+$/,'').toLowerCase()
+function tintJudgement(select){
+ const tint=judgementPalette[judgementKey(select.value)]
+ select.style.backgroundColor=tint?.[0]||''
+ select.style.color=tint?.[1]||''
+ for(const option of select.options){
+  const pair=judgementPalette[judgementKey(option.value)]
+  option.style.backgroundColor=pair?.[0]||'Canvas'
+  option.style.color=pair?.[1]||'CanvasText'
+ }
+}
 function judgementOptions(){return judgementLabels.map(label=>[judgementKey(label),label])}
 function judgementResultRank(value){const key=judgementKey(value);if(key==='unclear')return 0;const i=judgementLabels.findIndex(label=>judgementKey(label)===key);return i<0?judgementLabels.length:i+1}
 function matchesClearStatus(status,grade){
@@ -303,6 +314,7 @@ function matchesClearStatus(status,grade){
 }
 function filter(){
  const q=$('Query').value,sort=$('Sort').value,charter=kind==='custom'?fold($('Charter').value):''
+ tintJudgement($('Tier'))
  const status=gallery?$('ClearStatus').value:'',staff=kind==='custom'&&$('Staff').value,tier=$('Tier').value,min=+$('Min').value,max=+$('Max').value||Infinity
  const all=pools[kind],customMode=kind==='custom'
  if(!all)return
@@ -513,10 +525,10 @@ function sound(parent,s){
  add('Full audio',s.audioLink);add('Preview',s.audioPreLink)
  const icons=make('div','sb-vocalists')
  if(!tracks.length){singerRow(icons,vocalists(s));if(icons.childElementCount){const box=make('div','sb-block');box.append(icons);parent.append(box)}return null}
- const first=tracks.find(t=>singers.has(t[0]))?.[0]||tracks[0][0]
+ const first=tracks.find(t=>singers.has(t[0])&&!/full|フル/i.test(t[1]))?.[0]||tracks.find(t=>!/full|フル/i.test(t[1]))?.[0]||tracks[0][0]
  const el=make('div','sb-block'),menu=select(make('select'),tracks,first),audio=make('audio')
  audio.hidden=true;audio.preload='none';audio.addEventListener('play',()=>window.xxPauseMusicForPreview?.());menu.setAttribute('aria-label','Audio version')
- menu.onchange=()=>{audio.src=menu.value;singerRow(icons,singers.get(menu.value)||(!singers.size?vocalists(s):''))};menu.onchange()
+ menu.onchange=()=>{const resume=audio.currentTime,playing=!audio.paused;audio.src=menu.value;if(resume>0)audio.currentTime=resume;if(playing)audio.play().catch(()=>{});singerRow(icons,singers.get(menu.value)||(!singers.size?vocalists(s):''))};menu.onchange()
  el.append(menu,audio,audioBar(audio),icons);parent.append(el);return audio
 }
 function chartIconLink(box,label,url,download=false){
@@ -528,7 +540,7 @@ function chartIconLink(box,label,url,download=false){
 }
 function facts(parent,entries){
  const grid=make('div','sb-facts')
- for(const [title,v] of entries)if(v){const cell=make('div');cell.append(make('small','',title),make('b','',pretty(v)));grid.append(cell)}
+ for(const [title,v] of entries)if(v){const cell=make('div');const tint=title==='Tier'&&judgementPalette[judgementKey(v)];if(tint){cell.style.background=tint[0];cell.style.color=tint[1]}cell.append(make('small','',title),make('b','',pretty(v)));grid.append(cell)}
  if(grid.childElementCount)parent.append(grid)
 }
 const hero=document.querySelector('.hero'),banner=hero.querySelector('.hero-banner')
@@ -711,6 +723,11 @@ function renderPatternBrowser(source,controls,results,token){
   const searched=query.value.trim(),params=new URLSearchParams({kind:source,patterns:'1',query:searched,difficulty:difficulty.value,lyrics:lyrics.checked?'1':'0',offset:String(offset)})
   try{
    const data=await get('/api/songs?'+params)
+   if(source==='official'&&window.xxRegionFilter){
+    dataCatalog.official??=await get('/api/songs?v=5&kind=official')
+    const visible=new Set(dataCatalog.official.map(s=>String(s.id)))
+    data.results=data.results.filter(hit=>visible.has(String(hit.id)))
+   }
    if(turn!==generation||token!==dataVersion)return
    if(!append)results.replaceChildren(make('h3','',data.total+' results'))
    results.querySelector('.sb-pattern-sentinel')?.remove()
@@ -780,11 +797,18 @@ async function renderData(){
     if(d)chip(b,d);b.setAttribute('aria-pressed',String(mode===d));picker.append(b)
    }
   }
+  const search=make('input')
+  if(filterOpen){
+   search.type='search';search.placeholder='Search songs or artists';search.setAttribute('aria-label',search.placeholder)
+   search.oninput=paint;controls.append(search)
+   for(const s of dataCatalog[source])s.searchIndex??=window.xxSongSearch.index(s,[artist(s)])
+  }
   if(filterOpen){const fields=make('div','sb-data-filter-fields');fields.id='sbDataFilterFields';const range=make('div','sb-data-level-range');for(const [input,label] of [[minLevel,'Min lvl'],[maxLevel,'Max lvl']]){input.type='text';input.placeholder=label;input.maxLength=4;input.autocomplete='off';input.setAttribute('aria-label',label);range.append(input)}fields.append(range,tier,element);controls.append(fields)}
   const parseLevel=value=>{const match=/^([0-9]+)([+])?$/.exec(value.trim());return match?Number(match[1])+(match[2]?0.5:0):null}
   function paint(){
+   tintJudgement(tier)
    const min=parseLevel(minLevel.value),max=parseLevel(maxLevel.value)
-   const list=charts.filter(x=>(!mode||x.d===mode)&&(!filterOpen||((min===null||x.n>=min)&&(max===null||x.n<=max)&&(!tier.value||(judgementKey(x.tier)||'none')===tier.value)&&(!element.value||x.elements.includes(element.value))))).sort((a,b)=>b.n-a.n||dataModes.indexOf(a.d)-dataModes.indexOf(b.d)||judgementResultRank(a.tier)-judgementResultRank(b.tier)||String(a.s.displayTitle||'').localeCompare(String(b.s.displayTitle||'')))
+   const list=charts.filter(x=>(!search.value||Number.isFinite(window.xxSongSearch.score(x.s.searchIndex,search.value)))&&(!mode||x.d===mode)&&(!filterOpen||((min===null||x.n>=min)&&(max===null||x.n<=max)&&(!tier.value||(judgementKey(x.tier)||'none')===tier.value)&&(!element.value||x.elements.includes(element.value))))).sort((a,b)=>b.n-a.n||dataModes.indexOf(a.d)-dataModes.indexOf(b.d)||judgementResultRank(a.tier)-judgementResultRank(b.tier)||String(a.s.displayTitle||'').localeCompare(String(b.s.displayTitle||'')))
    results.replaceChildren(make('h3','',list.length+' charts'))
    let grid=null,group=''
    for(const x of list){
@@ -793,7 +817,7 @@ async function renderData(){
      const row=btn('',()=>{history.pushState({},'','#songs/'+source+'/'+encodeURIComponent(x.s.id)+'?difficulty='+x.d);window.dispatchEvent(new PopStateEvent('popstate'))},'sb-data-card')
      const cover=make('img');cover.loading='lazy';cover.alt='';window.xxSongCover.set(cover,x.s,source,unknown)
      const copy=make('span','sb-data-copy'),individual=x.elements.some(e=>/individual differences?/i.test(e)),judgement=String(x.tier||'').replace(/\*$/,'')
-     const palette={'lowest-':['#eeeeee','#222222'],'last place':['#ffffd9','#222222'],'lower':['#e6fbe8','#222222'],'appropriate':['#e3fbfc','#222222'],'high':['#fce8f1','#222222'],'top':['#c9b8f5','#222222'],'top+':['#8265d8','#ffeb66'],'unclear':['#bdbdbd','#222222']}
+     const palette=judgementPalette
      const tint=palette[judgement.toLowerCase()];if(tint){row.style.setProperty('--tier-bg',tint[0]);row.style.setProperty('--tier-ink',tint[1])}
      if(judgement)copy.append(make('small','',judgement+(individual||String(x.tier).endsWith('*')?'*':'')))
      row.title=x.s.displayTitle;row.setAttribute('aria-label',x.s.displayTitle+' '+level(x.s,x.d));row.append(cover,copy);grid.append(row)

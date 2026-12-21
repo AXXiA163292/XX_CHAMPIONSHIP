@@ -21,7 +21,7 @@ const audio=vm.createContext({URL})
 vm.runInContext(script.slice(script.indexOf('function sorterVersionType'),script.indexOf('function sorterDefault'))+script.slice(script.indexOf('function favoriteAudioUrl'),script.indexOf('async function favoritePlay')),audio)
 const voice={id:'vocal:123',type:'sekai',label:'SEKAI · Test',src:'/api/songs?audioPreview=1&vocalId=123'}
 const item={kind:'official',song:{id:1,row:2},audioDetail:{v01url:'https://example.test/full.mp3',v01version:'SEKAI full',v01label:'Test',v02url:'https://example.test/menu.mp3',v02version:'SEKAI full menu',v02label:'Test'}}
-assert.deepEqual(Array.from(audio.favoriteFullSources(item,voice)),['https://example.test/full.mp3','/api/songs?audioFull=1&vocalId=123'])
+assert.deepEqual(Array.from(audio.favoriteFullSources(item,voice)),['/api/songs?audioFull=1&vocalId=123'])
 assert.deepEqual(Array.from(audio.favoriteFullSources({...item,audioDetail:{}},voice)),['/api/songs?audioFull=1&vocalId=123'])
 console.log('Three-column cards, tap/hold gestures and selected-vocal audio sources: PASS')
 

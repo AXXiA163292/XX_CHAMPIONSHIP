@@ -26,6 +26,44 @@ async function restoreLegacyLiveOptions(player){
  for(const [name,value] of Object.entries(recorded))if(Object.hasOwn(available,name)&&available[name]!==value)changes[name]=value
  if(Object.keys(changes).length)await player.setOptions(changes)
 }
+// Keep one browser-local URL per shared file for the lifetime of its players.
+const liveAssets=new Map()
+async function shareLiveFiles(files,entry,scope){
+ const identities=files.identities
+ delete files.identities
+ if(!identities)return
+ async function visit(obj){
+  await Promise.all(Object.entries(obj).map(async ([name,value])=>{
+   if(name==='replay'||!value)return
+   if(typeof value==='object')return visit(value)
+   if(typeof value!=='string'||!value.startsWith('/api/live/'))return
+   const field=new URL(value,location.origin).searchParams.get('replay'),hash=identities[field]
+   if(!hash)return
+   const key=scope+'|'+field+'|'+hash
+   let asset=liveAssets.get(key)
+   if(!asset){
+    const controller=new AbortController()
+    asset={refs:0,controller}
+    liveAssets.set(key,asset)
+    asset.ready=fetch(value,{signal:controller.signal}).then(async response=>{
+     if(!response.ok)throw Error('Asset HTTP '+response.status)
+     const blob=await response.blob()
+     if(asset.refs)asset.url=URL.createObjectURL(blob)
+     return asset.url
+    })
+   }
+   asset.refs++
+   entry.abort.signal.addEventListener('abort',()=>{
+    if(--asset.refs)return
+    asset.controller.abort()
+    if(asset.url)URL.revokeObjectURL(asset.url)
+    if(liveAssets.get(key)===asset)liveAssets.delete(key)
+   },{once:true})
+   try{obj[name]=await asset.ready||value}catch{if(liveAssets.get(key)===asset)liveAssets.delete(key)}
+  }))
+ }
+ await visit(files)
+}
 let liveClockOffset=0
 function disposeLivePlayer(key){const entry=livePlayers.get(key);if(!entry)return;livePlayers.delete(key);entry.abort.abort();entry.player?.dispose();entry.host.replaceChildren()}
 function liveReplayCanvas(entry){return entry?.player?.canvas||entry?.host.querySelector('canvas')||entry?.host.querySelector('.sonolus-next-rush-preview')?.shadowRoot?.querySelector('canvas')||null}
@@ -45,7 +83,14 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false,round=''){
  if(!files.replay?.data||!files.replay?.configuration)throw Error('Missing recorded gameplay data')
  entry.status='Preparing player'
  host.replaceChildren()
- const named=await prepareLiveReplaySettings(files,entry.abort.signal)
+ const [named]=await Promise.all([
+  prepareLiveReplaySettings(files,entry.abort.signal),
+  shareLiveFiles(files,entry,broadcastId+'|'+round),
+  fetch(files.replay.data,{signal:entry.abort.signal}).then(async response=>{
+   if(response.ok)files.replay.data=new Uint8Array(await response.arrayBuffer())
+  }).catch(()=>{})
+ ])
+ entry.status='Starting renderer'
  if(livePlayers.get(key)!==entry)return
  player=await runtime.mountWatchPreview(host,files,{controls:false,settings:false,bgmVolume:0,sfxVolume:0,maxPixelRatio:1,locale:'en',tapIndicators:liveTapIndicators,overrideReplayOptions:true,rememberReplayOverride:false})
  if(livePlayers.get(key)!==entry){player.dispose();return}

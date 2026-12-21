@@ -1,7 +1,7 @@
 import { calculatePP } from './pp.ts'
 import { chartFetch, replayEndpoint, resourceUrl } from './songs.ts'
 
-import {chartRating,importDifficulties,normalizedLink,ratingIndex} from './chart-ratings.ts'
+import {catalogScore,chartRating,importDifficulties,normalizedLink,ratingIndex} from './chart-ratings.ts'
 export {importDifficulties,normalizedLink}
 type Catalog=Record<string,unknown>
 type ImportScore=Record<string,unknown>&{chart:string;difficulty:string;source:string;playedAt:number;pp:number}
@@ -15,7 +15,7 @@ export function bestRankedImports(rows:Record<string,unknown>[],official:Catalog
         const nc=Number(r.total_count),perfect=Number(r.perfect),great=Number(r.great),good=Number(r.good),miss=Number(r.miss),combo=Number(r.combo),playedAt=Number(r.played_at)
         if(!d||[r.total_count,r.perfect,r.great,r.good,r.miss,r.combo,r.played_at].some(v=>v==null)||![nc,perfect,great,good,miss,combo].every(n=>Number.isSafeInteger(n)&&n>=0)||nc<1||perfect+great+good+miss!==nc||combo>nc||!Number.isFinite(playedAt)||playedAt<=0)continue
         const item=lookup(r.chart_key,difficulty)
-        if(!item)continue
+        if(!item||!catalogScore(item,{chart:item.chart,noteCount:nc}))continue
         const {chart,kind,link,rating:currentRating}=item
         const currentPP=calculatePP({rating:currentRating,noteCount:nc,perfect,great,good,bad:0,miss,combo,difficulty}).pp
         const score:ImportScore={chart,kind,chartUrl:kind==='custom'?link:undefined,difficulty,title:String(item?.song.displayTitle||r.title||chart),jacketUrl:String(item?.song.jacketUrl||r.jacket_url||''),level:Number(item.song[d+'PlayLevel']),rating:currentRating,noteCount:nc,perfect,great,good,bad:0,miss,combo,pp:currentPP,grade:String(r.grade||''),playedAt,source:'ranked',comment:''}

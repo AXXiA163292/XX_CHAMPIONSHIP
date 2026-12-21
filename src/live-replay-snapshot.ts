@@ -56,7 +56,14 @@ export async function serveLiveReplay(bucket:R2Bucket|undefined,key:string|undef
  const headers={'Content-Type':'application/octet-stream','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}
  if(field==='manifest'){
   const src=(name:string)=>{const u=new URL(url);u.searchParams.set('replay',name);return u.pathname+u.search}
-  return Response.json({...watchSource(files,url,'replay'),replay:{data:src('replayData'),configuration:src('replayConfiguration')}},{headers:{'Cache-Control':'private, no-store'}})
+  // Opaque identities allow the client to share identical resources without exposing upstream URLs.
+  const selected=files
+  const identities=Object.fromEntries(await Promise.all(watchFields.filter(field=>selected[field]).map(async field=>{
+   const bytes=new TextEncoder().encode(String(selected[field]))
+   const digest=await crypto.subtle.digest('SHA-256',bytes)
+   return [field,Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')]
+  })))
+  return Response.json({...watchSource(files,url,'replay'),identities,replay:{data:src('replayData'),configuration:src('replayConfiguration')}},{headers:{'Cache-Control':'private, no-store'}})
  }
  if(field==='replayData'||field==='replayConfiguration'){
   const saved=bucket&&key?await bucket.get(key+(field==='replayData'?'/data':'/configuration')).catch(()=>null):null

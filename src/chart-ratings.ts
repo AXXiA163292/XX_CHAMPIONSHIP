@@ -52,3 +52,18 @@ export function revalue(row:Row,lookup:ReturnType<typeof ratingIndex>){
     const result=calculatePP({rating,noteCount,perfect,great,good,bad:0,miss,combo,difficulty:String(row.difficulty)})
     return {base_constant:rating,rating:result.chartRating,pp:result.pp,chart_weight:result.chartWeight,arc:result.arc,aim:result.aim,skill:result.skill,play_level:Number(song[d+'PlayLevel']),judgment:String(song[d+'Judgment_en']||song[d+'Judgment']||'')||null,source:'judgment'}
 }
+
+// Personal scores must resolve to the canonical chart, even when a ranked
+// match originally referenced a provider-specific URL.
+export function catalogScore(item:ReturnType<ReturnType<typeof ratingIndex>>,score:Row){
+    if(!item||score.chart!==item.chart||score.kind&&score.kind!==item.kind)return false
+    const {song,d,kind,link}=item
+    const notes=Number(song[d+'TotalNoteCount'])
+    if(!Number.isSafeInteger(notes)||notes<1||Number(score.noteCount)!==notes||Number(score.speed??1)!==1)return false
+    const source=normalizedLink(score.chartUrl)
+    if(kind==='custom')return String(song[d+'RankedEligible'])==='true'&&/^https:\/\/untitledcharts\.com\/levels\/[\w.-]+$/.test(link)&&(!source||source===link)
+    if(!/^\d+$/.test(item.chart))return false
+    if(!source)return true
+    const match=source.match(/^https:\/\/(?:sonolus\.(?:sbuga\.com|sekai\.best)|sekairush\.com)\/levels\/(?:music|sss|sekai-best|sekai-rush)-(\d+)(?:-\d+){0,2}-([a-z]+)$/)
+    return !!match&&Number(match[1])===Number(item.chart)&&match[2].toUpperCase()===importDifficulties[d]
+}

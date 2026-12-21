@@ -4,13 +4,13 @@ export function createScpMatcher(official:Row[],custom:Row[]){
     const customIndex=new Map<string,Map<number,{song:Row,d:string}>>(),officialIndex=new Map<string,{song:Row,d:string}>()
     for(const song of custom)for(const d of Object.keys(importDifficulties)){
         const link=normalizedLink(song[d+'LevelLink']),nc=Number(song[d+'TotalNoteCount'])
-        if(!link||String(song[d+'RankedEligible'])!=='true')continue
+        if(!(Number(song[d+'PlayLevel'])>0)||!Number.isSafeInteger(nc)||nc<=0||!link||String(song[d+'RankedEligible'])!=='true')continue
         let counts=customIndex.get(link);if(!counts)customIndex.set(link,counts=new Map())
         if(!counts.has(nc))counts.set(nc,{song,d})
     }
     const officialCharts=new Map<string,{song:Row,d:string}>()
     for(const song of official)for(const d of Object.keys(importDifficulties)){
-        if(!(Number(song[d+'PlayLevel'])>0))continue
+        if(!/^\d+$/.test(String(song.id))||!(Number(song[d+'PlayLevel'])>0)||!(Number(song[d+'TotalNoteCount'])>0))continue
         const base=Number(song.id)+':'+d,key=base+':'+Number(song[d+'TotalNoteCount'])
         if(!officialCharts.has(base))officialCharts.set(base,{song,d})
         if(!officialIndex.has(key))officialIndex.set(key,{song,d})

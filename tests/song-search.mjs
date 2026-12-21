@@ -18,6 +18,6 @@ assert.equal(isSongTitleField('titleUrl'),false);
 assert.equal(isSongTitleField('romajiLyrics'),false);
 const html=renderSitePage({base:'https://test.invalid',config:DEFAULT_SITE_CONFIG,hasSocialCard:false,hasIcon:false});
 const nav=html.match(/<nav class="bottom-nav"[\s\S]*?<\/nav>/)[0];
-assert.deepEqual([...nav.matchAll(/data-page="([^"]+)"/g)].map(m=>m[1]),['home','news','songs','championship','data','ranked','settings']);
+assert.deepEqual([...nav.matchAll(/data-page="([^"]+)"/g)].map(m=>m[1]),['home','news','scores','favorites','championship','songs','data','users','ranked','settings']);
 for(const script of html.matchAll(/<script>([\s\S]*?)<\/script>/g))new vm.Script(script[1]);
 console.log('Multilingual titles, aliases, accents, footer order and rendered scripts: PASS');

@@ -3,7 +3,7 @@ import {collectRoundReplay} from './live-replays.ts'
 import {livePage} from './live-page.ts'
 import {applyLiveTestPools,normalizeLiveTestPools,defaultLiveTestPools,type LiveTestPools,championshipLiveRound,championshipLiveEvents,editionLiveId,recordingLiveId,editionLivePlan,livePresentation,editionPhaseResults,officialRoundPlays,delayedReplayStart} from './live-championship.ts'
 import {broadcastStandings,broadcastMusic,broadcastResults,initialBroadcast,type BroadcastState,type BroadcastCommand} from './live-state.ts'
-import {chartRating,ratingIndex} from './chart-ratings.ts'
+import {chartRating,ratingIndex,catalogScore} from './chart-ratings.ts'
 import { readRatingComparison, listRatingComparisonUsers } from './rating-comparison.ts'
 import { recoverFavoriteRanks } from './favorite-ranking.ts'
 import { importScpScores } from './scp-run.ts'
@@ -1356,20 +1356,21 @@ async function scorePage(env:WorkerEnv,url:URL,bucket:R2Bucket,prefix:string,pub
             delete score.uploadedReplay
             scores.push(score)
         }
-        if(env.SONOLUS_ASSETS_BUCKET&&scores.some(Boolean)){
+        if(scores.some(Boolean)){
             try{
-                const {lookup,customAvailable}=await personalRatingLookup(env,url)
+                const {lookup}=await personalRatingLookup(env,url)
                 for(const score of scores){
                     if(!score)continue
                     const item=lookup(score.chart,score.difficulty),song=item?.song,d=item?.d
-                    if(String(score.chart).startsWith('custom:')&&customAvailable&&(!song||!d||Number(song[d+'TotalNoteCount'])!==Number(score.noteCount)||Boolean(score.chartUrl)&&normalizedLink(score.chartUrl)!==normalizedLink(song[d+'LevelLink'])||!/^https:\/\/untitledcharts\.com\/(?:sonolus\/)?levels\//i.test(String(song[d+'LevelLink']||'')))){score.invalidChart=true;continue}
-                    if(!item||!song||!d)continue
+                    if(!item||!song||!d||!catalogScore(item,score)){score.invalidChart=true;continue}
+                    score.title=song.displayTitle||item.chart
+                    score.jacketUrl=song.jacketUrl||''
                     const rating=item.rating
                     if(!Number.isFinite(rating)||rating<=0||rating>60)continue
                     const result=calculatePP({rating,noteCount:Number(score.noteCount),perfect:Number(score.perfect),great:Number(score.great),good:Number(score.good),bad:Number(score.bad||0),miss:Number(score.miss),combo:Number(score.combo),difficulty:String(score.difficulty),speed:Number(score.speed??1)})
                     score.rating=rating;score.pp=result.pp;score.level=Number(song[d+'PlayLevel'])
                 }
-            }catch(error){console.warn('Personal ranked constant sync',error)}
+            }catch(error){console.warn('Personal ranked constant sync',error);throw error}
         }
         const valid=scores.filter((s):s is Record<string,unknown>=>Boolean(s&&!s.invalidChart&&Number(s.speed??1)===1))
         return {page,valid}
@@ -1535,6 +1536,8 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                     if(!response.ok)return message(response.status,'Custom chart unavailable.')
                     const song=await response.json<Record<string,unknown>>()
                     if(String(song.id)!==id||!Number(song[d+'PlayLevel'])||!(song[d+'RankedEligible']===true||String(song[d+'RankedEligible'])==='true'))return message(404,'Custom chart unavailable.')
+                    const {lookup}=await personalRatingLookup(env,url)
+                    if(!catalogScore(lookup('custom:'+id,importDifficulties[d]),{chart:'custom:'+id,chartUrl:song[d+'LevelLink'],noteCount:song[d+'TotalNoteCount']}))return message(404,'Custom chart unavailable.')
                     const result=await scanUnchScore(song,d,user.handle,page)
                     const saved=result.score?await saveImportedScore(bucket,user.handle,result.score):null
                     return json({done:result.done,nextPage:result.nextPage,unsupported:result.unsupported,saved})
@@ -1570,6 +1573,8 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             const score=await object.json<Record<string,unknown>>()
             if(score.source!=='manual')return message(403,'Only manual scores can be changed.')
             if(req.method==='DELETE'){await bucket.delete(key);return json({ok:true})}
+            const {lookup}=await personalRatingLookup(env,url)
+            if(!catalogScore(lookup(score.chart,score.difficulty),score))return message(404,'Chart unavailable.')
             const raw=await req.text()
             if(raw.length>8192)return message(413,'Score too large.')
             let body:any
@@ -1613,6 +1618,9 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             if(!response.ok)return message(404,'Chart unavailable.')
             const song=await response.json<Record<string,string>>()
             const rating=chartRating(song,mode),noteCount=Number(song[mode+'TotalNoteCount'])
+            const canonical=custom?'custom:'+chart:chart
+            const {lookup}=await personalRatingLookup(env,url)
+            if(String(song.id)!==chart||!catalogScore(lookup(canonical,difficulty),{chart:canonical,noteCount,chartUrl:custom?song[mode+'LevelLink']:undefined}))return message(400,'Chart is outside the song catalog.')
             if(!song[mode+'PlayLevel'])return message(400,'Difficulty unavailable.')
             const playedAt=Date.parse(b.playedAt||new Date().toISOString())
             if(!chart||chart.length>512||!['EASY','NORMAL','HARD','EXPERT','MASTER','APPEND'].includes(difficulty)||!Number.isFinite(rating)||rating<=0||rating>60||![noteCount,combo,great,good,bad,miss].every(n=>Number.isSafeInteger(n)&&n>=0)||noteCount<1||noteCount>100000||combo>noteCount||great+good+bad+miss>noteCount||!Number.isFinite(playedAt)||playedAt>Date.now()+60000)return message(400,'Invalid score values.')
