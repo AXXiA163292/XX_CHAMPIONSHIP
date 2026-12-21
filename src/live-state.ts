@@ -2,7 +2,7 @@ import type {LiveTestPools} from './live-championship.ts'
 import type {ChampionshipChart} from './championship.ts'
 import {attachRoundReplay,type RoundReplay} from './live-replays.ts'
 import {canWatchLive,type LiveSession,type LiveStage} from './live-session.ts'
-import {LIVE_OUTRO_LEAD_MS,LIVE_OUTRO_VISUAL_MS,applyStudioAction,positionAt,updateTimeline,type StudioAction,type LiveTimeline} from './live-timeline.ts'
+import {LIVE_REPLAY_PREROLL_MS,LIVE_OUTRO_VISUAL_MS,applyStudioAction,positionAt,updateTimeline,type StudioAction,type LiveTimeline} from './live-timeline.ts'
 export type LiveResult={handle:string;pp:number;perfect:number;great:number;good:number;bad:number;miss:number;combo:number;grade:string}
 export type LivePhase={stage:LiveStage;group:string;startsAt:number;endsAt:number;roundCount:number}
 export type LivePresentation={title:string;theme:string;groups:{label:string;players:string[];startsAt:number}[];format:{label:string;rounds:number;startsAt:number}[]}
@@ -62,7 +62,7 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  }
  if(command.action.type==='scene'&&command.action.scene==='results'&&session.scene==='gameplay'&&session.mode==='replay'&&(outroStartedAt!==undefined||positionAt(timeline,now)>=timeline.durationMs)){
   if(actor!==session.host)throw Error('Host only')
-  if(outroStartedAt===undefined){outroStartedAt=now+LIVE_OUTRO_LEAD_MS;timeline=updateTimeline(timeline,now,{playing:false,positionMs:timeline.durationMs});break}
+  if(outroStartedAt===undefined){outroStartedAt=now;timeline=updateTimeline(timeline,now,{playing:false,positionMs:timeline.durationMs});break}
   if(now<outroStartedAt+LIVE_OUTRO_VISUAL_MS)throw Error('Wait for replay result reveal')
  }
  session=applyStudioAction(session,actor,command.action);break
@@ -87,9 +87,9 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  case 'advance': {
  if(actor!==session.host||!session.automatic||session.mode!=='replay')throw Error('Automatic replay advance unavailable')
  const elapsed=now-(state.sceneStartedAt??now)
- if((session.scene==='new-music'&&elapsed>=35000||session.scene==='delay-wait'&&state.announcementComplete)&&(session.slots.length||command.allowIncomplete)&&state.durationKnown!==false){session=applyStudioAction(session,actor,{type:'scene',scene:'gameplay',allowIncomplete:command.allowIncomplete});timeline=updateTimeline(timeline,now,{playing:true,positionMs:0})}
+ if((session.scene==='new-music'&&elapsed>=35000||session.scene==='delay-wait'&&state.announcementComplete)&&(session.slots.length||command.allowIncomplete)&&state.durationKnown!==false){session=applyStudioAction(session,actor,{type:'scene',scene:'gameplay',allowIncomplete:command.allowIncomplete});timeline=updateTimeline(timeline,now,{playing:true,positionMs:-LIVE_REPLAY_PREROLL_MS})}
  else if(session.scene==='gameplay'&&outroStartedAt!==undefined&&now>=outroStartedAt+LIVE_OUTRO_VISUAL_MS)session=applyStudioAction(session,actor,{type:'scene',scene:'results'})
- else if(session.scene==='gameplay'&&outroStartedAt===undefined&&timeline.playing&&positionAt(timeline,now)>=timeline.durationMs){outroStartedAt=now+LIVE_OUTRO_LEAD_MS;timeline=updateTimeline(timeline,now,{playing:false,positionMs:timeline.durationMs})}
+ else if(session.scene==='gameplay'&&outroStartedAt===undefined&&timeline.playing&&positionAt(timeline,now)>=timeline.durationMs){outroStartedAt=now;timeline=updateTimeline(timeline,now,{playing:false,positionMs:timeline.durationMs})}
  else if(session.scene==='round-wait')session=applyStudioAction(session,actor,{type:'scene',scene:'results'})
  else if(session.scene==='results'&&elapsed>=15000)session=applyStudioAction(session,actor,{type:'scene',scene:'standings'})
  else throw Error('Not ready to advance')
@@ -101,7 +101,7 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  outroStartedAt=undefined;timeline=updateTimeline(timeline,command.playing&&!timeline.playing?now+3000:now,command);break
  default:throw Error('Unknown command')
  }
- if(session.scene==='gameplay'&&state.session.scene!=='gameplay'&&session.mode==='replay'&&!timeline.playing)timeline=updateTimeline(timeline,now,{positionMs:0,playing:true})
+ if(session.scene==='gameplay'&&state.session.scene!=='gameplay'&&session.mode==='replay'&&!timeline.playing)timeline=updateTimeline(timeline,now,{positionMs:-LIVE_REPLAY_PREROLL_MS,playing:true})
  if(session.scene!=='gameplay'&&timeline.playing)timeline=updateTimeline(timeline,now,{playing:false})
  const officialResults=(command.type==='studio'||command.type==='advance')?command.officialResults??state.officialResults:state.officialResults
  const next={...state,outroStartedAt:session.scene==='gameplay'?outroStartedAt:undefined,announcementComplete:state.announcementComplete||state.session.scene==='new-music'&&session.scene!=='new-music',officialResults,durationEstimated:command.type==='duration'?!!command.estimated:state.durationEstimated,replayStartAt:command.type==='duration'?command.replayStartAt:state.replayStartAt,durationKnown:command.type==='duration'?true:command.type==='studio'&&command.action.type==='slots'&&session.mode==='replay'&&session.scene!=='gameplay'?false:state.durationKnown,roundComplete:['results','standings'].includes(session.scene)||state.roundComplete,phaseComplete:session.scene==='phase-results'||state.phaseComplete,phaseResults:command.type==='studio'?command.phaseResults??state.phaseResults:state.phaseResults,session,timeline,sceneStartedAt:session.scene===state.session.scene?state.sceneStartedAt:now,revision:revision+1}
