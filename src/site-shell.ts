@@ -73,22 +73,20 @@ async function rankedReleases(songs){
 function renderUpdates(){
  const list=$('updateList')
  list.replaceChildren()
- const messages=updates.filter(x=>prefs[x.type]&&(x.type!=='announced'||prefs.upcoming))
+ const messages=updates.filter(x=>x.type!=='playable'&&x.type!=='ranked'&&prefs[x.type]&&(x.type!=='announced'||prefs.upcoming))
  for(const entry of messages.filter(x=>!latestReleases.some(r=>r.text===x.text||x.type==='playable'&&x.text==='Now playable · '+r.song.displayTitle)).slice(0,6)){
   const line=make('p','',entry.text)
   list.append(line)
  }
- $('clearUpdates').hidden=!list.childElementCount
- for(const entry of latestReleases.filter(r=>r.type!=='ranked'||prefs.ranked).slice(0,12)){
+ for(const entry of latestReleases.filter(r=>r.at>=Date.now()-30*86400000&&(r.type!=='ranked'||prefs.ranked)).slice(0,12)){
   const {song,kind,d,at,label}=entry,link=make('a','xx-release'),img=make('img'),copy=make('span')
   link.href='#songs/'+kind+'/'+encodeURIComponent(song.id)+(d?'?difficulty='+d:'')
   img.loading='lazy';img.alt='';window.xxSongCover.set(img,song,kind,UNKNOWN_JACKET)
-  copy.append(make('strong','',song.displayTitle),make('small','',label+' · '+new Date(at).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})))
+  copy.append(make('strong','',song.displayTitle),make('small','',new Date(at).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})))
   link.append(img,copy);list.append(link)
  }
  $('updatesPanel').hidden=!list.childElementCount
 }
-$('clearUpdates').onclick=()=>{updates=[];$('siteMenu').classList.remove('new-updates');localStorage.removeItem(feedKey);renderUpdates()}
 $('updateSettings').onclick=()=>setPage('settings')
 renderUpdates()
 let checkingCatalog=false
@@ -118,7 +116,7 @@ async function checkCatalog(){
    }
   }
   if(!Object.keys(next).length)return
-  const releases=rows.filter(s=>catalogVisible(s)&&!String(s.id).startsWith('tba-')&&next[s.id]).map(song=>({song,kind:'official',at:releaseDate(song,prefs.region),label:'New release'})).filter(x=>x.at>0&&x.at<=Date.now()).sort((a,b)=>b.at-a.at).slice(0,12)
+  const releases=rows.filter(s=>catalogVisible(s)&&!String(s.id).startsWith('tba-')&&next[s.id]).map(song=>({song,kind:'official',at:releaseDate(song,prefs.region),label:'New release'})).filter(x=>x.at>=Date.now()-30*86400000&&x.at<=Date.now()).sort((a,b)=>b.at-a.at).slice(0,12)
   latestReleases=releases;renderUpdates()
   try{
    const ranked=await rankedReleases(rows)
