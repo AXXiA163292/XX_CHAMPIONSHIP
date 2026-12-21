@@ -1,3 +1,5 @@
+import {importSheetsScores} from './sheets-score-import.ts'
+import {adminScoreImportPage} from './admin-score-import-page.ts'
 import {collectLiveReplay,serveLiveReplay} from './live-replay-snapshot.ts'
 import {collectRoundReplay} from './live-replays.ts'
 import {livePage} from './live-page.ts'
@@ -1837,6 +1839,33 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
 async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         const url = new URL(req.url)
         const path = url.pathname.replace(/\/+$/, '') || '/'
+        if(path==='/admin/score-import'&&req.method==='GET'){
+            if(!await websiteAdminSession(req,env))return message(403,'Administrator only.')
+            return new Response(adminScoreImportPage(),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",'X-Content-Type-Options':'nosniff'}})
+        }
+        if(path==='/api/admin/score-import/sheets'&&req.method==='POST'){
+            if(!await websiteAdminSession(req,env))return message(403,'Administrator only.')
+            if(!env.COMMUNITY_BUCKET||!env.SONOLUS_ASSETS_BUCKET)return message(503,'Score storage unavailable.')
+            if(Number(req.headers.get('Content-Length')||0)>262144)return message(413,'Import batch too large.')
+            const raw=await req.text()
+            if(raw.length>262144)return message(413,'Import batch too large.')
+            let body:any;try{body=JSON.parse(raw)}catch{return message(400,'Invalid import batch.')}
+            const handle=String(body?.handle||'')
+            if(!Array.isArray(body?.rows)||!body.rows.length||body.rows.length>50||!/^\d{1,24}$/.test(handle))return message(400,'Invalid import batch.')
+            if(!(await readUserDirectory(env)).users.some(u=>u.handle===handle))return message(404,'User not found.')
+            const bucket=env.COMMUNITY_BUCKET
+            const {readable,writable}=new TransformStream<Uint8Array,Uint8Array>(),writer=writable.getWriter(),encoder=new TextEncoder()
+            const send=(event:Record<string,unknown>)=>writer.write(encoder.encode(JSON.stringify(event)+'\n'))
+            void (async()=>{
+                try{
+                    const {lookup}=await personalRatingLookup(env,url)
+                    const result=await importSheetsScores(bucket,handle,body.rows,lookup,value=>send({type:'progress',...value}))
+                    await send({type:'complete',...result})
+                }catch(error){console.warn('Sheets score import',error);await send({type:'error',message:'Sheets import failed.'}).catch(()=>{})}
+                finally{await writer.close().catch(()=>{})}
+            })()
+            return new Response(readable,{headers:{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store'}})
+        }
         const profile=path.match(/^\/api\/profile\/([0-9]{1,24})(\/(?:scores|avatar|live-card|result-art))?$/)
         if(profile&&req.method==='GET')return publicProfile(env,url,profile[1],Boolean(profile[2]))
         const personalAccount=await personalAccountRoute(req,env,path,url)

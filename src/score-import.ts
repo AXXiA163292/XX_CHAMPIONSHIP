@@ -96,7 +96,7 @@ function scoreMetadata(score:ScoreMetadata){
     const {uploadedReplay,...metadata}=score
     return {...metadata,hasUploadedReplay:Boolean(uploadedReplay||metadata.hasUploadedReplay)}
 }
-export function createScpScoreSaver(bucket:R2Bucket,handle:string){
+export function createScpScoreSaver(bucket:R2Bucket,handle:string,dedupePerformance=false){
     const prefix='personal/'+handle+'/scores/',keepAttempts=['163292','283420'].includes(handle)
     const groups=new Map<string,Map<string,ScoreEntry>>(),known=new Map<string,ScoreMetadata|null>()
     let ready:Promise<void>|undefined
@@ -174,9 +174,10 @@ export function createScpScoreSaver(bucket:R2Bucket,handle:string){
     }
     async function save(score:ImportScore):Promise<'added'|'updated'|'unchanged'>{
         await initialize()
-        const fingerprint=attemptFingerprint(score)
+        const performance=(value:ScoreMetadata)=>JSON.stringify([value.chart,value.difficulty,Number(value.speed??1),...['noteCount','perfect','great','good','bad','miss','combo'].map(k=>Number(value[k]??(k==='bad'?0:NaN)))])
+        const fingerprint=dedupePerformance?performance(score):attemptFingerprint(score)
         const id=await importedScoreId(score,keepAttempts?fingerprint:undefined),key=prefix+id+'.json'
-        if(fingerprint&&[...group(score).values()].some(entry=>attemptFingerprint(entry.score)===fingerprint))return 'unchanged'
+        if(fingerprint&&[...group(score).values()].some(entry=>(dedupePerformance?performance(entry.score):attemptFingerprint(entry.score))===fingerprint))return 'unchanged'
         const original=known.get(key),old=original?{...original}:null
         if(old)syncAttempt(old,score)
         if(old&&Number(old.rating)===Number(score.rating)&&(Number(old.pp)>score.pp||Number(old.pp)===score.pp&&Number(old.playedAt)>=score.playedAt))return 'unchanged'

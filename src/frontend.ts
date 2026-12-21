@@ -1361,7 +1361,7 @@ function personalScoreRow(s,position,index,readOnly=false){
  function syncCounts(changed){if(!editing)return;if(changed==='combo')autoCombo=false;var result=personalScoreSyncInputs(n,inputs,changed,autoCombo);status.textContent=result.valid?'':'Check note totals and combo (0–'+Math.max(0,result.max)+').';save.disabled=!result.valid;return result.valid;}
  for(var key of dataFields){let k=key,field=make('label','personal-result-stat');field.append(make('small','',k.toUpperCase()));if(manual){var input=make('input');input.type='number';input.inputMode='numeric';input.min='0';input.max=String(n);input.step='1';input.value=String(s[k]??0);input.readOnly=true;input.setAttribute('aria-label',k);input.onfocus=()=>{if(!editing)edit.click();};input.oninput=()=>syncCounts(k);inputs[k]=input;field.append(input);}else field.append(make('strong','',String(s[k]??0)));fields.append(field);}
  details.append(fields);
- var meta=make('div','personal-result-meta'),metaText=make('span','personal-result-meta-text',new Date(s.playedAt).toLocaleString()+' · '+String(s.source||'')+' · '+n+' notes');metaText.title=metaText.textContent;meta.append(metaText);
+ var meta=make('div','personal-result-meta'),metaText=make('span','personal-result-meta-text',(Number(s.playedAt)>0?new Date(s.playedAt).toLocaleString():'Date unknown')+' · '+String(s.source||'')+' · '+n+' notes');metaText.title=metaText.textContent;meta.append(metaText);
  var isCustom=info.kind==='custom'||s.kind==='custom'||String(s.chart||'').startsWith('custom:');
  details.append(meta);if(s.comment)details.append(make('div','personal-result-comment',s.comment));
  if(manual){

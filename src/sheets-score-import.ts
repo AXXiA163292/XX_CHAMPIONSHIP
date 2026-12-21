@@ -1,0 +1,35 @@
+import {catalogScore, type ratingIndex} from './chart-ratings.ts'
+import {personalScoreJudgements} from './personal-score.ts'
+import {createScpScoreSaver} from './score-import.ts'
+
+type Row=Record<string,unknown>
+export async function importSheetsScores(bucket:R2Bucket,handle:string,rows:unknown[],lookup:ReturnType<typeof ratingIndex>,progress:(result:Row)=>Promise<void>=async()=>{}){
+    const saver=createScpScoreSaver(bucket,handle,true)
+    const result={total:rows.length,processed:0,added:0,updated:0,unchanged:0,rejected:0,reasons:[] as string[]}
+    await progress(result)
+    for(const raw of rows){
+        const r=raw as Row
+        const score=()=> {
+            if(!r||typeof r!=='object'||Array.isArray(r)||typeof r.chart!=='string'||typeof r.difficulty!=='string'||r.speed!==1)return null
+            const item=lookup(r.chart,r.difficulty)
+            if(!item||!catalogScore(item,r))return null
+            const {song,d,kind,chart,rating,link}=item
+            const playedAt=Number(r.playedAt)
+            if(!Number.isSafeInteger(playedAt)||playedAt<0||playedAt>Date.now()+60000)return null
+            const keys=['noteCount','perfect','great','good','bad','miss','combo']
+            if(!keys.every(k=>typeof r[k]==='number'&&Number.isSafeInteger(r[k])&&Number(r[k])>=0))return null
+            const noteCount=Number(r.noteCount),difficulty=String(r.difficulty)
+            const values=personalScoreJudgements({rating,noteCount,difficulty},r)
+            if(!values)return null
+            return {chart,kind,chartUrl:kind==='custom'?link:undefined,difficulty,title:String(song.displayTitle||chart),jacketUrl:String(song.jacketUrl||''),level:Number(song[d+'PlayLevel']),rating,noteCount,...values,playedAt,speed:1,source:'sheets',comment:String(r.comment||'').slice(0,1000)}
+        }
+        const parsed=score()
+        if(!parsed){result.rejected++;result.reasons.push('Row '+String(r?.row??result.processed+1)+': invalid or unrecognized score')}
+        else result[await saver.save(parsed)]++
+        result.processed++
+        if(result.processed%5===0)await progress(result)
+    }
+    await saver.finalize()
+    await progress(result)
+    return result
+}
