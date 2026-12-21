@@ -2,15 +2,16 @@ import {livePage} from '../src/live-page.ts'
 import {runInNewContext} from 'node:vm'
 import assert from 'node:assert/strict'
 const html=livePage(true)
-for(const count of [7,10,35,48,49,50]){
+for(const height of [720,900])for(const count of [7,10,35,48,49,50]){
  const sources=Array.from({length:count},(_,i)=>({id:String(i),handle:String(i),kind:'replay'}))
  const session={scene:'new-music',sources,handles:sources.map(x=>x.id),slots:[]}
  const state={session,timeline:{durationMs:100000,positionMs:0},results:sources.map((x,i)=>({...x,pp:count-i}))}
  const livePlayers=new Map()
  const api=runInNewContext(html.slice(html.indexOf('function rotationPool'),html.indexOf('function hasOpeningReplay'))+';({syncSourceHosts,refreshRotation,rotatingSession})',{
-  state,studio:true,livePlayers,sourceHosts:new Map(),sourceLayer:{append(){}},id:{},node:()=>({dataset:{},style:{},remove(){}}),
+  state,programCanvas:{height},studio:true,livePlayers,sourceHosts:new Map(),sourceLayer:{append(){}},id:{},node:()=>({dataset:{},style:{},remove(){}}),
   programMusicKey:()=> '0',disposeLivePlayer:k=>livePlayers.delete(k),
   mountLiveReplay(k,h,id,handle,force,round,standby){
+   assert.equal(h.style.width,height===900?'352px':'288px')
    if(!livePlayers.has(k))livePlayers.set(k,{})
    if(!standby)livePlayers.get(k).activated=true
   }
