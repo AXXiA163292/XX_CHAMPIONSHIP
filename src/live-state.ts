@@ -129,7 +129,7 @@ function roundResults(state:BroadcastState):LiveResult[]{
  return [...official,...collected.filter(row=>!official.some(r=>r.handle===row.handle))]
 }
 export function broadcastResults(state:BroadcastState){
- if(!['results','round-wait','standings','intermission'].includes(state.session.scene)&&!(state.session.scene==='gameplay'&&state.outroStartedAt!==undefined))return []
+ if(!['results','round-wait','standings','intermission'].includes(state.session.scene)&&state.session.scene!=='gameplay')return []
  return [...roundResults(state)].sort((a,b)=>b.pp-a.pp||b.perfect-a.perfect||b.combo-a.combo)
 }
 
