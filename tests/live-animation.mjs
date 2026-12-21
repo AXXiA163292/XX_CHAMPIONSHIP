@@ -18,9 +18,10 @@ test('white frame precedes outward gameplay tiles',()=>{
  const draw=runInNewContext(script.slice(script.indexOf('function gameplayReveal'),script.indexOf('function sceneCut'))+';gameplayReveal',{previousFrame:{}})
  const at=ms=>{const {ctx,calls}=frame();draw(ctx,ms,'#abcdff');return calls}
  assert.equal(at(150).find(c=>c.key==='fillRect').alpha,.5)
- assert.equal(at(300).filter(c=>c.key==='fillRect').length,32*18)
- const nearest=ms=>Math.min(...at(ms).filter(c=>c.key==="translate").map(({args:[x,y]})=>Math.hypot(x-640,y-360)))
- assert.ok(nearest(450)>Math.hypot(20,20)&&nearest(520)>nearest(450))
+ assert.equal(at(300).filter(c=>c.key==='fillRect').length,16*9)
+ const tiles=at(520).filter(c=>c.key==='fillRect');const center=tiles.find(c=>c.args[0]===560&&c.args[1]===320),edge=tiles.find(c=>c.args[0]===0&&c.args[1]===0)
+ assert.ok(center.alpha<edge.alpha)
+ assert.ok(at(700).filter(c=>c.key==='fillRect').every((c,i)=>c.alpha<=tiles[i].alpha))
  assert.equal(at(1000).length,0)
 })
 test('difficulty backing slides from cover before the delayed replay reveal',()=>{
