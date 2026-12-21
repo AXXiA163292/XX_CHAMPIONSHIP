@@ -232,7 +232,7 @@ html[data-theme="dark"] .sb-chart-difficulty{color:var(--dl)}
 .sb-data-row img{width:44px;height:44px;object-fit:cover;border-radius:5px}
 .sb-data-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 @media(min-width:760px){.sb-data-grid{grid-template-columns:repeat(8,minmax(0,1fr))}}
-.sb .sb-data-heading{margin:16px 0 9px;font-size:22px;line-height:1.2;color:var(--dc)}
+.sb .sb-data-heading{display:block;width:100%;box-sizing:border-box;text-align:center;margin:16px 0 9px;font-size:30px;line-height:1.2;color:var(--dc)}
 html[data-theme="dark"] .sb-data-heading{color:var(--dl)}
 .sb .sb-data-card{display:flex;flex-direction:column;align-items:stretch;text-align:center;gap:0;padding:3px;min-height:0;background:var(--tier-bg,var(--surface2));color:var(--tier-ink,var(--ink));overflow:hidden;border-radius:6px}
 .sb-data-card .sb-data-copy{padding:3px 0;min-height:0}
