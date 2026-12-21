@@ -1,4 +1,8 @@
 import {selectLiveSlots,type LiveSession,type LiveScene} from './live-session.ts'
+export const LIVE_REPLAY_PREROLL_MS=4000
+export const LIVE_INTRO_VISUAL_MS=2200
+export const LIVE_OUTRO_LEAD_MS=2100
+export const LIVE_OUTRO_VISUAL_MS=2800
 export type LiveTimeline = {revision:number; anchorMs:number; positionMs:number; playing:boolean; durationMs:number}
 export function positionAt(t:LiveTimeline,now:number):number {
  return Math.max(-4000,Math.min(t.durationMs,t.positionMs+(t.playing?Math.max(0,now-t.anchorMs):0)))

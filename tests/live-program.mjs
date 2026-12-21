@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {createLiveSession} from '../src/live-session.ts'
-import {initialBroadcast,initializeBroadcast,changeBroadcast,readBroadcast} from '../src/live-state.ts'
+import {initialBroadcast,initializeBroadcast,changeBroadcast,readBroadcast,broadcastResults} from '../src/live-state.ts'
+import {LIVE_OUTRO_LEAD_MS,LIVE_OUTRO_VISUAL_MS} from '../src/live-timeline.ts'
 import {livePage} from '../src/live-page.ts'
 const map=new Map(),storage={get:async k=>map.get(k),put:async(k,v)=>map.set(k,v),transaction:async f=>f(storage)}
 const host='163292',session=createLiveSession({edition:'W27',stage:'upper',test:false,public:false,handles:['1','2'],host,startsAt:0,round:'F1'})
@@ -29,7 +30,7 @@ await assert.rejects(changeBroadcast(storage2,host,late.revision,{type:'advance'
 late=await changeBroadcast(storage2,host,late.revision,{type:'advance',allowIncomplete:true},15000)
 assert.equal(late.session.scene,'gameplay')
 assert.equal(late.timeline.anchorMs,18000)
-late=await persistRoundReplay(storage2,host,late.revision,{handle:'1',score:{pp:100}})
+late=await persistRoundReplay(storage2,host,late.revision,{handle:'1',score:{pp:100,grade:'allPerfect'}})
 assert.deepEqual(late.session.slots,['replay:1'])
 late=await changeBroadcast(storage2,host,late.revision,{type:'duration',durationMs:120000,estimated:false},20000)
 assert.equal(late.timeline.anchorMs,18000);assert.equal(late.timeline.durationMs,120000)
@@ -59,11 +60,18 @@ context.state.session.scene='gameplay';intro.updateLocalIntro();assert.equal(pau
 context.state.session.scene='new-music';context.state.session.round='G2';intro.updateLocalIntro();assert.equal(created,2);assert.equal(plays,2)
 console.log('New Music preview starts once per scene and never restarts on polling or mute')
 
-// Gameplay immediately enters results, then standings. An insufficient delay
+// Gameplay holds a silent result reveal, then enters results and standings. An insufficient delay
 // can hold after the announcement without replaying the preview.
-late=await changeBroadcast(storage2,host,late.revision,{type:'advance'},138000)
+late=await changeBroadcast(storage2,host,late.revision,{type:'advance'},142000)
+assert.equal(late.session.scene,'gameplay')
+assert.equal(late.timeline.playing,false)
+assert.equal(late.outroStartedAt,142000+LIVE_OUTRO_LEAD_MS)
+assert.equal(broadcastResults(late)[0].grade,'allPerfect')
+await assert.rejects(changeBroadcast(storage2,host,late.revision,{type:'advance'},late.outroStartedAt+LIVE_OUTRO_VISUAL_MS-1),/Not ready/)
+late=await changeBroadcast(storage2,host,late.revision,{type:'advance'},late.outroStartedAt+LIVE_OUTRO_VISUAL_MS)
 assert.equal(late.session.scene,'results')
-late=await changeBroadcast(storage2,host,late.revision,{type:'advance'},153000)
+assert.equal(late.outroStartedAt,undefined)
+late=await changeBroadcast(storage2,host,late.revision,{type:'advance'},162000)
 assert.equal(late.session.scene,'standings')
 const next=initialBroadcast({...session,test:false,round:'F2'},120000,168000)
 late=await changeBroadcast(storage2,host,late.revision,{type:'next-round',next:{...next,replayStartAt:180000}},168000)
@@ -72,4 +80,9 @@ late=await changeBroadcast(storage2,host,late.revision,{type:'studio',action:{ty
 assert.equal(late.announcementComplete,true)
 late=await changeBroadcast(storage2,host,late.revision,{type:'advance',allowIncomplete:true},185000)
 assert.equal(late.session.scene,'gameplay')
-console.log('No mandatory waiting scenes; deadline holds do not repeat announcements')
+console.log('Silent replay result reveal and deadline holds passed')
+const gradeScript=liveProgramOutputScript.slice(liveProgramOutputScript.indexOf('function replayResultGrade'),liveProgramOutputScript.indexOf('function replayTitleCard'))
+const grade=runInNewContext(gradeScript+'\nreplayResultGrade')
+for(const [input,expected] of [['AP','ALL PERFECT'],['allPerfect','ALL PERFECT'],['FC','FULL COMBO'],['fullCombo','FULL COMBO'],['pass','SHOW CLEAR'],['P','SHOW CLEAR'],['fail',undefined],['X',undefined],['',undefined]])assert.equal(grade(input)?.title,expected)
+assert.ok(html.includes('state.outroStartedAt')&&html.includes('replayOverlay(ctx,source'))
+console.log('Independent replay grade labels passed')

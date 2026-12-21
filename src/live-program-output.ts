@@ -1,3 +1,4 @@
+import {LIVE_REPLAY_PREROLL_MS,LIVE_INTRO_VISUAL_MS,LIVE_OUTRO_VISUAL_MS} from './live-timeline.ts'
 // Director and spectators render the same synchronized replay program. Only local recordings capture canvas output.
 export const liveProgramOutputScript=String.raw`
 const programCanvas=document.createElement('canvas');programCanvas.width=1280;programCanvas.height=720;programCanvas.style.cssText='width:100%;aspect-ratio:16/9;object-fit:contain;display:block;background:#111827;border-radius:8px';
@@ -95,6 +96,38 @@ function resultPanel(ctx,r,x,y,w,h,rank,accent,base,reveal){
  ptext(ctx,'COMBO   '+r.combo+'×',left+12,bottom-tagHeight*.28,wide?22:14,'#fff','left',tagWidth-24,700)
  ctx.restore()
 }
+function replayResultGrade(grade){
+ const key=String(grade||'').toLowerCase().replace(/[^a-z]/g,'')
+ if(key==='ap'||key==='allperfect')return {title:'ALL PERFECT',color:'#b8eeff',secondary:'#edb9f4'}
+ if(key==='fc'||key==='fullcombo')return {title:'FULL COMBO',color:'#ffb8e4',secondary:'#ffd2bc'}
+ if(['p','pass','clear','showclear','c'].includes(key))return {title:'SHOW CLEAR',color:'#b4e8bd',secondary:'#d1f6da'}
+ return null
+}
+function replayTitleCard(ctx,x,y,w,h,title,color,secondary,progress,subtitle=''){
+ const fade=calmMotion?.matches?1:Math.min(1,Math.max(0,progress*7));if(!fade)return
+ ctx.save();ctx.globalAlpha=fade;ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip()
+ const cy=y+h/2,cx=x+w/2,band=Math.min(h*.45,110),shade=ctx.createLinearGradient(x,cy-band/2,x+w,cy+band/2);shade.addColorStop(0,'#121b2beb');shade.addColorStop(1,'#243146ed')
+ ctx.fillStyle='#080e1a58';ctx.fillRect(x,y,w,h);ctx.fillStyle=shade;ctx.fillRect(x,cy-band/2,w,band)
+ const line=ctx.createLinearGradient(x,cy,x+w,cy);line.addColorStop(0,secondary);line.addColorStop(1,color)
+ ctx.fillStyle=line;ctx.fillRect(x,cy-band/2,w,Math.max(2,h*.014));ctx.fillRect(x,cy+band/2-2,w,Math.max(2,h*.014))
+ ptext(ctx,title,cx,cy-(subtitle?band*.13:0),Math.max(15,Math.min(w*.085,band*.52)),color,'center',w*.9,900)
+ if(subtitle)ptext(ctx,subtitle,cx,cy+band*.25,Math.max(9,Math.min(w*.043,band*.22)),'#fff','center',w*.9,700)
+ ctx.restore()
+}
+function replayOverlay(ctx,source,x,y,w,h,accent){
+ const now=Date.now()+liveClockOffset,t=state.timeline
+ if(state.outroStartedAt!==undefined){
+  if(now<state.outroStartedAt)return
+  const result=(state.results||[]).find(r=>String(r.handle)===String(source.handle)),grade=replayResultGrade(result?.grade)
+  if(grade)replayTitleCard(ctx,x,y,w,h,grade.title,grade.color,grade.secondary,Math.min(1,(now-state.outroStartedAt)/${LIVE_OUTRO_VISUAL_MS}))
+  return
+ }
+ const position=t.positionMs+(t.playing?Math.max(0,now-t.anchorMs):0)
+ if(position<-${LIVE_REPLAY_PREROLL_MS}+${LIVE_INTRO_VISUAL_MS}&&t.positionMs<0){
+  const progress=Math.max(.15,Math.min(1,(position+${LIVE_REPLAY_PREROLL_MS})/${LIVE_INTRO_VISUAL_MS}))
+  replayTitleCard(ctx,x,y,w,h,'READY',accent,'#fff',progress,state.music?.title||'')
+ }
+}
 function renderProgramFrame(){
  if(!programCtx||!state)return;const ctx=programCtx,w=1280,h=720,s=state.session,scale=programCanvas.width/w;ctx.setTransform(scale,0,0,scale,0,0);
  const colors={U:['#30213e','#b9a2f5'],W:['#22374e','#a9ccf8'],P:['#2b432d','#b3dfa4'],S:['#4d3728','#ffd09d'],F:['#4d3025','#e7a18e']};const [base,accent]=colors[s.edition[0]]||['#382b35','#d69ab9'];const back=ctx.createLinearGradient(0,0,w,h);back.addColorStop(0,base);back.addColorStop(1,'#171820');ctx.fillStyle=back;ctx.fillRect(0,0,w,h);surface(ctx,18,12,w-36,44,'#141620b3',16,'#ffffff22');ptext(ctx,'XX!  /  '+s.edition,36,34,25,accent);ptext(ctx,(s.stage==='group'?'Group '+s.group:s.stage.toUpperCase()+' Finals')+'  ·  '+(s.roundLabel||s.round),w-36,34,21,'#fff','right',600,700);
@@ -106,7 +139,7 @@ function renderProgramFrame(){
  }
  if(s.scene==='gameplay'){
   const slots=[...s.slots,...s.handles.filter(h=>!s.replayExcluded?.includes(h)&&!s.sources.some(x=>x.handle===h)).map(h=>'pending:'+h)].slice(0,6),cols=slots.length===1?1:slots.length===2||slots.length===4?2:3,rows=Math.max(1,Math.ceil(slots.length/cols)),gap=14,pad=22,tw=(w-pad*2-gap*(cols-1))/cols,th=(h-112-pad*2-gap*(rows-1))/rows;
-  for(let i=0;i<slots.length;i++){const source=s.sources.find(x=>x.id===slots[i])||{id:slots[i],handle:slots[i].slice(8)};const count=Math.min(cols,slots.length-Math.floor(i/cols)*cols),x=(w-(count*tw+(count-1)*gap))/2+(i%cols)*(tw+gap),y=56+pad+Math.floor(i/cols)*(th+gap),label=36;surface(ctx,x,y,tw,th,'#1b202b',14,accent);ctx.save();roundRect(ctx,x+3,y+3,tw-6,th-label-3,11);ctx.clip();ctx.fillStyle='#090d17';ctx.fillRect(x+3,y+3,tw-6,th-label-3);let im=liveReplayCanvas(livePlayers.get(source.id));try{if(im&&(!livePlayers.get(source.id)?.error))fitImage(ctx,im,x+3,y+3,tw-6,th-label-3);else ptext(ctx,source.id.startsWith('pending:')?'Replay not received':livePlayers.get(source.id)?.error?'Replay unavailable':'Loading replay…',x+tw/2,y+(th-label)/2,20,'#cbd5e1','center')}catch{}ctx.restore();playerBadge(ctx,source.handle,x+10,y+th-label+3,30,accent);ptext(ctx,playerName(source.handle),x+tw/2,y+th-label/2,22,'#fff','center',tw-90)}
+  for(let i=0;i<slots.length;i++){const source=s.sources.find(x=>x.id===slots[i])||{id:slots[i],handle:slots[i].slice(8)};const count=Math.min(cols,slots.length-Math.floor(i/cols)*cols),x=(w-(count*tw+(count-1)*gap))/2+(i%cols)*(tw+gap),y=56+pad+Math.floor(i/cols)*(th+gap),label=36;surface(ctx,x,y,tw,th,'#1b202b',14,accent);ctx.save();roundRect(ctx,x+3,y+3,tw-6,th-label-3,11);ctx.clip();ctx.fillStyle='#090d17';ctx.fillRect(x+3,y+3,tw-6,th-label-3);let im=liveReplayCanvas(livePlayers.get(source.id));try{if(im&&(!livePlayers.get(source.id)?.error))fitImage(ctx,im,x+3,y+3,tw-6,th-label-3);else ptext(ctx,source.id.startsWith('pending:')?'Replay not received':livePlayers.get(source.id)?.error?'Replay unavailable':'Loading replay…',x+tw/2,y+(th-label)/2,20,'#cbd5e1','center')}catch{}replayOverlay(ctx,source,x+3,y+3,tw-6,th-label-3,accent);ctx.restore();playerBadge(ctx,source.handle,x+10,y+th-label+3,30,accent);ptext(ctx,playerName(source.handle),x+tw/2,y+th-label/2,22,'#fff','center',tw-90)}
   if(!slots.length)ptext(ctx,'Waiting for replays',w/2,h/2,38,'#fff','center')
  }else if(s.scene==='song-pick'){
   const elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt||Date.now())),t=Math.min(1,elapsed/5000),round=Math.max(0,Math.min(5,Number(s.round.slice(1))-1)),seasons=['WINTER','SPRING','SUMMER','FALL','LOVED','ULTIMATE'],palette=['#8ebcff','#f7a9cd','#8ee8bd','#ffbe83','#f493be','#ffdb83'];
@@ -210,8 +243,8 @@ function toggleReplaySound(){
 }
 function updateProgramAudio(){
  updateLocalIntro();
- if(!programAudio||!programMix||!state)return;const s=state.session; const replayKeys=s.scene==='gameplay'&&s.mode==='replay'?s.slots.filter(k=>routeReplayAudio(k,livePlayers.get(k)?.player)):[];for(const key of programReplayInputs.keys())if(!replayKeys.includes(key))releaseReplayAudio(key);
- const replayKey=s.scene==='gameplay'&&s.mode==='replay'?s.slots.find(k=>livePlayers.get(k)?.files?.bgm):null;
+ if(!programAudio||!programMix||!state)return;const s=state.session; const replayKeys=s.scene==='gameplay'&&s.mode==='replay'&&state.outroStartedAt===undefined?s.slots.filter(k=>routeReplayAudio(k,livePlayers.get(k)?.player)):[];for(const key of programReplayInputs.keys())if(!replayKeys.includes(key))releaseReplayAudio(key);
+ const replayKey=s.scene==='gameplay'&&s.mode==='replay'&&state.outroStartedAt===undefined?s.slots.find(k=>livePlayers.get(k)?.files?.bgm):null;
  const url=s.scene==='new-music'&&state.music?.previewUrl?programAsset('preview'):replayKey&&!programReplayInputs.has(replayKey)?livePlayers.get(replayKey).files.bgm:'';
  const key=url?id.value+':'+s.stage+':'+s.round+':'+s.scene+':'+(s.scene==='new-music'?state.sceneStartedAt:'')+':'+url:'';
  if(key!==programSongKey){if(programSong){stopIntro(programSong);programSong.source.disconnect();programSong.gain.disconnect();programSong=null}programSongKey=key;if(url){const audio=new Audio();audio.preload='auto';audio.src=url;const source=programAudio.createMediaElementSource(audio),gain=programAudio.createGain();source.connect(gain);gain.connect(programMix);programSong={audio,source,gain,attempted:false,finished:false}}}
