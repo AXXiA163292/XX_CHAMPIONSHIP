@@ -323,7 +323,13 @@ html[data-theme="dark"] .sb-data-heading{color:var(--dl)}
 #sbGameLayout.game.game-grid .sb-card[aria-pressed=true]{outline:3px solid white;outline-offset:3px;color:#91fff2}
 #sbGameLayout.game.game-grid .sb-game-art,#sbGameLayout.game.game-grid .sb-game-art .sb-jacket{display:block;width:100%;height:100%;border-radius:4px}
 #sbGameLayout.game.game-grid .sb-card{container-type:inline-size}
-#sbGameLayout.game.game-grid .sb-game-level{position:absolute;z-index:2;inset:2% auto auto 2%;border-radius:999px;width:max-content;height:auto;min-width:0;min-height:0;max-width:100%;box-sizing:border-box;font-size:14cqw;padding:2cqw 6cqw;line-height:1.1;white-space:nowrap}
+#sbGameLayout.game.game-grid .sb-game-level{position:absolute;z-index:2;inset:0 auto auto 0;border-radius:4px 0 7px 0;width:max-content;height:auto;min-width:0;min-height:0;max-width:100%;box-sizing:border-box;font-family:var(--display);font-size:14cqw;padding:2cqw 6cqw;line-height:1.1;white-space:nowrap;box-shadow:0 1px 3px #0002}
+#sbGameLayout.game.game-grid .sb-game-level[data-d="ez"]{color:#234a76}
+#sbGameLayout.game.game-grid .sb-game-level[data-d="nm"]{color:#355c2c}
+#sbGameLayout.game.game-grid .sb-game-level[data-d="hr"]{color:#8b481b}
+#sbGameLayout.game.game-grid .sb-game-level[data-d="ex"]{color:#742d35}
+#sbGameLayout.game.game-grid .sb-game-level[data-d="ms"]{color:#4b356e}
+#sbGameLayout.game.game-grid .sb-game-level[data-d="ap"]{color:#713e58}
 #sbGameLayout.game.game-grid .sb-copy{display:contents}
 #sbGameLayout.game.game-grid .sb-copy>:not(.sb-gallery-progress){display:none}
 #sbGameLayout.game.game-grid .sb-gallery-progress{position:absolute;inset:auto 1% 1%;width:98%;gap:0;display:flex}
