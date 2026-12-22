@@ -711,10 +711,14 @@ export class Championship extends DurableObject<Env> {
         return this.state.storage.get<ChampionshipChart>('ultimate-pick:'+round)
     }
     async liveInitialize(state:BroadcastState,actor:string) {
-        return initializeBroadcast(this.state.storage,state,actor)
+        const next=await initializeBroadcast(this.state.storage,state,actor)
+        this.liveRoom?.notifyRevision(next.revision)
+        return next
     }
     async livePersistReplay(actor:string,revision:number,replay:RoundReplay) {
-        return persistRoundReplay(this.state.storage,actor,revision,replay)
+        const next=await persistRoundReplay(this.state.storage,actor,revision,replay)
+        this.liveRoom?.notifyRevision(next.revision)
+        return next
     }
     private liveRoom?:LiveRoom
     async fetch(request:Request){
@@ -730,7 +734,9 @@ export class Championship extends DurableObject<Env> {
         return readBroadcast(this.state.storage,actor)
     }
     async liveChange(actor:string,revision:number,command:BroadcastCommand) {
-        return changeBroadcast(this.state.storage,actor,revision,command,Date.now())
+        const next=await changeBroadcast(this.state.storage,actor,revision,command,Date.now())
+        this.liveRoom?.notifyRevision(next.revision)
+        return next
     }
 
     async resultsRevision(): Promise<string> {
