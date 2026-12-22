@@ -59,7 +59,7 @@ window.xxMountPersonalReplay=function(host,id,publicHandle){
  load();return dispose
 }
 function preview(parent,s,d,path,audio){
- const custom=kind==='custom'
+ const custom=kind==='custom'||!!s.externalURL
  const difficulty={ez:'easy',nm:'normal',hr:'hard',ex:'expert',ms:'master',ap:'append'}[d]
  const regions=['jp','en','tc','kr','cn'].filter(r=>s['game_'+r]||s['publishedAt_'+r])
  const officialRegions=[...new Set(['jp',...regions,'en','tc','kr','cn'])]
