@@ -452,7 +452,18 @@ function applyStudioState(next,g,fromCommand=false){
  syncStudioPlayers()
  showCollection()
 }
-let refreshFlight=null
+let refreshFlight=null,queuedLiveGeneration=-1
+function queueLiveRefresh(){
+ const g=generation
+ if(queuedLiveGeneration===g)return
+ queuedLiveGeneration=g
+ const pending=refreshFlight?.generation===g?refreshFlight.promise:Promise.resolve()
+ void pending.finally(()=>{
+  if(queuedLiveGeneration!==g)return
+  queuedLiveGeneration=-1
+  if(g===generation)void refresh(g)
+ })
+}
 function refresh(g){
  if(refreshFlight?.generation===g)return refreshFlight.promise
  const flight={generation:g,promise:null}
@@ -547,7 +558,7 @@ let advancing=false,nextAdvanceAt=0;if(studio)setInterval(async()=>{
  advancing=true;try{await command({type:'advance'});nextAdvanceAt=Date.now()+3000}finally{advancing=false}
 },150);
 function pollDelay(){
- if(document.hidden&&!studio)return 15000
+ if(state&&Date.now()-stateSocketSeen<10000)return studio?5000:30000
  const t=state?.timeline
  if(state?.session.scene==='gameplay'&&t?.playing&&state.outroStartedAt===undefined){
   const remaining=t.durationMs-t.positionMs-Math.max(0,Date.now()+liveClockOffset-t.anchorMs)
