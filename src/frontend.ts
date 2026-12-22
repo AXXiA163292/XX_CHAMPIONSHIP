@@ -885,13 +885,14 @@ var base=String(label||'').trim();
 if(!base)return '';
 return base.repeat(12);
 }
+var sessionChecking=true;
 function updateHeader(){
 var logged=!!state.handle;
-$('headerLogin').classList.toggle('hidden',logged);
+$('headerLogin').classList.toggle('hidden',logged||sessionChecking);
 var effectiveName=(state.playerName&&state.playerName!=='Admin')?state.playerName:(state.playerNames[state.handle]||'Player');
 var tag=logged?effectiveName+'#'+state.handle:'';
 $('topbar').setAttribute('data-user-watermark',buildWatermarkText(tag));
-$('playerLoginPanel').classList.toggle('hidden',logged);
+$('playerLoginPanel').classList.toggle('hidden',logged||sessionChecking);
 $('logoutSection').classList.toggle('hidden',!logged);$('adminQuickLinks').classList.toggle('hidden',!logged||!state.admin);
 $('adminPanel').classList.toggle('hidden',!state.admin||state.page!=='settings');$('championshipManagement').classList.add('hidden');$('championshipAddEditionOpen').classList.toggle('hidden',String(state.handle||'')!=='163292'||state.page!=='championship');
 $('createPostOpen').classList.toggle('hidden',!state.admin);
@@ -1768,7 +1769,8 @@ $('personalScoreForm').onsubmit=async function(e){e.preventDefault();if(!persona
 function loadPersonalAccount(){return api('/api/user/account').then(async a=>{if(personalAccount?.handle!==a.handle)favoriteVocalistSelection.clear();personalSettingsReady=false;personalAccount=a;setPlayer(a.handle,a.displayName,state.playerData);if(a.settings){var localTheme=localStorage.getItem('xx_theme_user')||localStorage.getItem('xx_theme'),localColor=localStorage.getItem('xx_color_user')||localStorage.getItem('xx_color');restorePersonalDeviceSettings(a.settings.device);var saved=a.settings.device||{};applyTheme(saved.xx_theme_user||saved.xx_theme||localTheme||a.settings.theme||state.theme,saved.xx_color_user||saved.xx_color||localColor||a.settings.color||state.color);window.xxRestoreCatalogControls?.();}await restoreFavoriteCategory(a.handle);renderFavoriteVocalistFilters();renderPersonalAccount();$('sorterDefaultVersion').value=sorterDefault();$('sbSonolusSource').value=localStorage.getItem('xx.sonolus.source')==='sekai'?'sekai':'sbuga';personalSettingsSnapshot=JSON.stringify(personalDeviceSettings());personalSettingsReady=true;loadPersonalHome();loadPersonalScores();loadFavoriteOverview();}).catch(e=>console.error(e));}
 async function switchAdminPlayer(handle){try{await api('/api/auth/sub',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({handle:handle})});location.reload();}catch(e){setStatus($('userDirectoryStatus'),e.message,'error');alert(e.message);}}
 function checkAdminSession(){
-return api('/api/auth/session').then(data=>{
+return api('/api/auth/session',{cache:'no-store'}).then(data=>{
+sessionChecking=false;if(!data.handle){clearPlayer();return false;}
 state.admin=!!data.admin;
 if(data.sub){var banner=make('div','xx-sub-banner'),exit=make('button','button small','Return to admin');exit.type='button';exit.onclick=()=>switchAdminPlayer('');banner.append(make('span','','Connected as '+data.name+' · '+data.handle),exit);$('homePage').prepend(banner);var globalExit=exit.cloneNode(true);globalExit.onclick=()=>switchAdminPlayer('');$('userDirectoryList').parentElement.prepend(globalExit);}
 state.adminToken=state.admin?'discord-session':'';
@@ -1778,7 +1780,7 @@ if(state.admin)loadAdminDashboard();
 if(state.page==='settings')loadPlayerProfile();
 finishLogin();
 return state.admin;
-}).catch(()=>{state.admin=false;state.adminToken='';clearPlayer();return false;});
+}).catch(err=>{state.admin=false;state.adminToken='';if(err.status===401||err.status===403){sessionChecking=false;clearPlayer();}else{sessionChecking=true;updateHeader();setTimeout(checkAdminSession,3000);}return false;});
 }
 
 ${mediaUIScript}
@@ -3016,7 +3018,7 @@ setStatus($('siteSettingsStatus'),'Saved.','success');
 });
 
 try{
-localStorage.removeItem('xx_admin_token');localStorage.removeItem('xx_player_handle');localStorage.removeItem('xx_player_name');
+localStorage.removeItem('xx_admin_token');
 if(state.playerName==='Admin')state.playerName='';
 var savedTheme=localStorage.getItem('xx_theme_user')||localStorage.getItem('xx_theme')||'system',savedColor=localStorage.getItem('xx_color_user')||localStorage.getItem('xx_color');if(!savedColor&&['SEASONAL','WINTER','SPRING','FALL','SUMMER','ULTIMATE'].includes(savedTheme)){savedColor=savedTheme==='SEASONAL'?'seasonal':savedTheme;savedTheme='system';}state.theme=savedTheme;state.color=savedColor||'default';
 }catch(e){}
