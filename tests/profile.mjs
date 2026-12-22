@@ -16,7 +16,7 @@ const profile=new Function('catalogLookup','catalogScore','calculatePP','json','
 const settings={shareSongRatings:true}
 const items={'profile.json':{settings},'sorter.json':{ranked:['official:2:Title'],pending:['custom:1']},
  'scores/test.json':{chart:'2',difficulty:'MASTER',noteCount:100,pp:200,title:'Song',comment:'private',uploadedReplay:{private:true}}}
-const env={COMMUNITY_BUCKET:{
+const env={SONOLUS_ASSETS_BUCKET:{head:async()=>null},COMMUNITY_BUCKET:{
  get:async key=>({json:async()=>structuredClone(items[key.replace('personal/123/','')])}),
  list:async({prefix})=>({objects:[{key:prefix+'test.json'}],truncated:false})
 }}
@@ -33,5 +33,7 @@ assert.deepEqual(await profile(env,new URL('https://test/api/profile/123/live-ca
 items['profile.json'].customAvatar=true
 items['profile.json'].resultArt=1234
 assert.deepEqual(await profile(env,new URL('https://test/api/profile/123/live-card'),'123',false),{avatar:'/api/profile/123/avatar',art:'/api/profile/123/result-art?v=1234'})
+items['profile.json'].resultArtCrop={x:.25,y:.1,size:.8}
+assert.deepEqual((await profile(env,new URL('https://test/api/profile/123/live-card'),'123',false)).artCrop,{x:.25,y:.1,size:.8})
 items['scores/test.json'].chart='not-in-catalog'
 assert.equal((await get(true)).scores.length,0)

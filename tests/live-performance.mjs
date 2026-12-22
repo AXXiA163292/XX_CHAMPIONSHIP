@@ -73,7 +73,7 @@ test('stills cost fewer draws, transitions and playback retain their cadence',()
 test('a clock-only poll neither rebuilds the scene nor overwrites a newer command',()=>{
  const html=livePage(true)
  const state={revision:12,session:{scene:'gameplay'}}
- const receive=runInNewContext(html.slice(html.indexOf('function applyStudioState'),html.indexOf('async function refresh(g)'))+';applyStudioState',{generation:2,state})
+ const receive=runInNewContext(html.slice(html.indexOf('function applyStudioState'),html.indexOf('let refreshFlight='))+';applyStudioState',{generation:2,state})
  receive({revision:12,replayStartAt:123},2)
  receive({revision:11,replayStartAt:7},2)
  receive({revision:12,replayStartAt:5},1)

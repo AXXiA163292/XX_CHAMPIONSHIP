@@ -54,7 +54,7 @@ test('both All Perfect outlines fade while central text stays visible',()=>{
 test('standings shuffle in lineup order and lock together on broadcast time',()=>{
  const labels=[]
  const draw=runInNewContext(script.slice(script.indexOf('function standingsRoll'),script.indexOf('function renderProgramFrame'))+';standingsIntro',{
-  surface(){},roundRect(){},playerBadge(){},livePortrait(){},playerName:h=>h,ptext:(_,label,x,y,size,color)=>labels.push([label,color])
+  surface(){},roundRect(){},playerBadge(){},drawStandingArt(){return false},livePortrait(){},playerName:h=>h,ptext:(_,label,x,y,size,color)=>labels.push([label,color])
  })
  const players=[{handle:'B',pp:12647},{handle:'A',pp:80}]
  function at(ms){labels.length=0;draw(frame().ctx,players,['A','B'],ms,'#fff');return labels.slice()}

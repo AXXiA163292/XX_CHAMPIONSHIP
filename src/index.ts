@@ -1,3 +1,4 @@
+import {liveArtCards} from './live-art-cards.ts'
 import {importSheetsScores} from './sheets-score-import.ts'
 import {adminScoreImportPage} from './admin-score-import-page.ts'
 import {collectLiveReplay,serveLiveReplay} from './live-replay-snapshot.ts'
@@ -1323,7 +1324,7 @@ async function effectiveWebsiteUser(req:Request,env:WorkerEnv){
     if(!sub||sub.kind!=='admin-sub'||sub.actor!==actor.handle)return actor
     return (await readUserDirectory(env)).users.find(u=>u.handle===sub.handle)||actor
 }
-type PersonalAccount = {resultArt?:number;customAvatar?:boolean;displayName?:string;discordAvatar?:string;settings?:Record<string,unknown>;favorites?:string[];songTiers?:Record<string,string>}
+type PersonalAccount = {resultArt?:number;resultArtCrop?:{x:number;y:number;size:number};customAvatar?:boolean;displayName?:string;discordAvatar?:string;settings?:Record<string,unknown>;favorites?:string[];songTiers?:Record<string,string>}
 async function readPersonalAccount(env:WorkerEnv,handle:string):Promise<PersonalAccount>{
     const object=await env.COMMUNITY_BUCKET?.get('personal/'+handle+'/profile.json')
     return object?await object.json<PersonalAccount>():{}
@@ -1417,7 +1418,7 @@ async function publicProfile(env:WorkerEnv,url:URL,handle:string,scores:boolean)
     if(url.pathname.endsWith('/live-card')){
         const account=await readPersonalAccount(env,handle)
         const base='/api/profile/'+handle
-        return json({avatar:account.customAvatar?base+'/avatar':account.discordAvatar||null,art:account.resultArt?base+'/result-art?v='+account.resultArt:null})
+        return json({avatar:account.customAvatar?base+'/avatar':account.discordAvatar||null,art:account.resultArt?base+'/result-art?v='+account.resultArt:null,...(account.resultArtCrop?{artCrop:account.resultArtCrop}:{})})
     }
     if(url.pathname.endsWith('/result-art')){
         const object=await bucket.get('personal/'+handle+'/result-art.png')
@@ -1709,9 +1710,17 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
         if(req.method==='DELETE'){
             await env.COMMUNITY_BUCKET.delete(key)
             delete account.resultArt
+            delete account.resultArtCrop
         }else if(req.method==='PUT'){
-            const limit=2200000
+            const limit=4500000
             if(!req.body||Number(req.headers.get('Content-Length')||0)>limit)return message(413,'Artwork too large.')
+            let crop:{x:number;y:number;size:number}|undefined
+            const cropHeader=req.headers.get('X-Result-Art-Crop')
+            if(cropHeader){
+                try{crop=JSON.parse(cropHeader)}catch{return message(400,'Invalid standing crop.')}
+                if(!crop||![crop.x,crop.y,crop.size].every(Number.isFinite)||crop.size<.1||crop.size>1||crop.x<0||crop.y<0||crop.x+crop.size*9/16>1.000001||crop.y+crop.size>1.000001)return message(400,'Invalid standing crop.')
+                crop={x:crop.x,y:crop.y,size:crop.size}
+            }
             const reader=req.body.getReader(),bytes=new Uint8Array(limit)
             let size=0
             try{
@@ -1723,12 +1732,13 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                 }
             }finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
             const view=new DataView(bytes.buffer)
-            if(size<33||view.getUint32(0)!==0x89504e47||view.getUint32(4)!==0x0d0a1a0a||view.getUint32(12)!==0x49484452||view.getUint32(16)!==960||view.getUint32(20)!==540)return message(400,'Expected a 960 × 540 PNG.')
+            if(size<33||view.getUint32(0)!==0x89504e47||view.getUint32(4)!==0x0d0a1a0a||view.getUint32(12)!==0x49484452||!((view.getUint32(16)===960&&view.getUint32(20)===540)||(view.getUint32(16)===1280&&view.getUint32(20)===720)))return message(400,'Expected a 16:9 PNG (1280 × 720 or 960 × 540).')
             await env.COMMUNITY_BUCKET.put(key,bytes.subarray(0,size),{httpMetadata:{contentType:'image/png'}})
             account.resultArt=Date.now()
+            if(crop)account.resultArtCrop=crop;else delete account.resultArtCrop
         }else return message(405,'Method not allowed.')
         await env.COMMUNITY_BUCKET.put('personal/'+user.handle+'/profile.json',JSON.stringify(account))
-        return json({resultArt:account.resultArt||null})
+        return json({resultArt:account.resultArt||null,resultArtCrop:account.resultArtCrop||null})
     }
     if(path==='/api/user/avatar'){
         const key='personal/'+user.handle+'/avatar.png'
@@ -1949,6 +1959,11 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const response=Response.json(await recentRankedEntries(env),{headers:{'Cache-Control':'public, max-age=300'}})
             await cache.put(key,response.clone()).catch(()=>{})
             return response
+        }
+        if(path==='/api/live-art/cards'&&req.method==='GET'){
+            const character=Number(url.searchParams.get('character'))
+            if(!Number.isInteger(character)||character<1||character>26)return message(400,'Choose a character.')
+            return Response.json((liveArtCards[character]||[]).filter(card=>card[6]<=Date.now()),{headers:{'Cache-Control':'public, max-age=3600'}})
         }
         if (path === '/api/songs' && req.method === 'GET') {
             // songRoute uses ranked eligibility from the catalog; the legacy visibility callback is unused.

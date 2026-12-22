@@ -548,7 +548,7 @@ let advancing=false,nextAdvanceAt=0;if(studio)setInterval(async()=>{
   else if((s.scene==='standings'&&elapsed>=Math.max(18000,8000+8000*Math.ceil((state.standings||[]).length/8))||s.scene==='intermission')&&state.roundComplete&&!state.phaseComplete){
    if(Number(s.round.slice(1))<state.roundCount)action={type:'next-round'};
    else action={type:'studio',action:{type:'scene',scene:'phase-results'}};
-  }else if((s.scene==='phase-results'&&elapsed>=Math.max(8000,(state.phaseResults||[]).reduce((sum,g)=>sum+Math.max(1,Math.ceil(g.players.length/8))*8000,0))||s.scene==='intermission')&&state.phaseComplete){
+  }else if((s.scene==='phase-results'&&elapsed>=phasePresentation(state).duration||s.scene==='intermission')&&state.phaseComplete){
    if((state.phaseIndex??0)+1<(state.plan?.length??0))action={type:'next-phase'};else{if(programRecording)programRecorder?.stop();return}
   }
   if(action){advancing=true;try{await command(action);nextAdvanceAt=Date.now()+3000}finally{advancing=false}return}
