@@ -79,7 +79,7 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  const w=292,gap=12;
  charts.forEach((x,i)=>{
   const left=640-(charts.length*w+(charts.length-1)*gap)/2+i*(w+gap),label=String(x.difficulty||'').toUpperCase(),digit=String(x.rating??''),prefix=label+(digit?' Lv.':'');
-  surface(ctx,left,548,w,47,spotlight?'#dca900':tint,24);
+  surface(ctx,left,548,w,47,spotlight?'#e7c56e':tint,24);
   ctx.shadowColor='transparent';ctx.shadowBlur=0;
   ctx.font='900 30px "Red Hat Display",system-ui,sans-serif';const labelWidth=ctx.measureText(prefix).width;
   ctx.font='900 58px "Red Hat Display",system-ui,sans-serif';const digitWidth=digit?ctx.measureText(digit).width:0;
@@ -91,7 +91,7 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  ctx.shadowColor='#141124';ctx.shadowBlur=12;ctx.font='900 62px "Red Hat Display",sans-serif'
  ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.lineJoin='round'
  ctx.strokeText(title,640,641,1170);ctx.shadowBlur=0
- ptext(ctx,title,640,641,62,spotlight?'#f4cf48':tint,'center',1170,900)
+ ptext(ctx,title,640,641,62,spotlight?'#e7c56e':tint,'center',1170,900)
  ptext(ctx,chartCredit(music?.author),640,696,24,'#fff','center',1130)
  ctx.restore()
 }
