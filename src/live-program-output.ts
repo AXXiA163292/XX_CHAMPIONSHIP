@@ -61,13 +61,13 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
   else ctx.fillText(heading,640,y,width)
  }
  ctx.restore()
- ctx.save();ctx.translate(640,286+60*(1-ease));ctx.globalAlpha=ease
+ ctx.save();ctx.translate(640,291+60*(1-ease));ctx.globalAlpha=ease
  ctx.scale(.78+.22*ease,.78+.22*ease)
  if(jacket)for(const i of [1,0]){
   ctx.save()
-  if(i){ctx.translate(23,0);ctx.rotate(.127*ease);ctx.scale(1.025,1.025)}
-  ctx.shadowBlur=spotlight?20:0;ctx.shadowColor=spotlight?glow:'transparent';ctx.fillStyle='#fff';ctx.fillRect(-219,-219,438,438);ctx.shadowBlur=0
-  if(!i)imageCard(ctx,jacket,-218,-218,436,436,0);ctx.restore()
+  if(i){ctx.translate(14,0);ctx.rotate(.105*ease)}
+  ctx.shadowBlur=spotlight?20:0;ctx.shadowColor=spotlight?glow:'transparent';ctx.fillStyle='#fff';ctx.fillRect(-224,-224,448,448);ctx.shadowBlur=0
+  if(!i)imageCard(ctx,jacket,-222,-222,444,444,0);ctx.restore()
  }
  ctx.restore()
  const diff=String(music?.difficulty||'').toUpperCase(),level=String(music?.rating??'')
@@ -79,19 +79,19 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  const w=300,gap=12;
  charts.forEach((x,i)=>{
   const left=640-(charts.length*w+(charts.length-1)*gap)/2+i*(w+gap),label=String(x.difficulty||'').toUpperCase(),digit=String(x.rating??''),prefix=label+(digit?' Lv.':'');
-  surface(ctx,left,548,w,49,spotlight?'#E3BC50':tint,25);
+  surface(ctx,left,553,w,49,spotlight?'#E3BC50':tint,25);
   ctx.shadowColor='transparent';ctx.shadowBlur=0;
   ctx.font='900 30px "Red Hat Display",system-ui,sans-serif';const labelWidth=ctx.measureText(prefix).width;
   ctx.font='900 58px "Red Hat Display",system-ui,sans-serif';const digitWidth=digit?ctx.measureText(digit).width:0;
   const spacing=digit?4:0,scale=Math.min(1,(w-40)/(labelWidth+digitWidth+spacing||1)),total=(labelWidth+digitWidth+spacing)*scale,x0=left+(w-total)/2;
-  ptext(ctx,prefix,x0,572,30*scale,'#fff','left',undefined,900);
-  if(digit)ptext(ctx,digit,x0+(labelWidth+spacing)*scale,566,58*scale,'#fff','left',undefined,900);
+  ptext(ctx,prefix,x0,578,30*scale,'#fff','left',undefined,900);
+  if(digit)ptext(ctx,digit,x0+(labelWidth+spacing)*scale,570,58*scale,'#fff','left',undefined,900);
  });
  const title=music?.title||'Selected song'
  ctx.shadowColor='#141124';ctx.shadowBlur=12;ctx.font='900 62px "Red Hat Display",sans-serif'
  ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.lineJoin='round'
- ctx.strokeText(title,640,641,1170);ctx.shadowBlur=0
- const titleWidth=Math.min(1170,ctx.measureText(title).width)||1,titleTint=ctx.createLinearGradient(640-titleWidth/2,0,640+titleWidth/2,0);titleTint.addColorStop(0,diff==='APPEND'?'#a18cf8':difficultyColor(diff));titleTint.addColorStop(1,diff==='APPEND'?'#f17bd5':difficultyColor(diff));ptext(ctx,title,640,641,62,spotlight?'#E3BC50':titleTint,'center',1170,900)
+ const titleSize=Math.min(62,62*1140/Math.max(1,ctx.measureText(title).width));ctx.font='900 '+titleSize+'px "Red Hat Display",sans-serif';ctx.strokeText(title,640,642,1140);ctx.shadowBlur=0
+ const titleWidth=Math.min(1170,ctx.measureText(title).width)||1,titleTint=ctx.createLinearGradient(640-titleWidth/2,0,640+titleWidth/2,0);titleTint.addColorStop(0,diff==='APPEND'?'#a18cf8':difficultyColor(diff));titleTint.addColorStop(1,diff==='APPEND'?'#f17bd5':difficultyColor(diff));ptext(ctx,title,640,642,titleSize,spotlight?'#E3BC50':titleTint,'center',1140,900)
  ptext(ctx,chartCredit(music?.author),640,696,24,'#fff','center',1130)
  ctx.restore()
 }
