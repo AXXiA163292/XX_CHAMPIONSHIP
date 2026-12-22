@@ -1,3 +1,4 @@
+import * as userDirectory from './users.ts'
 import {LiveRoom} from './live-room.ts'
 import type {RoundReplay} from './live-replays.ts'
 import {persistRoundReplay} from './live-state.ts'
@@ -664,6 +665,29 @@ export class Championship extends DurableObject<Env> {
         const result = this.writeQueue.then(task)
         this.writeQueue = result.then(() => undefined, () => undefined)
         return result
+    }
+
+    // Dedicated named instance of the existing Championship Durable Object.
+    async directoryRead(): Promise<userDirectory.UserDirectoryStore> {
+        return this.serialize(() => this.directoryLoad())
+    }
+
+    private async directoryLoad(): Promise<userDirectory.UserDirectoryStore> {
+        const stored = await this.state.storage.get<userDirectory.UserDirectoryStore>('user-directory:v1')
+        if (stored) return stored
+        const migrated = await userDirectory.loadLegacyUserDirectory(this.env)
+        await this.state.storage.put('user-directory:v1', migrated)
+        return migrated
+    }
+
+    async directoryWrite(value: unknown): Promise<userDirectory.UserDirectoryStore> {
+        return this.serialize(async () => {
+            await this.directoryLoad()
+            const store = userDirectory.normalizeUserDirectory(value)
+            store.updatedAt = new Date().toISOString()
+            await this.state.storage.put('user-directory:v1', store)
+            return store
+        })
     }
 
     // Room start/end signals are stored separately from Sheets and never block gameplay.
