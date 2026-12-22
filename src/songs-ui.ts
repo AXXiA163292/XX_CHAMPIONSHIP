@@ -956,7 +956,13 @@ function renderSong(parent,s,row,initial){
   heading.append(chip(make('span','sb-chart-difficulty',names[d]+' Lvl.'+level(s,d)),d))
   if(yes(val('StaffPick')))heading.append(make('b','','★ Staff Pick'))
   chartIconLink(links,custom?'Open chart page':'Open Sonolus',custom?val('LevelLink'):sonolusSource()==='sekai'?val('LevelLink')||val('LevelLinkSbuga'):val('LevelLinkSbuga')||val('LevelLink'))
-  chartIconLink(links,'Download SUS',val('ChartSus'),true)
+  if(val('LevelLink')||val('LevelLinkSbuga')){
+   const download=new URL(url(row,s.id),location.href);download.searchParams.set('chart',d);download.searchParams.set('downloadChart','1');download.searchParams.set('server',sonolusSource())
+   const filename=names[d].toLowerCase()+'.json.gz'
+   chartIconLink(links,'Download Sonolus chart',download.href,true)
+   const link=links.lastElementChild;link.download=filename;link.removeAttribute('target')
+   link.onclick=e=>{if(window.XXNativeMedia?.download(download.href,filename,'application/gzip')){e.preventDefault();window.xxMediaNotice?.('Download started')}}
+  }
   if(links.childElementCount)heading.append(links)
   body.append(heading)
   facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',judgement.label,judgement.fallback],['39S',custom?'':Number(String(val('Constant')||'').replace(',','.'))>0?Number(String(val('Constant')).replace(',','.')).toFixed(1):(['ez','nm'].includes(d)?'':'–')],['XX!',val('Ranked')&&(modified||base).toFixed(modified?2:1)]])
