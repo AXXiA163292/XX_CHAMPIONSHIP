@@ -100,7 +100,10 @@ const previewReady=runInNewContext(liveProgramOutputScript.slice(liveProgramOutp
 assert.equal(previewReady(),false)
 previewAudio.ended=true
 assert.equal(previewReady(),false)
+previewAudio.duration=42
 testTime=36000
+assert.equal(previewReady(),false)
+testTime=43000
 assert.equal(previewReady(),true)
 const labels=runInNewContext(liveProgramOutputScript.slice(liveProgramOutputScript.indexOf('function editionName'),liveProgramOutputScript.indexOf('function drawLineup'))+'\n({editionName,roundName})',{state:{}})
 assert.equal(labels.editionName({edition:'W27'}),'Winter 2027')
