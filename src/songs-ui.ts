@@ -946,7 +946,8 @@ function leave(fromHistory=false){
  if(active&&game&&gameSong&&!gameClosed){syncGamePhone();queueMicrotask(()=>playGameAudio())}
  if(active){window.scrollTo({top:game?0:prior,behavior:'instant'});focusCard?.focus({preventScroll:true})}
 }
-async function openSong(s,initial,card,restore=false){if(kind==='all'&&!s.externalURL){const target=songKind(s);songRoute('#songs/'+target+'/'+encodeURIComponent(s.id)+'?difficulty='+encodeURIComponent(initial||''),{xxSongBack:true});window.dispatchEvent(new PopStateEvent('popstate'));return}finishGamePreviewOnDetails(s);
+let detailFromAll=false;
+async function openSong(s,initial,card,restore=false){if(kind==='all'&&!s.externalURL){const target=songKind(s);detailFromAll=true;kind=target;songRoute('#songs/'+target+'/'+encodeURIComponent(s.id)+(initial?'?difficulty='+encodeURIComponent(initial):''),{xxSongBack:true});restore=true}finishGamePreviewOnDetails(s);
  stop();stop=()=>{}
  const token=++view,root=$('Detail')
  if(s.externalURL){openedId=String(s.id)}else if(s.id){const hash='#songs/'+kind+'/'+encodeURIComponent(s.id);if(!restore&&location.hash!==hash)songRoute(hash,{xxSongBack:true});openedId=String(s.id)}
@@ -1247,7 +1248,8 @@ window.addEventListener('xx-page',e=>{
  if(active){
   const link=location.hash.split('/'),next=['all','official','custom'].includes(link[1])?link[1]:'official'
   let id='';try{id=decodeURIComponent(link.slice(2).join('/').split('?')[0])}catch{}
-  if(next!==kind){if(openedId)leave(true);changeSongKind(next);return}
+  if(detailFromAll&&next==='all'&&!id){detailFromAll=false;kind='all';leave(true);return}
+  if(next!==kind){detailFromAll=false;if(openedId)leave(true);changeSongKind(next);return}
   if(!id&&openedId){leave(true);return}
   if(!pools[next]){browse(next);return}
    if(!id&&game&&gameSong&&!gameClosed)queueMicrotask(()=>playGameAudio());
