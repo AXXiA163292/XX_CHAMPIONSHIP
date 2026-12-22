@@ -7,9 +7,9 @@ export const songPage = `
 <div class="page-heading"><h1>Songs</h1><span id="sbCount" role="status"></span></div>
 <div class="rank-tabs" id="sbTabs"><button class="rank-tab active" data-kind="official">Official Charts</button><button class="rank-tab" data-kind="custom">Custom Charts</button></div>
 <div class="sb-tools">
-<div class="sb-query-wrap"><input id="sbQuery" type="search" aria-label="Search songs" placeholder="Search title, artist, vocalist or charter" autocomplete="off"></div><button type="button" id="sbClearQuery" aria-label="Paste search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="4" width="12" height="16" rx="2"/><path d="M9 4V2h6v2M5 8H4v13h12"/></svg></button>
+<div class="sb-query-wrap"><input id="sbQuery" type="search" aria-label="Search songs" placeholder="Search title, artist, vocalist or charter" autocomplete="off"></div><button type="button" id="sbClearQuery" aria-label="Paste search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2M9 2h6a1 1 0 0 1 1 1v3H8V3a1 1 0 0 1 1-1Z"/></svg></button>
 <button id="sbFilter" aria-expanded="false" aria-controls="sbFilters" aria-label="Filters"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg></button>
-<select aria-label="Sort songs" id="sbSort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="name">Title A–Z</option><option value="high">Highest level</option><option value="low">Lowest level</option><option value="bpm">Highest BPM</option></select>
+<select aria-label="Sort songs" id="sbSort"><option value="new">Newest</option><option value="old">Oldest</option><option value="name">Title A-Z</option><option value="name-desc">Title Z-A</option><option value="high">Highest level</option><option value="low">Lowest level</option><option value="bpm">Highest BPM</option><option value="bpm-low">Lowest BPM</option></select>
 </div>
 <div class="sb-view-tools"><div class="sb-diffs" id="sbDiff"></div><div class="sb-view-choice"><button id="sbViewMode" type="button" aria-label="List view"></button></div></div>
 <div class="sb-fields hidden" id="sbFilters">
@@ -54,7 +54,7 @@ body:has(#songsPage.hidden) .hero-banner .song-back{display:none}
 .sb :focus-visible{outline:2px solid var(--accent-light);outline-offset:2px}
 .sb .page-heading{align-items:center;margin-bottom:14px}
 #sbCount,.sb small,.sb label,.sb-muted{color:var(--muted);font-weight:700;font-size:12px}
-.sb-query-wrap{min-width:0}.sb-query-wrap input{width:100%}.sb-query-wrap input::-webkit-search-cancel-button{display:none}.sb #sbClearQuery,.sb #sbFilter{display:flex;align-items:center;justify-content:center;gap:3px;min-width:36px;padding:8px;border-radius:10px}.sb-data-filter-toggle svg{vertical-align:middle}.sb-tools{display:grid;grid-template-columns:minmax(0,1fr) auto auto 155px;gap:6px}
+.sb-query-wrap{min-width:0}.sb-query-wrap input{width:100%}.sb-query-wrap input::-webkit-search-cancel-button{display:none}.sb #sbClearQuery,.sb #sbFilter{display:flex;align-items:center;justify-content:center;gap:0;width:38px;height:38px;min-width:38px;min-height:38px;max-width:38px;box-sizing:border-box;padding:0;border-radius:10px;align-self:center;position:relative}.sb-data-filter-toggle svg{vertical-align:middle}.sb-tools{display:grid;grid-template-columns:minmax(0,1fr) 38px 38px 125px;gap:6px}
 #sbQuery{background:var(--surface);font-size:15px}
 .sb-fields{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));align-items:end}
 .sb-fields label{min-width:0;display:grid;gap:4px}
@@ -307,7 +307,7 @@ html[data-theme="dark"] .sb-data-heading{color:var(--dl)}
 .sb-preview-error .sb-empty{padding:10px;margin:0}
 @media(max-width:600px){
 .sb-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
-.sb-tools{grid-template-columns:minmax(0,1fr) auto auto 108px}
+.sb-tools{grid-template-columns:minmax(0,1fr) 38px 38px 94px}
 .sb .sb-tools>*{font-size:12px;padding:7px}
 .sb .sb-tools #sbQuery{font-size:13px}
 .sb-block{padding:12px}
@@ -563,7 +563,7 @@ function externalDownload(s,d,cls){
  if(meta.all)options.push(['Chart assets (.zip)',path+'&exportAssets=all',meta.id+'.zip','application/zip'])
  const el=chip(make('span','sb-chart-link sb-external-download '+cls),d);el.setAttribute('role','button');el.tabIndex=0;el.title='Download chart';el.append(make('span','sb-download-icon'));el.onclick=e=>{e.preventDefault();e.stopPropagation();chartDownloadMenu(title,options)};el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();chartDownloadMenu(title,options)}};return el
 }
-function syncQueryAction(){const has=!!$('Query').value;$('ClearQuery').innerHTML=has?'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M18 6 6 18"/></svg>':'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="4" width="12" height="16" rx="2"/><path d="M9 4V2h6v2M5 8H4v13h12"/></svg>';$('ClearQuery').setAttribute('aria-label',has?'Clear search':'Paste search')}
+function syncQueryAction(){const has=!!$('Query').value;$('ClearQuery').innerHTML=has?'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M18 6 6 18"/></svg>':'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2M9 2h6a1 1 0 0 1 1 1v3H8V3a1 1 0 0 1 1-1Z"/></svg>';$('ClearQuery').setAttribute('aria-label',has?'Clear search':'Paste search')}
 $('ClearQuery').onclick=async()=>{if($('Query').value){$('Query').value=''}else{try{$('Query').value=await navigator.clipboard.readText()}catch{$('Query').focus();return}}filter()}
 function filter(ignoreExternal=false){
  syncQueryAction()
@@ -591,8 +591,8 @@ function filter(ignoreExternal=false){
   if(ds.length||!customMode&&!diff&&!min&&max===Infinity&&!tier&&!diffs(s).length)matches.push({s,ds,date:release(s,customMode?ds[0]:diff),n:Math.max(...ds.map(d=>+s[d+'PlayLevel']+(yes(s[d+'IsPlus'])?.5:0)))})
  }
  matches.sort((a,b)=>{
-  if(sort==='name')return String(a.s.displayTitle||'').localeCompare(String(b.s.displayTitle||''))
-  if(sort==='bpm')return (parseFloat(b.s.bpm)||0)-(parseFloat(a.s.bpm)||0)
+  if(sort==='name'||sort==='name-desc')return String(a.s.displayTitle||'').localeCompare(String(b.s.displayTitle||''))*(sort==='name-desc'?-1:1)
+  if(sort==='bpm'||sort==='bpm-low'){const x=parseFloat(a.s.bpm),y=parseFloat(b.s.bpm);if(!x||!y)return Number(!x)-Number(!y);return (x-y)*(sort==='bpm'?-1:1)}
   if(sort==='high'||sort==='low')return (a.n-b.n)*(sort==='high'?-1:1)
   if(!customMode&&sort==='new'){const pending=x=>String(x.s.id).startsWith('tba-')&&!x.date;const order=Number(pending(b))-Number(pending(a));if(order)return order}
   if(!a.date||!b.date)return Number(!a.date)-Number(!b.date)
