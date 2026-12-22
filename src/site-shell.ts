@@ -7,6 +7,7 @@ menuButton.addEventListener('click',()=>menuButton.setAttribute('aria-expanded',
 $('quickSettings').onclick=()=>setPage('settings')
 const startSelect=$('startPage')
 for(const tab of drawer.querySelectorAll('[data-page]'))startSelect.add(new Option(tab.lastElementChild.textContent,tab.dataset.page))
+startSelect.add(new Option('Last used tab','last'))
 startSelect.value=localStorage.getItem('xx.start')||'home'
 startSelect.onchange=()=>localStorage.setItem('xx.start',startSelect.value)
 function rememberProfile(){}
