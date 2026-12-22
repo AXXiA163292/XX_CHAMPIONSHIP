@@ -1430,6 +1430,17 @@ async function publicProfile(env:WorkerEnv,url:URL,handle:string,scores:boolean)
         const object=account.customAvatar?await bucket.get('personal/'+handle+'/avatar.png'):null
         return object?new Response(object.body,{headers:{'Content-Type':'image/png','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}}):message(404,'No custom avatar.')
     }
+    if(scores&&url.searchParams.get('replay')==='info'){
+        const id=url.searchParams.get('id')||''
+        if(!/^[a-f0-9-]{36}$/i.test(id))return message(400,'Invalid score ID.')
+        const object=await bucket.get('personal/'+handle+'/scores/'+id+'.json')
+        if(!object)return message(404,'Score not found.')
+        const score=await object.json<Record<string,unknown>>()
+        if(!score.replayUrl&&!score.uploadedReplay)return message(404,'Replay unavailable.')
+        const account=await readPersonalAccount(env,handle)
+        const fields=['id','chart','title','difficulty','level','grade','noteCount','perfect','great','good','bad','miss','combo','playedAt','jacketUrl']
+        return json({score:Object.fromEntries(fields.map(k=>[k,score[k]])),user:{handle,displayName:account.displayName||handle,avatar:account.customAvatar?'/api/profile/'+handle+'/avatar':account.discordAvatar||null}})
+    }
     if(scores&&url.searchParams.has('replay')){
             const id=url.searchParams.get('id')||''
             if(!/^[a-f0-9-]{36}$/i.test(id))return message(400,'Invalid score ID.')
@@ -3093,7 +3104,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     if(!object)return
                     const score=await object.json<Record<string,unknown>>()
                     if(!score.replayUrl&&!score.uploadedReplay)return
-                    const grade=({allPerfect:'ALL PERFECT',fullCombo:'FULL COMBO',pass:'PASS',fail:'FAIL',clear:'CLEAR'} as Record<string,string>)[String(score.grade)]||String(score.grade||'').toUpperCase()
+                    const n=Number(score.noteCount),combo=Number(score.combo),grade=({allperfect:'ALL PERFECT',ap:'ALL PERFECT',fullcombo:'FULL COMBO',fc:'FULL COMBO',pass:'PASS',p:'PASS',fail:'FAIL',f:'FAIL',clear:'CLEAR'} as Record<string,string>)[String(score.grade||'').toLowerCase()]||(n>0&&Number(score.perfect)===n&&combo===n?'ALL PERFECT':n>0&&combo===n&&!Number(score.good)&&!Number(score.bad)&&!Number(score.miss)?'FULL COMBO':'CLEAR')
                     const title=String(score.title||'Replay')+' '+String(score.difficulty||'').toUpperCase()+' Lvl.'+String(score.level||'')+(grade?' • '+grade:'')
                     let image=fallback
                     if(score.jacketUrl){try{const jacket=new URL(String(score.jacketUrl),url.origin);if(jacket.protocol==='https:')image=jacket.href}catch{}}
