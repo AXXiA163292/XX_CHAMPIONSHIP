@@ -2973,6 +2973,18 @@ export async function handleSiteRoute(
 ): Promise<Response | null> {
     if (method !== 'GET') return null
 
+    // Browsers and crawlers also request the conventional favicon URL.
+    if (path === '/favicon.ico') {
+        const object = await deps.getImage(SITE_IMAGE_KEYS)
+        if (!object) return new Response(null,{status:204,headers:{'Cache-Control':'public, max-age=300'}})
+        return new Response(object.body,{
+            headers:{
+                'Content-Type':object.httpMetadata?.contentType??'image/png',
+                'Cache-Control':'public, max-age=3600',
+            },
+        })
+    }
+
     if (path === '/site/icon.png' || path === '/site/social-card.png') {
         const object = await deps.getImage(SITE_IMAGE_KEYS)
         if (!object) return new Response(null,{status:404})
