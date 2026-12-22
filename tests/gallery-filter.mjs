@@ -13,7 +13,7 @@ const c=vm.createContext({window:{},personalAccount:{handle:'1'},personalScoresH
  {chart:'1',difficulty:'APPEND',grade:'allPerfect'},
  {chart:'custom:1',difficulty:'MASTER',grade:'fail'}
 ]})
-vm.runInContext(section('var personalScoreModes=','var personalScoresExpanded=')+section('function personalScoreLinkKey','function personalScoreRow')+section('window.xxGalleryProgress=','function personalScoreSearch')+songScript.slice(songScript.indexOf('function matchesClearStatus'),songScript.indexOf('function filter(){')),c)
+vm.runInContext(section('var personalScoreModes=','var personalScoresExpanded=')+section('function personalScoreLinkKey','function personalScoreRow')+section('window.xxGalleryProgress=','function personalScoreSearch')+songScript.slice(songScript.indexOf('function matchesClearStatus'),songScript.indexOf('function filter(')),c)
 const songs=[{id:1,msPlayLevel:30,apPlayLevel:31}]
 const grades=c.window.xxGalleryProgress(songs,'official').get('1')
 assert.equal(grades.ms,'fc')
