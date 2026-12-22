@@ -151,6 +151,46 @@ async function handleQuery(url, env, workerName, view) {
   });
 }
 
+const AGGREGATES = {
+  "/api/top-requests": "requests",
+  "/api/top-cpu": "cpu",
+  "/api/top-errors": "errors",
+  "/api/top-rpc": "rpc",
+  "/api/request-timeline": "timeline",
+};
+
+async function handleAggregate(url, env, workerName, mode) {
+  const { minutes, from, to } = parseRange(url);
+  const raw = Number(url.searchParams.get("limit") || 60);
+  const limit = Number.isFinite(raw) ? Math.max(1, Math.min(60, Math.floor(raw))) : 60;
+  const filters = [serviceFilter(workerName),
+    {key:"$metadata.type", operation:"eq", type:"string", value:"cf-worker-event"}];
+  const rpc = mode === "rpc";
+  const timeline = mode === "timeline";
+  if (!rpc) filters.push({key:"$workers.eventType",operation:"eq",type:"string",value:"fetch"});
+  const field = rpc ? "$workers.event.rpcMethods.0" : "$workers.event.path";
+  if (!timeline) filters.push({key:field,operation:"exists",type:"string"});
+  if (mode === "errors") filters.push({key:"$workers.event.response.status",operation:"gte",type:"number",value:400});
+  const calculations = [{operator:"count",alias:"requests"}];
+  if (mode === "cpu") calculations.push(
+    {operator:"sum",key:"$workers.cpuTimeMs",keyType:"number",alias:"total_cpu_ms"},
+    {operator:"avg",key:"$workers.cpuTimeMs",keyType:"number",alias:"avg_cpu_ms"});
+  const parameters = {datasets:[DATASET],filterCombination:"and",filters,calculations,limit};
+  if (!timeline) {
+    parameters.groupBys = [{value:field,type:"string"}];
+    parameters.orderBy = {value:mode === "cpu" ? "total_cpu_ms" : "requests",order:"desc"};
+  }
+  const result = await cloudflareRequest(env,"query",{
+    queryId:"xx-monitor-aggregate-"+mode,timeframe:{from,to},view:"calculations",
+    limit,dry:true,ignoreSeries:!timeline,
+    ...(timeline ? {granularity:Math.max(1000,Math.ceil((to-from)/limit/1000)*1000)} : {}),
+    parameters
+  });
+  if (!result.ok) return json({error:result.error},result.status);
+  return json({worker:workerName,mode,timeframe:{from,to,minutes},limit,
+    calculations:result.payload.result?.calculations || []});
+}
+
 export default {
   async fetch(request, env) {
     if (request.method !== "GET") {
@@ -168,6 +208,7 @@ export default {
     const workerName = String(env.CF_WORKER_NAME || DEFAULT_WORKER).trim();
     if (!workerName) return json({ error: "CF_WORKER_NAME is empty." }, 500);
 
+    if (Object.hasOwn(AGGREGATES, url.pathname)) return handleAggregate(url, env, workerName, AGGREGATES[url.pathname]);
     if (url.pathname === "/health") {
       return json({ ok: true, worker: workerName, service: "XX Cloudflare Monitor" });
     }
@@ -186,7 +227,7 @@ export default {
 
     return json({
       service: "XX Cloudflare Monitor",
-      endpoints: ["/health", "/api/keys", "/api/events", "/api/traces", "/api/invocations"],
+      endpoints: ["/health", "/api/keys", "/api/events", "/api/traces", "/api/invocations", ...Object.keys(AGGREGATES)],
       authentication: "Bearer token or key query parameter required",
     }, 404);
   },
