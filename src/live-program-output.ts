@@ -144,8 +144,8 @@ function musicImageButton(readSong){
    try{
     if(window.XXNativeMedia){if(!window.XXNativeMedia.copyImage)throw Error('Native image clipboard requires app update');const blob=await png,bytes=new Uint8Array(await blob.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));if(!window.XXNativeMedia.copyImage(btoa(binary)))throw Error('Native clipboard failed')}else await navigator.clipboard.write([new ClipboardItem({'image/png':png})])
     button.textContent='Image copied';window.xxMediaNotice?.('Image copied')
-   }catch{
-    await saveAnnouncementBlob(await png,song.title+(song.spotlight?' - Spotlight Winner.png':' - New Music.png'));button.textContent='Clipboard unavailable · PNG downloaded';window.xxMediaNotice?.('Clipboard unavailable · PNG downloaded')
+   }catch(error){
+    console.error('Announcement clipboard',error);await saveAnnouncementBlob(await png,song.title+(song.spotlight?' - Spotlight Winner.png':' - New Music.png'));const reason=error?.message||'Clipboard unavailable';button.textContent=reason+' · PNG downloaded';window.xxMediaNotice?.(reason+' · PNG downloaded')
    }
   }catch(error){button.textContent='Artwork unavailable · Try again';window.xxMediaNotice?.('Image export: '+(error?.message||String(error)))}
   finally{setTimeout(()=>{button.disabled=false;button.textContent='Copy New Music image'},2300)}
