@@ -480,6 +480,14 @@ function chartLeaderboard(parent,s,d){
     copy.append(make('strong','personal-result-title',name));score.append(make('strong','qualification-score-pp',parts.length>1?parts.slice(1).join('|').trim():value));const art=make('span','personal-result-jacket'),img=make('img');img.alt='';if(s.externalURL)img.src=s.externalCover||unknown;else window.xxSongCover.set(img,s,kind,unknown);art.append(img);const marker=make('span','personal-result-status');marker.dataset.grade=({AP:'ap',FC:'fc',P:'pass',F:'fail',CLEAR:'clear',PASS:'pass',FAIL:'fail'})[grade.toUpperCase()]||grade.toLowerCase();marker.dataset.diff=d;marker.title=grade;if(grade)art.append(marker);const badge=make('span','score-jacket-level',level(s,d));badge.dataset.diff=d;art.append(badge);
     head.append(make('span','personal-result-rank','#'+(++offset)),art,copy,score);body.append(make('div','personal-result-meta',value));if(record.description)body.append(make('div','personal-result-comment',String(record.description)));card.append(head,body);list.append(card);
     window.xxLeaderboardPlayer?.(handle,name).then(el=>{if(copy.isConnected)copy.replaceChildren(el)}).catch(()=>{})
+    let loaded=false,loading=false;card.addEventListener('toggle',async()=>{if(!card.open||loaded||loading)return;loading=true;const status=make('p','personal-result-meta','Loading score details…');body.append(status);try{
+     const recordName=String(record.name||'');if(!/^[\w.-]{1,250}$/.test(recordName))throw Error();
+     const detailURL=new URL(endpoint.href);detailURL.pathname=detailURL.pathname.replace(/\/list$/,'/'+encodeURIComponent(recordName));detailURL.search='';
+     const response=await fetch(detailURL,{credentials:'omit'});if(!response.ok)throw Error();const detail=await response.json();const replay=detail.replays?.find(r=>String(r.name)===recordName&&String(r.authorUser?.handle)===handle);if(!replay)throw Error();
+     const replayURL=new URL(replay.data?.url,detailURL);if(replayURL.protocol!=='https:'||!['untitledcharts.com','cdn.untitledcharts.com'].includes(replayURL.hostname))throw Error();
+     const raw=await fetch(replayURL,{credentials:'omit'});if(!raw.ok)throw Error();let bytes=new Uint8Array(await raw.arrayBuffer());if(bytes[0]===31&&bytes[1]===139)bytes=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());const result=JSON.parse(new TextDecoder().decode(bytes)).result;if(!result)throw Error();
+     const fields=make('div','personal-result-judgements');for(const k of ['perfect','great','good','bad','miss','combo']){if(result[k]==null&&k!=='bad')continue;const field=make('div','personal-result-stat');field.append(make('small','',k.toUpperCase()),make('strong','',String(result[k]??0)));fields.append(field)}body.append(fields);status.remove();loaded=true;
+    }catch{status.textContent='Detailed judgements unavailable.'}finally{loading=false}});
    }
    finished=lastPage&&!buffer.length;status.textContent=offset?'':'No scores recorded.';more.hidden=finished
   }catch{status.textContent='Leaderboard unavailable. Tap Load more to retry.';more.hidden=false}finally{pending=false}
@@ -574,7 +582,7 @@ function syncQueryAction(){const has=!!$('Query').value;$('ClearQuery').innerHTM
 $('ClearQuery').onclick=async()=>{if($('Query').value){$('Query').value='';syncQueryAction();filter();return;}try{const native=window.XXNativeMedia;let value=typeof native?.readClipboard==='function'?native.readClipboard():null;if(value===null)value=await navigator.clipboard.readText();if(!value){window.xxMediaNotice?.('Clipboard is empty');return}$('Query').value=value;filter()}catch{$('Query').focus();window.xxMediaNotice?.('Clipboard unavailable. Long press the search field to paste.')}}
 function filter(ignoreExternal=false){
  syncQueryAction()
- const external=$('Query').value.trim();if(ignoreExternal!==true&&/^https:\/\/untitledcharts\.com\/(?:sonolus\/)?levels\/UnCh-[\w-]+\/?$/.test(external)){if(kind==='official'){kind='all';browse('all');return}externalSongSearch(external);return}
+ const external=$('Query').value.trim();if(ignoreExternal!==true&&/^https:\/\/untitledcharts\.com\/(?:sonolus\/)?levels\/UnCh-[\w-]+\/?$/.test(external)){if(kind==='official'){kind='all';history.replaceState({},'','#songs/all');browse('all');return}externalSongSearch(external);return}
  const q=ignoreExternal===true?'':$('Query').value,sort=$('Sort').value,charter=kind==='custom'?fold($('Charter').value):''
  tintJudgement($('Tier'))
  const status=gallery?$('ClearStatus').value:'',staff=kind==='custom'&&$('Staff').value,tier=$('Tier').value,min=+$('Min').value,max=+$('Max').value||Infinity
@@ -1231,7 +1239,7 @@ async function renderData(){
 ${previewScript}
 const sourceMenu=$('SonolusSource');sourceMenu.value=sonolusSource()==='sekai'?'sekai':'sbuga';sourceMenu.onchange=()=>{try{localStorage.setItem('xx.sonolus.source',sourceMenu.value)}catch{}}
 window.xxStopSongMedia=(immediate=false)=>{stopSongPreview(immediate);pauseWatchPlayers();for(const audio of $('Detail').querySelectorAll('audio,video'))audio.pause()};function suspendSongPreviews(){if(gamePlayingAudio)gamePlayingAudio.loop=false;stopGameAudio();window.xxStopSongMedia(true)}function resumeGamePreview(){if(!document.hidden&&active&&game&&gameSong&&!gameClosed&&!openedId&&!$('Browse').classList.contains('hidden'))playGameAudio()}document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendSongPreviews();else resumeGamePreview()});window.addEventListener('pagehide',suspendSongPreviews);window.addEventListener('pageshow',resumeGamePreview);
-window.addEventListener('xx-catalog-preferences',()=>{delete pools.official;delete dataCatalog.official;if(active&&kind==='official'&&!openedId)browse(kind);});
+window.addEventListener('xx-catalog-preferences',()=>{delete pools.official;delete dataCatalog.official;delete pools.all;if(active&&(kind==='official'||kind==='all')&&!openedId)browse(kind);});
 window.addEventListener('xx-page',e=>{
  if(e.detail==='data')renderData();else{++dataVersion;dataPatternObserver?.disconnect();dataPatternObserver=null}
  active=e.detail==='songs';syncGamePhone()
