@@ -90,7 +90,7 @@ async function downloadMusicReveal(song){
  const canvas=document.createElement('canvas');canvas.width=1920;canvas.height=1080;const ctx=canvas.getContext('2d');ctx.scale(1.5,1.5)
  stream=canvas.captureStream(30);ac.createMediaElementSource(audio).connect(dest);dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t))
  const mime=['video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(x=>MediaRecorder.isTypeSupported(x));rec=new MediaRecorder(stream,{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:8000000});const chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
- const done=new Promise((resolve,reject)=>{rec.onstop=resolve;rec.onerror=reject});const start=performance.now();const draw=()=>{jacketBackdrop(ctx,image,1280,720,'#252440');musicReveal(ctx,performance.now()-start,song,image);frame=requestAnimationFrame(draw)};draw();rec.start();await audio.play();await new Promise(resolve=>{audio.addEventListener('ended',resolve,{once:true});setTimeout(resolve,15000)});rec.stop();await done
+ const done=new Promise((resolve,reject)=>{rec.onstop=resolve;rec.onerror=reject});const start=performance.now();const draw=()=>{jacketBackdrop(ctx,image,1280,720,'#252440');musicReveal(ctx,performance.now()-start,song,image);frame=requestAnimationFrame(draw)};draw();rec.start();await audio.play();await new Promise((resolve,reject)=>{if(audio.ended)return resolve();audio.addEventListener('ended',resolve,{once:true});audio.addEventListener('error',()=>reject(Error('Preview playback failed')),{once:true})});rec.stop();await done
  const url=URL.createObjectURL(new Blob(chunks,{type:rec.mimeType})),link=document.createElement('a');link.href=url;link.download=song.title+(song.spotlight?' - Spotlight Winner':' - New Music')+(rec.mimeType.includes('mp4')?'.mp4':'.webm');link.click();setTimeout(()=>URL.revokeObjectURL(url),60000)
  }finally{cancelAnimationFrame(frame);audio.pause();if(rec?.state==='recording')rec.stop();stream?.getTracks().forEach(t=>t.stop());await ac.close()}
 }
@@ -227,7 +227,7 @@ function liveHeader(ctx,s,base,accent){
  surface(ctx,30,17,78,36,accent,11)
  ptext(ctx,'XX!',69,35,25,'#10172b','center',68,900)
  ptext(ctx,editionName(s),125,35,21,'#fff','left',430,800)
- if(!(s.scene==='new-music'&&Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())>=15000)){ptext(ctx,stageTitle(s),640,35,26,'#fff','center',500,900);pill(ctx,roundName(s),1070,17,174,36,accent,'#10172b',20)}
+ if(!(s.scene==='new-music'&&(!state.music?.previewUrl&&Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())>=15000))){ptext(ctx,stageTitle(s),640,35,26,'#fff','center',500,900);pill(ctx,roundName(s),1070,17,174,36,accent,'#10172b',20)}
 }
 function drawLineup(ctx,s,base,accent){
  const handles=s.handles.filter(h=>!s.replayExcluded?.includes(h))
@@ -536,7 +536,7 @@ function renderProgramFrame(){
   else{surface(ctx,290,240,700,400,'#292037',24,'#ffffff22');try{imageCard(ctx,programJacket,530,250,220,220,14)}catch{}ptext(ctx,state.music?.title||'Selected song',w/2,510,40,'#fff','center',650);ptext(ctx,(state.music?.difficulty||'')+' Lvl.'+(state.music?.rating??''),w/2,560,26,accent,'center');ptext(ctx,chartCredit(state.music?.author),w/2,602,21,'#e1d7ec','center',650)}
  }else if(s.scene==='new-music'){
   const elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now()));
-  if(elapsed>=15000){
+  if(!state.music?.previewUrl&&elapsed>=15000){
    championshipSky(ctx,base,accent);liveHeader(ctx,s,base,accent)
    drawLineup(ctx,s,base,accent)
    surface(ctx,160,579,960,88,base,22)
@@ -650,9 +650,9 @@ let soundEnabled=true,localIntro=null,localIntroKey='',introBlocked=false;
 function stopIntro(entry){if(!entry)return;entry.audio.onloadedmetadata=null;entry.audio.pause();entry.audio.removeAttribute('src');entry.audio.load()}
 function releaseLocalIntro(){stopIntro(localIntro);localIntro=null;localIntroKey='';introBlocked=false}
 function previewComplete(){
- return state.session.scene!=='new-music'||introPosition()>=Math.max(35,15+5*Math.ceil((state.session.handles?.length||0)/9))
+ const duration=previewBuffer?.buffer?.duration||localIntro?.audio?.duration;return state.session.scene!=='new-music'||introPosition()>=(Number.isFinite(duration)&&duration>0?duration:state.music?.previewUrl?Infinity:35)
 }
-function previewFade(audio){return audio.duration>35?Math.max(0,Math.min(1,(35-introPosition())/2)):1}
+function previewFade(audio){return 1}
 function introPosition(){return Math.max(0,(Date.now()+liveClockOffset-(state?.sceneStartedAt??Date.now()))/1000)}
 // Play each announcement once. Polling, volume updates and metadata events must not
 // restart the clip or repeatedly seek while the audio is buffering.
@@ -768,7 +768,7 @@ function syncPreviewBuffer(){
  const clip=preparePreviewBuffer(context)
  if(clip.failed)return false
  if(!clip.buffer||context.state!=='running'){stopPreviewVoice();return true}
- const offset=introPosition(),now=context.currentTime,end=Math.min(35,clip.buffer.duration)
+ const offset=introPosition(),now=context.currentTime,end=clip.buffer.duration
  if(offset>=end){stopPreviewVoice();return true}
  const output=programAudio?programMix:context.destination
  const voice=clip.voice
