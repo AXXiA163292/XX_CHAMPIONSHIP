@@ -3108,7 +3108,10 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     const title=String(score.title||'Replay')+' '+String(score.difficulty||'').toUpperCase()+' Lvl.'+String(score.level||'')+(grade?' • '+grade:'')
                     let image=fallback
                     if(score.jacketUrl){try{const jacket=new URL(String(score.jacketUrl),url.origin);if(jacket.protocol==='https:')image=jacket.href}catch{}}
-                    return {path,title,description:'',image}
+                    const date=score.playedAt?new Date(Number(score.playedAt)||String(score.playedAt)):null
+                    const counts=(keys:string[])=>keys.filter(k=>score[k]!=null).map(k=>k.toUpperCase()+' '+score[k]).join(' · ')
+                    const description=[date&&!Number.isNaN(date.getTime())?date.toISOString().slice(0,10):'',counts(['perfect','great','good']),counts(['bad','miss','combo'])].filter(Boolean).join('\n')
+                    return {path,title,description,image}
                 }
                 const profile=path.match(/^\/profile\/([0-9]{1,24})$/)
                 if(profile){
