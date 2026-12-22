@@ -36,13 +36,18 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
   for(const a of [3.5,10.5]){g.beginPath();g.arc(a,a,2.8,0,Math.PI*2);g.fill()}
   dotTile=ctx.createPattern(tile,'repeat')
  }
- ctx.save();ctx.globalAlpha=.10;ctx.fillStyle=dotTile;ctx.fillRect(0,0,1280,720)
+ ctx.save()
+ const halo=ctx.createRadialGradient(640,320,100,640,320,410)
+ halo.addColorStop(0,glow+'b0');halo.addColorStop(.55,glow+'80');halo.addColorStop(1,glow+'00')
+ ctx.fillStyle=halo;ctx.fillRect(0,0,1280,720)
+ ctx.restore()
+ ctx.save();ctx.globalAlpha=.17;ctx.fillStyle=dotTile;ctx.fillRect(0,0,1280,720)
  ctx.textBaseline='middle';ctx.textAlign='center';ctx.lineWidth=2
  ctx.font='1000 193px "Red Hat Display",Arial,sans-serif'
  ctx.fillStyle=ctx.strokeStyle='#fff'
  for(let i=-2;i<=2;i++){
   const y=360+i*178
-  ctx.globalAlpha=i===0?.16:.07
+  ctx.globalAlpha=i===0?.19:.12
   if(Math.abs(i)===2)ctx.strokeText(heading,640,y,1160)
   else ctx.fillText(heading,640,y,1160)
  }
@@ -52,8 +57,8 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  if(jacket)for(const i of [1,0]){
   ctx.save()
   if(i){ctx.translate(21,0);ctx.rotate(.127*ease)}
-  ctx.shadowBlur=48;ctx.shadowColor=glow;ctx.fillStyle=glow;ctx.fillRect(-219,-219,438,438);ctx.shadowBlur=0
-  imageCard(ctx,jacket,-218,-218,436,436,0);ctx.restore()
+  ctx.shadowBlur=36;ctx.shadowColor=glow;ctx.fillStyle='#fff';ctx.fillRect(-219,-219,438,438);ctx.shadowBlur=0
+  if(!i)imageCard(ctx,jacket,-218,-218,436,436,0);ctx.restore()
  }
  ctx.restore()
  const diff=String(music?.difficulty||'').toUpperCase(),level=String(music?.rating??'')
@@ -64,7 +69,7 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  if(spotlight){const charts=[music,...(music.alternateCharts||[])].filter(x=>x.difficulty&&(x===music||x.url)).slice(0,3);const w=260,gap=12;charts.forEach((x,i)=>{const label=String(x.difficulty).toUpperCase()+' Lv.'+String(x.rating??'');pill(ctx,label,640-(charts.length*w+(charts.length-1)*gap)/2+i*(w+gap),548,w,47,difficultyColor(x.difficulty),'#fff',27)})}else if(diff||level){
   surface(ctx,494,548,292,47,tint,24)
   ctx.shadowColor=glow;ctx.shadowBlur=5
-  ptext(ctx,diff+(level?' Lv.':''),level?691:640,572,31,'#fff',level?'right':'center',177,900)
+  ptext(ctx,diff+(level?' Lv.':''),level?691:640,572,30,'#fff',level?'right':'center',177,900)
   if(level)ptext(ctx,level,695,566,58,'#fff','left',80,900)
  }
  const title=music?.title||'Selected song'
