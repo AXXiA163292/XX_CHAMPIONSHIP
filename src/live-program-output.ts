@@ -36,11 +36,13 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
   for(const a of [3.5,10.5]){g.beginPath();g.arc(a,a,2.8,0,Math.PI*2);g.fill()}
   dotTile=ctx.createPattern(tile,'repeat')
  }
+ if(spotlight){
  ctx.save()
  const halo=ctx.createRadialGradient(640,320,100,640,320,410)
  halo.addColorStop(0,glow+'b0');halo.addColorStop(.55,glow+'80');halo.addColorStop(1,glow+'00')
  ctx.fillStyle=halo;ctx.fillRect(0,0,1280,720)
  ctx.restore()
+ }
  ctx.save();ctx.globalAlpha=.17;ctx.fillStyle=dotTile;ctx.fillRect(0,0,1280,720)
  ctx.textBaseline='middle';ctx.textAlign='center';ctx.lineWidth=2
  ctx.font=spotlight?'1000 205px "Red Hat Display",Arial,sans-serif':'1000 193px "Red Hat Display",Arial,sans-serif'
@@ -58,7 +60,7 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  if(jacket)for(const i of [1,0]){
   ctx.save()
   if(i){ctx.translate(21,0);ctx.rotate(.127*ease)}
-  ctx.shadowBlur=36;ctx.shadowColor=glow;ctx.fillStyle='#fff';ctx.fillRect(-219,-219,438,438);ctx.shadowBlur=0
+  ctx.shadowBlur=spotlight?36:0;ctx.shadowColor=spotlight?glow:'transparent';ctx.fillStyle='#fff';ctx.fillRect(-219,-219,438,438);ctx.shadowBlur=0
   if(!i)imageCard(ctx,jacket,-218,-218,436,436,0);ctx.restore()
  }
  ctx.restore()
@@ -69,7 +71,7 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  ctx.shadowColor='#17133699';ctx.shadowBlur=12
  if(spotlight){const charts=[music,...(music.alternateCharts||[])].filter(x=>x.difficulty&&(x===music||x.url)).slice(0,3);const w=260,gap=12;charts.forEach((x,i)=>{const label=String(x.difficulty).toUpperCase()+' Lv.'+String(x.rating??'');pill(ctx,label,640-(charts.length*w+(charts.length-1)*gap)/2+i*(w+gap),548,w,47,'#dca900','#fff',27)})}else if(diff||level){
   surface(ctx,494,548,292,47,tint,24)
-  ctx.shadowColor=glow;ctx.shadowBlur=5
+  ctx.shadowColor='transparent';ctx.shadowBlur=0
   ptext(ctx,diff+(level?' Lv.':''),level?691:640,572,30,'#fff',level?'right':'center',177,900)
   if(level)ptext(ctx,level,695,566,58,'#fff','left',80,900)
  }
