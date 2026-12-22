@@ -1,6 +1,5 @@
 import type { Env } from './types.ts'
-import { USER_SHEET_HEADERS, ensureChampionshipSheets, readChampionshipSheetTab, replaceChampionshipSheetTabs } from './google-sheets.ts'
-import { DEFAULT_REGISTERED_USERS } from './ranking.ts'
+import { readChampionshipSheetTab } from './google-sheets.ts'
 
 export type DirectoryUser = {
     handle: string
@@ -48,7 +47,7 @@ export function normalizeUserDirectory(value: unknown): UserDirectoryStore {
 }
 
 const hasGoogleSheets=(env:Env):boolean=>{
-    if(!env.GOOGLE_SERVICE_ACCOUNT_EMAIL||!(env.GOOGLE_SERVICE_ACCOUNT_KEY||env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY)) throw new Error('Google Sheets is the user directory source of truth. Configure the Google service-account credentials in the Worker.')
+    if(!env.GOOGLE_SERVICE_ACCOUNT_EMAIL||!(env.GOOGLE_SERVICE_ACCOUNT_KEY||env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY)) throw new Error('Google Sheets credentials are required for the one-time user directory migration.')
     return true
 }
 
@@ -68,44 +67,29 @@ function parseUsers(rows:string[][]):UserDirectoryStore|null{
     return normalizeUserDirectory({updatedAt:new Date().toISOString(),users})
 }
 
-function userSheetRows(store:UserDirectoryStore):(string|number|boolean)[][]{
-    return [['XX! INDEX'],[],[...USER_SHEET_HEADERS],...store.users.map(user=>[user.handle,user.displayName,user.discordId,user.rankedMatch,user.createdAt,user.updatedAt])]
-}
-
-async function loadUserDirectory(env:Env):Promise<UserDirectoryStore>{
+// Read the legacy sheet once, without modifying it.
+export async function loadLegacyUserDirectory(env:Env):Promise<UserDirectoryStore>{
     hasGoogleSheets(env)
-    await ensureChampionshipSheets(env)
     const rows=await readChampionshipSheetTab(env,'Index')
     const existing=parseUsers(rows)
-    if(existing){
-        if(rows.some(row=>row[0]==='SYSTEM'||row[0]==='USERS'))await replaceChampionshipSheetTabs(env,{Index:userSheetRows(existing)})
-        return existing
-    }
-    const initial=normalizeUserDirectory({users:DEFAULT_REGISTERED_USERS.map(user=>({...user,displayName:'',rankedMatch:true,createdAt:new Date(0).toISOString(),updatedAt:new Date(0).toISOString()}))})
-    await replaceChampionshipSheetTabs(env,{Index:userSheetRows(initial)})
-    const verified=parseUsers(await readChampionshipSheetTab(env,'Index'))
-    if(!verified||verified.users.length!==initial.users.length) throw new Error('User directory initialization verification failed.')
-    return verified
+    if(!existing) throw new Error('Cannot migrate user directory: Index header missing.')
+    const header=rows.findIndex(row=>row.some(cell=>cell.trim().toLowerCase()==='handle'))
+    const column=rows[header]!.findIndex(cell=>cell.trim().toLowerCase()==='handle')
+    const count=rows.slice(header+1).filter(row=>String(row[column]||'').trim()).length
+    if(existing.users.length!==count) throw new Error('Cannot migrate user directory: invalid or duplicate users.')
+    return existing
 }
 
-let directoryCache:{value:UserDirectoryStore;expiresAt:number}|null=null
-// Cache completed values only. A pending fetch belongs to the Worker request that started it.
+function directoryStub(env:Env){
+    return env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('user-directory'))
+}
+
 export async function readUserDirectory(env:Env):Promise<UserDirectoryStore>{
-    if(directoryCache&&Date.now()<directoryCache.expiresAt) return normalizeUserDirectory(directoryCache.value)
-    const value=await loadUserDirectory(env)
-    directoryCache={value,expiresAt:Date.now()+60_000}
-    return normalizeUserDirectory(value)
+    return directoryStub(env).directoryRead()
 }
 
 export async function writeUserDirectory(env:Env,value:unknown):Promise<UserDirectoryStore>{
-    hasGoogleSheets(env)
-    const store=normalizeUserDirectory(value)
-    store.updatedAt=new Date().toISOString()
-    await replaceChampionshipSheetTabs(env,{Index:userSheetRows(store)})
-    const verified=parseUsers(await readChampionshipSheetTab(env,'Index'))
-    if(!verified||JSON.stringify(verified.users)!==JSON.stringify(store.users)) throw new Error('User directory save verification failed.')
-    directoryCache={value:verified,expiresAt:Date.now()+60_000}
-    return verified
+    return directoryStub(env).directoryWrite(normalizeUserDirectory(value))
 }
 
 export async function readDirectoryUsers(env:Env):Promise<DirectoryUser[]>{return (await readUserDirectory(env)).users}
