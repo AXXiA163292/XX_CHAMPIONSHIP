@@ -553,7 +553,7 @@ function matchesClearStatus(status,grade){
 }
 function chartDownloadMenu(title,options){
  const menu=make('dialog','panel sb-download-menu');menu.append(make('h3','','Download '+title))
- for(const [label,href,name,type] of options)menu.append(btn(label,()=>{menu.close();if(window.XXNativeMedia?.download(href,name,type))return;const a=make('a');a.href=href;a.download=name;document.body.append(a);a.click();a.remove()},'sb-download-option'))
+ for(const [label,href,name,type] of options)menu.append(btn(label,()=>{menu.close();const absolute=new URL(href,location.href).href;if(window.XXNativeMedia?.download(absolute,name,type))return;const a=make('a');a.href=absolute;a.download=name;document.body.append(a);a.click();a.remove()},'sb-download-option'))
  menu.append(btn('Cancel',()=>menu.close(),'sb-download-option sb-download-cancel'));menu.addEventListener('close',()=>menu.remove());document.body.append(menu);menu.showModal()
 }
 const externalCache=new Map();let externalPreviewURL='';
@@ -563,13 +563,14 @@ async function externalSongSearch(q){
   let song=externalCache.get(q);const endpoint='/api/songs?external='+encodeURIComponent(q)
   if(!song){const result=await fetch(endpoint);if(!result.ok)throw Error('Chart unavailable');song=await result.json();externalCache.set(q,song)}
   if($('Query').value.trim()!==q)return
-  if(externalEntry?.s.externalURL!==q){
+  const isNew=externalEntry?.s.externalURL!==q;
+  if(isNew){
    const d=Object.keys(names).find(k=>names[k].toLowerCase()===song.difficulty)||'other'
    const item={id:'external:'+q,externalURL:q,externalEndpoint:endpoint,externalMeta:song,displayTitle:song.title,displayCreatorArtist:song.artist,externalCover:song.cover,audioPreLink:song.preview,audioLink:song.audio,[d+'PlayLevel']:song.rating||'–',[d+'LevelLink']:q,[d+'Charters']:(song.author||'').replace(/#\d+/g,''),[d+'Description']:song.description}
    externalEntry={s:item,ds:[d],date:'',n:Number(song.rating)||0}
   }
   filter(true)
-  if(game&&externalEntry)selectGameSong(externalEntry,0,true)
+  if(game&&externalEntry&&isNew)selectGameSong(externalEntry,matches.findIndex(x=>x.s===externalEntry.s),true)
  }catch{if($('Query').value.trim()===q){externalEntry=null;filter(true)}}
 }
 function externalDownload(s,d,cls){
@@ -582,7 +583,7 @@ function syncQueryAction(){const has=!!$('Query').value;$('ClearQuery').innerHTM
 $('ClearQuery').onclick=async()=>{if($('Query').value){$('Query').value='';syncQueryAction();filter();return;}try{const native=window.XXNativeMedia;let value=typeof native?.readClipboard==='function'?native.readClipboard():null;if(value===null)value=await navigator.clipboard.readText();if(!value){window.xxMediaNotice?.('Clipboard is empty');return}$('Query').value=value;filter()}catch{$('Query').focus();window.xxMediaNotice?.('Clipboard unavailable. Long press the search field to paste.')}}
 function filter(ignoreExternal=false){
  syncQueryAction()
- const external=$('Query').value.trim();if(ignoreExternal!==true&&/^https:\/\/untitledcharts\.com\/(?:sonolus\/)?levels\/UnCh-[\w-]+\/?$/.test(external)){if(kind==='official'){kind='all';history.replaceState({},'','#songs/all');browse('all');return}externalSongSearch(external);return}
+ const external=$('Query').value.trim();if(ignoreExternal!==true&&externalEntry?.s.externalURL===external)ignoreExternal=true;if(ignoreExternal!==true&&/^https:\/\/untitledcharts\.com\/(?:sonolus\/)?levels\/UnCh-[\w-]+\/?$/.test(external)){if(kind==='official'){kind='all';history.replaceState({},'','#songs/all');browse('all');return}externalSongSearch(external);return}
  const q=ignoreExternal===true?'':$('Query').value,sort=$('Sort').value,charter=kind==='custom'?fold($('Charter').value):''
  tintJudgement($('Tier'))
  const status=gallery?$('ClearStatus').value:'',staff=kind==='custom'&&$('Staff').value,tier=$('Tier').value,min=+$('Min').value,max=+$('Max').value||Infinity
@@ -614,7 +615,7 @@ function filter(ignoreExternal=false){
   const order=(kind==='all'?a.date.localeCompare(b.date):customMode?a.date.localeCompare(b.date):a.s.first.stamp-b.s.first.stamp)||Number(a.s.id)-Number(b.s.id)
   return order*(sort==='new'?-1:1)
  })
- if(ignoreExternal===true&&externalEntry)matches.unshift(externalEntry);else if(ignoreExternal!==true)externalEntry=null
+ if(ignoreExternal===true&&externalEntry&&externalEntry.s.externalURL===external)matches.unshift(externalEntry);else externalEntry=null
  $('Count').textContent=matches.length+' songs';drawGameUnits()
  $('List').replaceChildren()
  if(game){const previous=gameSong;let remembered='';try{remembered=localStorage.getItem('xx.songs.selected.'+kind)||''}catch{}const selected=matches.find(x=>String(x.s.id)===String(gameSong?.id))||matches.find(x=>String(x.s.id)===remembered)||matches.find(x=>x.ds.length)||matches[0];gameSong=selected?.s||null;gameDiff=selected?.ds.includes(gameDiff)?gameDiff:selected?.ds[0]||'';if(previous!==gameSong){gameClosed=false;if(gameSong)playGameAudio();else stopGameAudio()}drawGameSelection()}
@@ -643,7 +644,7 @@ function fadeGameView(){const audio=gamePlayingAudio;if(!audio||audio.paused||au
 function stopGameAudio(){if(gamePlayingAudio){window.xxCancelPreviewFade?.(gamePlayingAudio);clearInterval(gamePlayingAudio._xxGameFadeIn);gamePlayingAudio._xxGameFadeIn=null;gamePlayingAudio.loop=false;gamePlayingAudio.pause()}gameAudioKey='';gameAudioPending=false;++gamePreviewToken;gamePlayingAudio=null;if(game)window.xxStopSorterPreview?.(true);syncGamePlayback()}
 async function playGameAudio(step=0,loop=false){if(document.hidden||!active||!game||!gameSong||openedId||gameClosed)return;const song=gameSong,key=kind+':'+song.id;if(!step&&!loop&&gameAudioKey===key&&(gameAudioPending||gamePlayingAudio&&!gamePlayingAudio.paused&&!gamePlayingAudio.ended)){if(gamePlayingAudio){const audio=gamePlayingAudio;audio.loop=true;const from=audio.volume;window.xxCancelPreviewFade?.(audio);if(from>=.999)return;audio.volume=from;const started=Date.now();clearInterval(audio._xxGameFadeIn);audio._xxGameFadeIn=setInterval(()=>{if(audio.paused||!audio.loop){clearInterval(audio._xxGameFadeIn);audio._xxGameFadeIn=null;return}const p=Math.min(1,(Date.now()-started)/1000);audio.volume=from+(1-from)*p;if(p===1){clearInterval(audio._xxGameFadeIn);audio._xxGameFadeIn=null}},25)}return;}if(gamePlayingAudio){window.xxCancelPreviewFade?.(gamePlayingAudio);clearInterval(gamePlayingAudio._xxGameFadeIn);gamePlayingAudio._xxGameFadeIn=null;gamePlayingAudio.loop=false;gamePlayingAudio.pause()}gameAudioKey=key;gameAudioPending=true;gamePlayingAudio=null;syncGamePlayback();const token=++gamePreviewToken;const audio=await (song.externalURL?(async()=>{const a=new Audio(new URL(song.externalEndpoint+'&audioPreview=1',location.href).href);await a.play();return a})():window.xxGamePreview?.(songKind(song),song,step)).catch(()=>null);if(token!==gamePreviewToken||document.hidden||!active||!game||openedId||gameClosed){if(audio&&audio!==gamePlayingAudio){window.xxCancelPreviewFade?.(audio);audio.loop=false;audio.pause()}if(token===gamePreviewToken){gameAudioPending=false;gameAudioKey='';syncGamePlayback()}return;}gameAudioPending=false;gamePlayingAudio=audio;if(!audio){gameAudioKey='';syncGamePlayback();return;}audio._xxListPreview=true;audio.loop=active&&game&&!openedId&&!gameClosed;syncGamePlayback();refreshGameVocal();const finish=()=>{syncGamePlayback();gameHeard.add(key);for(const card of $('List').children)if(card.dataset.gameKey===key)card.classList.add('game-heard')};audio.addEventListener('timeupdate',()=>{if(token===gamePreviewToken)fadeAtGamePreviewEnd(audio)});audio.addEventListener('ended',()=>{if(token!==gamePreviewToken)return;if(game&&active&&!openedId&&!gameClosed&&gameSong===song)playGameAudio(0,true);else{gameAudioKey='';finish()}},{once:true});audio.addEventListener('pause',()=>{if(token===gamePreviewToken&&!audio.ended){gameAudioKey='';finish()}},{once:true});if(audio.paused&&!audio.ended){gameAudioKey='';finish()}}
 function selectGameSong(next,index,scroll=false){
- if(!next)return;const results=$('List').parentElement,top=results.scrollTop,changed=gameSong!==next.s||gameClosed
+ if(!next)return;index=matches.findIndex(x=>x.s===next.s);if(index<0)return;const results=$('List').parentElement,top=results.scrollTop,changed=gameSong!==next.s||gameClosed
  gameClosed=false;gameSong=next.s;gameDiff=next.ds[0]||'';try{localStorage.setItem('xx.songs.selected.'+kind,String(gameSong.id))}catch{}playGameAudio()
  const list=$('List'),old=list.querySelector('[aria-pressed=true]')
  if(index>=list.children.length){limit=Math.max(limit,index+1);cards(list.children.length)}
