@@ -104,7 +104,7 @@ export function renderSitePage(args: {
 <meta property="og:image" content="${escapeHtml(embedImage)}">
 <meta property="og:image:secure_url" content="${escapeHtml(embedImage)}">
 <meta property="og:image:alt" content="${escapeHtml(embedTitle)}">
-<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:card" content="${args.embed?.path.startsWith('/replay/')?'summary':'summary_large_image'}">
 <meta name="twitter:title" content="${escapeHtml(embedTitle)}">
 <meta name="twitter:description" content="${escapeHtml(embedDescription)}">
 <meta name="twitter:image" content="${escapeHtml(embedImage)}">
