@@ -817,7 +817,7 @@ if(!['home','news','scores','favorites','championship','songs','data','users','r
 if(currentPage===page){if(fromHistory){pageHashes[page]=location.hash;applySubroute(page);window.dispatchEvent(new CustomEvent('xx-page',{detail:page}));}return;}
 var previous=currentPage;
 if(previous){pagePositions[previous]=window.scrollY;if(!fromHistory)pageHashes[previous]=location.hash;}
-var firstVisit=!visitedPages[page];visitedPages[page]=true;currentPage=page;
+var firstVisit=!visitedPages[page];visitedPages[page]=true;currentPage=page;try{localStorage.setItem('xx.lastPage',page)}catch{}
 var hash=fromHistory?location.hash:(pageHashes[page]||'#'+page);
 if(!hash||hash.split('/')[0]!=='#'+page)hash='#'+page;
 if(!previous||fromHistory){if(location.hash!==hash)history.replaceState(history.state||{},'',hash);}
@@ -3034,7 +3034,7 @@ updateAdminPasswordVisibility('headerHandle','headerPasswordField');
 updateHeader();
 });
 safeRun('init-page',function(){
-var initialPage=String(location.hash||startSelect.value||'home').replace('#','').split('/')[0];
+var initialPage=String(location.hash||(startSelect.value==='last'?localStorage.getItem('xx.lastPage'):startSelect.value)||'home').replace('#','').split('/')[0];
 if(['home','news','scores','favorites','championship','songs','data','users','ranked','settings'].indexOf(initialPage)===-1)initialPage='home';
 setPage(initialPage,true);
 });
