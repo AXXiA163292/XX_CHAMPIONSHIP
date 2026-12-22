@@ -27,6 +27,7 @@ function chartCredit(value){
  return names.length?'Charted by '+names.join(', '):''
 }
 function musicReveal(ctx,elapsed,music,jacket,still=false){
+ const spotlight=!!music?.spotlight,heading=spotlight?'SPOTLIGHT WINNER':'NEW MUSIC',glow=spotlight?'#e7b900':difficultyColor(music?.difficulty)
  const motion=still?1:Math.min(1,Math.max(0,(elapsed-380)/740))
  const ease=1-(1-motion)**4
  if(!dotTile){
@@ -35,15 +36,15 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
   for(const a of [3.5,10.5]){g.beginPath();g.arc(a,a,2.8,0,Math.PI*2);g.fill()}
   dotTile=ctx.createPattern(tile,'repeat')
  }
- ctx.save();ctx.globalAlpha=.23;ctx.fillStyle=dotTile;ctx.fillRect(0,0,1280,720)
+ ctx.save();ctx.globalAlpha=.10;ctx.fillStyle=dotTile;ctx.fillRect(0,0,1280,720)
  ctx.textBaseline='middle';ctx.textAlign='center';ctx.lineWidth=2
  ctx.font='1000 193px "Red Hat Display",Arial,sans-serif'
  ctx.fillStyle=ctx.strokeStyle='#fff'
  for(let i=-2;i<=2;i++){
   const y=360+i*178
-  ctx.globalAlpha=i===0?.28:.15
-  if(Math.abs(i)===2)ctx.strokeText('NEW MUSIC',640,y,1160)
-  else ctx.fillText('NEW MUSIC',640,y,1160)
+  ctx.globalAlpha=i===0?.16:.07
+  if(Math.abs(i)===2)ctx.strokeText(heading,640,y,1160)
+  else ctx.fillText(heading,640,y,1160)
  }
  ctx.restore()
  ctx.save();ctx.translate(640,286+60*(1-ease));ctx.globalAlpha=ease
@@ -51,7 +52,7 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  if(jacket)for(const i of [1,0]){
   ctx.save()
   if(i){ctx.translate(21,0);ctx.rotate(.127*ease)}
-  ctx.shadowBlur=28;ctx.shadowColor='#21082d59';ctx.fillStyle='#fff';ctx.fillRect(-219,-219,438,438);ctx.shadowBlur=0
+  ctx.shadowBlur=48;ctx.shadowColor=glow;ctx.fillStyle=glow;ctx.fillRect(-219,-219,438,438);ctx.shadowBlur=0
   imageCard(ctx,jacket,-218,-218,436,436,0);ctx.restore()
  }
  ctx.restore()
@@ -60,9 +61,9 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  tint.addColorStop(0,diff==='APPEND'?'#9b84fa':difficultyColor(diff));tint.addColorStop(1,diff==='APPEND'?'#f057c8':difficultyColor(diff))
  ctx.save();ctx.globalAlpha=Math.max(0,2*motion-1);ctx.translate(0,16*(1-motion))
  ctx.shadowColor='#17133699';ctx.shadowBlur=12
- if(diff||level){
+ if(spotlight){const charts=[music,...(music.alternateCharts||[])].filter(x=>x.difficulty&&(x===music||x.url)).slice(0,3);const w=260,gap=12;charts.forEach((x,i)=>{const label=String(x.difficulty).toUpperCase()+' Lv.'+String(x.rating??'');pill(ctx,label,640-(charts.length*w+(charts.length-1)*gap)/2+i*(w+gap),548,w,47,difficultyColor(x.difficulty),'#fff',27)})}else if(diff||level){
   surface(ctx,494,548,292,47,tint,24)
-  ctx.shadowColor='#fff';ctx.shadowBlur=5
+  ctx.shadowColor=glow;ctx.shadowBlur=5
   ptext(ctx,diff+(level?' Lv.':''),level?691:640,572,31,'#fff',level?'right':'center',177,900)
   if(level)ptext(ctx,level,695,566,58,'#fff','left',80,900)
  }
@@ -70,7 +71,7 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  ctx.shadowColor='#141124';ctx.shadowBlur=12;ctx.font='900 62px "Red Hat Display",sans-serif'
  ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.lineJoin='round'
  ctx.strokeText(title,640,641,1170);ctx.shadowBlur=0
- ptext(ctx,title,640,641,62,tint,'center',1170,900)
+ ptext(ctx,title,640,641,62,spotlight?'#f4cf48':tint,'center',1170,900)
  ptext(ctx,chartCredit(music?.author),640,696,24,'#fff','center',1130)
  ctx.restore()
 }
@@ -97,7 +98,7 @@ function musicImageButton(readSong){
     button.textContent='Image copied'
    }catch{
     const url=URL.createObjectURL(await png),link=document.createElement('a')
-    link.href=url;link.download=song.title+' - New Music.png';link.click()
+    link.href=url;link.download=song.title+(song.spotlight?' - Spotlight Winner.png':' - New Music.png');link.click()
     setTimeout(()=>URL.revokeObjectURL(url),60000);button.textContent='Clipboard unavailable · PNG downloaded'
    }
   }catch{button.textContent='Artwork unavailable · Try again'}
