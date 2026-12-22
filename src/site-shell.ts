@@ -32,16 +32,16 @@ window.addEventListener('xx-page',e=>{if(e.detail==='users')loadPublicDirectory(
 if(location.hash.split('/')[0]==='#users')loadPublicDirectory()
 const prefs=JSON.parse(localStorage.getItem('xx.catalog.controls')||'{}')
 const savePrefs=()=>localStorage.setItem('xx.catalog.controls',JSON.stringify(prefs))
-window.xxRestoreCatalogControls=()=>{Object.assign(prefs,JSON.parse(localStorage.getItem('xx.catalog.controls')||'{}'));catalogRegion.value=prefs.region||'';startSelect.value=localStorage.getItem('xx.start')||'home';for(const key of ['upcoming','playable','announced','changes','ranked'])$('notify-'+key).checked=!!prefs[key];window.xxRegionFilter=!!prefs.region;renderUpdates()};
+window.xxRestoreCatalogControls=()=>{Object.assign(prefs,JSON.parse(localStorage.getItem('xx.catalog.controls')||'{}'));catalogRegion.value=prefs.region||'';startSelect.value=localStorage.getItem('xx.start')||'home';for(const key of ['upcoming'])$('notify-'+key).checked=!!prefs[key];window.xxRegionFilter=!!prefs.region;renderUpdates()};
 const catalogRegion=$('catalogRegion')
 catalogRegion.value=prefs.region||''
 catalogRegion.onchange=()=>{prefs.region=catalogRegion.value;savePrefs();location.reload()}
-for(const key of ['upcoming','playable','announced','changes','ranked']){
+for(const key of ['upcoming']){
  const input=$('notify-'+key)
  input.checked=prefs[key]??(key==='playable'||key==='changes'||key==='ranked')
  prefs[key]=input.checked
  input.onchange=()=>{
-  prefs[key]=input.checked;savePrefs();if(key!=='upcoming'&&input.checked)requestCatalogAlerts()
+  prefs[key]=input.checked;savePrefs();
   if(key==='upcoming'){if(!input.checked){prefs.announced=false;savePrefs()}location.reload()}
   else if(key==='announced'&&input.checked&&!prefs.upcoming){prefs.upcoming=true;savePrefs();location.reload()}
   else renderUpdates()
@@ -85,7 +85,7 @@ function renderUpdates(){
  const list=$('updateList')
  list.replaceChildren()
 
- for(const entry of latestReleases.filter(r=>r.at>=Date.now()-30*86400000&&r.at<=Date.now()&&(r.type!=='ranked'||prefs.ranked)).slice(0,12)){
+ for(const entry of latestReleases.filter(r=>r.at>=Date.now()-30*86400000&&r.at<=Date.now()&&true).slice(0,12)){
   const {song,kind,d,at,label}=entry,link=make('a','xx-release'),img=make('img'),copy=make('span')
   link.href='#songs/'+kind+'/'+encodeURIComponent(song.id)+(d?'?difficulty='+d:'')
   img.loading='lazy';img.alt='';window.xxSongCover.set(img,song,kind,UNKNOWN_JACKET)
@@ -151,16 +151,15 @@ async function checkCatalog(){
    localStorage.setItem(stampKey,String(Math.max(Number(previous),...ranked.map(x=>x.at))))
    latestReleases=releases.concat(ranked).sort((a,b)=>b.at-a.at)
   }catch{}
-  const news=batch.filter(x=>prefs[x.type]&&(x.type!=='announced'||prefs.upcoming))
+  const news=batch.filter(x=>x.type!=='announced'||prefs.upcoming)
   updates=news.concat(updates).slice(0,60)
   localStorage.setItem(feedKey,JSON.stringify(updates))
   localStorage.setItem(key,JSON.stringify(next))
   renderUpdates()
   if(news.length){$('updateList').setAttribute('role','status');markUnread('home')}
-  if(news.length){const body=news[0].text+(news.length>1?' (+'+(news.length-1)+')':'');if(window.XXNativeNotifications?.allowed())window.XXNativeNotifications.show('XX! · Song updates',body);else if(window.Notification?.permission==='granted')new Notification('XX! · Song updates',{body,tag:'xx-songs'})}
+  
  }catch{}finally{checkingCatalog=false}
 }
-function requestCatalogAlerts(){const native=window.XXNativeNotifications;if(native){if(!native.allowed())native.request();return}if(window.Notification?.permission==='default')Notification.requestPermission().catch(()=>{})}
 setTimeout(checkCatalog,250)
 setInterval(checkCatalog,900000)
 `
