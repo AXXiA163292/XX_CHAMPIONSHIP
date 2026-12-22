@@ -7,8 +7,8 @@ export const songPage = `
 <div class="page-heading"><h1>Songs</h1><span id="sbCount" role="status"></span></div>
 <div class="rank-tabs" id="sbTabs"><button class="rank-tab active" data-kind="official">Official Charts</button><button class="rank-tab" data-kind="custom">Custom Charts</button></div>
 <div class="sb-tools">
-<div class="sb-query-wrap"><input id="sbQuery" type="search" aria-label="Search songs" placeholder="Search title, artist, vocalist or charter" autocomplete="off"><button type="button" id="sbClearQuery" aria-label="Clear search">×</button></div>
-<button id="sbFilter" aria-expanded="false" aria-controls="sbFilters">Filters</button>
+<div class="sb-query-wrap"><input id="sbQuery" type="search" aria-label="Search songs" placeholder="Search title, artist, vocalist or charter" autocomplete="off"></div><button type="button" id="sbClearQuery" aria-label="Paste search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="4" width="12" height="16" rx="2"/><path d="M9 4V2h6v2M5 8H4v13h12"/></svg></button>
+<button id="sbFilter" aria-expanded="false" aria-controls="sbFilters" aria-label="Filters"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg></button>
 <select aria-label="Sort songs" id="sbSort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="name">Title A–Z</option><option value="high">Highest level</option><option value="low">Lowest level</option><option value="bpm">Highest BPM</option></select>
 </div>
 <div class="sb-view-tools"><div class="sb-diffs" id="sbDiff"></div><div class="sb-view-choice"><button id="sbViewMode" type="button" aria-label="List view"></button></div></div>
@@ -54,7 +54,7 @@ body:has(#songsPage.hidden) .hero-banner .song-back{display:none}
 .sb :focus-visible{outline:2px solid var(--accent-light);outline-offset:2px}
 .sb .page-heading{align-items:center;margin-bottom:14px}
 #sbCount,.sb small,.sb label,.sb-muted{color:var(--muted);font-weight:700;font-size:12px}
-.sb-query-wrap{position:relative;min-width:0}.sb-query-wrap input{width:100%;padding-right:36px!important}.sb-query-wrap input::-webkit-search-cancel-button{display:none}.sb #sbClearQuery{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:27px;height:27px;padding:0;border:0;border-radius:8px;background:var(--surface2);color:var(--ink);font-size:20px;line-height:1}.sb-query-wrap:has(input:placeholder-shown) #sbClearQuery{display:none}.sb-tools{display:grid;grid-template-columns:1fr auto 155px;gap:6px}
+.sb-query-wrap{min-width:0}.sb-query-wrap input{width:100%}.sb-query-wrap input::-webkit-search-cancel-button{display:none}.sb #sbClearQuery,.sb #sbFilter{display:flex;align-items:center;justify-content:center;gap:3px;min-width:36px;padding:8px;border-radius:10px}.sb-data-filter-toggle svg{vertical-align:middle}.sb-tools{display:grid;grid-template-columns:minmax(0,1fr) auto auto 155px;gap:6px}
 #sbQuery{background:var(--surface);font-size:15px}
 .sb-fields{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));align-items:end}
 .sb-fields label{min-width:0;display:grid;gap:4px}
@@ -307,7 +307,7 @@ html[data-theme="dark"] .sb-data-heading{color:var(--dl)}
 .sb-preview-error .sb-empty{padding:10px;margin:0}
 @media(max-width:600px){
 .sb-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
-.sb-tools{grid-template-columns:1fr auto 108px}
+.sb-tools{grid-template-columns:minmax(0,1fr) auto auto 108px}
 .sb .sb-tools>*{font-size:12px;padding:7px}
 .sb .sb-tools #sbQuery{font-size:13px}
 .sb-block{padding:12px}
@@ -546,8 +546,10 @@ async function externalSongSearch(q){
   root.prepend(card);if(game){if(externalPreviewURL!==q||!gamePlayingAudio||gameAudioKey!=='external:'+q){stopGameAudio();externalPreviewURL=q;gamePlayingAudio=new Audio(endpoint+'&audioPreview=1');gameAudioKey='external:'+q;gamePlayingAudio.loop=true;gamePlayingAudio._xxListPreview=true;gamePlayingAudio.play().catch(()=>{})}gameClosed=true;gameSong=null;drawGameSelection()}card.onclick=()=>{const detail=$('Detail');stopGameAudio();$('Browse').classList.add('hidden');detail.classList.remove('hidden');const hero=make('div','sb-block sb-hero'),image=make('img');image.src=song.cover||unknown;image.style.width='100px';const copy=make('div');copy.append(make('h2','',song.title),make('div','',song.artist||''),make('div','','Charted by '+(song.author||'')),make('div','',title+' '+(song.rating??'')));hero.append(image,copy);detail.replaceChildren(btn('‹  Songs',()=>{detail.classList.add('hidden');$('Browse').classList.remove('hidden');filter()}),hero,btn('Download',()=>chartDownloadMenu(title,options),'sb-chart-link'));window.scrollTo(0,0)}
  }catch{if($('Query').value.trim()===q)message(root,'External chart unavailable.')}
 }
-$('ClearQuery').onclick=()=>{$('Query').value='';filter()}
+function syncQueryAction(){const has=!!$('Query').value;$('ClearQuery').innerHTML=has?'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M18 6 6 18"/></svg>':'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="4" width="12" height="16" rx="2"/><path d="M9 4V2h6v2M5 8H4v13h12"/></svg>';$('ClearQuery').setAttribute('aria-label',has?'Clear search':'Paste search')}
+$('ClearQuery').onclick=async()=>{if($('Query').value){$('Query').value=''}else{try{$('Query').value=await navigator.clipboard.readText()}catch{$('Query').focus();return}}filter()}
 function filter(ignoreExternal=false){
+ syncQueryAction()
  const external=$('Query').value.trim();if(ignoreExternal!==true&&/^https:\/\/untitledcharts\.com\/(?:sonolus\/)?levels\/UnCh-[\w-]+\/?$/.test(external)){externalSongSearch(external);return}
  const q=ignoreExternal===true?'':$('Query').value,sort=$('Sort').value,charter=kind==='custom'?fold($('Charter').value):''
  tintJudgement($('Tier'))
@@ -557,7 +559,7 @@ function filter(ignoreExternal=false){
  if(gallery||game)progressBySong=window.xxGalleryProgress?.(all,kind)||new Map()
  limit=36
  const count=filters.slice(2).filter(k=>$(k).selectedIndex>0||($(k).tagName==='INPUT'&&$(k).value)).length
- $('Filter').textContent='Filters'+(count?' · '+count:'')
+ $('Filter').innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg>'+(count?' '+count:'');$('Filter').setAttribute('aria-label','Filters'+(count?' '+count:''))
  matches=[]
  for(const s of all){
   if(!customMode&&$('Region').value&&!s['game_'+$('Region').value])continue
@@ -1140,7 +1142,7 @@ async function renderData(){
  const filterKey=location.hash,saved=dataFilterMemory.get(filterKey)||{};
  const heading=make('div','page-heading');heading.append(make('h1','','Data'));root.replaceChildren(heading)
  const switcher=make('div','sb-data-source'),tabs=make('div','rank-tabs')
- if(tab==='rankings'){const toggle=btn('Filters',()=>navigate(source,filterOpen?'rankings':'filters'),'sb-data-filter-toggle'+(filterOpen?' active':''));toggle.setAttribute('aria-expanded',String(filterOpen));if(filterOpen)toggle.setAttribute('aria-controls','sbDataFilterFields');switcher.append(toggle)}
+ if(tab==='rankings'){const toggle=btn('',()=>navigate(source,filterOpen?'rankings':'filters'),'sb-data-filter-toggle'+(filterOpen?' active':''));toggle.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg>';toggle.setAttribute('aria-label','Filters');toggle.setAttribute('aria-expanded',String(filterOpen));if(filterOpen)toggle.setAttribute('aria-controls','sbDataFilterFields');switcher.append(toggle)}
  for(const [key,title] of [['all','All'],['official','Official'],['custom','Custom']]){const b=btn(title,()=>navigate(key,filterOpen?'filters':tab),'rank-tab'+(source===key?' active':''));b.setAttribute('aria-pressed',String(source===key));b.disabled=tab==='strategy'&&key==='custom';switcher.append(b)}
  for(const [key,title] of [['rankings','Tiers'],['patterns','Patterns'],['strategy','Strategy']])tabs.append(btn(title,()=>navigate(source,key),'rank-tab'+(tab===key?' active':'')))
  const controls=make('div','sb-block'),results=make('div','sb-block')
