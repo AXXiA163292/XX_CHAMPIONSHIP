@@ -7,7 +7,7 @@ export const songPage = `
 <div class="page-heading"><h1>Songs</h1><span id="sbCount" role="status"></span></div>
 <div class="rank-tabs" id="sbTabs"><button class="rank-tab active" data-kind="official">Official Charts</button><button class="rank-tab" data-kind="custom">Custom Charts</button></div>
 <div class="sb-tools">
-<input id="sbQuery" type="search" aria-label="Search songs" placeholder="Search title, artist, vocalist or charter" autocomplete="off">
+<div class="sb-query-wrap"><input id="sbQuery" type="search" aria-label="Search songs" placeholder="Search title, artist, vocalist or charter" autocomplete="off"><button type="button" id="sbClearQuery" aria-label="Clear search">×</button></div>
 <button id="sbFilter" aria-expanded="false" aria-controls="sbFilters">Filters</button>
 <select aria-label="Sort songs" id="sbSort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="name">Title A–Z</option><option value="high">Highest level</option><option value="low">Lowest level</option><option value="bpm">Highest BPM</option></select>
 </div>
@@ -54,7 +54,7 @@ body:has(#songsPage.hidden) .hero-banner .song-back{display:none}
 .sb :focus-visible{outline:2px solid var(--accent-light);outline-offset:2px}
 .sb .page-heading{align-items:center;margin-bottom:14px}
 #sbCount,.sb small,.sb label,.sb-muted{color:var(--muted);font-weight:700;font-size:12px}
-.sb-tools{display:grid;grid-template-columns:1fr auto 155px;gap:6px}
+.sb-query-wrap{position:relative;min-width:0}.sb-query-wrap input{width:100%;padding-right:36px!important}.sb-query-wrap input::-webkit-search-cancel-button{display:none}.sb #sbClearQuery{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:27px;height:27px;padding:0;border:0;border-radius:8px;background:var(--surface2);color:var(--ink);font-size:20px;line-height:1}.sb-query-wrap:has(input:placeholder-shown) #sbClearQuery{display:none}.sb-tools{display:grid;grid-template-columns:1fr auto 155px;gap:6px}
 #sbQuery{background:var(--surface);font-size:15px}
 .sb-fields{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));align-items:end}
 .sb-fields label{min-width:0;display:grid;gap:4px}
@@ -192,7 +192,7 @@ body:has(#songsPage:not(.hidden) #sbBrowse:not(.hidden) #sbGameLayout.game) main
 .sb-chart-difficulty{display:inline-flex;align-items:center;height:34px;flex:none;font-size:20px;font-weight:900;line-height:1;white-space:nowrap;color:var(--dc)}
 html[data-theme="dark"] .sb-chart-difficulty{color:var(--dl)}
 .sb-chart-heading> b{font-size:11px;white-space:nowrap}
-.sb-download-menu{width:min(90vw,360px);box-sizing:border-box;padding:18px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink)}.sb-download-menu::backdrop{background:#0008}.sb-download-menu h3{margin:0 0 14px}.sb-download-menu .sb-download-option{display:block;width:100%;margin:7px 0;padding:12px;border:0;border-radius:10px;background:var(--surface2);color:var(--ink);font:inherit;text-align:left;cursor:pointer}.sb-download-menu .sb-download-cancel{text-align:center;opacity:.8}.sb-external-card,.sb-external-art{position:relative}.sb-external-art{display:block;flex:none;width:76px;aspect-ratio:1}.sb-external-art img{width:100%;height:100%;object-fit:cover;border-radius:8px}.sb-gallery .sb-external-art,.game-grid .sb-external-art{width:100%}.sb .sb-external-download{position:absolute;bottom:5px;right:5px;z-index:3;background:var(--surface2);color:var(--ink)}.sb-chart-links{margin-left:auto;display:flex;align-items:center;gap:5px;flex:none}
+.sb-download-menu{width:min(90vw,360px);box-sizing:border-box;padding:18px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink)}.sb-download-menu::backdrop{background:#0008}.sb-download-menu h3{margin:0 0 14px}.sb-download-menu .sb-download-option{display:block;width:100%;margin:7px 0;padding:12px;border:0;border-radius:10px;background:var(--surface2);color:var(--ink);font:inherit;text-align:left;cursor:pointer}.sb-download-menu .sb-download-cancel{text-align:center;opacity:.8}.sb-external-card,.sb-external-art{position:relative}.sb-external-art{display:block;flex:none;aspect-ratio:1}.sb .sb-external-card{position:relative}.sb .sb-external-card .sb-copy{padding-right:40px}.sb-gallery .sb-external-card .sb-jacket,.game-grid .sb-external-card .sb-jacket{width:100%;height:100%}.sb-external-card .score-jacket-level,.sb-external-card .sb-game-level{position:absolute;top:0;left:0;z-index:2}.sb-external-art img{width:100%;height:100%;object-fit:cover;border-radius:8px}.sb-gallery .sb-external-art,.game-grid .sb-external-art{width:100%}.sb .sb-external-download{position:absolute;bottom:5px;right:5px;z-index:3;background:var(--surface2);color:var(--ink)}.sb-chart-links{margin-left:auto;display:flex;align-items:center;gap:5px;flex:none}
 .sb .sb-chart-link{display:grid;place-items:center;width:34px;height:34px;min-height:0;color:var(--ink);background:var(--surface2);border-radius:8px;padding:0;text-decoration:none}
 .sb-chart-link .sb-download-icon{width:18px;height:18px;position:relative;display:block}
 .sb .sb-chart-play{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:auto;padding:0 10px 0 7px;font-size:13px;font-weight:800;white-space:nowrap}
@@ -533,18 +533,21 @@ async function externalSongSearch(q){
  try{
   const result=await fetch(endpoint);if(!result.ok)throw Error('Chart unavailable');const song=await result.json()
   if($('Query').value.trim()!==q)return
-  const compact=gallery||gameGrid,card=make('div','sb-card sb-external-card'),art=make('span','sb-external-art'),cover=make('img');cover.src=song.cover||unknown;art.append(cover);card.append(art)
+  if(song.matched)filter(true);else root.classList.toggle('sb-gallery',gallery)
+  const compact=gallery||gameGrid,card=make('button','sb-card sb-external-card'),art=make('span','sb-jacket sb-external-art'),cover=make('img');card.type='button';cover.src=song.cover||unknown;art.append(cover);card.append(art)
   if(!compact){const copy=make('span','sb-copy');copy.append(make('strong','',song.title),make('span','',song.artist||''),make('small','',(song.author||'').replace(/#\d+/g,'')));card.append(copy)}
   const suffix=Object.keys(names).find(k=>names[k].toLowerCase()===song.difficulty)||'',title=String(song.difficulty||'Chart').toUpperCase()
-  const options=[[title+' assets (.zip)',endpoint+'&exportAssets=one',song.id+(song.matched?suffix:'')+'.zip','application/zip']]
-  if(song.all)options.push(['All difficulties (.zip)',endpoint+'&exportAssets=all',song.id+'.zip','application/zip'])
-  const control=btn('',()=>chartDownloadMenu(title,options),'sb-chart-link sb-external-download');control.title='Download chart';control.setAttribute('aria-label','Download chart');control.append(make('span','sb-download-icon'));(compact?art:card).append(control)
-  root.prepend(card)
+  if(suffix&&song.rating){const badge=chip(make('span',game?'sb-game-level':'score-jacket-level',String(song.rating)),suffix);badge.dataset.diff=suffix;art.append(badge)}
+  const options=[[title+' chart (.json.gz)',endpoint+'&downloadChart=1',(song.difficulty||'chart')+'.json.gz','application/gzip'],[title+' assets (.zip)',endpoint+'&exportAssets=one',song.id+(song.matched?suffix:'')+'.zip','application/zip']]
+  if(song.all)options.push(['CHART assets (.zip)',endpoint+'&exportAssets=all',song.id+'.zip','application/zip'])
+  const control=btn('',()=>chartDownloadMenu(title,options),'sb-chart-link sb-external-download');control.onclick=e=>{e.stopPropagation();chartDownloadMenu(title,options)};control.title='Download chart';control.setAttribute('aria-label','Download chart');control.append(make('span','sb-download-icon'));(compact?art:card).append(control)
+  root.prepend(card);if(game){stopGameAudio();gameSong=null;gameClosed=true;const audio=new Audio(endpoint+'&audioPreview=1');gamePlayingAudio=audio;audio.loop=true;audio.play().catch(()=>{});card.onclick=()=>audio.play().catch(()=>{})}
  }catch{if($('Query').value.trim()===q)message(root,'External chart unavailable.')}
 }
-function filter(){
- const external=$('Query').value.trim();if(/^https:\/\/untitledcharts\.com\/(?:sonolus\/)?levels\/UnCh-[\w-]+\/?$/.test(external)){externalSongSearch(external);return}
- const q=$('Query').value,sort=$('Sort').value,charter=kind==='custom'?fold($('Charter').value):''
+$('ClearQuery').onclick=()=>{$('Query').value='';filter()}
+function filter(ignoreExternal=false){
+ const external=$('Query').value.trim();if(ignoreExternal!==true&&/^https:\/\/untitledcharts\.com\/(?:sonolus\/)?levels\/UnCh-[\w-]+\/?$/.test(external)){externalSongSearch(external);return}
+ const q=ignoreExternal===true?'':$('Query').value,sort=$('Sort').value,charter=kind==='custom'?fold($('Charter').value):''
  tintJudgement($('Tier'))
  const status=gallery?$('ClearStatus').value:'',staff=kind==='custom'&&$('Staff').value,tier=$('Tier').value,min=+$('Min').value,max=+$('Max').value||Infinity
  const all=pools[kind],customMode=kind==='custom'
@@ -986,7 +989,7 @@ function renderSong(parent,s,row,initial){
     e.preventDefault()
     const zip=new URL(download);zip.searchParams.delete('downloadChart');zip.searchParams.set('exportAssets','one')
     const options=[[names[d]+' chart (.json.gz)',download.href,filename,'application/gzip'],[names[d]+' assets (.zip)',zip.href,s.id+d+'.zip','application/zip']]
-    if(diffs(s).length>1){zip.searchParams.set('exportAssets','all');options.push(['All difficulties (.zip)',zip.href,s.id+'.zip','application/zip'])}
+    if(diffs(s).length>1){zip.searchParams.set('exportAssets','all');options.push(['CHART assets (.zip)',zip.href,s.id+'.zip','application/zip'])}
     chartDownloadMenu(names[d],options)
    }
   }
