@@ -32,6 +32,7 @@ window.addEventListener('xx-page',e=>{if(e.detail==='users')loadPublicDirectory(
 if(location.hash.split('/')[0]==='#users')loadPublicDirectory()
 const prefs=JSON.parse(localStorage.getItem('xx.catalog.controls')||'{}')
 const savePrefs=()=>localStorage.setItem('xx.catalog.controls',JSON.stringify(prefs))
+window.xxRestoreCatalogControls=()=>{Object.assign(prefs,JSON.parse(localStorage.getItem('xx.catalog.controls')||'{}'));catalogRegion.value=prefs.region||'';startSelect.value=localStorage.getItem('xx.start')||'home';for(const key of ['upcoming','playable','announced','changes','ranked'])$('notify-'+key).checked=!!prefs[key];window.xxRegionFilter=!!prefs.region;renderUpdates()};
 const catalogRegion=$('catalogRegion')
 catalogRegion.value=prefs.region||''
 catalogRegion.onchange=()=>{prefs.region=catalogRegion.value;savePrefs();location.reload()}
@@ -40,7 +41,7 @@ for(const key of ['upcoming','playable','announced','changes','ranked']){
  input.checked=prefs[key]??(key==='playable'||key==='changes'||key==='ranked')
  prefs[key]=input.checked
  input.onchange=()=>{
-  prefs[key]=input.checked;savePrefs()
+  prefs[key]=input.checked;savePrefs();if(key!=='upcoming'&&input.checked)requestCatalogAlerts()
   if(key==='upcoming'){if(!input.checked){prefs.announced=false;savePrefs()}location.reload()}
   else if(key==='announced'&&input.checked&&!prefs.upcoming){prefs.upcoming=true;savePrefs();location.reload()}
   else renderUpdates()
@@ -156,17 +157,10 @@ async function checkCatalog(){
   localStorage.setItem(key,JSON.stringify(next))
   renderUpdates()
   if(news.length){$('updateList').setAttribute('role','status');markUnread('home')}
-  if(news.length&&prefs.device){const body=news[0].text+(news.length>1?' (+'+(news.length-1)+')':'');if(window.XXNativeNotifications?.allowed())window.XXNativeNotifications.show('XX! · Song updates',body);else if(window.Notification?.permission==='granted')new Notification('XX! · Song updates',{body,tag:'xx-songs'})}
+  if(news.length){const body=news[0].text+(news.length>1?' (+'+(news.length-1)+')':'');if(window.XXNativeNotifications?.allowed())window.XXNativeNotifications.show('XX! · Song updates',body);else if(window.Notification?.permission==='granted')new Notification('XX! · Song updates',{body,tag:'xx-songs'})}
  }catch{}finally{checkingCatalog=false}
 }
-const device=$('notify-device')
-const nativeAlerts=window.XXNativeNotifications
-device.disabled=!nativeAlerts&&!window.Notification
-if(device.disabled)device.parentElement.style.display='none'
-const syncDevice=()=>{device.checked=!!prefs.device&&(nativeAlerts?nativeAlerts.allowed():window.Notification?.permission==='granted')}
-syncDevice()
-window.addEventListener('xx-notification-permission',()=>{prefs.device=!!nativeAlerts?.allowed();savePrefs();syncDevice()})
-device.onchange=async()=>{if(nativeAlerts){prefs.device=device.checked;savePrefs();if(device.checked&&!nativeAlerts.allowed())nativeAlerts.request();return}try{prefs.device=device.checked&&(await Notification.requestPermission())==='granted'}catch{prefs.device=false}syncDevice();savePrefs()}
+function requestCatalogAlerts(){const native=window.XXNativeNotifications;if(native){if(!native.allowed())native.request();return}if(window.Notification?.permission==='default')Notification.requestPermission().catch(()=>{})}
 setTimeout(checkCatalog,250)
 setInterval(checkCatalog,900000)
 `
