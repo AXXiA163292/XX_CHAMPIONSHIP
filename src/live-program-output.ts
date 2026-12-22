@@ -81,18 +81,29 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  ctx.restore()
 }
 
+async function announcementAsset(value,kind){
+ const url=new URL(value,location.href);let response;
+ try{response=await fetch(url.href);if(!response.ok)throw Error('HTTP '+response.status);const blob=await response.blob();if(!blob.type.startsWith(kind+'/'))throw Error('Invalid media type');return blob}catch(error){
+ if(url.origin===location.origin||url.protocol!=='https:')throw error;
+ response=await fetch('/api/media/download?url='+encodeURIComponent(url.href));if(!response.ok)throw Error(kind+' source unavailable ('+response.status+')');const blob=await response.blob();if(!blob.type.startsWith(kind+'/'))throw Error('Invalid '+kind+' source');return blob
+ }
+}
+async function announcementImage(value){
+ const blob=await announcementAsset(value,'image'),url=URL.createObjectURL(blob);
+ try{const image=new Image();image.src=url;await image.decode();return image}finally{URL.revokeObjectURL(url)}
+}
 async function downloadMusicReveal(song){
  if(!song?.title||!song.jacketUrl||!song.previewUrl)throw Error('Artwork or preview unavailable')
- const audio=new Audio();audio.crossOrigin='anonymous';audio.preload='auto';audio.src=song.previewUrl
+ const audio=new Audio();audio.crossOrigin='anonymous';audio.preload='auto'
  if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream)throw Error('Recording unsupported on this device');const AudioCtx=window.AudioContext||window.webkitAudioContext;if(!AudioCtx)throw Error('Audio capture unsupported');const ac=new AudioCtx(),dest=ac.createMediaStreamDestination();await ac.resume()
  let stream,rec,frame;try{
- const image=new Image();image.crossOrigin='anonymous';image.src=song.jacketUrl;await Promise.all([image.decode(),document.fonts.ready])
+ const [image]=await Promise.all([announcementImage(song.jacketUrl),document.fonts.ready]);audio.src=URL.createObjectURL(await announcementAsset(song.previewUrl,'audio'))
  const canvas=document.createElement('canvas');canvas.width=1920;canvas.height=1080;const ctx=canvas.getContext('2d');ctx.scale(1.5,1.5)
  stream=canvas.captureStream(30);ac.createMediaElementSource(audio).connect(dest);dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t))
  const mime=['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/webm;codecs=vp8,opus','video/webm','video/mp4'].find(x=>MediaRecorder.isTypeSupported(x));rec=new MediaRecorder(stream,{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:8000000});const chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
  const done=new Promise((resolve,reject)=>{rec.onstop=resolve;rec.onerror=reject});const start=performance.now();const draw=()=>{jacketBackdrop(ctx,image,1280,720,'#252440');musicReveal(ctx,performance.now()-start,song,image);frame=requestAnimationFrame(draw)};draw();rec.start();await audio.play();await new Promise((resolve,reject)=>{if(audio.ended)return resolve();audio.addEventListener('ended',resolve,{once:true});audio.addEventListener('error',()=>reject(Error('Preview playback failed')),{once:true})});rec.stop();await done
  const url=URL.createObjectURL(new Blob(chunks,{type:rec.mimeType})),link=document.createElement('a');link.href=url;link.download=song.title+(song.spotlight?' - Spotlight Winner':' - New Music')+(rec.mimeType.includes('mp4')?'.mp4':'.webm');link.click();setTimeout(()=>URL.revokeObjectURL(url),60000)
- }finally{cancelAnimationFrame(frame);audio.pause();if(rec?.state==='recording')rec.stop();stream?.getTracks().forEach(t=>t.stop());await ac.close()}
+ }finally{cancelAnimationFrame(frame);audio.pause();if(audio.src.startsWith('blob:'))URL.revokeObjectURL(audio.src);if(rec?.state==='recording')rec.stop();stream?.getTracks().forEach(t=>t.stop());await ac.close()}
 }
 function musicImageButton(readSong){
  const button=document.createElement('button')
@@ -104,8 +115,7 @@ function musicImageButton(readSong){
   button.disabled=true;button.textContent='Preparing image…'
   try{
    const png=(async()=>{
-    const image=new Image();image.crossOrigin='anonymous';image.src=song.jacketUrl
-    await Promise.all([image.decode(),document.fonts.ready])
+    const [image]=await Promise.all([announcementImage(song.jacketUrl),document.fonts.ready])
     const canvas=document.createElement('canvas');canvas.width=1920;canvas.height=1080
     const ctx=canvas.getContext('2d');ctx.scale(1.5,1.5)
     jacketBackdrop(ctx,image,1280,720,'#252440');musicReveal(ctx,2000,song,image,true)
