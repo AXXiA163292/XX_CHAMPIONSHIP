@@ -1967,6 +1967,11 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(!Number.isInteger(character)||character<1||character>26)return message(400,'Choose a character.')
             return Response.json((liveArtCards[character]||[]).filter(card=>card[6]<=Date.now()),{headers:{'Cache-Control':'public, max-age=3600'}})
         }
+        if (path === '/api/leaderboard/replay' && req.method === 'GET') {
+            const id=url.searchParams.get('id')||''
+            if(!/^[\w.-]{1,250}$/.test(id))return message(400,'Invalid replay ID.')
+            return replayRoute(url,'https://untitledcharts.com/replays/'+encodeURIComponent(id))
+        }
         if (path === '/api/songs' && req.method === 'GET') {
             // songRoute uses ranked eligibility from the catalog; the legacy visibility callback is unused.
             return songRoute(url,env.SONOLUS_ASSETS_BUCKET)
