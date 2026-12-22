@@ -17,7 +17,7 @@ All endpoints require the monitor access key. All queries are read-only and use 
 Event query options:
 
 - `minutes`: lookback window, 1 to 10080. Default 60.
-- `limit`: maximum returned events, 1 to 250. Default 100. Use `limit=100` for ChatGPT-assisted diagnostic requests.
+- `limit`: maximum returned events, 1 to 250. Default 100. Use `limit=60` for ChatGPT-assisted diagnostic requests.
 - `kind`: `all`, `errors`, `r2`, or `championship`.
 - `search`: optional text search.
 
