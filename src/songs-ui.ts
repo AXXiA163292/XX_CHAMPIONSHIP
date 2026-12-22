@@ -528,13 +528,13 @@ async function externalSongSearch(q){
  try{
   const result=await fetch(endpoint);if(!result.ok)throw Error('Chart unavailable');const song=await result.json()
   if($('Query').value.trim()!==q)return
-  const card=make('div','panel'),cover=make('img');cover.src=song.cover||unknown;cover.style.cssText='width:100px;border-radius:8px';card.append(cover,make('h3','',song.title),make('p','',song.artist||''),make('p','','Charted by '+(song.author||'').replace(/#\\d+/g,'')),make('p','',String(song.difficulty||'').toUpperCase()))
+  const card=make('div','panel'),cover=make('img');cover.src=song.cover||unknown;cover.style.cssText='width:100px;border-radius:8px';card.append(cover,make('h3','',song.title),make('p','',song.artist||''),make('p','','Charted by '+(song.author||'').replace(/#\d+/g,'')),make('p','',String(song.difficulty||'').toUpperCase()))
   const download=all=>{const href=new URL(endpoint+'&exportAssets='+(all?'all':'one'),location.href).href;const suffix=Object.keys(names).find(k=>names[k].toLowerCase()===song.difficulty)||'';const filename=song.id+(song.matched&&!all?suffix:'')+'.zip';if(window.XXNativeMedia?.download(href,filename,'application/zip'))return;const a=make('a');a.href=href;a.download=filename;document.body.append(a);a.click();a.remove()}
   card.append(btn('Download chart assets (.zip)',()=>download(false)));if(song.all)card.append(btn('Download all difficulties (.zip)',()=>download(true)));root.append(card)
  }catch{if($('Query').value.trim()===q)message(root,'External chart unavailable.')}
 }
 function filter(){
- const external=$('Query').value.trim();if(/^https:\\/\\/untitledcharts\\.com\\/(?:sonolus\\/)?levels\\/UnCh-[\\w-]+\\/?$/.test(external)){externalSongSearch(external);return}
+ const external=$('Query').value.trim();if(/^https:\/\/untitledcharts\.com\/(?:sonolus\/)?levels\/UnCh-[\w-]+\/?$/.test(external)){externalSongSearch(external);return}
  const q=$('Query').value,sort=$('Sort').value,charter=kind==='custom'?fold($('Charter').value):''
  tintJudgement($('Tier'))
  const status=gallery?$('ClearStatus').value:'',staff=kind==='custom'&&$('Staff').value,tier=$('Tier').value,min=+$('Min').value,max=+$('Max').value||Infinity
