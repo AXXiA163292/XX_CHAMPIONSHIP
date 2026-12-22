@@ -133,6 +133,19 @@ public class MainActivity extends Activity {
     runOnUiThread(()->{if(!enqueueDownload(url,name,mime,null,web.getSettings().getUserAgentString()))android.widget.Toast.makeText(MainActivity.this,"Download unavailable",android.widget.Toast.LENGTH_SHORT).show();});
     return true;
    }
+   @JavascriptInterface public String readClipboard(){
+    if(!mediaPageTrusted)return null;
+    java.util.concurrent.FutureTask<String> task=new java.util.concurrent.FutureTask<>(()->{
+     if(!trustedPage()||!hasWindowFocus())return null;
+     android.content.ClipboardManager manager=getSystemService(android.content.ClipboardManager.class);
+     android.content.ClipData clip=manager.getPrimaryClip();
+     if(clip==null||clip.getItemCount()==0)return "";
+     CharSequence value=clip.getItemAt(0).getText();
+     return value==null?"":value.subSequence(0,Math.min(value.length(),8192)).toString();
+    });
+    runOnUiThread(task);
+    try{return task.get(2,java.util.concurrent.TimeUnit.SECONDS);}catch(Exception e){task.cancel(false);return null;}
+   }
    @JavascriptInterface public boolean copy(String text){
     if(!mediaPageTrusted||text==null||text.length()>8192)return false;
     runOnUiThread(()->{if(trustedPage())getSystemService(android.content.ClipboardManager.class).setPrimaryClip(android.content.ClipData.newPlainText("XX! link",text));});
