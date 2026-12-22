@@ -674,6 +674,7 @@ function publicDirectory(){
  if(publicDirectoryPromise&&Date.now()-publicDirectoryAt<60000)return publicDirectoryPromise;
  publicDirectoryAt=Date.now();publicDirectoryPromise=api('/api/profiles').then(data=>{const users=data.users||[];publicAvatarMap=new Map(users.map(u=>[String(u.handle),u.avatar]));return users}).catch(error=>{publicDirectoryPromise=null;throw error});return publicDirectoryPromise;
 }
+window.xxLeaderboardPlayer=async function(handle,name){const users=await publicDirectory().catch(()=>[]);return users.some(u=>String(u.handle)===handle)?rankedPlayerLink(handle,name):make('span','',name)};
 function rankedPlayerLink(handle,name){
  const link=playerLink(handle,'','player-name rank-player-name'),img=make('img');img.alt='';img.loading='lazy';img.decoding='async';img.src=rankedAvatarFallback;
  img.onerror=()=>{img.onerror=null;img.src=rankedAvatarFallback};link.append(img,make('span','',name));
