@@ -3082,6 +3082,18 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         const siteResponse = await handleSiteRoute(path, req.method, {
             readEmbed: async path => {
                 const fallback=url.origin+'/site/icon.png'
+                const replay=path.match(/^[/]replay[/]([0-9]{1,24})[/]([a-f0-9-]{36})$/i)
+                if(replay){
+                    const object=await env.COMMUNITY_BUCKET?.get('personal/'+replay[1]+'/scores/'+replay[2]+'.json')
+                    if(!object)return
+                    const score=await object.json<Record<string,unknown>>()
+                    if(!score.replayUrl&&!score.uploadedReplay)return
+                    const grade=({allPerfect:'ALL PERFECT',fullCombo:'FULL COMBO',pass:'PASS',fail:'FAIL',clear:'CLEAR'} as Record<string,string>)[String(score.grade)]||String(score.grade||'').toUpperCase()
+                    const title=String(score.title||'Replay')+' '+String(score.difficulty||'').toUpperCase()+' Lvl.'+String(score.level||'')+(grade?' • '+grade:'')
+                    let image=fallback
+                    if(score.jacketUrl){try{const jacket=new URL(String(score.jacketUrl),url.origin);if(jacket.protocol==='https:')image=jacket.href}catch{}}
+                    return {path,title,description:'',image}
+                }
                 const profile=path.match(/^\/profile\/([0-9]{1,24})$/)
                 if(profile){
                     const handle=profile[1]!,account=await readPersonalAccount(env,handle)
