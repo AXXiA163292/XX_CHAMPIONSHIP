@@ -31,6 +31,18 @@ Examples:
 
 The R2 preset searches telemetry events for `championship/editions.json`. The events endpoint is also useful for inspecting individual span/event metadata. Trace summaries may not include every span detail.
 
+## Aggregated diagnostics
+
+All five endpoints use server-side calculations over retained telemetry. Default and maximum limit: 60 groups (or approximately 60 time buckets for timeline). Existing authentication is unchanged.
+
+- `/api/top-requests?minutes=1440&limit=60`: HTTP invocation counts grouped by path.
+- `/api/top-cpu?minutes=1440&limit=60`: total and average CPU by path, ordered by total CPU.
+- `/api/top-errors?minutes=1440&limit=60`: HTTP status 400 and above grouped by path.
+- `/api/top-rpc?minutes=1440&limit=60`: invocation counts grouped by first recorded RPC method (not individual RPC calls).
+- `/api/request-timeline?minutes=1440&limit=60`: HTTP invocation counts over time.
+
+Counts use invocation log records rather than application log messages. Sampling and retention can affect totals. These are not billing counters. Redeploy the monitor after updating its source.
+
 ## Required Cloudflare credentials
 
 Create a Cloudflare API token scoped to the account that owns Worker `xx`.
