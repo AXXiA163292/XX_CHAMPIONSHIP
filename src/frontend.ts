@@ -3086,6 +3086,44 @@ return checkAdminSession();
 });
 })();
 </script>
+<style>
+dialog.xx-choice-dialog{box-sizing:border-box;width:min(420px,calc(100% - 32px));max-height:80dvh;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);font:inherit;box-shadow:0 12px 40px #0005}
+dialog.xx-choice-dialog::backdrop{background:#0007}
+.xx-choice-dialog .xx-choice-list{display:grid;gap:6px;max-height:65dvh;overflow:auto}
+.xx-choice-dialog .xx-choice-option{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:42px;padding:10px 14px;border:0;border-radius:10px;background:var(--surface2);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.xx-choice-dialog .xx-choice-option[aria-pressed=true]{background:var(--accent);color:var(--surface)}
+.xx-choice-dialog .xx-choice-option:disabled{opacity:.45;cursor:default}
+.xx-choice-dialog .xx-choice-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-weight:700}
+.xx-choice-dialog .xx-choice-close{border:0;border-radius:8px;background:var(--surface2);color:var(--ink);font:inherit;padding:5px 12px;cursor:pointer}
+</style>
+<script>
+(function(){
+let active=null,dialog=null;
+function openChoice(select){
+ if(select.disabled||select.multiple||select.size>1||active)return;
+ active=select;
+ dialog=document.createElement('dialog');dialog.className='xx-choice-dialog';dialog.setAttribute('aria-label',select.getAttribute('aria-label')||'Select an option');
+ const heading=document.createElement('div');heading.className='xx-choice-heading';
+ const title=document.createElement('span');title.textContent=select.getAttribute('aria-label')||select.labels?.[0]?.textContent?.trim()||'Select an option';
+ const close=document.createElement('button');close.type='button';close.className='xx-choice-close';close.textContent='×';close.setAttribute('aria-label','Close');close.onclick=()=>dialog.close();heading.append(title,close);
+ const list=document.createElement('div');list.className='xx-choice-list';
+ Array.from(select.options).forEach((option,index)=>{
+ const button=document.createElement('button');button.type='button';button.className='xx-choice-option';button.disabled=option.disabled||Boolean(option.closest('optgroup')?.disabled);button.setAttribute('aria-pressed',String(option.selected));
+ const label=document.createElement('span');label.textContent=option.label;button.append(label);
+ if(option.selected){const check=document.createElement('span');check.textContent='✓';check.setAttribute('aria-hidden','true');button.append(check);}
+ button.onclick=()=>{const changed=select.selectedIndex!==index;select.selectedIndex=index;dialog.close();if(changed){select.dispatchEvent(new Event('input',{bubbles:true}));select.dispatchEvent(new Event('change',{bubbles:true}));}};list.append(button);
+ });
+ dialog.append(heading,list);document.body.append(dialog);
+ dialog.addEventListener('click',event=>{if(event.target===dialog){const rect=dialog.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)dialog.close();}});
+ dialog.addEventListener('close',()=>{dialog.remove();dialog=null;active=null;if(select.isConnected)select.focus({preventScroll:true});},{once:true});
+ dialog.showModal();(list.querySelector('[aria-pressed=true]:not(:disabled)')||close).focus({preventScroll:true});
+}
+function target(event){const select=event.target.closest?.('select');return select&&!select.disabled&&!select.multiple&&select.size<=1?select:null;}
+document.addEventListener('pointerdown',event=>{const select=target(event);if(!select||event.button!==0)return;event.preventDefault();openChoice(select);},true);
+document.addEventListener('click',event=>{const select=target(event);if(!select)return;event.preventDefault();openChoice(select);},true);
+document.addEventListener('keydown',event=>{const select=target(event);if(!select||!['Enter',' ','ArrowDown','ArrowUp','F4'].includes(event.key))return;event.preventDefault();openChoice(select);},true);
+})();
+</script>
 </body>
 </html>`
 }
