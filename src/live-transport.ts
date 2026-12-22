@@ -60,7 +60,11 @@ function observePressure(entry,reason){
   if(++entry.good>=5){entry.good=0;entry.pressure=Math.max(0,entry.pressure-1)}
  }
 }
-let stopTransport=null,replacedShow=''
+let stopTransport=null,replacedShow='',stateSocketSeen=0
+function stateSocketMessage(msg){
+ stateSocketSeen=Date.now()
+ if(msg.iceServers||Number.isFinite(msg.stateRevision)&&(!state||msg.stateRevision>state.revision))queueLiveRefresh()
+}
 function startLocalPresence(){
  if(stopTransport)return
  const endpoint=new URL('/api/live/state',location.href);endpoint.protocol=location.protocol==='https:'?'wss:':'ws:'
@@ -69,9 +73,9 @@ function startLocalPresence(){
  let socket,timer,retry,stopped=false,token=''
  const send=data=>{if(socket?.readyState===1)socket.send(JSON.stringify(data))}
  const ping=()=>send({ping:true,playing:!studio&&viewerStarted&&!!state})
- function connect(){if(stopped)return;if(token)endpoint.searchParams.set('resume',token);socket=new WebSocket(endpoint.href);socket.onopen=ping;socket.onmessage=e=>{const m=JSON.parse(e.data);if(m.token)token=m.token;if(m.count!==undefined&&audience)audience.textContent=String(m.count);if(m.replaced)stopTransport?.()};socket.onclose=()=>{if(!stopped)retry=setTimeout(connect,1000)}}
+ function connect(){if(stopped)return;if(token)endpoint.searchParams.set('resume',token);socket=new WebSocket(endpoint.href);socket.onopen=ping;socket.onmessage=e=>{const m=JSON.parse(e.data);stateSocketMessage(m);if(m.token)token=m.token;if(m.count!==undefined&&audience)audience.textContent=String(m.count);if(m.replaced)stopTransport?.()};socket.onclose=()=>{stateSocketSeen=0;if(!stopped)retry=setTimeout(connect,1000)}}
  timer=setInterval(ping,3000);connect()
- stopTransport=()=>{stopped=true;send({bye:true});clearInterval(timer);clearTimeout(retry);socket?.close();stopTransport=null;if(audience)audience.textContent='0'}
+ stopTransport=()=>{stopped=true;stateSocketSeen=0;send({bye:true});clearInterval(timer);clearTimeout(retry);socket?.close();stopTransport=null;if(audience)audience.textContent='0'}
 }
 function startTransport(){
  if(stopTransport||replacedShow===id.value)return
@@ -116,6 +120,7 @@ function startTransport(){
   try{socket.send(JSON.stringify(data))}catch{reconnect()}
  }
  function closeSignal(){
+  stateSocketSeen=0
   connected=false
   if(socket){socket.onclose=socket.onmessage=null;socket.close();socket=null}
   clearTimeout(retry)
@@ -239,7 +244,9 @@ function startTransport(){
   ws.onmessage=({data})=>{
    if(socket!==ws)return
    const msg=JSON.parse(data)
+   stateSocketMessage(msg)
    last=Date.now()
+   if(Number.isFinite(msg.stateRevision))return
    if(msg.replaced){replacedShow=id.value;stopTransport?.();status.textContent='Another Studio took over';return}
    if(msg.iceServers){
     connected=true;iceServers=msg.iceServers;backoff=400
