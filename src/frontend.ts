@@ -1,3 +1,4 @@
+import {mediaUIScript} from './media-ui.ts'
 import {musicImageScript} from './live-program-output.ts'
 import {progressScript,progressStyle} from './profile-progress.ts'
 import {shellScript} from './site-shell.ts'
@@ -355,7 +356,7 @@ background:linear-gradient(135deg,#ff80c8 0%,#9d8cff 50%,#5ce6ff 100%);
 .image-lightbox::backdrop{background:#090b10e6;backdrop-filter:blur(4px)}
 .image-lightbox-wrap{position:relative;display:flex;align-items:center;justify-content:center;max-height:94vh;overflow:auto;padding:14px}
 .image-lightbox img{display:block;max-width:100%;max-height:calc(94vh - 28px);object-fit:contain;border-radius:6px}
-.image-lightbox-zoom{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:11;display:flex;gap:8px;background:#111b;padding:6px;border-radius:12px}.image-lightbox-zoom button{color:white;background:#ffffff28;border:0;border-radius:8px;padding:8px 16px;font-size:20px}.image-lightbox-wrap.zoomed{display:block}.image-lightbox-wrap.zoomed img{max-width:none;max-height:none}.rank-tab:disabled,.sb-diffs button:disabled{opacity:.35;cursor:default;pointer-events:none}.image-lightbox-close{position:fixed;top:16px;right:16px;z-index:10;width:36px;height:36px;border:0;border-radius:50%;background:#ffffff28;color:white;font-size:22px;cursor:pointer}
+.image-lightbox-zoom{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:11;display:flex;gap:8px;background:#111b;padding:6px;border-radius:12px}.image-lightbox-zoom button{color:white;background:#ffffff28;border:0;border-radius:8px;padding:8px 16px;font-size:20px}.image-lightbox-wrap.zoomed{display:block}.image-lightbox-wrap.zoomed img{max-width:none;max-height:none}.rank-tab:disabled,.sb-diffs button:disabled{opacity:.35;cursor:default;pointer-events:none}#xxMediaNotice{position:fixed;z-index:9999;bottom:calc(80px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--ink);color:var(--surface);padding:10px 16px;border-radius:12px;max-width:90vw;text-align:center;pointer-events:none}.image-lightbox-close{position:fixed;top:16px;right:16px;z-index:10;width:36px;height:36px;border:0;border-radius:50%;background:#ffffff28;color:white;font-size:22px;cursor:pointer}
 .bottom-nav{
 position:fixed;right:0;bottom:0;left:0;z-index:1100;display:grid;
 grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;
@@ -536,7 +537,7 @@ border-top:1px solid var(--accent);background:var(--accent);box-shadow:0 -5px 20
 #resultArtPanel summary{font-weight:800;cursor:pointer}
 .art-dialog{width:min(720px,94vw);max-height:90dvh;overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:18px}
 .art-dialog::backdrop{background:#0009}.art-dialog h2{margin-top:0}.art-dialog canvas{display:block;width:100%;height:auto;border-radius:10px;background:var(--surface3)}.art-editor-grid{display:grid;grid-template-columns:2fr 1fr;gap:14px}.art-dialog label{display:block;margin:8px 0}.art-dialog input[type=range]{width:100%;accent-color:var(--accent)}.art-dialog .form-actions{position:sticky;bottom:0;background:var(--surface);padding:10px 0}
-#artCardGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:8px;margin:12px 0}.art-game-card{background:var(--surface2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px;min-width:0;cursor:pointer}.art-game-card img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;display:block}.art-game-card span{display:block;font-size:12px;line-height:1.3;margin-top:4px;overflow-wrap:anywhere}
+#artCardGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:8px;margin:12px 0}.art-game-card{background:var(--surface2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px;min-width:0;cursor:pointer}.art-game-card img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;display:block}.art-game-card .art-card-preview{display:block;width:100%;border:0;background:transparent;padding:0;cursor:zoom-in}.art-game-card .art-card-choose{width:100%;margin-top:5px;text-align:center;white-space:normal;height:auto;min-height:32px}.art-game-card span{display:block;font-size:12px;line-height:1.3;margin-top:4px;overflow-wrap:anywhere}
 @media(max-width:520px){.art-editor-grid{grid-template-columns:1fr}.art-editor-grid section:last-child canvas{max-width:180px;margin:auto}}
 ${progressStyle}
 select{color-scheme:light dark;background-color:var(--surface2);color:var(--ink);border:1px solid var(--line);border-radius:8px;font-family:var(--display);font-weight:700;accent-color:var(--accent)}select option,select optgroup{background:var(--surface2);color:var(--ink)}select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
@@ -626,7 +627,7 @@ ${songSettings}
 <dialog class="dialog championship-song-dialog" id="champSongDialog"><div class="dialog-inner"><div class="dialog-top"><span class="dialog-category"></span><button class="dialog-close" id="champSongDialogClose" type="button">×</button></div><div class="dialog-content"><img class="champ-song-modal-jacket" id="champSongDialogJacket" alt=""><div class="champ-song-modal-info"><h2 id="champSongDialogTitle"></h2><div id="champSongDialogArtist"></div><div id="champSongDialogAuthor"></div></div><div class="champ-song-difficulty-buttons" id="champSongDialogDifficulty"></div></div></div></dialog><dialog class="dialog" id="loginDialog"><div class="dialog-inner"><div class="dialog-top"><span class="dialog-category">Player login</span><button class="dialog-close" id="loginDialogClose" type="button">×</button></div><div class="dialog-content"><form id="headerLoginForm"><input type="hidden" id="headerHandle"><input type="hidden" id="headerPassword"><div class="form-actions"><div class="xx-login-options"><button class="button primary" type="button" id="headerLoginSubmitHandleLogin">Sign in with Sonolus</button><button class="button primary" id="headerLoginSubmit" type="submit" style="background:#5865f2;color:white">Sign in with Discord</button></div><span class="status" id="headerLoginStatus"></span></div><div id="discordJoinPrompt" class="hidden"><p>Your Discord account is not registered or is not a member of our server.</p><a class="button" href="${escapeHtml(config.discordUrl)}" target="_blank" rel="noopener noreferrer">Join Discord</a></div></form></div></div></dialog>
 <dialog style="width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:auto;overscroll-behavior:contain" class="dialog" id="publicPlayer" aria-label="Player profile"><div class="dialog-inner"><div class="dialog-top"><strong>Player profile</strong><button class="button small" id="closePlayer" aria-label="Close profile">×</button></div><div id="playerView" style="overflow:visible;min-height:0"></div></div></dialog>
 <dialog class="dialog" id="postDialog"><div class="dialog-inner"><div class="dialog-top"><span class="dialog-category" id="dialogCategory"></span><button class="dialog-close" id="dialogClose" type="button">×</button></div><div class="dialog-content"><img class="dialog-image" id="dialogImage" alt="" title="Click to view full image"><h2 class="dialog-title" id="dialogTitle"></h2><div class="dialog-meta" id="dialogMeta"></div><p class="dialog-description" id="dialogDescription"></p></div></div></dialog>
-<dialog class="image-lightbox" id="imageLightbox"><button class="image-lightbox-close" id="imageLightboxClose" type="button" aria-label="Close image">×</button><div class="image-lightbox-wrap"><img id="imageLightboxImg" alt=""></div><div class="image-lightbox-zoom"><button id="imageZoomOut" aria-label="Zoom out">−</button><button id="imageZoomReset" aria-label="Reset zoom">100%</button><button id="imageZoomIn" aria-label="Zoom in">+</button></div></dialog>
+<dialog class="image-lightbox" id="imageLightbox"><button class="image-lightbox-close" id="imageLightboxClose" type="button" aria-label="Close image">×</button><div class="image-lightbox-wrap"><img id="imageLightboxImg" alt=""></div><div class="image-lightbox-zoom"><button id="imageZoomOut" aria-label="Zoom out">−</button><button id="imageZoomReset" aria-label="Reset zoom">100%</button><button id="imageZoomIn" aria-label="Zoom in">+</button><button id="imageDownload" type="button" aria-label="Download image" title="Download image">↓</button><button id="imageCopyURL" type="button" aria-label="Copy image URL" title="Copy image URL">🔗</button></div></dialog>
 <dialog class="dialog" id="postEditorDialog"><div class="dialog-inner"><div class="dialog-top"><span class="dialog-category" id="postEditorHeading">Create post</span><button class="dialog-close" id="postEditorClose" type="button">×</button></div><div class="dialog-content"><form id="postEditorForm"><input id="postEditorId" type="hidden"><div class="admin-post-form">
 <div class="field"><label for="postEditorCategory">Category</label><select id="postEditorCategory" required><option value="announcements">Announcement</option><option value="posts">Post</option><option value="results">Results</option></select></div>
 <div class="field"><label for="postEditorTitle">Title</label><input id="postEditorTitle" maxlength="100" required></div>
@@ -1284,12 +1285,12 @@ function renderArtCards(){
  const list=artCards.filter(c=>!search||String(c[0])===search||c[2].toLowerCase().includes(search)).flatMap(c=>[[c,false],...(c[3]?[[c,true]]:[])]).filter(c=>version==='all'||(version==='trained')===c[1])
  const grid=$('artCardGrid');grid.replaceChildren()
  for(const [card,trained] of list.slice(0,artCardLimit)){
-  const button=document.createElement('button');button.type='button';button.className='art-game-card'
+  const cardBox=document.createElement('div');cardBox.className='art-game-card';const viewButton=document.createElement('button');viewButton.type='button';viewButton.className='art-card-preview';viewButton.setAttribute('aria-label','View full card artwork');const button=document.createElement('button');button.type='button';button.className='button small art-card-choose'
   const img=document.createElement('img');img.loading='lazy';img.decoding='async';img.alt=''
-  img.src=artCardThumb(card,trained)
+  img.src=artCardThumb(card,trained);img.dataset.mediaSrc=artCardMirror(card,trained)||artCardUrl(card,trained)
   img.onerror=()=>{img.onerror=null;img.src=artCardMirror(card,trained)||artCardUrl(card,trained)}
   const caption=document.createElement('span');caption.textContent=card[2]+' · '+(trained?'Trained':'Normal')
-  button.append(img,caption);button.onclick=()=>chooseGameCard(card,trained,button);grid.append(button)
+  viewButton.append(img);viewButton.onclick=()=>window.xxOpenImageLightbox(img.dataset.mediaSrc,card[2],artCardUrl(card,trained));button.append(caption);button.onclick=()=>chooseGameCard(card,trained,button);cardBox.append(viewButton,button);grid.append(cardBox)
  }
  $('moreArtCards').hidden=list.length<=artCardLimit
  $('artCardStatus').textContent=list.length?list.length+' artworks':'No matching cards.'
@@ -1769,13 +1770,16 @@ let imageZoom=1,imageBaseWidth=0;
 function setImageZoom(value){const img=$('imageLightboxImg'),wrap=img.parentElement;if(!imageBaseWidth)imageBaseWidth=img.getBoundingClientRect().width;imageZoom=Math.max(1,Math.min(6,value));wrap.classList.toggle('zoomed',imageZoom>1);img.style.width=imageZoom>1?imageBaseWidth*imageZoom+'px':'';img.style.height='auto';$('imageZoomReset').textContent=Math.round(imageZoom*100)+'%';}
 $('imageZoomIn').onclick=()=>setImageZoom(imageZoom*1.5);$('imageZoomOut').onclick=()=>setImageZoom(imageZoom/1.5);$('imageZoomReset').onclick=()=>setImageZoom(1);
 $('imageLightboxImg').ondblclick=()=>setImageZoom(imageZoom>1?1:2);
-function openImageLightbox(src,alt=''){
+function openImageLightbox(src,alt='',fallback=''){
 if(!src)return;
-setImageZoom(1);imageBaseWidth=0;$('imageLightboxImg').src=src;
+setImageZoom(1);imageBaseWidth=0;const image=$('imageLightboxImg');image.onerror=fallback&&fallback!==src?()=>{image.onerror=null;image.src=fallback}:null;image.src=src;
 $('imageLightboxImg').alt=typeof alt==='string'?alt:'';
-$('imageLightbox').showModal();
+if(!$('imageLightbox').open)$('imageLightbox').showModal();
 }
 window.xxOpenImageLightbox=openImageLightbox;
+${mediaUIScript}
+$('imageDownload').onclick=()=>window.xxDownloadMedia(mediaURL($('imageLightboxImg')),$('imageLightboxImg').alt);
+$('imageCopyURL').onclick=async()=>window.xxMediaNotice(await window.xxCopyText(mediaURL($('imageLightboxImg')))?'Image URL copied':'Could not copy image URL');
 $('imageLightboxClose').addEventListener('click',()=>$('imageLightbox').close());
 $('imageLightbox').addEventListener('click',e=>{
 if(e.target===$('imageLightbox')||e.target.classList.contains('image-lightbox-wrap'))$('imageLightbox').close();

@@ -177,7 +177,7 @@ body:has(#songsPage:not(.hidden) #sbBrowse:not(.hidden) #sbGameLayout.game) main
 .sb h2,.sb h3,.sb p{margin:0 0 8px}
 .sb h2{line-height:1.15;font-size:clamp(20px,3vw,30px);font-weight:900}
 .sb h3{font-size:16px;font-weight:900}
-.sb-hero{display:flex;align-items:center;gap:16px}
+.sb-hero{display:flex;align-items:center;gap:16px;position:relative;padding-right:42px;padding-bottom:24px}.sb-detail-copy{position:absolute;bottom:5px;right:5px}.sb-hero .sb-jacket{cursor:zoom-in}.sb-hero .sb-jacket[data-playing="preview"]{outline:2px solid var(--accent)}.sb-hero .sb-hero-preview{margin-top:8px;min-height:28px;padding:4px 10px}.sb-hero .sb-hero-preview[data-playing="preview"]{color:var(--accent);border-color:var(--accent)}
 .sb-hero .sb-jacket{height:clamp(88px,21vw,155px);width:clamp(88px,21vw,155px);border-radius:8px}
 .sb-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin:12px 0}
 .sb-facts div{min-width:0;background:var(--surface2);padding:10px;border-radius:8px}
@@ -502,8 +502,17 @@ function tintJudgement(select){
   option.style.color=pair?.[1]||'CanvasText'
  }
 }
-function judgementDisplay(value,individual=false){const raw=String(value||'').trim(),base=raw.replace(/[*]+$/,'').trim();return base+(base?(raw.endsWith('**')?(individual?'***':'**'):(individual||raw.endsWith('*')?'*':'')):'')}
- function judgementFootnotes(parent){const note=make('div');note.style.cssText='font-size:11px;color:gray;margin-top:8px;line-height:1.5';note.append(make('div','','*Chart with strong individual differences'),make('div','','**Judgement from XX! server, not pjsekai.com'));parent.append(note)}
+function judgementMeta(value,individual=false){
+ const raw=String(value||'').trim(),base=raw.replace(/[*]+$/,'').trim(),marks=raw.match(/[*]+$/)?.[0].length||0
+ return {label:base+(base&&(individual||marks===1||marks>=3)?'*':''),individual:!!base&&(individual||marks===1||marks>=3),fallback:!!base&&marks>=2}
+}
+function judgementDisplay(value,individual=false){return judgementMeta(value,individual).label}
+function judgementFootnotes(parent,items){
+ const note=make('div');note.style.cssText='font-size:11px;color:var(--muted);margin-top:8px;line-height:1.5'
+ if(items.some(x=>x.individual))note.append(make('div','','*Chart with strong individual differences'))
+ if(items.some(x=>x.fallback)){const source=make('div','','Judgement from XX! server, not pjsekai.com');source.style.fontStyle='italic';note.append(source)}
+ if(note.childElementCount)parent.append(note)
+}
  function judgementOptions(){return judgementLabels.map(label=>[judgementKey(label),label])}
 function judgementResultRank(value){const key=judgementKey(value);if(key==='unclear')return 0;const i=judgementLabels.findIndex(label=>judgementKey(label)===key);return i<0?judgementLabels.length:i+1}
 function matchesClearStatus(status,grade){
@@ -628,7 +637,7 @@ function drawGameSelection(){
  menu.onchange=()=>{const delta=menu.selectedIndex-Number(menu.dataset.current);if(delta&&s===gameSong){menu.disabled=true;playGameAudio(delta).finally(refreshGameVocal)}}
  version.append(menu);transport.append(random,version);const controls=make('div','sb-game-controls');controls.append(transport,actions);root.append(controls);syncGamePlayback();refreshGameVocal()
 }
-function songCopyControl(s,cls=''){const el=make('span','sb-song-copy '+cls);el.setAttribute('role','button');el.tabIndex=0;el.title='Copy song link';el.setAttribute('aria-label',el.title);el.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/></svg>';const copy=e=>{e.preventDefault();e.stopPropagation();const url=new URL(location.href);url.pathname='/songs/'+kind+'/'+encodeURIComponent(s.id);url.hash='';url.search='';navigator.clipboard.writeText(url.href).then(()=>{el.title='Copied'}).catch(()=>{})};el.onclick=copy;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')copy(e)};return el}
+function songCopyControl(s,cls=''){const el=make('span','sb-song-copy '+cls);el.setAttribute('role','button');el.tabIndex=0;el.title='Copy song link';el.setAttribute('aria-label',el.title);el.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/></svg>';const copy=e=>{e.preventDefault();e.stopPropagation();const url=new URL(location.href);url.pathname='/songs/'+kind+'/'+encodeURIComponent(s.id);url.hash='';url.search='';Promise.resolve(window.xxCopyText?window.xxCopyText(url.href):navigator.clipboard.writeText(url.href).then(()=>true)).then(ok=>{el.title=ok?'Copied':'Could not copy';window.xxMediaNotice?.(ok?'Song link copied':'Could not copy song link')}).catch(()=>{})};el.onclick=copy;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')copy(e)};return el}
 function cards(start){
  $('List').classList.toggle('sb-gallery',gallery)
  const fragment=document.createDocumentFragment()
@@ -787,7 +796,7 @@ function audioBar(audio){
  const options=make('details','sb-audio-menu'),dots=make('summary','','⋮'),download=make('a','','Download audio')
  dots.setAttribute('aria-label','Audio options');download.target='_blank';download.rel='noopener noreferrer';download.download='';options.append(dots,download)
  options.addEventListener('toggle',()=>{if(options.open)download.href=safe(audio.currentSrc||audio.src)||'#'})
- download.onclick=()=>{options.open=false}
+ download.onclick=e=>{options.open=false;if(window.xxDownloadMedia){e.preventDefault();window.xxDownloadMedia(audio.currentSrc||audio.src,'Song audio')}}
  bar.append(play,seek,time,options);update();return bar
 }
 function sound(parent,s){
@@ -821,7 +830,7 @@ function chartIconLink(box,label,url,download=false){
 }
 function facts(parent,entries){
  const grid=make('div','sb-facts')
- for(const [title,v] of entries)if(v){const cell=make('div');const tint=title==='Tier'&&judgementPalette[judgementKey(v)];if(tint){cell.style.background=tint[0];cell.style.color=tint[1]}cell.append(make('small','',title),make('b','',pretty(v)));if(title==='Song ID'){cell.style.cursor='pointer';cell.tabIndex=0;cell.setAttribute('role','button');cell.title='Copy song ID';cell.onclick=()=>navigator.clipboard.writeText(String(v)).then(()=>{cell.title='Copied'}).catch(()=>{});cell.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();cell.click()}}}grid.append(cell)}
+ for(const [title,v,italic] of entries)if(v){const cell=make('div');const tint=title==='Tier'&&judgementPalette[judgementKey(v)];if(tint){cell.style.background=tint[0];cell.style.color=tint[1]}const value=make('b','',pretty(v));if(italic)value.style.fontStyle='italic';cell.append(make('small','',title),value);if(title==='Song ID'){cell.style.cursor='pointer';cell.tabIndex=0;cell.setAttribute('role','button');cell.title='Copy song ID';cell.onclick=()=>navigator.clipboard.writeText(String(v)).then(()=>{cell.title='Copied'}).catch(()=>{});cell.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();cell.click()}}}grid.append(cell)}
  if(grid.childElementCount)parent.append(grid)
 }
 const hero=document.querySelector('.hero'),banner=hero.querySelector('.hero-banner')
@@ -871,7 +880,11 @@ async function openSong(s,initial,card,restore=false){finishGamePreviewOnDetails
  const hero=make('div','sb-block sb-hero'),caption=make('div')
  caption.append(make('h2','',s.displayTitle))
  if(kind==='custom'){if(s.displayCreatorArtist)caption.append(make('div','',s.displayCreatorArtist));const charters=[...new Set(diffs(s).map(d=>s[d+'Charters']).filter(Boolean))].join(' · ');if(charters)caption.append(make('div','','Charted by '+charters))}else caption.append(make('div','',artist(s)))
- const cover=jacket(s);cover.classList.add('xx-preview-cover');cover.setAttribute('role','button');cover.tabIndex=0;cover.style.cursor='pointer';cover.setAttribute('aria-label','Play song preview');hero.append(cover,caption)
+ const cover=jacket(s),previewButton=btn('▶ Preview',()=>{},'sb-hero-preview')
+ previewButton.hidden=true;caption.append(previewButton);hero.append(cover,caption,songCopyControl(s,'sb-detail-copy'))
+ cover.setAttribute('aria-label','View full song jacket');cover.querySelector('img').alt=s.displayTitle
+ cover.tabIndex=0;cover.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();const img=cover.querySelector('img');window.xxOpenImageLightbox?.(img.currentSrc||img.src,s.displayTitle)}}
+ cover.onclick=()=>{const img=cover.querySelector('img');window.xxOpenImageLightbox?.(img.currentSrc||img.src,s.displayTitle)}
  const content=make('div')
  root.replaceChildren(back,hero,content);window.scrollTo({top:0,behavior:'instant'});back.focus({preventScroll:true})
  message(content,'Loading chart details…')
@@ -888,12 +901,12 @@ async function openSong(s,initial,card,restore=false){finishGamePreviewOnDetails
    previewAudio.preload='none';const soundAudio=content.querySelector('audio'),isPreview=audio=>audio===previewAudio||audio===soundAudio&&[safe(song.audioPreLink),safe(song.v00url)].filter(Boolean).includes(safe(audio.currentSrc||audio.src))
    const fade=(immediate=false)=>{if(immediate===true){window.xxCancelPreviewFade?.(previewAudio);previewAudio.pause();return}if(window.xxFadePreview)window.xxFadePreview(previewAudio);else previewAudio.pause()}
    window.xxPreviewFadeAtEnd?.(previewAudio);stopSongPreview=fade;const previousStop=stop;stop=()=>{fade(true);for(const audio of content.querySelectorAll('audio,video'))audio.pause();stopSongPreview=()=>{};previousStop()}
-   cover.onclick=()=>{if(!previewAudio.paused&&!previewAudio._xxFadeTimer){fade();return;}window.xxCancelPreviewFade?.(previewAudio);for(const audio of content.querySelectorAll('audio,video'))if(audio!==previewAudio)audio.pause();pauseWatchPlayers();previewAudio.play().catch(()=>{});}
-   cover.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();cover.click()}}
-   const update=()=>{const playing=[...new Set([previewAudio,soundAudio].filter(Boolean))].some(audio=>isPreview(audio)&&!audio.paused&&!audio.ended);cover.setAttribute('aria-pressed',String(playing));if(playing)cover.dataset.playing='preview';else delete cover.dataset.playing}
+   previewButton.hidden=false;previewButton.onclick=()=>{if(!previewAudio.paused&&!previewAudio._xxFadeTimer){fade();return;}window.xxCancelPreviewFade?.(previewAudio);for(const audio of content.querySelectorAll('audio,video'))if(audio!==previewAudio)audio.pause();pauseWatchPlayers();previewAudio.play().catch(()=>{});}
+   
+   const update=()=>{const playing=[...new Set([previewAudio,soundAudio].filter(Boolean))].some(audio=>isPreview(audio)&&!audio.paused&&!audio.ended);previewButton.setAttribute('aria-pressed',String(playing));previewButton.textContent=playing?'Ⅱ Preview':'▶ Preview';if(playing){previewButton.dataset.playing='preview';cover.dataset.playing='preview'}else{delete previewButton.dataset.playing;delete cover.dataset.playing}}
    for(const audio of new Set([previewAudio,soundAudio].filter(Boolean))){audio.addEventListener('play',()=>{stopGameAudio();window.xxStopSorterPreview?.(true);window.xxPauseMusicForPreview?.();if(audio!==previewAudio)fade();update()});for(const event of ['playing','pause','ended','error','emptied'])audio.addEventListener(event,update);}
    update()
-  }else{cover.removeAttribute('role');cover.removeAttribute('tabindex');cover.style.cursor='';cover.removeAttribute('aria-label');}
+  }
 
  }catch(error){if(token===view)message(content,'Could not load chart details.',()=>openSong(s,initial,card,true))}
 }
@@ -927,7 +940,7 @@ function renderSong(parent,s,row,initial){
  function choose(d){
   destroy();body.replaceChildren();renderPatterns(patterns,s,d);if(custom)songBanner(s,d)
   for(const button of choices.children)button.setAttribute('aria-pressed',String(button.dataset.d===d))
-  const val=k=>s[d+k],tier=val('Judgment_en')||val('Judgment')
+  const val=k=>s[d+k],tier=val('Judgment_en')||val('Judgment'),judgement=judgementMeta(tier,dataElements(s,d).some(e=>/individual differences?/i.test(e)))
   const base=Number(val('Ranked'))
   const modified=d==='ap'&&base>0?base*Math.pow(1+((39-base)/13)**2,1/13.06):0
   const heading=make('div','sb-chart-heading'),links=make('div','sb-chart-links')
@@ -937,8 +950,8 @@ function renderSong(parent,s,row,initial){
   chartIconLink(links,'Download SUS',val('ChartSus'),true)
   if(links.childElementCount)heading.append(links)
   body.append(heading)
-  facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',judgementDisplay(tier,dataElements(s,d).some(e=>/individual differences?/i.test(e)))],['39S',custom?'':Number(String(val('Constant')||'').replace(',','.'))>0?Number(String(val('Constant')).replace(',','.')).toFixed(1):(['ez','nm'].includes(d)?'':'–')],['XX!',val('Ranked')&&(modified||base).toFixed(modified?2:1)]])
-  if(tier)judgementFootnotes(body)
+  facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',judgement.label,judgement.fallback],['39S',custom?'':Number(String(val('Constant')||'').replace(',','.'))>0?Number(String(val('Constant')).replace(',','.')).toFixed(1):(['ez','nm'].includes(d)?'':'–')],['XX!',val('Ranked')&&(modified||base).toFixed(modified?2:1)]])
+  judgementFootnotes(body,[judgement])
   const elements=dataElements(s,d),tags=make('div','sb-element-tags');for(const element of new Set(elements))tags.append(btn(element,()=>openData(element),'sb-element-tag'))
   data(body,[['Charters',val('Charters')],['Published',val('PublishedAt')],['Likes',val('Likes')],['Elements',elements.length?tags:null],['Comments',custom&&val('Comments')],['Comments',val('Comments_en')||(!custom&&val('Comments'))],['History',val('History_en')||val('History')]])
   const best=make('section','song-personal-best');best.hidden=true;body.append(best);window.xxRefreshSongPersonalBest=()=>{if(best.isConnected)window.xxRenderPersonalBest?.(best,s,kind,d)};window.xxRefreshSongPersonalBest()
@@ -1132,10 +1145,10 @@ async function renderData(){
      const copy=make('span','sb-data-copy'),individual=x.elements.some(e=>/individual differences?/i.test(e)),judgement=judgementKey(x.tier)
      const palette=judgementPalette
      const tint=palette[judgement.toLowerCase()];if(tint){row.style.setProperty('--tier-bg',tint[0]);row.style.setProperty('--tier-ink',tint[1])}
-     if(judgement)copy.append(make('small','',judgementDisplay(x.tier,individual)))
+     if(judgement){const meta=judgementMeta(x.tier,individual),label=make('small','',meta.label);if(meta.fallback)label.style.fontStyle='italic';copy.append(label)}
      row.title=x.s.displayTitle;row.setAttribute('aria-label',x.s.displayTitle+' '+level(x.s,x.d));row.append(cover,copy);grid.append(row)
     }
-   if(list.length)judgementFootnotes(results)
+   judgementFootnotes(results,list.map(x=>judgementMeta(x.tier,x.elements.some(e=>/individual differences?/i.test(e)))))
   }
   drawPicker();choices();search.value=saved.search||'';minLevel.value=saved.min||'';maxLevel.value=saved.max||'';if(saved.tier!==undefined)tier.value=saved.tier;if(saved.element!==undefined)element.value=saved.element;minLevel.oninput=maxLevel.oninput=tier.onchange=element.onchange=paint;paint();dataRenderedReady=true
  }catch(error){if(token===dataVersion)results.textContent='Could not load chart data.'}

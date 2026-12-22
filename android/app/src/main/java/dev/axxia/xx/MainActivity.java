@@ -20,6 +20,74 @@ public class MainActivity extends Activity {
  private void notifyPermissionChanged(){web.evaluateJavascript("window.dispatchEvent(new Event('xx-notification-permission'))",null);}
  @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==422)notifyPermissionChanged();}
  private static final String HOME="https://xx.axxia163292.workers.dev";
+ private volatile boolean mediaPageTrusted;
+ private java.io.OutputStream mediaOutput;
+ private Uri mediaPendingUri;
+ private java.io.File mediaPendingFile;
+ private long mediaBytes;
+ private synchronized boolean endMediaBlob(boolean success){
+  if(mediaOutput==null&&mediaPendingUri==null&&mediaPendingFile==null)return false;
+  try{if(mediaOutput!=null)mediaOutput.close();}catch(Exception e){success=false;}
+  try{
+   if(mediaPendingUri!=null){
+    if(success){android.content.ContentValues values=new android.content.ContentValues();values.put(android.provider.MediaStore.Downloads.IS_PENDING,0);getContentResolver().update(mediaPendingUri,values,null,null);}
+    else getContentResolver().delete(mediaPendingUri,null,null);
+   }else if(mediaPendingFile!=null&&!success)mediaPendingFile.delete();
+  }catch(Exception e){success=false;}
+  mediaOutput=null;mediaPendingUri=null;mediaPendingFile=null;mediaBytes=0;
+  return success;
+ }
+ private synchronized boolean startMediaBlob(String name,String mime){
+  if(!mediaPageTrusted||mediaOutput!=null||name==null||mime==null||!mime.matches("(image|audio|video)/[a-zA-Z0-9.+-]+"))return false;
+  name=name.replaceAll("[^\\p{L}\\p{N}._ -]","_").replaceAll("^\\.+","");
+  if(name.isEmpty()||name.length()>180)return false;
+  try{
+   if(android.os.Build.VERSION.SDK_INT>=29){
+    android.content.ContentValues values=new android.content.ContentValues();
+    values.put(android.provider.MediaStore.Downloads.DISPLAY_NAME,name);values.put(android.provider.MediaStore.Downloads.MIME_TYPE,mime);values.put(android.provider.MediaStore.Downloads.RELATIVE_PATH,android.os.Environment.DIRECTORY_DOWNLOADS);values.put(android.provider.MediaStore.Downloads.IS_PENDING,1);
+    mediaPendingUri=getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
+    if(mediaPendingUri==null)return false;
+    mediaOutput=getContentResolver().openOutputStream(mediaPendingUri,"w");
+   }else{
+    java.io.File dir=getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS);if(dir==null)return false;
+    mediaPendingFile=new java.io.File(dir,name);if(mediaPendingFile.exists())mediaPendingFile=new java.io.File(dir,System.currentTimeMillis()+"-"+name);
+    mediaOutput=new java.io.FileOutputStream(mediaPendingFile);
+   }
+   if(mediaOutput==null){endMediaBlob(false);return false;}
+   mediaBytes=0;return true;
+  }catch(Exception e){endMediaBlob(false);return false;}
+ }
+ private synchronized boolean appendMediaBlob(String base64){
+  if(!mediaPageTrusted||mediaOutput==null||base64==null||base64.length()>400000)return false;
+  try{byte[] bytes=android.util.Base64.decode(base64,android.util.Base64.DEFAULT);mediaBytes+=bytes.length;if(mediaBytes>512L*1024*1024){endMediaBlob(false);return false;}mediaOutput.write(bytes);return true;}
+  catch(Exception e){endMediaBlob(false);return false;}
+ }
+ private boolean enqueueDownload(String value,String suggested,String mime,String disposition,String agent){
+  if(!trustedPage()||value==null||value.length()>8192)return false;
+  try{
+   Uri uri=Uri.parse(value);
+   if(!"https".equals(uri.getScheme())||uri.getHost()==null||uri.getUserInfo()!=null)return false;
+   String guessed=URLUtil.guessFileName(value,disposition,mime),name=suggested==null||suggested.isEmpty()?guessed:suggested;
+   name=name.replaceAll("[^\\p{L}\\p{N}._ -]","_").replaceAll("^\\.+","");
+   if(name.isEmpty())name="XX-media";
+   if(!name.matches(".*\\.[a-zA-Z0-9]{2,6}$")&&guessed.matches(".*\\.[a-zA-Z0-9]{2,6}$"))name+=guessed.substring(guessed.lastIndexOf('.'));
+   if(name.length()>160)name=name.substring(0,130)+"-"+guessed.substring(Math.max(0,guessed.length()-24));
+   android.app.DownloadManager.Request request=new android.app.DownloadManager.Request(uri);
+   request.setTitle(name).setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+   if(mime!=null&&!mime.isEmpty())request.setMimeType(mime);
+   if(agent!=null&&!agent.isEmpty())request.addRequestHeader("User-Agent",agent);
+   // Never forward the site's login cookie to outside hosts.
+   if("xx.axxia163292.workers.dev".equals(uri.getHost())){
+    String cookie=CookieManager.getInstance().getCookie(value);if(cookie!=null&&!cookie.isEmpty())request.addRequestHeader("Cookie",cookie);
+   }
+   String destination=name;java.io.File directory=android.os.Build.VERSION.SDK_INT>=29?android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS):getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS);if(directory!=null&&new java.io.File(directory,destination).exists())destination=System.currentTimeMillis()+"-"+name;
+   if(android.os.Build.VERSION.SDK_INT>=29)request.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS,destination);
+   else request.setDestinationInExternalFilesDir(this,android.os.Environment.DIRECTORY_DOWNLOADS,destination);
+   getSystemService(android.app.DownloadManager.class).enqueue(request);
+   return true;
+  }catch(Exception e){android.util.Log.w("XX","Media download failed",e);return false;}
+ }
+
  @Override public void onCreate(Bundle state){
   super.onCreate(state); web=new WebView(this);
   getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
@@ -56,6 +124,24 @@ public class MainActivity extends Activity {
    @JavascriptInterface public void request(){runOnUiThread(()->{if(!trustedPage())return;if(android.os.Build.VERSION.SDK_INT>=33&&!notificationsAllowed())requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},422);else notifyPermissionChanged();});}
    @JavascriptInterface public void show(String title,String body){runOnUiThread(()->{if(!trustedPage()||!notificationsAllowed())return;android.app.NotificationManager manager=getSystemService(android.app.NotificationManager.class);if(android.os.Build.VERSION.SDK_INT>=26)manager.createNotificationChannel(new android.app.NotificationChannel("xx_updates","XX! updates",android.app.NotificationManager.IMPORTANCE_DEFAULT));android.app.Notification.Builder builder=android.os.Build.VERSION.SDK_INT>=26?new android.app.Notification.Builder(MainActivity.this,"xx_updates"):new android.app.Notification.Builder(MainActivity.this);android.app.PendingIntent open=android.app.PendingIntent.getActivity(MainActivity.this,0,new Intent(MainActivity.this,MainActivity.class),android.app.PendingIntent.FLAG_IMMUTABLE|android.app.PendingIntent.FLAG_UPDATE_CURRENT);manager.notify(901,builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(body).setStyle(new android.app.Notification.BigTextStyle().bigText(body)).setContentIntent(open).setAutoCancel(true).build());});}
   },"XXNativeNotifications");
+  web.addJavascriptInterface(new Object(){
+   @JavascriptInterface public boolean beginBlob(String name,String mime){return startMediaBlob(name,mime);}
+   @JavascriptInterface public boolean writeBlob(String chunk){return appendMediaBlob(chunk);}
+   @JavascriptInterface public boolean finishBlob(boolean success){return endMediaBlob(success&&mediaPageTrusted);}
+   @JavascriptInterface public boolean download(String url,String name,String mime){
+    if(!mediaPageTrusted||url==null||url.length()>8192)return false;
+    runOnUiThread(()->{if(!enqueueDownload(url,name,mime,null,web.getSettings().getUserAgentString()))android.widget.Toast.makeText(MainActivity.this,"Download unavailable",android.widget.Toast.LENGTH_SHORT).show();});
+    return true;
+   }
+   @JavascriptInterface public boolean copy(String text){
+    if(!mediaPageTrusted||text==null||text.length()>8192)return false;
+    runOnUiThread(()->{if(trustedPage())getSystemService(android.content.ClipboardManager.class).setPrimaryClip(android.content.ClipData.newPlainText("XX! link",text));});
+    return true;
+   }
+  },"XXNativeMedia");
+  web.setDownloadListener((url,agent,disposition,mime,length)->{
+   if(!enqueueDownload(url,null,mime,disposition,agent))android.widget.Toast.makeText(this,"Download unavailable",android.widget.Toast.LENGTH_SHORT).show();
+  });
   web.setWebChromeClient(new WebChromeClient(){
    @Override public boolean onShowFileChooser(WebView view,ValueCallback<Uri[]> callback,FileChooserParams params){
     // A second picker must not replace the callback for an activity already open.
@@ -74,14 +160,14 @@ public class MainActivity extends Activity {
    }
   });
   web.setWebViewClient(new WebViewClient(){
-   @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap icon){setBroadcast(false);}
+   @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap icon){Uri uri=Uri.parse(url);mediaPageTrusted="https".equals(uri.getScheme())&&"xx.axxia163292.workers.dev".equals(uri.getHost());if(!mediaPageTrusted)endMediaBlob(false);setBroadcast(false);}
    @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
     Uri u=r.getUrl(); if("https".equals(u.getScheme())&&"xx.axxia163292.workers.dev".equals(u.getHost())){if(r.isForMainFrame()&&"/auth/discord/login".equals(u.getPath())){openDiscordLogin(u.toString());return true;}return false;}
     if(r.isForMainFrame()&&("https".equals(u.getScheme())||"sonolus".equals(u.getScheme()))){try{startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(Exception ignored){}}
     return true;
    }
   });
-  if(state==null||web.restoreState(state)==null)web.loadUrl(HOME);
+  if(state==null||web.restoreState(state)==null)web.loadUrl(HOME);else mediaPageTrusted=trustedPage();
  }
  @Override protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);
@@ -180,7 +266,7 @@ public class MainActivity extends Activity {
   pm.setComponentEnabledSetting(target,android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,android.content.pm.PackageManager.DONT_KILL_APP);
   for(String other:codes)if(!other.equals(code))pm.setComponentEnabledSetting(new android.content.ComponentName(this,getPackageName()+".Icon"+other),android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,android.content.pm.PackageManager.DONT_KILL_APP);
  }
- @Override protected void onDestroy(){setBroadcast(false);closeArchive();if(fileCallback!=null){fileCallback.onReceiveValue(null);fileCallback=null;}closeDiscordLogin();iconExecutor.shutdownNow();if(nativeMusic!=null)nativeMusic.close();super.onDestroy();}
+ @Override protected void onDestroy(){mediaPageTrusted=false;endMediaBlob(false);setBroadcast(false);closeArchive();if(fileCallback!=null){fileCallback.onReceiveValue(null);fileCallback=null;}closeDiscordLogin();iconExecutor.shutdownNow();if(nativeMusic!=null)nativeMusic.close();super.onDestroy();}
  @Override protected void onSaveInstanceState(Bundle state){web.saveState(state);super.onSaveInstanceState(state);}
  @Override public void onBackPressed(){if(authWeb!=null){closeDiscordLogin();return;}if(web.canGoBack())web.goBack();else super.onBackPressed();}
 }

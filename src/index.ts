@@ -1,3 +1,4 @@
+import {mediaDownload} from './media-download.ts'
 import {liveArtCards} from './live-art-cards.ts'
 import {importSheetsScores} from './sheets-score-import.ts'
 import {adminScoreImportPage} from './admin-score-import-page.ts'
@@ -1893,6 +1894,7 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
 async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         const url = new URL(req.url)
         const path = url.pathname.replace(/\/+$/, '') || '/'
+        if(path==='/api/media/download'&&['GET','HEAD'].includes(req.method))return mediaDownload(url,req.method)
         if(path==='/admin/score-import'&&req.method==='GET'){
             if(!await websiteAdminSession(req,env))return message(403,'Administrator only.')
             return new Response(adminScoreImportPage(),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",'X-Content-Type-Options':'nosniff'}})
