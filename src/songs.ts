@@ -789,10 +789,13 @@ async function externalChart(url:URL,bucket?:R2Bucket){
   if(found){const detail=await songById(bucket!,true,found.row,found.id);if(detail&&!Array.isArray(detail)){song=detail;matched=true}}
  }catch{}
  const selected=modes.find(m=>String(song[m+'LevelLink']||'').replace(/\/$/,'')===link)||d
+ if(url.searchParams.get('preview')==='1')return customPreview(song,selected,bucket)
+ const watch=url.searchParams.get('watch')||''
+ if(watch&&(watch==='manifest'||watchFields.includes(watch as WatchField)))return serveWatch(song,selected,true,url,watch)
  if(url.searchParams.get('downloadChart')==='1'){const resource=await sonolusData(link,'data');if(!resource)return new Response(null,{status:502});const bytes=new Uint8Array(await resource.arrayBuffer());const body=bytes[0]===31&&bytes[1]===139?bytes:new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'));return new Response(body,{headers:{'Content-Type':'application/gzip','Content-Disposition':'attachment; filename="'+(difficulty<0&&!matched?'chart':exportNames[modes.indexOf(selected)])+'.json.gz"'}})}
  if(url.searchParams.get('audioPreview')==='1'){const resource=await sonolusData(link,'preview');return resource?new Response(resource.body,{headers:{'Content-Type':'audio/mpeg'}}):new Response(null,{status:404})}
  if(url.searchParams.get('exportAssets'))return exportAssets(song,true,selected,url.searchParams.get('exportAssets')==='all','',matched?'':song.id,difficulty<0&&!matched)
- return Response.json({title:item.title,artist:item.artists,author:item.author,cover:resourceUrl(item.cover,endpoint),rating:item.rating,difficulty:difficulty<0&&!matched?'':exportNames[modes.indexOf(selected)],id:song.id,matched,all:matched&&modes.filter(m=>song[m+'LevelLink']).length>1})
+ return Response.json({title:item.title,artist:item.artists,author:item.author,cover:resourceUrl(item.cover,endpoint),audio:resourceUrl(item.bgm,endpoint),preview:resourceUrl(item.preview,endpoint),description:item.description||'',rating:item.rating,difficulty:difficulty<0&&!matched?'':exportNames[modes.indexOf(selected)],id:song.id,matched,all:matched&&modes.filter(m=>song[m+'LevelLink']).length>1})
 }
 export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:(id:string)=>boolean):Promise<Response> {
     if(url.searchParams.has('external'))return externalChart(url,bucket)
