@@ -43,13 +43,14 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  ctx.restore()
  ctx.save();ctx.globalAlpha=.17;ctx.fillStyle=dotTile;ctx.fillRect(0,0,1280,720)
  ctx.textBaseline='middle';ctx.textAlign='center';ctx.lineWidth=2
- ctx.font='1000 193px "Red Hat Display",Arial,sans-serif'
+ ctx.font=spotlight?'1000 205px "Red Hat Display",Arial,sans-serif':'1000 193px "Red Hat Display",Arial,sans-serif'
  ctx.fillStyle=ctx.strokeStyle='#fff'
  for(let i=-2;i<=2;i++){
   const y=360+i*178
   ctx.globalAlpha=i===0?.19:.12
-  if(Math.abs(i)===2)spotlight?ctx.strokeText(heading,640,y):ctx.strokeText(heading,640,y,1160)
-  else if(spotlight)ctx.fillText(heading,640,y);else ctx.fillText(heading,640,y,1160)
+  const width=spotlight?1240:1160
+  if(Math.abs(i)===2)ctx.strokeText(heading,640,y,width)
+  else ctx.fillText(heading,640,y,width)
  }
  ctx.restore()
  ctx.save();ctx.translate(640,286+60*(1-ease));ctx.globalAlpha=ease
