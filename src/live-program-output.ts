@@ -48,8 +48,8 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  for(let i=-2;i<=2;i++){
   const y=360+i*178
   ctx.globalAlpha=i===0?.19:.12
-  if(Math.abs(i)===2)ctx.strokeText(heading,640,y,1160)
-  else ctx.fillText(heading,640,y,1160)
+  if(Math.abs(i)===2)spotlight?ctx.strokeText(heading,640,y):ctx.strokeText(heading,640,y,1160)
+  else if(spotlight)ctx.fillText(heading,640,y);else ctx.fillText(heading,640,y,1160)
  }
  ctx.restore()
  ctx.save();ctx.translate(640,286+60*(1-ease));ctx.globalAlpha=ease
@@ -66,7 +66,7 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  tint.addColorStop(0,diff==='APPEND'?'#9b84fa':difficultyColor(diff));tint.addColorStop(1,diff==='APPEND'?'#f057c8':difficultyColor(diff))
  ctx.save();ctx.globalAlpha=Math.max(0,2*motion-1);ctx.translate(0,16*(1-motion))
  ctx.shadowColor='#17133699';ctx.shadowBlur=12
- if(spotlight){const charts=[music,...(music.alternateCharts||[])].filter(x=>x.difficulty&&(x===music||x.url)).slice(0,3);const w=260,gap=12;charts.forEach((x,i)=>{const label=String(x.difficulty).toUpperCase()+' Lv.'+String(x.rating??'');pill(ctx,label,640-(charts.length*w+(charts.length-1)*gap)/2+i*(w+gap),548,w,47,difficultyColor(x.difficulty),'#fff',27)})}else if(diff||level){
+ if(spotlight){const charts=[music,...(music.alternateCharts||[])].filter(x=>x.difficulty&&(x===music||x.url)).slice(0,3);const w=260,gap=12;charts.forEach((x,i)=>{const label=String(x.difficulty).toUpperCase()+' Lv.'+String(x.rating??'');pill(ctx,label,640-(charts.length*w+(charts.length-1)*gap)/2+i*(w+gap),548,w,47,'#dca900','#fff',27)})}else if(diff||level){
   surface(ctx,494,548,292,47,tint,24)
   ctx.shadowColor=glow;ctx.shadowBlur=5
   ptext(ctx,diff+(level?' Lv.':''),level?691:640,572,30,'#fff',level?'right':'center',177,900)
