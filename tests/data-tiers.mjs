@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {songScript} from '../src/songs-ui.ts'
 new vm.Script(songScript)
 const context=vm.createContext({})
-const start=songScript.indexOf('const judgementLabels='),end=songScript.indexOf('function filter(){',start)
+const start=songScript.indexOf('const judgementLabels='),end=songScript.indexOf('function filter(',start)
 vm.runInContext(songScript.slice(start,end)+';globalThis.options=judgementOptions;globalThis.rank=judgementResultRank;globalThis.key=judgementKey;',context)
 assert.deepEqual(Array.from(context.options(),x=>x[1]),['Top+','Top','High','Appropriate','Lower','Last Place','Lowest-','Unclear'])
 assert.deepEqual(['Lowest-','Top+','Unclear','High','Top','Last Place','Appropriate','Lower'].sort((a,b)=>context.rank(a)-context.rank(b)),['Unclear','Top+','Top','High','Appropriate','Lower','Last Place','Lowest-'])
