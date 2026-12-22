@@ -65,7 +65,7 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  ctx.scale(.78+.22*ease,.78+.22*ease)
  if(jacket)for(const i of [1,0]){
   ctx.save()
-  if(i){ctx.translate(14,0);ctx.rotate(.105*ease)}
+  if(i){ctx.translate(26,0);ctx.rotate(.105*ease)}
   ctx.shadowBlur=spotlight?20:0;ctx.shadowColor=spotlight?glow:'transparent';ctx.fillStyle='#fff';ctx.fillRect(-224,-224,448,448);ctx.shadowBlur=0
   if(!i)imageCard(ctx,jacket,-222,-222,444,444,0);ctx.restore()
  }
