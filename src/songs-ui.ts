@@ -1230,6 +1230,7 @@ async function renderData(){
 ${previewScript}
 const sourceMenu=$('SonolusSource');sourceMenu.value=sonolusSource()==='sekai'?'sekai':'sbuga';sourceMenu.onchange=()=>{try{localStorage.setItem('xx.sonolus.source',sourceMenu.value)}catch{}}
 window.xxStopSongMedia=(immediate=false)=>{stopSongPreview(immediate);pauseWatchPlayers();for(const audio of $('Detail').querySelectorAll('audio,video'))audio.pause()};function suspendSongPreviews(){if(gamePlayingAudio)gamePlayingAudio.loop=false;stopGameAudio();window.xxStopSongMedia(true)}function resumeGamePreview(){if(!document.hidden&&active&&game&&gameSong&&!gameClosed&&!openedId&&!$('Browse').classList.contains('hidden'))playGameAudio()}document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendSongPreviews();else resumeGamePreview()});window.addEventListener('pagehide',suspendSongPreviews);window.addEventListener('pageshow',resumeGamePreview);
+window.addEventListener('xx-catalog-preferences',()=>{delete pools.official;delete dataCatalog.official;if(active&&kind==='official'&&!openedId)browse(kind);});
 window.addEventListener('xx-page',e=>{
  if(e.detail==='data')renderData();else{++dataVersion;dataPatternObserver?.disconnect();dataPatternObserver=null}
  active=e.detail==='songs';syncGamePhone()
