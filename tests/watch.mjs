@@ -95,7 +95,7 @@ try {
     console.log('Watch manifests, resource proxy, provider fallback and championship visibility passed')
 }finally{globalThis.fetch=savedFetch}
 
-const custom={id:'W27001',displayTitle:'Original test chart',msPlayLevel:'32',msRankedEligible:'true',msChartData:'https://cdn.untitledcharts.com/abc/def'}
+const custom={id:'W27001',displayTitle:'Original test chart',msPlayLevel:'32',msRankedEligible:'true',msLevelLink:'https://untitledcharts.com/levels/UnCh-test',msChartData:'https://cdn.untitledcharts.com/abc/def'}
 const header=new Uint8Array(65536)
 const index=new TextEncoder().encode(JSON.stringify([{id:custom.id,row:2}]))
 const detail=new TextEncoder().encode(JSON.stringify(custom))
@@ -121,6 +121,7 @@ const r2={
     put:async (key,bytes)=>{objects.set(key,bytes)}
 }
 const endpoint=new URL('https://xx.example/api/songs?kind=custom&row=2&id=W27001&chart=ms&preview=1')
+const previewFetch=globalThis.fetch;globalThis.fetch=async()=>Response.json({item:{data:{url:custom.msChartData,hash:'a'.repeat(64)}}});
 const listing=await (await previewJobs(r2)).json()
 assert.equal(listing.version,2)
 assert.equal(listing.jobs.length,1)
@@ -136,6 +137,7 @@ assert.equal(image.status,200)
 assert.equal(image.headers.get('Content-Type'),'image/png')
 assert.deepEqual(new Uint8Array(await image.arrayBuffer()),png)
 assert.equal((await songRoute(endpoint,r2,()=>false)).status,200)
+globalThis.fetch=previewFetch;
 console.log('XX! bot image job, upload, read and championship visibility passed')
 
 const { previewScript } = await import('../src/songs-preview.ts')
