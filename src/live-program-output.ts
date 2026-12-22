@@ -98,7 +98,7 @@ async function announcementImage(value){
  const blob=await announcementAsset(value,'image'),url=URL.createObjectURL(blob);
  try{const image=new Image();image.src=url;await image.decode();return image}finally{URL.revokeObjectURL(url)}
 }
-async function downloadMusicReveal(song){
+async function downloadMusicReveal(song,onProgress=()=>{}){
  if(!song?.title||!song.jacketUrl||!song.previewUrl)throw Error('Artwork or preview unavailable')
  const audio=new Audio();audio.crossOrigin='anonymous';audio.preload='auto'
  if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream)throw Error('Recording unsupported on this device');const AudioCtx=window.AudioContext||window.webkitAudioContext;if(!AudioCtx)throw Error('Audio capture unsupported');const ac=new AudioCtx(),dest=ac.createMediaStreamDestination();await ac.resume()
@@ -107,8 +107,8 @@ async function downloadMusicReveal(song){
  const canvas=document.createElement('canvas');canvas.width=1920;canvas.height=1080;const ctx=canvas.getContext('2d');ctx.scale(1.5,1.5)
  stream=canvas.captureStream(30);ac.createMediaElementSource(audio).connect(dest);dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t))
  const mime=['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/webm;codecs=vp8,opus','video/webm','video/mp4'].find(x=>MediaRecorder.isTypeSupported(x));rec=new MediaRecorder(stream,{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:8000000});const chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
- const done=new Promise((resolve,reject)=>{rec.onstop=resolve;rec.onerror=reject});const start=performance.now();const draw=()=>{jacketBackdrop(ctx,image,1280,720,'#252440');musicReveal(ctx,performance.now()-start,song,image);frame=requestAnimationFrame(draw)};draw();rec.start();await audio.play();await new Promise((resolve,reject)=>{if(audio.ended)return resolve();audio.addEventListener('ended',resolve,{once:true});audio.addEventListener('error',()=>reject(Error('Preview playback failed')),{once:true})});rec.stop();await done
- const blob=new Blob(chunks,{type:rec.mimeType}),name=song.title+(song.spotlight?' - Spotlight Winner':' - New Music')+(rec.mimeType.includes('mp4')?'.mp4':'.webm');await saveAnnouncementBlob(blob,name)
+ const done=new Promise((resolve,reject)=>{rec.onstop=resolve;rec.onerror=reject});const start=performance.now();const draw=()=>{jacketBackdrop(ctx,image,1280,720,'#252440');musicReveal(ctx,performance.now()-start,song,image);onProgress(Number.isFinite(audio.duration)&&audio.duration>0?Math.min(.98,audio.currentTime/audio.duration):0);frame=requestAnimationFrame(draw)};draw();rec.start();await audio.play();await new Promise((resolve,reject)=>{if(audio.ended)return resolve();audio.addEventListener('ended',resolve,{once:true});audio.addEventListener('error',()=>reject(Error('Preview playback failed')),{once:true})});rec.stop();cancelAnimationFrame(frame);onProgress(.99);await done
+ const blob=new Blob(chunks,{type:rec.mimeType}),name=song.title+(song.spotlight?' - Spotlight Winner':' - New Music')+(rec.mimeType.includes('mp4')?'.mp4':'.webm');await saveAnnouncementBlob(blob,name);onProgress(1)
  }finally{cancelAnimationFrame(frame);audio.pause();if(audio.src.startsWith('blob:'))URL.revokeObjectURL(audio.src);if(rec?.state==='recording')rec.stop();stream?.getTracks().forEach(t=>t.stop());await ac.close()}
 }
 function musicImageButton(readSong){
