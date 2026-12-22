@@ -1330,10 +1330,14 @@ async function readPersonalAccount(env:WorkerEnv,handle:string):Promise<Personal
 }
 // Keep only completed catalog lookups. Catalog ETags invalidate cached constants immediately.
 let personalRatingCache:{key:string;lookup:ReturnType<typeof ratingIndex>;customAvailable:boolean}|undefined
-async function personalRatingLookup(env:WorkerEnv,url:URL){
+async function personalCatalogVersion(env:WorkerEnv){
     const bucket=env.SONOLUS_ASSETS_BUCKET!
     const versions=await Promise.all(['songs/official-v1.bin','songs/custom-v1.bin'].map(key=>bucket.head(key)))
-    const key=versions.every(Boolean)?JSON.stringify(versions.map(object=>object!.etag)):''
+    return versions.every(Boolean)?JSON.stringify(versions.map(object=>object!.etag)):''
+}
+async function personalRatingLookup(env:WorkerEnv,url:URL,knownKey?:string){
+    const bucket=env.SONOLUS_ASSETS_BUCKET!
+    const key=knownKey??await personalCatalogVersion(env)
     if(key&&personalRatingCache?.key===key)return personalRatingCache
     const catalogs=await Promise.all([false,true].map(async custom=>{
         const query=new URL('/api/songs',url.origin);query.searchParams.set('kind',custom?'custom':'official')
@@ -1351,6 +1355,20 @@ async function personalRatingLookup(env:WorkerEnv,url:URL){
 async function scorePage(env:WorkerEnv,url:URL,bucket:R2Bucket,prefix:string,publicView:boolean){
         // Scores may include large replay JSON. Keep page I/O and peak parse memory bounded.
         const page=await bucket.list({prefix,limit:12,cursor:url.searchParams.get('cursor')||undefined})
+        const catalogKey=page.objects.length?await personalCatalogVersion(env):''
+        // Cache compact, fully validated pages across isolates and deployments.
+        // Stable cache slot per first score; fingerprint covers every score ETag and catalog version.
+        const first=page.objects[0]
+        const cacheKey=catalogKey&&first&&page.objects.every(entry=>entry.etag)
+            ?first.key.replace('/scores/','/score-pages-v1/'):''
+        const fingerprint=cacheKey?JSON.stringify([catalogKey,page.objects.map(entry=>[entry.key,entry.etag])]):''
+        if(cacheKey){
+            try{
+                const cached=await bucket.get(cacheKey)
+                const record=await cached?.json<{fingerprint:string;valid:Record<string,unknown>[]}>()
+                if(record?.fingerprint===fingerprint&&Array.isArray(record.valid))return {page,valid:record.valid}
+            }catch{}
+        }
         const scores:(Record<string,unknown>|null)[]=[]
         // Read compact sidecars concurrently, but parse large replay-bearing originals one at a time.
         const sidecars=await Promise.all(page.objects.map(async entry=>{
@@ -1374,7 +1392,7 @@ async function scorePage(env:WorkerEnv,url:URL,bucket:R2Bucket,prefix:string,pub
         }
         if(scores.some(Boolean)){
             try{
-                const {lookup}=await personalRatingLookup(env,url)
+                const {lookup}=await personalRatingLookup(env,url,catalogKey)
                 for(const score of scores){
                     if(!score)continue
                     const item=lookup(score.chart,score.difficulty),song=item?.song,d=item?.d
@@ -1389,6 +1407,7 @@ async function scorePage(env:WorkerEnv,url:URL,bucket:R2Bucket,prefix:string,pub
             }catch(error){console.warn('Personal ranked constant sync',error);throw error}
         }
         const valid=scores.filter((s):s is Record<string,unknown>=>Boolean(s&&!s.invalidChart&&Number(s.speed??1)===1))
+        if(cacheKey)await bucket.put(cacheKey,JSON.stringify({fingerprint,valid})).catch(()=>{})
         return {page,valid}
 }
 
@@ -1665,9 +1684,9 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                 for(const object of page.objects)entries.push(JSON.stringify([object.key,object.etag]))
                 cursor=page.truncated?page.cursor:undefined
             }while(cursor)
-            const catalog=await personalRatingLookup(env,url)
-            const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([catalog.key,entries.sort()])))
-            return json({version:catalog.key?Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join(''):null})
+            const catalogKey=await personalCatalogVersion(env)
+            const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([catalogKey,entries.sort()])))
+            return json({version:catalogKey?Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join(''):null})
         }
         const {page,valid}=await scorePage(env,url,bucket,prefix,false)
         if(!['163292','283420'].includes(user.handle)){
