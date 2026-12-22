@@ -753,7 +753,7 @@ function exportZip(files:{name:string,bytes:Uint8Array}[]){
   chunks.push(h,file.bytes);central.push(c);offset+=h.length+n;size+=c.length
  }
  const end=new Uint8Array(22),v=new DataView(end.buffer);v.setUint32(0,0x06054b50,true);v.setUint16(8,files.length,true);v.setUint16(10,files.length,true);v.setUint32(12,size,true);v.setUint32(16,offset,true)
- return new Blob([...chunks,...central,end] as BlobPart[],{type:'application/zip'})
+ return new Blob([...chunks,...central,end],{type:'application/zip'})
 }
 async function exportAssets(song:Fields,custom:boolean,d:string,all:boolean,server:string,externalName='',unknownDifficulty=false){
  const files:{name:string,bytes:Uint8Array}[]=[]
@@ -762,7 +762,7 @@ async function exportAssets(song:Fields,custom:boolean,d:string,all:boolean,serv
  for(const [field,name] of [['cover','cover.png'],['bgm','track.mp3'],['preview','track_pre.mp3']] as const){const bytes=await get(d,field);if(!bytes)return new Response('Missing '+name,{status:502});files.push({name,bytes})}
  for(const mode of all?modes:[d]){
   let bytes=await get(mode,'data');if(!bytes)continue
-  if(bytes[0]!==31||bytes[1]!==139){try{JSON.parse(new TextDecoder().decode(bytes));bytes=new Uint8Array(await new Response(new Blob([bytes] as BlobPart[]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer())}catch{continue}}
+  if(bytes[0]!==31||bytes[1]!==139){try{JSON.parse(new TextDecoder().decode(bytes));bytes=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer())}catch{continue}}
   files.push({name:(unknownDifficulty?'chart':exportNames[modes.indexOf(mode)])+'.json.gz',bytes})
  }
  if(files.length===3)return new Response('No chart data',{status:502})
