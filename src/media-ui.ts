@@ -64,7 +64,7 @@ window.xxCopyText=async value=>{
 window.xxMediaNotice=mediaNotice
 function mediaTarget(target){
  const el=target?.closest?.('img,video,audio')
- if(!el||!mediaURL(el)||el.closest('.topbar,.brand-link-icon,.sb-chart-play,.sb-vocalists'))return null
+ if(!el||el.closest('[data-no-media-viewer]')||!mediaURL(el)||el.closest('.topbar,.brand-link-icon,.sb-chart-play,.sb-vocalists'))return null
  return el
 }
 // Navigation covers and dedicated interactive controls retain their own click action.
