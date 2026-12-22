@@ -755,7 +755,7 @@ function exportZip(files:{name:string,bytes:Uint8Array}[]){
  const end=new Uint8Array(22),v=new DataView(end.buffer);v.setUint32(0,0x06054b50,true);v.setUint16(8,files.length,true);v.setUint16(10,files.length,true);v.setUint32(12,size,true);v.setUint32(16,offset,true)
  return new Blob([...chunks,...central,end] as BlobPart[],{type:'application/zip'})
 }
-async function exportAssets(song:Fields,custom:boolean,d:string,all:boolean,server:string){
+async function exportAssets(song:Fields,custom:boolean,d:string,all:boolean,server:string,externalName='',unknownDifficulty=false){
  const files:{name:string,bytes:Uint8Array}[]=[]
  const links=(mode:string)=>custom?[song[mode+'LevelLink']]:server==='sekai'?[song[mode+'LevelLink'],song[mode+'LevelLinkSbuga']]:[song[mode+'LevelLinkSbuga'],song[mode+'LevelLink']]
  const get=async(mode:string,field:'cover'|'data'|'preview'|'bgm')=>{for(const link of links(mode)){if(!link||custom&&!link.startsWith('https://untitledcharts.com/levels/'))continue;const r=await sonolusData(link,field);if(r)return new Uint8Array(await r.arrayBuffer())}return null}
@@ -763,13 +763,37 @@ async function exportAssets(song:Fields,custom:boolean,d:string,all:boolean,serv
  for(const mode of all?modes:[d]){
   let bytes=await get(mode,'data');if(!bytes)continue
   if(bytes[0]!==31||bytes[1]!==139){try{JSON.parse(new TextDecoder().decode(bytes));bytes=new Uint8Array(await new Response(new Blob([bytes] as BlobPart[]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer())}catch{continue}}
-  files.push({name:exportNames[modes.indexOf(mode)]+'.json.gz',bytes})
+  files.push({name:(unknownDifficulty?'chart':exportNames[modes.indexOf(mode)])+'.json.gz',bytes})
  }
  if(files.length===3)return new Response('No chart data',{status:502})
- const name=String(song.id).replace(/[^a-zA-Z0-9_-]/g,'')+(all?'':d)+'.zip'
+ const name=String(externalName||song.id).replace(/[^a-zA-Z0-9_-]/g,'')+(all||externalName?'':d)+'.zip'
  return new Response(exportZip(files),{headers:{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="'+name+'"','Cache-Control':'no-store'}})
 }
+async function externalChart(url:URL,bucket?:R2Bucket){
+ const raw=url.searchParams.get('external')||''
+ if(!/^https:\/\/untitledcharts\.com\/(?:sonolus\/)?levels\/UnCh-[\w-]+\/?$/.test(raw))return new Response(null,{status:400})
+ const link=raw.replace('/sonolus/levels/','/levels/').replace(/\/$/,'')
+ const endpoint=new URL(link.replace('/levels/','/sonolus/levels/'))
+ const response=await chartFetch(endpoint)
+ const payload=await response?.json<{item?:any}>()
+ const item=payload?.item;if(!item)return new Response(null,{status:404})
+ const tag=(item.tags||[]).map((t:any)=>String(t.title||'')).join(' ')
+ const difficulty=exportNames.findIndex(n=>new RegExp('\\b'+n+'\\b','i').test(String(item.difficulty||'')+' '+tag+' '+String(item.description||'')))
+ const d=modes[difficulty]||'ms'
+ let song:Fields={id:link.split('UnCh-').pop()||'',displayTitle:String(item.title||''),[d+'LevelLink']:link}
+ let matched=false
+ try{
+  const catalog=await snapshot(bucket!,0,true)
+  const rows=await catalog?.json<CatalogEntry[]>()
+  const found=rows?.find(x=>modes.some(m=>String(x[m+'LevelLink']||'').replace(/\/$/,'')===link))
+  if(found){const detail=await songById(bucket!,true,found.row,found.id);if(detail&&!Array.isArray(detail)){song=detail;matched=true}}
+ }catch{}
+ const selected=modes.find(m=>String(song[m+'LevelLink']||'').replace(/\/$/,'')===link)||d
+ if(url.searchParams.get('exportAssets'))return exportAssets(song,true,selected,url.searchParams.get('exportAssets')==='all','',matched?'':song.id,difficulty<0&&!matched)
+ return Response.json({title:item.title,artist:item.artists,author:item.author,cover:resourceUrl(item.cover,endpoint),difficulty:difficulty<0&&!matched?'':exportNames[modes.indexOf(selected)],id:song.id,matched,all:matched&&modes.filter(m=>song[m+'LevelLink']).length>1})
+}
 export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:(id:string)=>boolean):Promise<Response> {
+    if(url.searchParams.has('external'))return externalChart(url,bucket)
     const kind = url.searchParams.get('kind')
     const row = Number(url.searchParams.get('row') || 0)
     const id=url.searchParams.get('id')||''
