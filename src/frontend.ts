@@ -1605,11 +1605,11 @@ window.xxGalleryAddScore=async function(song,kind,d){if(!personalAccount){$('hea
 window.xxGalleryProgress=function(songs,kind){
  const grades=new Map(),priority={fail:1,pass:2,clear:2,fc:3,ap:4};
  if(!personalAccount||personalScoresHandle!==String(personalAccount.handle)||!personalScoreRecords.length)return grades;
- const index=personalScoreCatalogIndex(songs.map(song=>({kind,song})));
+ const index=personalScoreCatalogIndex(songs.map(song=>({kind:kind==='all'?song._catalogKind:kind,song})));
  for(const score of personalScoreRecords){
   const info=personalScoreIdentity(score,index);
-  if(info.kind!==kind||!info.d)continue;
-  const id=String(info.id),result=grades.get(id)||{},grade=personalScoreGrade(score)[1];
+  if((kind!=='all'&&info.kind!==kind)||!info.d)continue;
+  const id=kind==='all'?info.kind+':'+String(info.id):String(info.id),result=grades.get(id)||{},grade=personalScoreGrade(score)[1];
   if((priority[grade]||0)>(priority[result[info.d]]||0))result[info.d]=grade;
   grades.set(id,result);
  }
