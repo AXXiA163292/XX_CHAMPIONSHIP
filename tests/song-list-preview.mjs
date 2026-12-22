@@ -10,7 +10,7 @@ test('list preview continues in details, fades in its last two seconds and loops
  let plays=0,fades=[],fadeIn,now=0
  const window={xxGamePreview:async()=>{plays++;return audio},xxCancelPreviewFade:a=>{a._xxFadeTimer=null;a.volume=1},xxFadePreview:(a,ms)=>{a._xxFadeTimer=1;fades.push(ms)}}
  const actions=runInNewContext(songScript.slice(songScript.indexOf('const gameHeard='),songScript.indexOf('function selectGameSong'))+
- ';({playGameAudio,finishGamePreviewOnDetails})',{document:{hidden:false},game:true,active:true,openedId:'',gameSong:song,kind:'official',window,$:()=>({children:[]}),refreshGameVocal(){},clearInterval(){},setInterval(cb){fadeIn=cb;return 1},Date:{now:()=>now}})
+ ';({playGameAudio,finishGamePreviewOnDetails})',{document:{hidden:false},game:true,active:true,openedId:'',gameSong:song,kind:'official',songKind:s=>s._catalogKind||'official',window,$:()=>({children:[]}),refreshGameVocal(){},clearInterval(){},setInterval(cb){fadeIn=cb;return 1},Date:{now:()=>now}})
  await actions.playGameAudio()
  actions.finishGamePreviewOnDetails(song)
  assert.equal(audio.loop,false)
