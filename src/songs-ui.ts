@@ -56,6 +56,7 @@ body:has(#songsPage.hidden) .hero-banner .song-back{display:none}
 #sbCount,.sb small,.sb label,.sb-muted{color:var(--muted);font-weight:700;font-size:12px}
 .sb-query-wrap{min-width:0}.sb-query-wrap input{width:100%}.sb-query-wrap input::-webkit-search-cancel-button{display:none}.sb #sbClearQuery,.sb #sbFilter{display:flex;align-items:center;justify-content:center;gap:0;width:38px;height:38px;min-width:38px;min-height:38px;max-width:38px;box-sizing:border-box;padding:0;border-radius:10px;align-self:center;position:relative}.sb-data-filter-toggle svg{vertical-align:middle}.sb-tools{display:grid;grid-template-columns:minmax(0,1fr) 38px 38px 125px;gap:6px}
 #sbQuery{background:var(--surface);font-size:15px}
+.sb .sb-tools>.sb-query-wrap{height:38px;min-height:38px;padding:0;box-sizing:border-box;display:flex;align-items:stretch}.sb .sb-tools #sbQuery,.sb .sb-tools #sbSort{height:38px;min-height:38px;max-height:38px;box-sizing:border-box;margin:0;border-radius:10px}.sb .sb-tools{align-items:center}.sb .sb-tools #sbClearQuery,.sb .sb-tools #sbFilter{padding:0;margin:0;max-height:38px}
 .sb-fields{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));align-items:end}
 .sb-fields label{min-width:0;display:grid;gap:4px}
 .sb-fields input,.sb-fields select{display:block;max-width:100%;min-width:0;height:39px}
