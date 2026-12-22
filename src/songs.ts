@@ -777,8 +777,13 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
             if(!payload)return new Response(null,{status:503})
             return Response.json(await searchPatterns(await payload.arrayBuffer(),kind==='custom',visible,q,url.searchParams.get('lyrics')==='1',d,offset),{headers:{'Cache-Control':'no-store'}})
         }
-        const hit = kind==='custom'||watch||preview?null:await cache.match(key)
-        if (hit) return hit
+        // Custom metadata is public ranked-only data. Version the cache by the
+        // actual catalog ETag so eligibility changes cannot reuse old entries.
+        const customMetadata=kind==='custom'&&!watch&&!preview&&!chart&&!cover&&!audioPreview&&!audioFull&&!sorterVocals
+        const catalogVersion=customMetadata&&bucket?(await bucket.head(catalogKey(true)))?.etag:''
+        const metadataKey=catalogVersion?new Request(key.url+'&catalog='+encodeURIComponent(catalogVersion)):null
+        const hit = watch||preview?null:kind==='custom'?(metadataKey?await cache.match(metadataKey):null):await cache.match(key)
+        if (hit) return kind==='custom'?new Response(hit.body,{headers:{'Content-Type':'application/json','Cache-Control':'no-store'}}):hit
         const stored=bucket&&!id?await snapshot(bucket,row,kind==='custom'):null
         if(stored&&!row&&!chart&&!cover&&!audioPreview&&!audioFull&&kind!=='custom'){
             const response=new Response(stored.body,{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=300'}})
@@ -793,7 +798,14 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
             try{const fresh=await metadata(false,row);if(fresh&&!Array.isArray(fresh)&&fresh.id===id)data={...data,...fresh}}catch{/* Keep the existing game preview available. */}
         }
         if(kind==='custom'){
-            if(Array.isArray(data))return Response.json(data.flatMap(item=>{const ranked=rankedCustomOnly(item);return ranked&&visible(ranked.id)?[ranked]:[]}),{headers:{'Cache-Control':'no-store'}})
+            if(Array.isArray(data)){
+                const result=Response.json(data.flatMap(item=>{const ranked=rankedCustomOnly(item);return ranked&&visible(ranked.id)?[ranked]:[]}),{headers:{'Cache-Control':'no-store'}})
+                if(metadataKey){
+                    const cached=new Response(result.clone().body,{headers:{'Content-Type':'application/json','Cache-Control':'public,max-age=300'}})
+                    await cache.put(metadataKey,cached).catch(()=>{})
+                }
+                return result
+            }
             const ranked=rankedCustomOnly(data)
             if(!ranked||!visible(ranked.id)||chart&&!ranked[chart+'RankedEligible'])return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}})
             data=ranked
@@ -830,7 +842,13 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
             result = new Response(response.body,{headers:{'Content-Type':'application/octet-stream','X-Content-Type-Options':'nosniff'}})
         } else result = Response.json(Array.isArray(data)?data:translateSongPatterns(data))
         if(!result.ok)return result
-        if(kind==='custom'){result.headers.set('Cache-Control','no-store');return result}
+        if(kind==='custom'){
+            if(metadataKey){
+                const cached=new Response(result.clone().body,{headers:{'Content-Type':'application/json','Cache-Control':'public,max-age=300'}})
+                await cache.put(metadataKey,cached).catch(()=>{})
+            }
+            result.headers.set('Cache-Control','no-store');return result
+        }
         if(!cover)result.headers.set('Cache-Control','public, max-age=300')
         await cache.put(key,result.clone()).catch(()=>{})
         return result
