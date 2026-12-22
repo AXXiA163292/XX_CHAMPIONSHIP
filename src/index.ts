@@ -1949,8 +1949,8 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             return response
         }
         if (path === '/api/songs' && req.method === 'GET') {
-            const released=await releasedScoreCharts(env,url.searchParams.get('kind')==='custom')
-            return songRoute(url,env.SONOLUS_ASSETS_BUCKET,id=>released.has(id.slice(0,3).toUpperCase()))
+            // songRoute uses ranked eligibility from the catalog; the legacy visibility callback is unused.
+            return songRoute(url,env.SONOLUS_ASSETS_BUCKET)
         }
 
         if (path === '/api/diagnostics' && req.method === 'GET') {
