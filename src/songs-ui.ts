@@ -961,7 +961,17 @@ function renderSong(parent,s,row,initial){
    const filename=names[d].toLowerCase()+'.json.gz'
    chartIconLink(links,'Download Sonolus chart',download.href,true)
    const link=links.lastElementChild;link.download=filename;link.removeAttribute('target')
-   link.onclick=e=>{if(window.XXNativeMedia?.download(download.href,filename,'application/gzip')){e.preventDefault();window.xxMediaNotice?.('Download started')}}
+   link.onclick=e=>{
+    e.preventDefault()
+    const menu=make('dialog','panel'),title=make('h3','','Download '+names[d]);menu.append(title)
+    const option=(label,href,name,type)=>menu.append(btn(label,()=>{menu.close();if(window.XXNativeMedia?.download(href,name,type))return;const a=make('a');a.href=href;a.download=name;document.body.append(a);a.click();a.remove()}))
+    option(names[d]+' chart (.json.gz)',download.href,filename,'application/gzip')
+    if(!custom&&val('ChartSus'))option(names[d]+' SUS',val('ChartSus'),names[d].toLowerCase()+'.sus','application/octet-stream')
+    const zip=new URL(download);zip.searchParams.delete('downloadChart');zip.searchParams.set('exportAssets','one')
+    option(names[d]+' assets (.zip)',zip.href,s.id+d+'.zip','application/zip')
+    if(diffs(s).length>1){zip.searchParams.set('exportAssets','all');option('All difficulties (.zip)',zip.href,s.id+'.zip','application/zip')}
+    menu.append(btn('Cancel',()=>menu.close()));menu.addEventListener('close',()=>menu.remove());document.body.append(menu);menu.showModal()
+   }
   }
   if(links.childElementCount)heading.append(links)
   body.append(heading)
