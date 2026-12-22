@@ -539,7 +539,7 @@ async function externalSongSearch(q){
   const suffix=Object.keys(names).find(k=>names[k].toLowerCase()===song.difficulty)||'',title=String(song.difficulty||'Chart').toUpperCase()
   if(suffix&&song.rating){const badge=chip(make('span',game?'sb-game-level':'score-jacket-level',String(song.rating)),suffix);badge.dataset.diff=suffix;art.append(badge)}
   const options=[[title+' chart (.json.gz)',endpoint+'&downloadChart=1',(song.difficulty||'chart')+'.json.gz','application/gzip'],[title+' assets (.zip)',endpoint+'&exportAssets=one',song.id+(song.matched?suffix:'')+'.zip','application/zip']]
-  if(song.all)options.push(['CHART assets (.zip)',endpoint+'&exportAssets=all',song.id+'.zip','application/zip'])
+  if(song.all)options.push(['Chart assets (.zip)',endpoint+'&exportAssets=all',song.id+'.zip','application/zip'])
   const control=btn('',()=>chartDownloadMenu(title,options),'sb-chart-link sb-external-download');control.onclick=e=>{e.stopPropagation();chartDownloadMenu(title,options)};control.title='Download chart';control.setAttribute('aria-label','Download chart');control.append(make('span','sb-download-icon'));(compact?art:card).append(control)
   root.prepend(card);if(game){stopGameAudio();gameSong=null;gameClosed=true;const audio=new Audio(endpoint+'&audioPreview=1');gamePlayingAudio=audio;audio.loop=true;audio.play().catch(()=>{});card.onclick=()=>audio.play().catch(()=>{})}
  }catch{if($('Query').value.trim()===q)message(root,'External chart unavailable.')}
@@ -989,7 +989,7 @@ function renderSong(parent,s,row,initial){
     e.preventDefault()
     const zip=new URL(download);zip.searchParams.delete('downloadChart');zip.searchParams.set('exportAssets','one')
     const options=[[names[d]+' chart (.json.gz)',download.href,filename,'application/gzip'],[names[d]+' assets (.zip)',zip.href,s.id+d+'.zip','application/zip']]
-    if(diffs(s).length>1){zip.searchParams.set('exportAssets','all');options.push(['CHART assets (.zip)',zip.href,s.id+'.zip','application/zip'])}
+    if(diffs(s).length>1){zip.searchParams.set('exportAssets','all');options.push(['Chart assets (.zip)',zip.href,s.id+'.zip','application/zip'])}
     chartDownloadMenu(names[d],options)
    }
   }
