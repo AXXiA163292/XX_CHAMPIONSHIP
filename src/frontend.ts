@@ -77,7 +77,7 @@ export function renderSitePage(args: {
     const sonolusHost = base.replace(/^https?:\/\//, '')
     const sonolusUrl = `https://open.sonolus.com/${sonolusHost}/`
     const embedTitle = args.embed?.title || "AXX!A's Server"
-    const embedDescription = args.embed?.description || 'XX!'
+    const embedDescription = args.embed?.description ?? 'XX!'
     const embedImage = args.embed?.image || iconUrl
     const embedUrl = base+(args.embed?.path||'/')
 
@@ -1541,7 +1541,7 @@ function personalScoreRow(s,position,index,readOnly=false){
   remove.onclick=async()=>{if(!confirm('Delete this manual score?'))return;remove.disabled=true;try{await api('/api/user/scores?id='+encodeURIComponent(s.id),{method:'DELETE'});personalScoreRecords=personalScoreRecords.filter(x=>x.id!==s.id);personalScoreOpenCards.delete(cardKey);renderPersonalScores();}catch(e){status.textContent=e.message;remove.disabled=false;}};
   actions.append(edit,remove);meta.append(actions);details.append(form,status);
  }
- if((s.replayUrl||s.hasUploadedReplay)&&s.id){var replay=make('section','sb personal-replay-player'),heading=make('div','personal-replay-heading'),link=make('a','personal-result-replay','Open replay'),host=make('div');heading.append(make('h3','','Replay'));try{if(s.replayUrl){var replayUrl=new URL(s.replayUrl);if(replayUrl.protocol==='https:'&&replayUrl.hostname==='untitledcharts.com'){link.href=replayUrl.href;link.target='_blank';link.rel='noopener noreferrer';heading.append(link);}}{replay.append(heading,host);details.append(replay);var disposeReplay=null,syncReplay=()=>{if(row.open&&row.isConnected){if(!disposeReplay&&window.xxMountPersonalReplay)disposeReplay=window.xxMountPersonalReplay(host,s.id,s.publicHandle);}else if(disposeReplay){disposeReplay();disposeReplay=null;}};row.addEventListener('toggle',syncReplay);if(row.open)queueMicrotask(syncReplay);}}catch{}}
+ if((s.replayUrl||s.hasUploadedReplay)&&s.id){var replay=make('section','sb personal-replay-player'),heading=make('div','personal-replay-heading'),link=make('a','personal-result-replay','Open replay'),host=make('div');heading.append(make('h3','','Replay'));var share=make('button','button small','Copy URL');share.type='button';share.onclick=async()=>{var handle=s.publicHandle||state.handle;if(!handle)return;var url=location.origin+'/replay/'+encodeURIComponent(handle)+'/'+encodeURIComponent(s.id);window.xxMediaNotice(await window.xxCopyText(url)?'Replay URL copied':'Could not copy replay URL')};heading.append(share);try{if(s.replayUrl){var replayUrl=new URL(s.replayUrl);if(replayUrl.protocol==='https:'&&replayUrl.hostname==='untitledcharts.com'){link.href=replayUrl.href;link.target='_blank';link.rel='noopener noreferrer';heading.append(link);}}{replay.append(heading,host);details.append(replay);var disposeReplay=null,syncReplay=()=>{if(row.open&&row.isConnected){if(!disposeReplay&&window.xxMountPersonalReplay)disposeReplay=window.xxMountPersonalReplay(host,s.id,s.publicHandle);}else if(disposeReplay){disposeReplay();disposeReplay=null;}};row.addEventListener('toggle',syncReplay);if(row.open)queueMicrotask(syncReplay);}}catch{}}
  row.append(details);return row;
 }
 ${progressScript}
@@ -3080,6 +3080,7 @@ async function showPublicPlayer(handle){
  }catch(e){if(!view.children.length)view.textContent='';else view.querySelector('section')?.replaceChildren();view.append(make('p','',e.message||'Profile unavailable.'));}
 }
 if(profilePath())showPublicPlayer(profilePath());
+{const match=location.pathname.match(/^[/]replay[/]([0-9]{1,24})[/]([a-f0-9-]{36})$/i);if(match){const dialog=make('dialog','dialog'),inner=make('div','dialog-inner'),top=make('div','dialog-top'),close=make('button','button small','×'),host=make('div');dialog.style.cssText='width:100%;max-width:900px;max-height:95vh;overflow:auto';top.append(make('strong','',document.title),close);inner.append(top,host);dialog.append(inner);document.body.append(dialog);close.onclick=()=>dialog.close();let dispose;dialog.addEventListener('close',()=>{dispose?.();dialog.remove();history.replaceState({},'','/#home')});dialog.showModal();const mount=()=>{if(!dialog.open)return;if(window.xxMountPersonalReplay)dispose=window.xxMountPersonalReplay(host,match[2],match[1]);else setTimeout(mount,100)};mount()}}
 safeRun('init-posts',loadPosts);
 safeRun('init-auth',function(){
 var result=new URLSearchParams(location.search).get('auth');
@@ -3169,7 +3170,7 @@ export async function handleSiteRoute(
         })
     }
 
-    if (path === '/' || /^\/profile\/[0-9]{1,24}$/.test(path) || /^\/songs\/(official|custom)\/[\w.-]+$/.test(path)) {
+    if (path === '/' || /^\/replay\/[0-9]{1,24}\/[a-f0-9-]{36}$/i.test(path) || /^\/profile\/[0-9]{1,24}$/.test(path) || /^\/songs\/(official|custom)\/[\w.-]+$/.test(path)) {
         const [config,image,embed] = await Promise.all([
             deps.readConfig(),
             deps.getImage(SITE_IMAGE_KEYS),
