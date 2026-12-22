@@ -3104,13 +3104,13 @@ function openChoice(select){
  active=select;
  dialog=document.createElement('dialog');dialog.className='xx-choice-dialog';dialog.setAttribute('aria-label',select.getAttribute('aria-label')||'Select an option');
  const heading=document.createElement('div');heading.className='xx-choice-heading';
- const title=document.createElement('span');title.textContent=select.getAttribute('aria-label')||select.labels?.[0]?.textContent?.trim()||'Select an option';
+ const title=document.createElement('span');const labelCopy=select.labels?.[0]?.cloneNode(true);labelCopy?.querySelectorAll('select,input,button').forEach(node=>node.remove());title.textContent=select.getAttribute('aria-label')||labelCopy?.textContent?.trim()||'Select an option';
  const close=document.createElement('button');close.type='button';close.className='xx-choice-close';close.textContent='×';close.setAttribute('aria-label','Close');close.onclick=()=>dialog.close();heading.append(title,close);
  const list=document.createElement('div');list.className='xx-choice-list';
- Array.from(select.options).forEach((option,index)=>{
+ const seen=new Set();Array.from(select.options).forEach((option,index)=>{if(seen.has(option.value))return;seen.add(option.value);
  const button=document.createElement('button');button.type='button';button.className='xx-choice-option';button.disabled=option.disabled||Boolean(option.closest('optgroup')?.disabled);button.setAttribute('aria-pressed',String(option.selected));
  const label=document.createElement('span');label.textContent=option.label;button.append(label);
- if(option.selected){const check=document.createElement('span');check.textContent='✓';check.setAttribute('aria-hidden','true');button.append(check);}
+
  button.onclick=()=>{const changed=select.selectedIndex!==index;select.selectedIndex=index;dialog.close();if(changed){select.dispatchEvent(new Event('input',{bubbles:true}));select.dispatchEvent(new Event('change',{bubbles:true}));}};list.append(button);
  });
  dialog.append(heading,list);document.body.append(dialog);
@@ -3119,7 +3119,7 @@ function openChoice(select){
  dialog.showModal();(list.querySelector('[aria-pressed=true]:not(:disabled)')||close).focus({preventScroll:true});
 }
 function target(event){const select=event.target.closest?.('select');return select&&!select.disabled&&!select.multiple&&select.size<=1?select:null;}
-document.addEventListener('pointerdown',event=>{const select=target(event);if(!select||event.button!==0)return;event.preventDefault();openChoice(select);},true);
+document.addEventListener('pointerdown',event=>{const select=target(event);if(!select||event.button!==0)return;event.preventDefault();},true);
 document.addEventListener('click',event=>{const select=target(event);if(!select)return;event.preventDefault();openChoice(select);},true);
 document.addEventListener('keydown',event=>{const select=target(event);if(!select||!['Enter',' ','ArrowDown','ArrowUp','F4'].includes(event.key))return;event.preventDefault();openChoice(select);},true);
 })();
