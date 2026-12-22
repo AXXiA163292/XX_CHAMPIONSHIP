@@ -742,6 +742,33 @@ export async function searchPatterns(data:ArrayBuffer,custom:boolean,visible:(id
     }
     return {total:matches.length,results:matches.slice(offset,offset+24)}
 }
+const exportNames=['easy','normal','hard','expert','master','append']
+function exportZip(files:{name:string,bytes:Uint8Array}[]){
+ const chunks:Uint8Array[]=[],central:Uint8Array[]=[];let offset=0,size=0
+ for(const file of files){
+  const name=new TextEncoder().encode(file.name),n=file.bytes.length;let crc=0xffffffff
+  for(const b of file.bytes){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}crc=(crc^0xffffffff)>>>0
+  const h=new Uint8Array(30+name.length),v=new DataView(h.buffer);v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint32(14,crc,true);v.setUint32(18,n,true);v.setUint32(22,n,true);v.setUint16(26,name.length,true);h.set(name,30)
+  const c=new Uint8Array(46+name.length),w=new DataView(c.buffer);w.setUint32(0,0x02014b50,true);w.setUint16(4,20,true);w.setUint16(6,20,true);w.setUint32(16,crc,true);w.setUint32(20,n,true);w.setUint32(24,n,true);w.setUint16(28,name.length,true);w.setUint32(42,offset,true);c.set(name,46)
+  chunks.push(h,file.bytes);central.push(c);offset+=h.length+n;size+=c.length
+ }
+ const end=new Uint8Array(22),v=new DataView(end.buffer);v.setUint32(0,0x06054b50,true);v.setUint16(8,files.length,true);v.setUint16(10,files.length,true);v.setUint32(12,size,true);v.setUint32(16,offset,true)
+ return new Blob([...chunks,...central,end] as BlobPart[],{type:'application/zip'})
+}
+async function exportAssets(song:Fields,custom:boolean,d:string,all:boolean,server:string){
+ const files:{name:string,bytes:Uint8Array}[]=[]
+ const links=(mode:string)=>custom?[song[mode+'LevelLink']]:server==='sekai'?[song[mode+'LevelLink'],song[mode+'LevelLinkSbuga']]:[song[mode+'LevelLinkSbuga'],song[mode+'LevelLink']]
+ const get=async(mode:string,field:'cover'|'data'|'preview'|'bgm')=>{for(const link of links(mode)){if(!link||custom&&!link.startsWith('https://untitledcharts.com/levels/'))continue;const r=await sonolusData(link,field);if(r)return new Uint8Array(await r.arrayBuffer())}return null}
+ for(const [field,name] of [['cover','cover.png'],['bgm','track.mp3'],['preview','track_pre.mp3']] as const){const bytes=await get(d,field);if(!bytes)return new Response('Missing '+name,{status:502});files.push({name,bytes})}
+ for(const mode of all?modes:[d]){
+  let bytes=await get(mode,'data');if(!bytes)continue
+  if(bytes[0]!==31||bytes[1]!==139){try{JSON.parse(new TextDecoder().decode(bytes));bytes=new Uint8Array(await new Response(new Blob([bytes] as BlobPart[]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer())}catch{continue}}
+  files.push({name:exportNames[modes.indexOf(mode)]+'.json.gz',bytes})
+ }
+ if(files.length===3)return new Response('No chart data',{status:502})
+ const name=String(song.id).replace(/[^a-zA-Z0-9_-]/g,'')+(all?'':d)+'.zip'
+ return new Response(exportZip(files),{headers:{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="'+name+'"','Cache-Control':'no-store'}})
+}
 export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:(id:string)=>boolean):Promise<Response> {
     const kind = url.searchParams.get('kind')
     const row = Number(url.searchParams.get('row') || 0)
@@ -757,6 +784,8 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
     if(vocalId&&(!audioPreview&&!audioFull||!/^\d{1,9}$/.test(vocalId)))return new Response(null,{status:400})
     if((audioPreview||audioFull||sorterVocals)&&(kind!=='official'||!id||!row||cover||chart))return new Response(null,{status:400})
     const downloadChart=url.searchParams.get('downloadChart')==='1'
+    const exportMode=url.searchParams.get('exportAssets')||''
+    if(exportMode&&(!['one','all'].includes(exportMode)||!chart||!id))return new Response(null,{status:400})
     const watch = url.searchParams.get('watch') || ''
     const preview = url.searchParams.get('preview') || ''
     if(downloadChart&&(!chart||!id||watch||preview||cover||audioPreview||audioFull||sorterVocals))return new Response(null,{status:400})
@@ -784,7 +813,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
         const customMetadata=kind==='custom'&&!watch&&!preview&&!chart&&!cover&&!audioPreview&&!audioFull&&!sorterVocals
         const catalogVersion=customMetadata&&bucket?(await bucket.head(catalogKey(true)))?.etag:''
         const metadataKey=catalogVersion?new Request(key.url+'&catalog='+encodeURIComponent(catalogVersion)):null
-        const hit = watch||preview||downloadChart?null:kind==='custom'?(metadataKey?await cache.match(metadataKey):null):await cache.match(key)
+        const hit = watch||preview||downloadChart||exportMode?null:kind==='custom'?(metadataKey?await cache.match(metadataKey):null):await cache.match(key)
         if (hit) return kind==='custom'?new Response(hit.body,{headers:{'Content-Type':'application/json','Cache-Control':'no-store'}}):hit
         const stored=bucket&&!id?await snapshot(bucket,row,kind==='custom'):null
         if(stored&&!row&&!chart&&!cover&&!audioPreview&&!audioFull&&kind!=='custom'){
@@ -821,6 +850,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
             }
             return new Response(null,{status:404})
         }
+        if(exportMode&&!Array.isArray(data))return exportAssets(data,kind==='custom',chart,exportMode==='all',url.searchParams.get('server')||'')
         if(downloadChart&&!Array.isArray(data)){
             const links=kind==='custom'?[data[chart+'LevelLink']]:url.searchParams.get('server')==='sekai'?[data[chart+'LevelLink'],data[chart+'LevelLinkSbuga']]:[data[chart+'LevelLinkSbuga'],data[chart+'LevelLink']]
             for(const link of new Set(links)){
