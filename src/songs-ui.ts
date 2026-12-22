@@ -192,7 +192,7 @@ body:has(#songsPage:not(.hidden) #sbBrowse:not(.hidden) #sbGameLayout.game) main
 .sb-chart-difficulty{display:inline-flex;align-items:center;height:34px;flex:none;font-size:20px;font-weight:900;line-height:1;white-space:nowrap;color:var(--dc)}
 html[data-theme="dark"] .sb-chart-difficulty{color:var(--dl)}
 .sb-chart-heading> b{font-size:11px;white-space:nowrap}
-.sb-chart-links{margin-left:auto;display:flex;align-items:center;gap:5px;flex:none}
+.sb-download-menu{width:min(90vw,360px);box-sizing:border-box;padding:18px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink)}.sb-download-menu::backdrop{background:#0008}.sb-download-menu h3{margin:0 0 14px}.sb-download-menu .sb-download-option{display:block;width:100%;margin:7px 0;padding:12px;border:0;border-radius:10px;background:var(--surface2);color:var(--ink);font:inherit;text-align:left;cursor:pointer}.sb-download-menu .sb-download-cancel{text-align:center;opacity:.8}.sb-external-card,.sb-external-art{position:relative}.sb-external-art{display:block;flex:none;width:76px;aspect-ratio:1}.sb-external-art img{width:100%;height:100%;object-fit:cover;border-radius:8px}.sb-gallery .sb-external-art,.game-grid .sb-external-art{width:100%}.sb .sb-external-download{position:absolute;bottom:5px;right:5px;z-index:3;background:var(--surface2);color:var(--ink)}.sb-chart-links{margin-left:auto;display:flex;align-items:center;gap:5px;flex:none}
 .sb .sb-chart-link{display:grid;place-items:center;width:34px;height:34px;min-height:0;color:var(--ink);background:var(--surface2);border-radius:8px;padding:0;text-decoration:none}
 .sb-chart-link .sb-download-icon{width:18px;height:18px;position:relative;display:block}
 .sb .sb-chart-play{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:auto;padding:0 10px 0 7px;font-size:13px;font-weight:800;white-space:nowrap}
@@ -522,15 +522,24 @@ function matchesClearStatus(status,grade){
  if(status==='fc')return grade!=='ap'&&grade!=='fc'
  return grade!=='ap'
 }
+function chartDownloadMenu(title,options){
+ const menu=make('dialog','panel sb-download-menu');menu.append(make('h3','','Download '+title))
+ for(const [label,href,name,type] of options)menu.append(btn(label,()=>{menu.close();if(window.XXNativeMedia?.download(href,name,type))return;const a=make('a');a.href=href;a.download=name;document.body.append(a);a.click();a.remove()},'sb-download-option'))
+ menu.append(btn('Cancel',()=>menu.close(),'sb-download-option sb-download-cancel'));menu.addEventListener('close',()=>menu.remove());document.body.append(menu);menu.showModal()
+}
 async function externalSongSearch(q){
- const root=$('List');root.replaceChildren();$('Count').textContent='External chart';stopGameAudio();$('GameSelection').replaceChildren()
+ const root=$('List');root.replaceChildren();matches=[];more.unobserve($('More'));$('More').classList.add('hidden');$('Count').textContent='External chart';stopGameAudio();$('GameSelection').replaceChildren()
  const endpoint='/api/songs?external='+encodeURIComponent(q)
  try{
   const result=await fetch(endpoint);if(!result.ok)throw Error('Chart unavailable');const song=await result.json()
   if($('Query').value.trim()!==q)return
-  const card=make('div','panel'),cover=make('img');cover.src=song.cover||unknown;cover.style.cssText='width:100px;border-radius:8px';card.append(cover,make('h3','',song.title),make('p','',song.artist||''),make('p','','Charted by '+(song.author||'').replace(/#\d+/g,'')),make('p','',String(song.difficulty||'').toUpperCase()))
-  const download=all=>{const href=new URL(endpoint+'&exportAssets='+(all?'all':'one'),location.href).href;const suffix=Object.keys(names).find(k=>names[k].toLowerCase()===song.difficulty)||'';const filename=song.id+(song.matched&&!all?suffix:'')+'.zip';if(window.XXNativeMedia?.download(href,filename,'application/zip'))return;const a=make('a');a.href=href;a.download=filename;document.body.append(a);a.click();a.remove()}
-  card.append(btn('Download chart assets (.zip)',()=>download(false)));if(song.all)card.append(btn('Download all difficulties (.zip)',()=>download(true)));root.append(card)
+  const compact=gallery||gameGrid,card=make('div','sb-card sb-external-card'),art=make('span','sb-external-art'),cover=make('img');cover.src=song.cover||unknown;art.append(cover);card.append(art)
+  if(!compact){const copy=make('span','sb-copy');copy.append(make('strong','',song.title),make('span','',song.artist||''),make('small','',(song.author||'').replace(/#\d+/g,'')));card.append(copy)}
+  const suffix=Object.keys(names).find(k=>names[k].toLowerCase()===song.difficulty)||'',title=String(song.difficulty||'Chart').toUpperCase()
+  const options=[[title+' assets (.zip)',endpoint+'&exportAssets=one',song.id+(song.matched?suffix:'')+'.zip','application/zip']]
+  if(song.all)options.push(['All difficulties (.zip)',endpoint+'&exportAssets=all',song.id+'.zip','application/zip'])
+  const control=btn('',()=>chartDownloadMenu(title,options),'sb-chart-link sb-external-download');control.title='Download chart';control.setAttribute('aria-label','Download chart');control.append(make('span','sb-download-icon'));(compact?art:card).append(control)
+  root.prepend(card)
  }catch{if($('Query').value.trim()===q)message(root,'External chart unavailable.')}
 }
 function filter(){
@@ -975,14 +984,10 @@ function renderSong(parent,s,row,initial){
    const link=links.lastElementChild;link.download=filename;link.removeAttribute('target')
    link.onclick=e=>{
     e.preventDefault()
-    const menu=make('dialog','panel'),title=make('h3','','Download '+names[d]);menu.append(title)
-    const option=(label,href,name,type)=>menu.append(btn(label,()=>{menu.close();if(window.XXNativeMedia?.download(href,name,type))return;const a=make('a');a.href=href;a.download=name;document.body.append(a);a.click();a.remove()}))
-    option(names[d]+' chart (.json.gz)',download.href,filename,'application/gzip')
-    if(!custom&&val('ChartSus'))option(names[d]+' SUS',val('ChartSus'),names[d].toLowerCase()+'.sus','application/octet-stream')
     const zip=new URL(download);zip.searchParams.delete('downloadChart');zip.searchParams.set('exportAssets','one')
-    option(names[d]+' assets (.zip)',zip.href,s.id+d+'.zip','application/zip')
-    if(diffs(s).length>1){zip.searchParams.set('exportAssets','all');option('All difficulties (.zip)',zip.href,s.id+'.zip','application/zip')}
-    menu.append(btn('Cancel',()=>menu.close()));menu.addEventListener('close',()=>menu.remove());document.body.append(menu);menu.showModal()
+    const options=[[names[d]+' chart (.json.gz)',download.href,filename,'application/gzip'],[names[d]+' assets (.zip)',zip.href,s.id+d+'.zip','application/zip']]
+    if(diffs(s).length>1){zip.searchParams.set('exportAssets','all');options.push(['All difficulties (.zip)',zip.href,s.id+'.zip','application/zip'])}
+    chartDownloadMenu(names[d],options)
    }
   }
   if(links.childElementCount)heading.append(links)
