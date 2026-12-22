@@ -439,6 +439,23 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
         const get=(k:string)=>row[columns.findIndex(name=>name.trim().toLowerCase()===k.toLowerCase())]?.trim()||''
         const id=get('id'),privacy=get('privacy'),desc=get('description')
         const item=groups.get(id)
+        if(item){
+        // Song metadata may be present only on another row for the same ID.
+        const validMetadata=(value:string)=>value && !/^(?:-|N\/A|#.*|null|undefined|0+(?::0+)*(?:\.0+)?)$/i.test(value)
+        const described=(label:string)=>desc.match(new RegExp('(?:^|\\n)\\s*'+label+'\\s*[•:]\\s*([^\\r\\n]+)','i'))?.[1]?.trim()||''
+        for(const [key,candidates] of Object.entries({
+            bpm:[get('bpm'),described('BPM')],
+            gameLength:[described('Length'),get('gameLength'),get('Length')],
+            releasedAt:[get('releasedAt')],
+            publishedAt:[get('publishedAt'),get('publishedAt_unch')],
+        })) {
+            if(!validMetadata(item[key]||'')){
+                const value=candidates.find(validMetadata)
+                if(value)item[key]=value
+                else delete item[key]
+            }
+        }
+        }
         if(get('ranked').toLowerCase()!=='true')continue
         if(!item||!get('serverId')||get('serverId')==='-'||
             /^\s*\[?archived/i.test(desc)||/custom tags:.*\barchive(?:d)?\b/i.test(desc))continue
@@ -475,20 +492,6 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
         const combo=desc.match(/combo\s*[•:]\s*(\d+)/i)?.[1]
         if(combo)item[d+'TotalNoteCount']=combo
         for(const key of ['jacketUrl','audioLink','audioPreLink'])if(get(key).startsWith('https://'))item[key] ||= get(key)
-        // Song metadata may be present only on another row for the same ID.
-        const validMetadata=(value:string)=>value && !/^(?:-|N\/A|#.*)$/i.test(value)
-        const described=(label:string)=>desc.match(new RegExp('(?:^|\\n)\\s*'+label+'\\s*[•:]\\s*([^\\r\\n]+)','i'))?.[1]?.trim()||''
-        for(const [key,candidates] of Object.entries({
-            bpm:[get('bpm'),described('BPM')],
-            gameLength:[get('gameLength'),get('Length'),described('Length')],
-            releasedAt:[get('releasedAt')],
-            publishedAt:[get('publishedAt'),get('publishedAt_unch')],
-        })) {
-            if(!validMetadata(item[key]||'')){
-                const value=candidates.find(validMetadata)
-                if(value)item[key]=value
-            }
-        }
         item.displayCreatorArtist ||= get('artist')
     }
     const index=[],chunks:Uint8Array[]=[],encoder=new TextEncoder()
