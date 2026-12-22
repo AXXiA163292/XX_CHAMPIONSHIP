@@ -52,7 +52,7 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  ctx.save();ctx.globalAlpha=.17;ctx.fillStyle=dotTile;ctx.fillRect(0,0,1280,720)
  ctx.textBaseline='middle';ctx.textAlign='center';ctx.lineWidth=2
  ctx.font=spotlight?'1000 205px "Red Hat Display",Arial,sans-serif':'1000 193px "Red Hat Display",Arial,sans-serif'
- const darkText=!spotlight&&(revealBrightness.get(jacket)||0)>=125;ctx.fillStyle=ctx.strokeStyle=darkText?'#171019':'#fff'
+ const darkText=!spotlight&&revealBrightness.has(jacket)&&revealBrightness.get(jacket)<125;ctx.fillStyle=ctx.strokeStyle=darkText?'#171019':'#fff'
  for(let i=-2;i<=2;i++){
   const y=360+i*178
   ctx.globalAlpha=darkText?(i===0?.36:.23):(i===0?.25:.16)
