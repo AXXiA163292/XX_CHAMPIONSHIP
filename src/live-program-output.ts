@@ -32,7 +32,7 @@ function chartCredit(value){
  return names.length?'Charted by '+names.join(', '):''
 }
 function musicReveal(ctx,elapsed,music,jacket,still=false){
- const spotlight=!!music?.spotlight,heading=spotlight?'SPOTLIGHT WINNER':'NEW MUSIC',append=String(music?.difficulty||'').toUpperCase()==='APPEND',glow=spotlight?'#ffe28a':'#d99cff',palette=revealPalette(jacket)
+ const spotlight=!!music?.spotlight,heading=spotlight?'SPOTLIGHT WINNER':'NEW MUSIC',glow='#ffe28a',palette=revealPalette(jacket)
  const motion=still?1:Math.min(1,Math.max(0,(elapsed-380)/740))
  const ease=1-(1-motion)**4
  if(!dotTile){
@@ -42,10 +42,10 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
   dotTile=ctx.createPattern(tile,'repeat')
  }
  if(!spotlight){ctx.save();ctx.fillStyle=palette;ctx.globalAlpha=.16;ctx.fillRect(0,0,1280,720);ctx.restore()}
- if(spotlight||append){
+ if(spotlight){
  ctx.save()
  const halo=ctx.createRadialGradient(640,320,100,640,320,410)
- halo.addColorStop(0,glow+(spotlight?'70':'65'));halo.addColorStop(.55,glow+(spotlight?'38':'45'));halo.addColorStop(1,glow+'00')
+ halo.addColorStop(0,glow+'70');halo.addColorStop(.55,glow+'38');halo.addColorStop(1,glow+'00')
  ctx.fillStyle=halo;ctx.fillRect(0,0,1280,720)
  ctx.restore()
  }
@@ -55,7 +55,7 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  const darkText=!spotlight&&revealBrightness.has(jacket)&&revealBrightness.get(jacket)<125;ctx.fillStyle=ctx.strokeStyle=darkText?'#171019':'#fff'
  for(let i=-2;i<=2;i++){
   const y=360+i*178
-  ctx.globalAlpha=darkText?(i===0?.36:.23):(i===0?.25:.16)
+  ctx.globalAlpha=darkText?(i===0?.23:.15):(i===0?.17:.11)
   const width=spotlight?1240:1160
   if(Math.abs(i)===2)ctx.strokeText(heading,640,y,width)
   else ctx.fillText(heading,640,y,width)
@@ -65,21 +65,21 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  ctx.scale(.78+.22*ease,.78+.22*ease)
  if(jacket)for(const i of [1,0]){
   ctx.save()
-  if(i){ctx.translate(21,0);ctx.rotate(.127*ease)}
-  ctx.shadowBlur=spotlight?20:append?32:0;ctx.shadowColor=spotlight||append?glow:'transparent';ctx.fillStyle='#fff';ctx.fillRect(-219,-219,438,438);ctx.shadowBlur=0
+  if(i){ctx.translate(23,0);ctx.rotate(.127*ease);ctx.scale(1.025,1.025)}
+  ctx.shadowBlur=spotlight?20:0;ctx.shadowColor=spotlight?glow:'transparent';ctx.fillStyle='#fff';ctx.fillRect(-219,-219,438,438);ctx.shadowBlur=0
   if(!i)imageCard(ctx,jacket,-218,-218,436,436,0);ctx.restore()
  }
  ctx.restore()
  const diff=String(music?.difficulty||'').toUpperCase(),level=String(music?.rating??'')
- const tint=ctx.createLinearGradient(495,0,785,0)
- tint.addColorStop(0,diff==='APPEND'?'#9b84fa':difficultyColor(diff));tint.addColorStop(1,diff==='APPEND'?'#f057c8':difficultyColor(diff))
+ const tint=ctx.createLinearGradient(490,0,790,0)
+ tint.addColorStop(0,diff==='APPEND'?'#a18cf8':difficultyColor(diff));tint.addColorStop(1,diff==='APPEND'?'#f17bd5':difficultyColor(diff))
  ctx.save();ctx.globalAlpha=Math.max(0,2*motion-1);ctx.translate(0,16*(1-motion))
  ctx.shadowColor='#17133699';ctx.shadowBlur=12
  const charts=spotlight?[music,...(music.alternateCharts||[])].filter(x=>x.difficulty&&(x===music||x.url)).slice(0,3):diff||level?[music]:[];
- const w=292,gap=12;
+ const w=300,gap=12;
  charts.forEach((x,i)=>{
   const left=640-(charts.length*w+(charts.length-1)*gap)/2+i*(w+gap),label=String(x.difficulty||'').toUpperCase(),digit=String(x.rating??''),prefix=label+(digit?' Lv.':'');
-  surface(ctx,left,548,w,47,spotlight?'#E3BC50':tint,24);
+  surface(ctx,left,548,w,49,spotlight?'#E3BC50':tint,25);
   ctx.shadowColor='transparent';ctx.shadowBlur=0;
   ctx.font='900 30px "Red Hat Display",system-ui,sans-serif';const labelWidth=ctx.measureText(prefix).width;
   ctx.font='900 58px "Red Hat Display",system-ui,sans-serif';const digitWidth=digit?ctx.measureText(digit).width:0;
@@ -91,7 +91,7 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  ctx.shadowColor='#141124';ctx.shadowBlur=12;ctx.font='900 62px "Red Hat Display",sans-serif'
  ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.lineJoin='round'
  ctx.strokeText(title,640,641,1170);ctx.shadowBlur=0
- ptext(ctx,title,640,641,62,spotlight?'#E3BC50':tint,'center',1170,900)
+ const titleWidth=Math.min(1170,ctx.measureText(title).width)||1,titleTint=ctx.createLinearGradient(640-titleWidth/2,0,640+titleWidth/2,0);titleTint.addColorStop(0,diff==='APPEND'?'#a18cf8':difficultyColor(diff));titleTint.addColorStop(1,diff==='APPEND'?'#f17bd5':difficultyColor(diff));ptext(ctx,title,640,641,62,spotlight?'#E3BC50':titleTint,'center',1170,900)
  ptext(ctx,chartCredit(music?.author),640,696,24,'#fff','center',1130)
  ctx.restore()
 }
