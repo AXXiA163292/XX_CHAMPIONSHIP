@@ -66,7 +66,7 @@ function preview(parent,s,d,path,audio){
  const images=custom?[path+'&chart='+d+'&preview=1']:[...new Set([safe(s[d+'ChartPng']),...(/^\d+$/.test(s.id)&&difficulty?officialRegions.map(r=>'https://sbugaisthemostsbuga.sbuga.com/pjsk_data/'+(r==='tc'?'tw':r)+'/music/music_score/'+String(s.id).padStart(4,'0')+'_01/'+difficulty+'.png'):[])].filter(Boolean))]
  const menu=make('div','sb-actions'),screen=make('div')
  const watch=btn('3D',()=>showWatch()),flat=btn('2D',()=>showFlat())
- menu.append(watch,flat);parent.append(menu,screen)
+ menu.append(watch,flat);flat.hidden=custom;parent.append(menu,screen)
  let generation=0,cleanup=()=>{}
  function clear(){generation++;cleanup();cleanup=()=>{};screen.replaceChildren()}
  function activate(mode){
@@ -231,7 +231,8 @@ function preview(parent,s,d,path,audio){
   if(images.length)img.src=images[0];else failed()
 
  }
- if(new URLSearchParams(location.hash.split('?')[1]||'').get('preview')==='2d'||preferredPreview==='preview')showFlat();else showWatch()
+ const preferFlat=new URLSearchParams(location.hash.split('?')[1]||'').get('preview')==='2d'||preferredPreview==='preview'
+ if(custom){const probe=new Image();probe.onload=()=>{if(!parent.isConnected)return;flat.hidden=false;if(preferFlat&&generation===1)showFlat()};probe.onerror=()=>{flat.remove()};probe.src=images[0];showWatch()}else if(preferFlat)showFlat();else showWatch()
  return clear
 }
 `
