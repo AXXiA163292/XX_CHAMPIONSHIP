@@ -33,17 +33,19 @@ if(location.hash.split('/')[0]==='#users')loadPublicDirectory()
 const prefs=JSON.parse(localStorage.getItem('xx.catalog.controls')||'{}')
 const savePrefs=()=>localStorage.setItem('xx.catalog.controls',JSON.stringify(prefs))
 window.xxRestoreCatalogControls=()=>{Object.assign(prefs,JSON.parse(localStorage.getItem('xx.catalog.controls')||'{}'));catalogRegion.value=prefs.region||'';startSelect.value=localStorage.getItem('xx.start')||'home';for(const key of ['upcoming'])$('notify-'+key).checked=!!prefs[key];window.xxRegionFilter=!!prefs.region;renderUpdates()};
+function reloadCatalogPreferences(){sessionStorage.setItem('xx.settings.scroll',String(window.scrollY));location.reload()}
+const savedScroll=sessionStorage.getItem('xx.settings.scroll');if(savedScroll!==null){sessionStorage.removeItem('xx.settings.scroll');window.addEventListener('load',()=>requestAnimationFrame(()=>window.scrollTo(0,Number(savedScroll))),{once:true})}
 const catalogRegion=$('catalogRegion')
 catalogRegion.value=prefs.region||''
-catalogRegion.onchange=()=>{prefs.region=catalogRegion.value;savePrefs();location.reload()}
+catalogRegion.onchange=()=>{prefs.region=catalogRegion.value;savePrefs();reloadCatalogPreferences()}
 for(const key of ['upcoming']){
  const input=$('notify-'+key)
  input.checked=prefs[key]??(key==='playable'||key==='changes'||key==='ranked')
  prefs[key]=input.checked
  input.onchange=()=>{
   prefs[key]=input.checked;savePrefs();
-  if(key==='upcoming'){if(!input.checked){prefs.announced=false;savePrefs()}location.reload()}
-  else if(key==='announced'&&input.checked&&!prefs.upcoming){prefs.upcoming=true;savePrefs();location.reload()}
+  if(key==='upcoming'){if(!input.checked){prefs.announced=false;savePrefs()}reloadCatalogPreferences()}
+  else if(key==='announced'&&input.checked&&!prefs.upcoming){prefs.upcoming=true;savePrefs();reloadCatalogPreferences()}
   else renderUpdates()
  }
 }
