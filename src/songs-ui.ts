@@ -465,6 +465,21 @@ function jacket(s){
  if(s.externalURL)im.src=s.externalCover||unknown;else window.xxSongCover.set(im,s,kind,unknown);slot.append(im);if(im.complete)ready()
  return slot
 }
+const chartLeaderboardCache=new Map()
+function chartLeaderboard(parent,s,d){
+ let endpoint;try{endpoint=new URL(String(s[d+'LevelLink']||s.externalURL||'').replace(/^sonolus:/i,'https:'));if(endpoint.origin!=='https://untitledcharts.com'||!/^\/(?:sonolus\/)?levels\/[\w.-]+\/?$/.test(endpoint.pathname))return;endpoint.pathname=endpoint.pathname.replace(/^\/levels\//,'/sonolus/levels/').replace(/\/$/,'')+'/leaderboards/arcade_score_speed/records/list';endpoint.search='';endpoint.hash=''}catch{return}
+ const section=make('details','song-personal-best'),heading=make('summary','','Leaderboard'),list=make('div'),status=make('p'),more=btn('Load more',()=>load());section.append(heading,list,status,more);parent.append(section);more.hidden=true
+ let page=0,offset=0,pending=false,finished=false,lastPage=false,buffer=[]
+ async function load(){
+  if(pending||finished)return;pending=true;more.hidden=true;status.textContent='Loading leaderboard…'
+  try{
+   if(!buffer.length){endpoint.searchParams.set('page',String(page));const key=endpoint.href;let cached=chartLeaderboardCache.get(key);if(!cached||Date.now()-cached.at>300000){const response=await fetch(key,{credentials:'omit'});if(!response.ok)throw Error('Leaderboard unavailable');const data=await response.json();if(!Array.isArray(data.records)||!Number.isInteger(data.pageCount))throw Error('Invalid leaderboard');cached={at:Date.now(),data};if(chartLeaderboardCache.size>=100)chartLeaderboardCache.delete(chartLeaderboardCache.keys().next().value);chartLeaderboardCache.set(key,cached)}buffer=cached.data.records.slice();page++;lastPage=page>=cached.data.pageCount||!buffer.length}
+   for(const record of buffer.splice(0,10)){const user=record.playerUser||{},handle=String(user.handle||''),name=String(user.title||user.name||handle||'Unknown player'),card=make('div','personal-result-card'),head=make('div','personal-result-summary'),copy=make('div','personal-result-copy'),score=make('div','personal-result-score',String(record.value||''));head.append(make('span','personal-result-rank','#'+(++offset)),copy,score);copy.append(make('span','',name));card.append(head);list.append(card);window.xxLeaderboardPlayer?.(handle,name).then(el=>{if(copy.isConnected)copy.replaceChildren(el)}).catch(()=>{})}
+   finished=lastPage&&!buffer.length;status.textContent=offset?'':'No scores recorded.';more.hidden=finished
+  }catch{status.textContent='Leaderboard unavailable. Tap Load more to retry.';more.hidden=false}finally{pending=false}
+ }
+ section.addEventListener('toggle',()=>{if(section.open&&!offset)load()})
+}
 function chip(el,d){el.style.setProperty('--dc',colors[d]||colors.other);el.style.setProperty('--dl',lightColors[d]||lightColors.other);el.dataset.d=d;return el}
 const pools={},filters=['Query','Sort','Min','Max','Charter','Region','Unit','Type','Tier','Staff','ClearStatus']
 let savedSongView="game";try{savedSongView=localStorage.getItem("xx.songs.view")||"game"}catch{}let gameGrid=savedSongView==="game-gallery",game=gameGrid||savedSongView==="game",gameSong=null,gameDiff="",gallery=savedSongView==="gallery",progressBySong=new Map();let kind='official',diff='',limit=36,matches=[],view=0,stop=()=>{},prior=0,active=false,openedId=''
@@ -1010,6 +1025,7 @@ function renderSong(parent,s,row,initial){
   destroy=preview(player,s,d,s.externalEndpoint||url(row,s.id),audio)
   if(!s.externalURL){const best=make('section','song-personal-best');best.hidden=true;body.append(best);window.xxRefreshSongPersonalBest=()=>{if(best.isConnected)window.xxRenderPersonalBest?.(best,s,kind,d)};window.xxRefreshSongPersonalBest()}
 
+  chartLeaderboard(body,s,d)
   if(val('Description'))block(body,'Description').append(make('div','sb-prose',val('Description')))
  }
  for(const d of diffs(s))choices.append(chip(btn(level(s,d),()=>choose(d)),d))
