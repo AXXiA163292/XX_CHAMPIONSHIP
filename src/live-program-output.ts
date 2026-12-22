@@ -83,13 +83,13 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
 
 async function downloadMusicReveal(song){
  if(!song?.title||!song.jacketUrl||!song.previewUrl)throw Error('Artwork or preview unavailable')
- const audio=new Audio();audio.crossOrigin='anonymous';audio.src=song.previewUrl
- const ac=new AudioContext(),dest=ac.createMediaStreamDestination();await ac.resume()
+ const audio=new Audio();audio.crossOrigin='anonymous';audio.preload='auto';audio.src=song.previewUrl
+ if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream)throw Error('Recording unsupported on this device');const AudioCtx=window.AudioContext||window.webkitAudioContext;if(!AudioCtx)throw Error('Audio capture unsupported');const ac=new AudioCtx(),dest=ac.createMediaStreamDestination();await ac.resume()
  let stream,rec,frame;try{
  const image=new Image();image.crossOrigin='anonymous';image.src=song.jacketUrl;await Promise.all([image.decode(),document.fonts.ready])
  const canvas=document.createElement('canvas');canvas.width=1920;canvas.height=1080;const ctx=canvas.getContext('2d');ctx.scale(1.5,1.5)
  stream=canvas.captureStream(30);ac.createMediaElementSource(audio).connect(dest);dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t))
- const mime=['video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(x=>MediaRecorder.isTypeSupported(x));rec=new MediaRecorder(stream,{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:8000000});const chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
+ const mime=['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/webm;codecs=vp8,opus','video/webm','video/mp4'].find(x=>MediaRecorder.isTypeSupported(x));rec=new MediaRecorder(stream,{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:8000000});const chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
  const done=new Promise((resolve,reject)=>{rec.onstop=resolve;rec.onerror=reject});const start=performance.now();const draw=()=>{jacketBackdrop(ctx,image,1280,720,'#252440');musicReveal(ctx,performance.now()-start,song,image);frame=requestAnimationFrame(draw)};draw();rec.start();await audio.play();await new Promise((resolve,reject)=>{if(audio.ended)return resolve();audio.addEventListener('ended',resolve,{once:true});audio.addEventListener('error',()=>reject(Error('Preview playback failed')),{once:true})});rec.stop();await done
  const url=URL.createObjectURL(new Blob(chunks,{type:rec.mimeType})),link=document.createElement('a');link.href=url;link.download=song.title+(song.spotlight?' - Spotlight Winner':' - New Music')+(rec.mimeType.includes('mp4')?'.mp4':'.webm');link.click();setTimeout(()=>URL.revokeObjectURL(url),60000)
  }finally{cancelAnimationFrame(frame);audio.pause();if(rec?.state==='recording')rec.stop();stream?.getTracks().forEach(t=>t.stop());await ac.close()}
@@ -113,13 +113,13 @@ function musicImageButton(readSong){
    })()
    try{
     await navigator.clipboard.write([new ClipboardItem({'image/png':png})])
-    button.textContent='Image copied'
+    button.textContent='Image copied';window.xxMediaNotice?.('Image copied')
    }catch{
     const url=URL.createObjectURL(await png),link=document.createElement('a')
     link.href=url;link.download=song.title+(song.spotlight?' - Spotlight Winner.png':' - New Music.png');link.click()
-    setTimeout(()=>URL.revokeObjectURL(url),60000);button.textContent='Clipboard unavailable · PNG downloaded'
+    setTimeout(()=>URL.revokeObjectURL(url),60000);button.textContent='Clipboard unavailable · PNG downloaded';window.xxMediaNotice?.('Clipboard unavailable · PNG downloaded')
    }
-  }catch{button.textContent='Artwork unavailable · Try again'}
+  }catch(error){button.textContent='Artwork unavailable · Try again';window.xxMediaNotice?.('Image export: '+(error?.message||String(error)))}
   finally{setTimeout(()=>{button.disabled=false;button.textContent='Copy New Music image'},2300)}
  }
  return button
@@ -650,7 +650,7 @@ let soundEnabled=true,localIntro=null,localIntroKey='',introBlocked=false;
 function stopIntro(entry){if(!entry)return;entry.audio.onloadedmetadata=null;entry.audio.pause();entry.audio.removeAttribute('src');entry.audio.load()}
 function releaseLocalIntro(){stopIntro(localIntro);localIntro=null;localIntroKey='';introBlocked=false}
 function previewComplete(){
- const duration=previewBuffer?.buffer?.duration||localIntro?.audio?.duration;return state.session.scene!=='new-music'||introPosition()>=(Number.isFinite(duration)&&duration>0?duration:state.music?.previewUrl?Infinity:35)
+ const duration=(typeof previewBuffer!=='undefined'?previewBuffer?.buffer?.duration:0)||localIntro?.audio?.duration;return state.session.scene!=='new-music'||introPosition()>=(Number.isFinite(duration)&&duration>0?duration:state.music?.previewUrl?Infinity:35)
 }
 function previewFade(audio){return 1}
 function introPosition(){return Math.max(0,(Date.now()+liveClockOffset-(state?.sceneStartedAt??Date.now()))/1000)}
