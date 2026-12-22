@@ -111,7 +111,7 @@ export function renderSitePage(args: {
 ${favicon}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&family=Red+Hat+Display:wght@400;500;600;700;800;900&family=Roboto+Condensed:wght@400;500;600;700;800;900&family=Archivo+Black&display=swap"rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,700&family=Space+Grotesk:wght@400;500;600;700&family=Red+Hat+Display:wght@400;500;600;700;800;900&family=Roboto+Condensed:wght@400;500;600;700;800;900&family=Archivo+Black&display=swap"rel="stylesheet">
 <style>
 :root{
 color-scheme:light;
@@ -244,7 +244,7 @@ color:var(--ink);font-family:var(--body);font-size:12px;font-weight:600;cursor:p
 .rank-number{color:var(--muted);font-family:var(--display);font-weight:700}
 .cell-scroll{display:block;max-width:190px;overflow-x:auto;overflow-y:hidden;white-space:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:none;-ms-overflow-style:none}
 .cell-scroll::-webkit-scrollbar{display:none}
-.player-name{font-weight:700}
+.player-name{font-weight:700}.rank-player-name{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}.rank-player-name img{width:24px;height:24px;flex:none;border-radius:50%;object-fit:cover;background:var(--surface3)}
 .player-handle{margin-left:5px;color:var(--muted);font-size:9px}
 .stat{font-variant-numeric:tabular-nums}
 .pp-stat{color:var(--accent);font-family:var(--display);font-weight:800;font-variant-numeric:tabular-nums}
@@ -352,11 +352,12 @@ background:linear-gradient(135deg,#ff80c8 0%,#9d8cff 50%,#5ce6ff 100%);
 .dialog-meta{display:flex;flex-wrap:wrap;gap:8px 13px;margin-bottom:17px;color:var(--muted);font-size:10px}
 .dialog-description{margin:0;color:var(--ink);font-size:13px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere}
 .dialog-image{display:none;width:100%;max-height:400px;margin:0 0 16px;border-radius:6px;object-fit:contain;background:var(--surface2);cursor:zoom-in}
-.image-lightbox{width:min(96vw,1200px);max-height:94vh;padding:0;overflow:hidden;border:0;border-radius:10px;background:#0d0f14;color:white;box-shadow:0 25px 90px #000a}
+.image-lightbox{width:100vw;height:100dvh;max-width:none;max-height:none;inset:0;margin:0;padding:0;overflow:hidden;border:0;border-radius:0;background:transparent;color:white}
 .image-lightbox::backdrop{background:#090b10e6;backdrop-filter:blur(4px)}
-.image-lightbox-wrap{position:relative;display:flex;align-items:center;justify-content:center;max-height:94vh;overflow:auto;padding:14px}
-.image-lightbox img{display:block;max-width:100%;max-height:calc(94vh - 28px);object-fit:contain;border-radius:6px}
-.image-lightbox-zoom{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:11;display:flex;gap:8px;background:#111b;padding:6px;border-radius:12px}.image-lightbox-zoom button{color:white;background:#ffffff28;border:0;border-radius:8px;padding:8px 16px;font-size:20px}.image-lightbox-wrap.zoomed{display:block}.image-lightbox-wrap.zoomed img{max-width:none;max-height:none}.rank-tab:disabled,.sb-diffs button:disabled{opacity:.35;cursor:default;pointer-events:none}#xxMediaNotice{position:fixed;z-index:9999;bottom:calc(80px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--ink);color:var(--surface);padding:10px 16px;border-radius:12px;max-width:90vw;text-align:center;pointer-events:none}.image-lightbox-close{position:fixed;top:16px;right:16px;z-index:10;width:36px;height:36px;border:0;border-radius:50%;background:#ffffff28;color:white;font-size:22px;cursor:pointer}
+.image-lightbox-wrap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none;user-select:none;cursor:zoom-in}
+.image-lightbox img{display:block;max-width:calc(100% - 24px);max-height:calc(100% - 110px);width:auto;height:auto;object-fit:contain;border-radius:6px;transform-origin:center;pointer-events:none;user-select:none;-webkit-user-drag:none}
+.image-lightbox-wrap.zoomed{cursor:grab}.image-lightbox-wrap.zoomed:active{cursor:grabbing}
+.image-lightbox-actions{position:absolute;bottom:calc(18px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:11;display:flex;gap:8px}.image-lightbox-actions button{display:grid;place-items:center;width:48px;height:44px;color:white;background:#ffffff28;border:0;border-radius:10px;cursor:pointer}.image-lightbox-actions svg{width:24px;height:24px;fill:currentColor}.rank-tab:disabled,.sb-diffs button:disabled{opacity:.35;cursor:default;pointer-events:none}#xxMediaNotice{position:fixed;z-index:9999;bottom:calc(80px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--ink);color:var(--surface);padding:10px 16px;border-radius:12px;max-width:90vw;text-align:center;pointer-events:none}.image-lightbox-close{position:fixed;top:16px;right:16px;z-index:10;width:36px;height:36px;border:0;border-radius:50%;background:#ffffff28;color:white;font-size:22px;cursor:pointer}
 .bottom-nav{
 position:fixed;right:0;bottom:0;left:0;z-index:1100;display:grid;
 grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;
@@ -627,7 +628,7 @@ ${songSettings}
 <dialog class="dialog championship-song-dialog" id="champSongDialog"><div class="dialog-inner"><div class="dialog-top"><span class="dialog-category"></span><button class="dialog-close" id="champSongDialogClose" type="button">×</button></div><div class="dialog-content"><img class="champ-song-modal-jacket" id="champSongDialogJacket" alt=""><div class="champ-song-modal-info"><h2 id="champSongDialogTitle"></h2><div id="champSongDialogArtist"></div><div id="champSongDialogAuthor"></div></div><div class="champ-song-difficulty-buttons" id="champSongDialogDifficulty"></div></div></div></dialog><dialog class="dialog" id="loginDialog"><div class="dialog-inner"><div class="dialog-top"><span class="dialog-category">Player login</span><button class="dialog-close" id="loginDialogClose" type="button">×</button></div><div class="dialog-content"><form id="headerLoginForm"><input type="hidden" id="headerHandle"><input type="hidden" id="headerPassword"><div class="form-actions"><div class="xx-login-options"><button class="button primary" type="button" id="headerLoginSubmitHandleLogin">Sign in with Sonolus</button><button class="button primary" id="headerLoginSubmit" type="submit" style="background:#5865f2;color:white">Sign in with Discord</button></div><span class="status" id="headerLoginStatus"></span></div><div id="discordJoinPrompt" class="hidden"><p>Your Discord account is not registered or is not a member of our server.</p><a class="button" href="${escapeHtml(config.discordUrl)}" target="_blank" rel="noopener noreferrer">Join Discord</a></div></form></div></div></dialog>
 <dialog style="width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:auto;overscroll-behavior:contain" class="dialog" id="publicPlayer" aria-label="Player profile"><div class="dialog-inner"><div class="dialog-top"><strong>Player profile</strong><button class="button small" id="closePlayer" aria-label="Close profile">×</button></div><div id="playerView" style="overflow:visible;min-height:0"></div></div></dialog>
 <dialog class="dialog" id="postDialog"><div class="dialog-inner"><div class="dialog-top"><span class="dialog-category" id="dialogCategory"></span><button class="dialog-close" id="dialogClose" type="button">×</button></div><div class="dialog-content"><img class="dialog-image" id="dialogImage" alt="" title="Click to view full image"><h2 class="dialog-title" id="dialogTitle"></h2><div class="dialog-meta" id="dialogMeta"></div><p class="dialog-description" id="dialogDescription"></p></div></div></dialog>
-<dialog class="image-lightbox" id="imageLightbox"><button class="image-lightbox-close" id="imageLightboxClose" type="button" aria-label="Close image">×</button><div class="image-lightbox-wrap"><img id="imageLightboxImg" alt=""></div><div class="image-lightbox-zoom"><button id="imageZoomOut" aria-label="Zoom out">−</button><button id="imageZoomReset" aria-label="Reset zoom">100%</button><button id="imageZoomIn" aria-label="Zoom in">+</button><button id="imageDownload" type="button" aria-label="Download image" title="Download image">↓</button><button id="imageCopyURL" type="button" aria-label="Copy image URL" title="Copy image URL">🔗</button></div></dialog>
+<dialog class="image-lightbox" id="imageLightbox"><button class="image-lightbox-close" id="imageLightboxClose" type="button" aria-label="Close image">×</button><div class="image-lightbox-wrap"><img id="imageLightboxImg" alt=""></div><div class="image-lightbox-actions"><button id="imageDownload" type="button" aria-label="Download image" title="Download image"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v11l4.6-4.6L19 11l-7 7-7-7 1.4-1.6L11 14V3ZM4 19h16v2H4z"/></svg></button><button id="imageCopyURL" type="button" aria-label="Copy image URL" title="Copy image URL"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.8 7.3 14 4.1a5.6 5.6 0 0 1 7.9 7.9l-3.2 3.2a5.6 5.6 0 0 1-7.9 0l-.9-.9 2.8-2.8.9.9a1.6 1.6 0 0 0 2.3 0l3.2-3.2a1.6 1.6 0 0 0-2.3-2.3l-3.2 3.2-2.8-2.8Zm2.4 9.4L10 19.9a5.6 5.6 0 0 1-7.9-7.9l3.2-3.2a5.6 5.6 0 0 1 7.9 0l.9.9-2.8 2.8-.9-.9a1.6 1.6 0 0 0-2.3 0l-3.2 3.2a1.6 1.6 0 0 0 2.3 2.3l3.2-3.2 2.8 2.8Z"/></svg></button></div></dialog>
 <dialog class="dialog" id="postEditorDialog"><div class="dialog-inner"><div class="dialog-top"><span class="dialog-category" id="postEditorHeading">Create post</span><button class="dialog-close" id="postEditorClose" type="button">×</button></div><div class="dialog-content"><form id="postEditorForm"><input id="postEditorId" type="hidden"><div class="admin-post-form">
 <div class="field"><label for="postEditorCategory">Category</label><select id="postEditorCategory" required><option value="announcements">Announcement</option><option value="posts">Post</option><option value="results">Results</option></select></div>
 <div class="field"><label for="postEditorTitle">Title</label><input id="postEditorTitle" maxlength="100" required></div>
@@ -666,6 +667,18 @@ function playerLink(handle,name,cls){
  a.onclick=e=>{e.stopPropagation();if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();history.pushState({xxProfile:true},'',a.href);showPublicPlayer(handle);};
  a.onkeydown=e=>e.stopPropagation();
  return a;
+}
+const rankedAvatarFallback='https://raw.githubusercontent.com/Sekai-World/sekai-viewer/2d2d5dc1cace22a575209c4df69f4389d8f83653/src/assets/chara_icons/chr_ts_21.png';
+let publicDirectoryPromise=null,publicDirectoryAt=0,publicAvatarMap=new Map();
+function publicDirectory(){
+ if(publicDirectoryPromise&&Date.now()-publicDirectoryAt<60000)return publicDirectoryPromise;
+ publicDirectoryAt=Date.now();publicDirectoryPromise=api('/api/profiles').then(data=>{const users=data.users||[];publicAvatarMap=new Map(users.map(u=>[String(u.handle),u.avatar]));return users}).catch(error=>{publicDirectoryPromise=null;throw error});return publicDirectoryPromise;
+}
+function rankedPlayerLink(handle,name){
+ const link=playerLink(handle,'','player-name rank-player-name'),img=make('img');img.alt='';img.loading='lazy';img.decoding='async';img.src=rankedAvatarFallback;
+ img.onerror=()=>{img.onerror=null;img.src=rankedAvatarFallback};link.append(img,make('span','',name));
+ publicDirectory().then(()=>{const avatar=publicAvatarMap.get(String(handle));if(avatar&&img.isConnected)img.src=avatar}).catch(()=>{});
+ return link;
 }
 function setStatus(node,text,type,durationMs){
 if(!node)return;
@@ -1336,6 +1349,7 @@ var gamePreviewPool=new Map(),gamePreviewWanted=new Set();
 window.xxPreloadGamePreviews=(kind,songs)=>{gamePreviewWanted=new Set(songs.map(song=>sorterKey(kind,song)));for(const [key,entry] of gamePreviewPool)if(!gamePreviewWanted.has(key)){entry.audio.removeAttribute('src');entry.audio.load();gamePreviewPool.delete(key);}for(const song of songs){const key=sorterKey(kind,song);if(!sorterCatalog.has(key))sorterCatalog.set(key,{kind,song});const item=sorterCatalog.get(key);sorterGetTracks(item).then(tracks=>{if(!gamePreviewWanted.has(key)||gamePreviewPool.has(key))return;const track=tracks[sorterTrackIndex(key,tracks)];if(!track)return;const audio=new Audio();audio.preload='auto';audio.src=track.src;gamePreviewPool.set(key,{audio,src:track.src});audio.load();}).catch(()=>{});}};
 function takeGamePreview(key,src){const entry=gamePreviewPool.get(key);if(entry&&entry.src===src){gamePreviewPool.delete(key);return entry.audio;}const audio=new Audio();audio.preload='auto';audio.src=src;return audio;}
 window.xxGameVocalInfo=async(kind,song)=>{const key=sorterKey(kind,song);if(!sorterCatalog.has(key))sorterCatalog.set(key,{kind,song});const tracks=await sorterGetTracks(sorterCatalog.get(key));const track=tracks[sorterTrackIndex(key,tracks)];return {index:tracks.indexOf(track),choices:tracks.map((t,i)=>[t.label,t.singers].filter(Boolean).join(' · ')||'Vocal '+(i+1)),count:tracks.length,singers:track?.singers||'',label:tracks.length>1?track?.label||'':''};};
+window.xxPlayFullSong=(kind,song)=>{const key=sorterKey(kind,song);if(!sorterCatalog.has(key))sorterCatalog.set(key,{kind,song});favoritePlay(key,true);};
 window.xxStopSorterPreview=sorterStop;function stopBackgroundPreviews(){sorterStop(true);window.xxStopSongMedia?.(true);for(const audio of xxFadingPreviews){clearInterval(audio._xxFadeTimer);audio._xxFadeTimer=null;audio.loop=false;audio.pause();audio.volume=1;}xxFadingPreviews.clear();}document.addEventListener('visibilitychange',()=>{if(document.hidden)stopBackgroundPreviews()});window.addEventListener('pagehide',stopBackgroundPreviews);window.xxGamePreview=async(kind,song,step=0)=>{const key=sorterKey(kind,song);if(!sorterCatalog.has(key))sorterCatalog.set(key,{kind,song});return await sorterPlay(key,step,true)||null;};window.addEventListener('xx-page',e=>{if(e.detail!=='home'&&!(e.detail==='songs'&&sorterAudio?._xxListPreview))sorterStop();});
 function sorterKey(kind,s){return kind+':'+String(s.id||s.row)+':'+encodeURIComponent(s.displayTitle||'');}
 async function sorterLoad(kind){var kinds=kind==='all'?['official','custom']:[kind];var lists=await Promise.all(kinds.map(async function(k){var rows=await api('/api/songs?v=5&kind='+k);if(!Array.isArray(rows))throw Error('Catalog unavailable');var keys=rows.map(s=>{var key=sorterKey(k,s),old=sorterCatalog.get(key);if(old)old.song=s;else sorterCatalog.set(key,{kind:k,song:s});return key;});var canonical=sorterIndexAliases(k,keys);favoriteIndexVocalists(keys);return canonical; }));return lists.flat();}
@@ -1766,24 +1780,19 @@ return state.admin;
 }).catch(()=>{state.admin=false;state.adminToken='';clearPlayer();return false;});
 }
 
-let imageZoom=1,imageBaseWidth=0;
-function setImageZoom(value){const img=$('imageLightboxImg'),wrap=img.parentElement;if(!imageBaseWidth)imageBaseWidth=img.getBoundingClientRect().width;imageZoom=Math.max(1,Math.min(6,value));wrap.classList.toggle('zoomed',imageZoom>1);img.style.width=imageZoom>1?imageBaseWidth*imageZoom+'px':'';img.style.height='auto';$('imageZoomReset').textContent=Math.round(imageZoom*100)+'%';}
-$('imageZoomIn').onclick=()=>setImageZoom(imageZoom*1.5);$('imageZoomOut').onclick=()=>setImageZoom(imageZoom/1.5);$('imageZoomReset').onclick=()=>setImageZoom(1);
-$('imageLightboxImg').ondblclick=()=>setImageZoom(imageZoom>1?1:2);
+${mediaUIScript}
+const resetImageGestures=installImageGestures($('imageLightboxImg').parentElement,$('imageLightboxImg'));
 function openImageLightbox(src,alt='',fallback=''){
-if(!src)return;
-setImageZoom(1);imageBaseWidth=0;const image=$('imageLightboxImg');image.onerror=fallback&&fallback!==src?()=>{image.onerror=null;image.src=fallback}:null;image.src=src;
-$('imageLightboxImg').alt=typeof alt==='string'?alt:'';
-if(!$('imageLightbox').open)$('imageLightbox').showModal();
+ if(!src)return;
+ const image=$('imageLightboxImg');image.onerror=fallback&&fallback!==src?()=>{image.onerror=null;image.src=fallback}:null;image.src=src;image.alt=typeof alt==='string'?alt:'';
+ if(!$('imageLightbox').open)$('imageLightbox').showModal();
+ resetImageGestures();
 }
 window.xxOpenImageLightbox=openImageLightbox;
-${mediaUIScript}
 $('imageDownload').onclick=()=>window.xxDownloadMedia(mediaURL($('imageLightboxImg')),$('imageLightboxImg').alt);
 $('imageCopyURL').onclick=async()=>window.xxMediaNotice(await window.xxCopyText(mediaURL($('imageLightboxImg')))?'Image URL copied':'Could not copy image URL');
 $('imageLightboxClose').addEventListener('click',()=>$('imageLightbox').close());
-$('imageLightbox').addEventListener('click',e=>{
-if(e.target===$('imageLightbox')||e.target.classList.contains('image-lightbox-wrap'))$('imageLightbox').close();
-});
+$('imageLightbox').addEventListener('close',resetImageGestures);
 
 function renderPosts(){
 window.xxTrackNews?.(state.posts);
@@ -2103,7 +2112,7 @@ var uCell=make('td','performance-user-cell');
 var uScroll=make('div','cell-scroll');
 var pName=resolvePerfPlayerName(p,fallbackHandle);
 if(pHandle&&pName!=='Player'&&pName!=='Unknown')state.playerNames[pHandle]=pName;
-uScroll.append(playerLink(pHandle,pName,'player-name'),make('span','player-handle',pHandle?'#'+pHandle:''));
+uScroll.append(rankedPlayerLink(pHandle,pName),make('span','player-handle',pHandle?'#'+pHandle:''));
 uCell.appendChild(uScroll);
 tr.appendChild(uCell);
 }
@@ -2279,7 +2288,7 @@ var posText=Number.isFinite(posNum)?String(Math.round(posNum)):String(idx+1);
 tr.appendChild(make('td','rank-number',posText));
 var n=make('td');
 var nScroll=make('div','cell-scroll');
-nScroll.append(playerLink(p.handle,p.name||'Unknown','player-name'),make('span','player-handle','#'+p.handle));
+nScroll.append(rankedPlayerLink(p.handle,p.name||'Unknown'),make('span','player-handle','#'+p.handle));
 n.appendChild(nScroll);
 tr.append(n,make('td','stat',intText(p.index)),make('td','stat',p.plays),make('td','stat',p.wins),make('td','stat',p.losses));
 return tr;

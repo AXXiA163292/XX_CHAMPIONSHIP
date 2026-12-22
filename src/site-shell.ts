@@ -16,8 +16,8 @@ async function loadPublicDirectory(){
  directoryLoading=true
  const root=$('publicUsers')
  try{
-  const data=await api('/api/profiles')
-  const users=(data.users||[]).sort((a,b)=>a.displayName.localeCompare(b.displayName))
+  const data=await publicDirectory()
+  const users=data.slice().sort((a,b)=>a.displayName.localeCompare(b.displayName))
   root.replaceChildren(...users.map(u=>{
    const card=playerLink(u.handle,'','public-user-card'),img=make('img'),name=make('strong','',u.displayName)
    img.alt='';img.loading='lazy';if(u.avatar)img.src=u.avatar;else img.style.visibility='hidden'
