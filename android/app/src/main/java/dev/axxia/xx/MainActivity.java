@@ -133,6 +133,29 @@ public class MainActivity extends Activity {
     runOnUiThread(()->{if(!enqueueDownload(url,name,mime,null,web.getSettings().getUserAgentString()))android.widget.Toast.makeText(MainActivity.this,"Download unavailable",android.widget.Toast.LENGTH_SHORT).show();});
     return true;
    }
+   @JavascriptInterface public boolean copyImage(String base64){
+    if(!mediaPageTrusted||base64==null||base64.length()>24000000||android.os.Build.VERSION.SDK_INT<29)return false;
+    android.net.Uri uri=null;
+    try{
+     byte[] bytes=android.util.Base64.decode(base64,android.util.Base64.DEFAULT);
+     if(bytes.length<8||bytes[0]!=(byte)137||bytes[1]!=80||bytes[2]!=78||bytes[3]!=71)return false;
+     android.content.ContentValues values=new android.content.ContentValues();
+     values.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME,"XX-announcement-"+System.currentTimeMillis()+".png");
+     values.put(android.provider.MediaStore.Images.Media.MIME_TYPE,"image/png");
+     values.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH,android.os.Environment.DIRECTORY_PICTURES+"/XX!");
+     values.put(android.provider.MediaStore.Images.Media.IS_PENDING,1);
+     uri=getContentResolver().insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values);
+     if(uri==null)return false;
+     try(java.io.OutputStream out=getContentResolver().openOutputStream(uri)){if(out==null)throw new java.io.IOException();out.write(bytes);}
+     values.clear();values.put(android.provider.MediaStore.Images.Media.IS_PENDING,0);getContentResolver().update(uri,values,null,null);
+     final android.net.Uri image=uri;
+     java.util.concurrent.FutureTask<Boolean> task=new java.util.concurrent.FutureTask<>(()->{
+      if(!trustedPage()||!hasWindowFocus())return false;
+      getSystemService(android.content.ClipboardManager.class).setPrimaryClip(android.content.ClipData.newUri(getContentResolver(),"XX! announcement",image));return true;
+     });
+     runOnUiThread(task);return task.get(3,java.util.concurrent.TimeUnit.SECONDS);
+    }catch(Exception e){return false;}
+   }
    @JavascriptInterface public String readClipboard(){
     if(!mediaPageTrusted)return null;
     java.util.concurrent.FutureTask<String> task=new java.util.concurrent.FutureTask<>(()->{
