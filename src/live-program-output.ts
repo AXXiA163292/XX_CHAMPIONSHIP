@@ -81,6 +81,11 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  ctx.restore()
 }
 
+async function saveAnnouncementBlob(blob,name){
+ if(!blob.size)throw Error('Empty export');
+ if(window.XXNativeMedia?.beginBlob&&window.xxSaveMediaBlob){await window.xxSaveMediaBlob(blob,name);return}
+ const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)
+}
 async function announcementAsset(value,kind){
  const url=new URL(value,location.href);let response;
  try{response=await fetch(url.href);if(!response.ok)throw Error('HTTP '+response.status);const blob=await response.blob();if(!blob.type.startsWith(kind+'/'))throw Error('Invalid media type');return blob}catch(error){
@@ -102,7 +107,7 @@ async function downloadMusicReveal(song){
  stream=canvas.captureStream(30);ac.createMediaElementSource(audio).connect(dest);dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t))
  const mime=['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/webm;codecs=vp8,opus','video/webm','video/mp4'].find(x=>MediaRecorder.isTypeSupported(x));rec=new MediaRecorder(stream,{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:8000000});const chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
  const done=new Promise((resolve,reject)=>{rec.onstop=resolve;rec.onerror=reject});const start=performance.now();const draw=()=>{jacketBackdrop(ctx,image,1280,720,'#252440');musicReveal(ctx,performance.now()-start,song,image);frame=requestAnimationFrame(draw)};draw();rec.start();await audio.play();await new Promise((resolve,reject)=>{if(audio.ended)return resolve();audio.addEventListener('ended',resolve,{once:true});audio.addEventListener('error',()=>reject(Error('Preview playback failed')),{once:true})});rec.stop();await done
- const url=URL.createObjectURL(new Blob(chunks,{type:rec.mimeType})),link=document.createElement('a');link.href=url;link.download=song.title+(song.spotlight?' - Spotlight Winner':' - New Music')+(rec.mimeType.includes('mp4')?'.mp4':'.webm');link.click();setTimeout(()=>URL.revokeObjectURL(url),60000)
+ const blob=new Blob(chunks,{type:rec.mimeType}),name=song.title+(song.spotlight?' - Spotlight Winner':' - New Music')+(rec.mimeType.includes('mp4')?'.mp4':'.webm');await saveAnnouncementBlob(blob,name)
  }finally{cancelAnimationFrame(frame);audio.pause();if(audio.src.startsWith('blob:'))URL.revokeObjectURL(audio.src);if(rec?.state==='recording')rec.stop();stream?.getTracks().forEach(t=>t.stop());await ac.close()}
 }
 function musicImageButton(readSong){
@@ -122,12 +127,10 @@ function musicImageButton(readSong){
     return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('PNG failed')),'image/png'))
    })()
    try{
-    await navigator.clipboard.write([new ClipboardItem({'image/png':png})])
+    if(window.XXNativeMedia){if(!window.XXNativeMedia.copyImage)throw Error('Native image clipboard requires app update');const blob=await png,bytes=new Uint8Array(await blob.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));if(!window.XXNativeMedia.copyImage(btoa(binary)))throw Error('Native clipboard failed')}else await navigator.clipboard.write([new ClipboardItem({'image/png':png})])
     button.textContent='Image copied';window.xxMediaNotice?.('Image copied')
    }catch{
-    const url=URL.createObjectURL(await png),link=document.createElement('a')
-    link.href=url;link.download=song.title+(song.spotlight?' - Spotlight Winner.png':' - New Music.png');link.click()
-    setTimeout(()=>URL.revokeObjectURL(url),60000);button.textContent='Clipboard unavailable · PNG downloaded';window.xxMediaNotice?.('Clipboard unavailable · PNG downloaded')
+    await saveAnnouncementBlob(await png,song.title+(song.spotlight?' - Spotlight Winner.png':' - New Music.png'));button.textContent='Clipboard unavailable · PNG downloaded';window.xxMediaNotice?.('Clipboard unavailable · PNG downloaded')
    }
   }catch(error){button.textContent='Artwork unavailable · Try again';window.xxMediaNotice?.('Image export: '+(error?.message||String(error)))}
   finally{setTimeout(()=>{button.disabled=false;button.textContent='Copy New Music image'},2300)}
