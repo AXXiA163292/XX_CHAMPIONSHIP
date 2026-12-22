@@ -103,6 +103,10 @@ body:has(#songsPage:not(.hidden) #sbBrowse:not(.hidden) #sbGameLayout.game) main
 #sbGameLayout.game .sb-gallery-progress{position:static;gap:5px;width:max-content;max-width:100%;margin-top:3px;justify-content:flex-start;background:none;padding:0}
 #sbGameLayout.game .sb-gallery-mark{width:10px!important;height:10px!important;flex:0 0 10px;filter:none;--mark:#a1acc3}
 #sbGameLayout.game .sb-gallery-mark:before{border:0}
+#sbGameLayout.game .sb-gallery-mark[data-grade=ap]{--mark:linear-gradient(135deg,#ff80c8,#9d8cff,#5ce6ff)}
+#sbGameLayout.game .sb-gallery-mark[data-grade=fc]{--mark:#f598c8}
+#sbGameLayout.game .sb-gallery-mark:is([data-grade=pass],[data-grade=clear]){--mark:#f6d05d}
+#sbGameLayout.game .sb-gallery-mark[data-grade=fail]{--mark:#192d60}
 #sbGameLayout.game .sb-gallery-mark[data-grade=missing]{--mark:#65718a;opacity:.5}#sbGameLayout.game.game-grid .sb-gallery-mark[data-grade=missing]{--mark:#cbd0d9;opacity:1}
 #sbGameLayout.game .sb-card[aria-pressed=true] .sb-gallery-mark[data-grade=unplayed]{--mark:#63738e}
 #sbGameLayout.game .sb-gallery-mark[data-d=ap]:before{background:var(--mark,#a1acc3)}
