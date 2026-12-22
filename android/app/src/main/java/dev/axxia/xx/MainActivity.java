@@ -150,11 +150,15 @@ public class MainActivity extends Activity {
      values.clear();values.put(android.provider.MediaStore.Images.Media.IS_PENDING,0);getContentResolver().update(uri,values,null,null);
      final android.net.Uri image=uri;
      java.util.concurrent.FutureTask<Boolean> task=new java.util.concurrent.FutureTask<>(()->{
-      if(!trustedPage()||!hasWindowFocus())return false;
-      getSystemService(android.content.ClipboardManager.class).setPrimaryClip(android.content.ClipData.newUri(getContentResolver(),"XX! announcement",image));return true;
+      if(!trustedPage()||isFinishing()||isDestroyed())return false;
+      android.content.ClipboardManager manager=getSystemService(android.content.ClipboardManager.class);
+      if(manager==null)return false;
+      android.content.ClipData clip=new android.content.ClipData("XX! announcement",new String[]{"image/png"},new android.content.ClipData.Item(image));
+      manager.setPrimaryClip(clip);return true;
      });
-     runOnUiThread(task);return task.get(3,java.util.concurrent.TimeUnit.SECONDS);
-    }catch(Exception e){return false;}
+     runOnUiThread(task);
+     try{return task.get(10,java.util.concurrent.TimeUnit.SECONDS);}catch(Exception e){task.cancel(false);throw e;}
+    }catch(Exception e){android.util.Log.e("XXClipboard","Image clipboard failed",e);return false;}
    }
    @JavascriptInterface public String readClipboard(){
     if(!mediaPageTrusted)return null;
