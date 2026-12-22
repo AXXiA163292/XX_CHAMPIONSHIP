@@ -946,7 +946,7 @@ function leave(fromHistory=false){
  if(active&&game&&gameSong&&!gameClosed){syncGamePhone();queueMicrotask(()=>playGameAudio())}
  if(active){window.scrollTo({top:game?0:prior,behavior:'instant'});focusCard?.focus({preventScroll:true})}
 }
-async function openSong(s,initial,card,restore=false){if(kind==='all'&&!s.externalURL){const target=songKind(s);songRoute('#songs/'+target+'/'+encodeURIComponent(s.id)+'?difficulty='+encodeURIComponent(initial||''),{xxSongBack:true});return}finishGamePreviewOnDetails(s);
+async function openSong(s,initial,card,restore=false){if(kind==='all'&&!s.externalURL){const target=songKind(s);songRoute('#songs/'+target+'/'+encodeURIComponent(s.id)+'?difficulty='+encodeURIComponent(initial||''),{xxSongBack:true});window.dispatchEvent(new PopStateEvent('popstate'));return}finishGamePreviewOnDetails(s);
  stop();stop=()=>{}
  const token=++view,root=$('Detail')
  if(s.externalURL){openedId=String(s.id)}else if(s.id){const hash='#songs/'+kind+'/'+encodeURIComponent(s.id);if(!restore&&location.hash!==hash)songRoute(hash,{xxSongBack:true});openedId=String(s.id)}
