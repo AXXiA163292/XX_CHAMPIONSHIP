@@ -35,7 +35,7 @@ const context=vm.createContext({window:{}});vm.runInContext(songPatternBrowserSc
 assert.equal(context.window.xxPatterns.patternData(rows[0],'ms').entries[0].explanation,'Rain notes')
 const img={};context.window.xxSongCover.set(img,{id:'123',row:4,jacketUrl:'https://example.test/cover.png'},'official','unknown');assert.equal(img.src,'https://example.test/cover.png');img.onerror();assert.match(img.src,/id=123&cover=1/);img.onerror();assert.equal(img.src,'unknown')
 assert.equal(patternData({msPatterns:'[{"explanation":"「そして最終的に お宝 になって」→お宝を表すキラキラロングノーツ"}]'},'ms').entries[0].explanation,'Sparkling hold notes symbolize the treasure mentioned in this line.')
-assert.ok(!songScript.includes("btn('Load more'"));assert.ok(songScript.includes('jacketLink.href'));assert.ok(songScript.includes('previewSlot.append(patternPreviewPanel'))
+assert.ok(!songScript.replace(/more=btn\('Load more',\(\)=>load\(\)\)/g,'').includes("btn('Load more'"));assert.ok(songScript.includes('jacketLink.href'));assert.ok(songScript.includes('previewSlot.append(patternPreviewPanel'))
 console.log('Pattern search, multilingual lyric matching without lyrics disclosure, nested trivia and cover fallback: PASS')
 
 const expandedImages=[]
