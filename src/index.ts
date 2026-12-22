@@ -1438,7 +1438,7 @@ async function publicProfile(env:WorkerEnv,url:URL,handle:string,scores:boolean)
         const score=await object.json<Record<string,unknown>>()
         if(!score.replayUrl&&!score.uploadedReplay)return message(404,'Replay unavailable.')
         const account=await readPersonalAccount(env,handle)
-        const fields=['id','chart','title','difficulty','level','grade','noteCount','perfect','great','good','bad','miss','combo','playedAt','jacketUrl']
+        const fields=['id','chart','title','difficulty','level','pp','rating','grade','noteCount','perfect','great','good','bad','miss','combo','playedAt','jacketUrl']
         return json({score:Object.fromEntries(fields.map(k=>[k,score[k]])),user:{handle,displayName:account.displayName||handle,avatar:account.customAvatar?'/api/profile/'+handle+'/avatar':account.discordAvatar||null}})
     }
     if(scores&&url.searchParams.has('replay')){
