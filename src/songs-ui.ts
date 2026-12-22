@@ -577,7 +577,7 @@ function filter(){
  })
  $('Count').textContent=matches.length+' songs';drawGameUnits()
  $('List').replaceChildren()
- if(game){const previous=gameSong;const selected=matches.find(x=>String(x.s.id)===String(gameSong?.id))||matches.find(x=>x.ds.length)||matches[0];gameSong=selected?.s||null;gameDiff=selected?.ds.includes(gameDiff)?gameDiff:selected?.ds[0]||'';if(previous!==gameSong){gameClosed=false;if(gameSong)playGameAudio();else stopGameAudio()}drawGameSelection()}
+ if(game){const previous=gameSong;let remembered='';try{remembered=localStorage.getItem('xx.songs.selected.'+kind)||''}catch{}const selected=matches.find(x=>String(x.s.id)===String(gameSong?.id))||matches.find(x=>String(x.s.id)===remembered)||matches.find(x=>x.ds.length)||matches[0];gameSong=selected?.s||null;gameDiff=selected?.ds.includes(gameDiff)?gameDiff:selected?.ds[0]||'';if(previous!==gameSong){gameClosed=false;if(gameSong)playGameAudio();else stopGameAudio()}drawGameSelection()}
  if(!matches.length)message($('List'),'No songs match your filters.').append(btn('Clear filters',reset))
  if(game&&gameSong)limit=Math.max(limit,matches.findIndex(x=>x.s===gameSong)+1)
  cards(0)
@@ -604,7 +604,7 @@ function stopGameAudio(){if(gamePlayingAudio){window.xxCancelPreviewFade?.(gameP
 async function playGameAudio(step=0,loop=false){if(document.hidden||!active||!game||!gameSong||openedId||gameClosed)return;const song=gameSong,key=kind+':'+song.id;if(!step&&!loop&&gameAudioKey===key&&(gameAudioPending||gamePlayingAudio&&!gamePlayingAudio.paused&&!gamePlayingAudio.ended)){if(gamePlayingAudio){const audio=gamePlayingAudio;audio.loop=true;const from=audio.volume;window.xxCancelPreviewFade?.(audio);if(from>=.999)return;audio.volume=from;const started=Date.now();clearInterval(audio._xxGameFadeIn);audio._xxGameFadeIn=setInterval(()=>{if(audio.paused||!audio.loop){clearInterval(audio._xxGameFadeIn);audio._xxGameFadeIn=null;return}const p=Math.min(1,(Date.now()-started)/1000);audio.volume=from+(1-from)*p;if(p===1){clearInterval(audio._xxGameFadeIn);audio._xxGameFadeIn=null}},25)}return;}if(gamePlayingAudio){window.xxCancelPreviewFade?.(gamePlayingAudio);clearInterval(gamePlayingAudio._xxGameFadeIn);gamePlayingAudio._xxGameFadeIn=null;gamePlayingAudio.loop=false;gamePlayingAudio.pause()}gameAudioKey=key;gameAudioPending=true;gamePlayingAudio=null;syncGamePlayback();const token=++gamePreviewToken;const audio=await window.xxGamePreview?.(kind,song,step).catch(()=>null);if(token!==gamePreviewToken||document.hidden||!active||!game||openedId||gameClosed){if(audio&&audio!==gamePlayingAudio){window.xxCancelPreviewFade?.(audio);audio.loop=false;audio.pause()}if(token===gamePreviewToken){gameAudioPending=false;gameAudioKey='';syncGamePlayback()}return;}gameAudioPending=false;gamePlayingAudio=audio;if(!audio){gameAudioKey='';syncGamePlayback();return;}audio._xxListPreview=true;audio.loop=active&&game&&!openedId&&!gameClosed;syncGamePlayback();refreshGameVocal();const finish=()=>{syncGamePlayback();gameHeard.add(key);for(const card of $('List').children)if(card.dataset.gameKey===key)card.classList.add('game-heard')};audio.addEventListener('timeupdate',()=>{if(token===gamePreviewToken)fadeAtGamePreviewEnd(audio)});audio.addEventListener('ended',()=>{if(token!==gamePreviewToken)return;if(game&&active&&!openedId&&!gameClosed&&gameSong===song)playGameAudio(0,true);else{gameAudioKey='';finish()}},{once:true});audio.addEventListener('pause',()=>{if(token===gamePreviewToken&&!audio.ended){gameAudioKey='';finish()}},{once:true});if(audio.paused&&!audio.ended){gameAudioKey='';finish()}}
 function selectGameSong(next,index,scroll=false){
  if(!next)return;const results=$('List').parentElement,top=results.scrollTop,changed=gameSong!==next.s||gameClosed
- gameClosed=false;gameSong=next.s;gameDiff=next.ds[0]||'';playGameAudio()
+ gameClosed=false;gameSong=next.s;gameDiff=next.ds[0]||'';try{localStorage.setItem('xx.songs.selected.'+kind,String(gameSong.id))}catch{}playGameAudio()
  const list=$('List'),old=list.querySelector('[aria-pressed=true]')
  if(index>=list.children.length){limit=Math.max(limit,index+1);cards(list.children.length)}
  const current=list.children[index]
@@ -714,7 +714,7 @@ function setSongView(mode){gameGrid=mode==='game-gallery';if(!gameGrid&&mode!=='
 };
 function reset(){for(const k of filters){const el=$(k);if(el.tagName==='SELECT')el.selectedIndex=0;else el.value=''}diff='';tabs();filter()}
 async function browse(next){stopGameAudio();
- const token=++view;kind=next
+ const token=++view;if(kind!==next)gameSong=null;kind=next
  for(const b of $('Tabs').children)b.classList.toggle('active',b.dataset.kind===kind)
  $('Count').textContent='';$('More').classList.add('hidden');tabs()
  message($('List'),'Loading songs…')
