@@ -585,10 +585,29 @@ async function previewJob(song:Fields,d:string):Promise<PreviewJob|null>{
     if(!difficulty)return null
     const title=song.displayTitle||song.id
     const jacket=previewSource.test(song.jacketUrl||'')?song.jacketUrl:undefined
-    const data=new TextEncoder().encode(JSON.stringify([source,song.id,d,title,level,jacket]))
+    // Resolve the current Sonolus resource hash rather than trusting a stable chart URL.
+    const link=song[d+'LevelLink']
+    if(!link||!/^https:\/\/untitledcharts\.com\/levels\/[\w-]+\/?$/.test(link))return null
+    let contentHash='',currentSource=source
+    try{
+        const endpoint=new URL(link.replace('/levels/','/sonolus/levels/'))
+        const response=await chartFetch(endpoint)
+        const payload=await response?.json<{item?:{data?:{hash?:string,url?:string}}}>()
+        const resource=payload?.item?.data
+        if(!resource?.url)return null
+        currentSource=new URL(resource.url,endpoint).href
+        if(!previewSource.test(currentSource))return null
+        if(resource.hash&&/^[a-f0-9]{40,64}$/i.test(resource.hash))contentHash=resource.hash.toLowerCase()
+        else{
+            const bytes=await chartFetch(new URL(currentSource))
+            if(!bytes)return null
+            contentHash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await bytes.arrayBuffer())),n=>n.toString(16).padStart(2,'0')).join('')
+        }
+    }catch{return null}
+    const data=new TextEncoder().encode(JSON.stringify([currentSource,contentHash,song.id,d,title,level,jacket]))
     const hash=await crypto.subtle.digest('SHA-256',data)
     const key=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
-    return {key,source,title,difficulty,level,id:song.id,jacket}
+    return {key,source:currentSource,title,difficulty,level,id:song.id,jacket}
 }
 
 // This endpoint is called only after the existing refresh administrator check.
