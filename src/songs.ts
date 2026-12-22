@@ -127,7 +127,7 @@ export async function chartFetch(url:URL, remaining=2, range?:string):Promise<Re
     } catch { return null }
 }
 async function sonolusData(link:string,field:'cover'|'data'|'preview'|'bgm'='data') {
-    if (!/^https:\/\/sonolus\.(?:sekai\.best|sbuga\.com)\/levels\/[\w-]+\/?$/.test(link)) return null
+    if (!/^https:\/\/(?:sonolus\.(?:sekai\.best|sbuga\.com)|untitledcharts\.com)\/levels\/[\w-]+\/?$/.test(link)) return null
     try {
         const endpoint=new URL(link.replace('/levels/','/sonolus/levels/'))
         const res=await chartFetch(endpoint)
@@ -756,8 +756,10 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
     const vocalId=url.searchParams.get('vocalId')||''
     if(vocalId&&(!audioPreview&&!audioFull||!/^\d{1,9}$/.test(vocalId)))return new Response(null,{status:400})
     if((audioPreview||audioFull||sorterVocals)&&(kind!=='official'||!id||!row||cover||chart))return new Response(null,{status:400})
+    const downloadChart=url.searchParams.get('downloadChart')==='1'
     const watch = url.searchParams.get('watch') || ''
     const preview = url.searchParams.get('preview') || ''
+    if(downloadChart&&(!chart||!id||watch||preview||cover||audioPreview||audioFull||sorterVocals))return new Response(null,{status:400})
     if(preview&&(preview!=='1'||kind!=='custom'||!chart||!id||watch||cover))return new Response(null,{status:400})
     if(watch&&(!chart||!id||cover||watch!=='manifest'&&!watchFields.includes(watch as WatchField)))return new Response(null,{status:400})
     if ((kind!=='official' && kind!=='custom') || !Number.isInteger(row) || row<0 || row===1 || row>10000 ||
@@ -782,7 +784,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
         const customMetadata=kind==='custom'&&!watch&&!preview&&!chart&&!cover&&!audioPreview&&!audioFull&&!sorterVocals
         const catalogVersion=customMetadata&&bucket?(await bucket.head(catalogKey(true)))?.etag:''
         const metadataKey=catalogVersion?new Request(key.url+'&catalog='+encodeURIComponent(catalogVersion)):null
-        const hit = watch||preview?null:kind==='custom'?(metadataKey?await cache.match(metadataKey):null):await cache.match(key)
+        const hit = watch||preview||downloadChart?null:kind==='custom'?(metadataKey?await cache.match(metadataKey):null):await cache.match(key)
         if (hit) return kind==='custom'?new Response(hit.body,{headers:{'Content-Type':'application/json','Cache-Control':'no-store'}}):hit
         const stored=bucket&&!id?await snapshot(bucket,row,kind==='custom'):null
         if(stored&&!row&&!chart&&!cover&&!audioPreview&&!audioFull&&kind!=='custom'){
@@ -818,6 +820,22 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
                 if(audio?.body){const result=new Response(audio.body,{headers:{'Content-Type':'audio/mpeg','Cache-Control':'public, max-age=86400'}});await cache.put(key,result.clone()).catch(()=>{});return result}
             }
             return new Response(null,{status:404})
+        }
+        if(downloadChart&&!Array.isArray(data)){
+            const links=kind==='custom'?[data[chart+'LevelLink']]:url.searchParams.get('server')==='sekai'?[data[chart+'LevelLink'],data[chart+'LevelLinkSbuga']]:[data[chart+'LevelLinkSbuga'],data[chart+'LevelLink']]
+            for(const link of new Set(links)){
+                if(!link)continue
+                const response=await sonolusData(link)
+                if(!response?.ok)continue
+                const bytes=new Uint8Array(await response.arrayBuffer())
+                if(!bytes.length)continue
+                const gzip=bytes[0]===31&&bytes[1]===139
+                if(!gzip){try{JSON.parse(new TextDecoder().decode(bytes))}catch{continue}}
+                const body=gzip?bytes:new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))
+                const filename=['easy','normal','hard','expert','master','append'][modes.indexOf(chart)]+'.json.gz'
+                return new Response(body,{headers:{'Content-Type':'application/gzip','Content-Disposition':'attachment; filename="'+filename+'"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})
+            }
+            return new Response(null,{status:502})
         }
         if(preview&&!Array.isArray(data))return customPreview(data,chart,bucket)
         if(watch&&!Array.isArray(data))return serveWatch(data,chart,kind==='custom',url,watch)
