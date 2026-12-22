@@ -13,7 +13,7 @@ const c=vm.createContext({window:{},personalAccount:{handle:'1'},personalScoresH
  {chart:'1',difficulty:'APPEND',grade:'allPerfect'},
  {chart:'custom:1',difficulty:'MASTER',grade:'fail'}
 ]})
-vm.runInContext(section('var personalScoreModes=','var personalScoresExpanded=')+section('function personalScoreLinkKey','function personalScoreRow')+section('window.xxGalleryProgress=','function personalScoreSearch')+songScript.slice(songScript.indexOf('function matchesClearStatus'),songScript.indexOf('function filter(')),c)
+vm.runInContext(section('var personalScoreModes=','var personalScoresExpanded=')+section('function personalScoreLinkKey','function personalScoreRow')+section('window.xxGalleryProgress=','function personalScoreSearch')+songScript.slice(songScript.indexOf('function matchesClearStatus'),songScript.indexOf('let externalEntry=')),c)
 const songs=[{id:1,msPlayLevel:30,apPlayLevel:31}]
 const grades=c.window.xxGalleryProgress(songs,'official').get('1')
 assert.equal(grades.ms,'fc')
@@ -36,7 +36,7 @@ assert.match(songSettingsSource(),/Preferred version/)
 function songSettingsSource(){return html.slice(html.indexOf('id="sbSettings"'),html.indexOf('id="sbSettings"')+2000)}
 const loopCode=songScript.slice(songScript.indexOf('async function playGameAudio('),songScript.indexOf('function selectGameSong('))
 let plays=0;const audio=new EventTarget();Object.assign(audio,{paused:false,ended:false,volume:1,currentTime:0,duration:20,loop:false})
-const loop=vm.runInNewContext(`let active=true,game=true,gameSong={id:'1'},kind='official',openedId='',gameClosed=false,gameAudioKey='',gameAudioPending=false,gamePlayingAudio=null,gamePreviewToken=0;const syncGamePlayback=()=>{},refreshGameVocal=()=>{}; ${loopCode}; ({playGameAudio,open:()=>{openedId='1';audio.loop=false},close:()=>{openedId=''}})`,{audio,document:{hidden:false},clearInterval(){},window:{xxGamePreview:async()=>{plays++;return audio}}})
+const loop=vm.runInNewContext(`let active=true,game=true,gameSong={id:'1'},kind='official',openedId='',gameClosed=false,gameAudioKey='',gameAudioPending=false,gamePlayingAudio=null,gamePreviewToken=0;const syncGamePlayback=()=>{},refreshGameVocal=()=>{},songKind=s=>s._catalogKind||kind; ${loopCode}; ({playGameAudio,open:()=>{openedId='1';audio.loop=false},close:()=>{openedId=''}})`,{audio,document:{hidden:false},clearInterval(){},window:{xxGamePreview:async()=>{plays++;return audio}}})
 await loop.playGameAudio();assert.equal(audio.loop,true);assert.equal(plays,1)
 loop.open();assert.equal(audio.loop,false);loop.close();await loop.playGameAudio();assert.equal(audio.loop,true);assert.equal(plays,1)
 console.log('Native looping song previews, artwork replacement, vocal controls and selection sounds passed')
