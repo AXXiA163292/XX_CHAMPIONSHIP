@@ -2116,6 +2116,22 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             })
         }
 
+        const serverAssetMatch=path.match(/^\/api\/admin\/server-assets\/(banner|icon)$/)
+        if(serverAssetMatch && ['GET','PUT'].includes(req.method)){
+            if(!await websiteAdminSession(req,env))return message(403,'Administrator only.')
+            const bucket=assetsBucket(env)
+            if(!bucket)return message(503,'Assets unavailable.')
+            const key=serverAssetMatch[1]==='banner'?'server/banner.png':'server/XX!.png'
+            if(req.method==='GET'){
+                const obj=await bucket.head(key)
+                return json({size:obj?.size??null})
+            }
+            const bytes=await req.arrayBuffer()
+            const sig=new Uint8Array(bytes,0,Math.min(8,bytes.byteLength))
+            if(bytes.byteLength>10485760||sig.length!==8||![137,80,78,71,13,10,26,10].every((v,i)=>sig[i]===v))return message(400,'PNG required, maximum 10 MB.')
+            await bucket.put(key,bytes,{httpMetadata:{contentType:'image/png'}})
+            return json({ok:true,size:bytes.byteLength})
+        }
         const editionIconMatch = path.match(/^\/api\/admin\/championship\/icon\/([WPSFU][0-9]{2})$/i)
         if(editionIconMatch && (req.method==='PUT'||req.method==='DELETE')){
             if(!await websiteAdminSession(req,env))return message(403,'Administrator only.')
