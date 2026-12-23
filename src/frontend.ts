@@ -1960,7 +1960,7 @@ rows.slice().sort(function(a,b){return cfCount(b)-cfCount(a);}).forEach(function
 if(!root.children.length)root.textContent='Cloudflare returned an unsupported breakdown format.';
 }
 $('cfUsageMode').addEventListener('click',function(e){var button=e.target.closest('button[data-mode]');if(!button)return;this.querySelectorAll('button').forEach(function(b){b.setAttribute('aria-pressed',String(b===button));});renderCfUsageBreakdown();});
-var cfStorage=false,cfService='workers',cfServiceCache=new Map(),cfServicePending=new Map();
+var cfStorage=false,cfService='workers',cfServicePending=new Map();
 function cfBytes(bytes){var n=Number(bytes),units=['B','KB','MB','GB','TB'],i=0;while(n>=1000&&i<units.length-1){n/=1000;i++;}return n.toLocaleString('en-US',{maximumFractionDigits:2})+' '+units[i];}
 function cfR2Tree(bucket,prefix,label,size){
  var node=make('details'),head=make('summary'),body=make('div');node.style.cssText='padding:8px 0;border-bottom:1px solid var(--line)';head.style.cssText='cursor:pointer;overflow-wrap:anywhere';head.append(make('span','',label),make('strong','',size==null?'':' · '+cfBytes(size)));body.style.cssText='padding-left:12px';node.append(head,body);
@@ -1975,12 +1975,12 @@ function cfR2Tree(bucket,prefix,label,size){
  node.addEventListener('toggle',()=>{if(node.open&&!loaded&&!busy)page();});return node;
 }
 async function loadCfService(force){
- var service=cfService+(cfStorage?'-storage':''),root=$('cfServiceData'),entry=cfServiceCache.get(service);
+ var service=cfService+(cfStorage?'-storage':''),root=$('cfServiceData'),entry=null;
  if(service==='workers')return;
  root.textContent='Loading usage…';
  try{
- if(force||!entry||Date.now()-entry.time>300000){
- if(!cfServicePending.has(service)){var pending=api('/api/admin/cloudflare-usage?mode='+service,{timeout:20000}).then(data=>{var entry={time:Date.now(),data};cfServiceCache.set(service,entry);return entry;}).finally(()=>cfServicePending.delete(service));cfServicePending.set(service,pending);}
+ {
+ if(!cfServicePending.has(service)){var pending=api('/api/admin/cloudflare-usage?mode='+service,{timeout:20000,cache:'no-store'}).then(data=>{var entry={time:Date.now(),data};return entry;}).finally(()=>cfServicePending.delete(service));cfServicePending.set(service,pending);}
  entry=await cfServicePending.get(service);
  }
  if(cfService+(cfStorage?'-storage':'')!==service)return;
@@ -2015,7 +2015,7 @@ if(cfService!=='workers'){await loadCfService(true);return;}
 var button=$('cfUsageRefresh'),generation=++cfUsageGeneration;button.disabled=true;$('cfUsageSummary').removeAttribute('data-count');$('cfUsageSummary').textContent='Loading...';
 try{
 var modes=['daily','endpoints','countries','methods','users'];
-var combined=await api('/api/admin/cloudflare-usage?mode=all',{timeout:20000});
+var combined=await api('/api/admin/cloudflare-usage?mode=all',{timeout:20000,cache:'no-store'});
 var results=modes.map(mode=>combined[mode]||{error:'Unavailable'});
 if(generation!==cfUsageGeneration)return;
 var d=results[0];if(d.error||d.message||!Number.isFinite(d.used))throw new Error(d.error||d.message||'Usage unavailable');
