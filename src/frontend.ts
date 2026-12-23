@@ -1113,7 +1113,7 @@ function renderFavoriteComparison(){var root=$('favoriteCompareResults'),data=fa
  for(const r of filtered.slice(0,favoriteComparisonLimit)){
   const item=sorterCatalog.get(r.key),row=make('div','favorite-compare-row'),img=make('img');
   row.style.gridTemplateColumns='42px minmax(0,1fr) '+columns;row.style.minWidth=width;
-  window.xxSongCover.set(img,item.song,item.kind,UNKNOWN_JACKET);img.loading='lazy';img.alt='';row.append(img,make('strong','',item.song.displayTitle));
+  window.xxSongCover.set(img,item.song,item.kind,UNKNOWN_JACKET);img.loading='lazy';img.alt='';img.draggable=false;const jacket=make('button','favorite-jacket xx-preview-cover');jacket.type='button';jacket.style.cssText='width:42px;height:42px;padding:0;border:0;background:transparent;cursor:pointer';jacket.dataset.favoriteKey=r.key;jacket.setAttribute('aria-label','Play preview of '+item.song.displayTitle+'; hold for full audio');jacket.setAttribute('aria-pressed',String(favoritePlayingKey===r.key));if(favoritePlayingKey===r.key)jacket.dataset.playing=favoritePlayingMode;jacket.append(img);favoriteBindJacket(jacket,r.key);row.append(jacket,make('strong','',item.song.displayTitle));
   for(const tier of r.values){
    const badge=make('span','sorter-tier-badge'+(tier?'':' favorite-no-tier'),tier||'–');if(tier)badge.dataset.tier=tier;row.append(badge);
   }
