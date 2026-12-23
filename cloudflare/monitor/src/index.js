@@ -263,6 +263,17 @@ async function serviceUsage(env, service) {
     if(!result.ok)return json({error:result.error},502);
     return json({service,source:"Retained observability events, not billable ingestion",calculations:result.payload.result?.calculations||[],updatedAt:now.toISOString()});
   }
+  if(service==="r2-storage"||service==="durable-storage"){
+    const r2=service==="r2-storage";
+    const dataset=r2?"r2StorageAdaptiveGroups":"durableObjectsStorageGroups";
+    const fields=r2?"max { payloadSize metadataSize objectCount } dimensions { bucketName }":"max { storedBytes } dimensions { namespaceId }";
+    const from=new Date(now.getTime()-86400000);
+    const query="query Storage($account: String!, $from: Time!, $to: Time!) { viewer { accounts(filter: {accountTag: $account}) { usage: "+dataset+"(limit: 1000, filter: {datetime_geq: $from, datetime_lt: $to}) { "+fields+" } } } }";
+    const response=await fetch(API_BASE+"/graphql",{method:"POST",headers:{Authorization:"Bearer "+env.CF_API_TOKEN,"Content-Type":"application/json"},body:JSON.stringify({query,variables:{account:env.CF_ACCOUNT_ID,from:from.toISOString(),to:now.toISOString()}})});
+    const payload=await response.json().catch(()=>null),rows=payload?.data?.viewer?.accounts?.[0]?.usage;
+    if(!response.ok||payload?.errors?.length||!Array.isArray(rows))return json({error:payload?.errors?.map(e=>e.message).join("; ")||"Storage analytics unavailable"},502);
+    return json({service,rows,updatedAt:now.toISOString(),source:"Peak reported storage over the last 24 hours"});
+  }
   const spec=specs[service];if(!spec)return json({error:"Unknown service"},400);
   const query="query ServiceUsage($account: String!, $from: Time!, $to: Time!) { viewer { accounts(filter: {accountTag: $account}) { usage: "+spec.dataset+"(limit: 1000, filter: {datetime_geq: $from, datetime_lt: $to}) { "+spec.fields+" } } } }";
   const response=await fetch(API_BASE+"/graphql",{method:"POST",headers:{Authorization:"Bearer "+env.CF_API_TOKEN,"Content-Type":"application/json"},body:JSON.stringify({query,variables:{account:env.CF_ACCOUNT_ID,from:spec.from.toISOString(),to:now.toISOString()}})});
@@ -301,7 +312,7 @@ export default {
       return json({mode:"endpoints",workers:results,source:"Retained observability logs"});
     }
     if (breakdown) return handleBreakdown(env, workerName, breakdown[1]);
-    if (/^\/api\/service\/(r2|durable|logs)$/.test(url.pathname)) return serviceUsage(env,url.pathname.split("/").pop());
+    if (/^\/api\/service\/(r2|durable|logs|r2-storage|durable-storage)$/.test(url.pathname)) return serviceUsage(env,url.pathname.split("/").pop());
     if (url.pathname === "/api/daily-usage") return handleDailyUsage(env);
     if (Object.hasOwn(AGGREGATES, url.pathname)) return handleAggregate(url, env, workerName, AGGREGATES[url.pathname]);
     if (url.pathname === "/health") {
