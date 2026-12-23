@@ -23,7 +23,7 @@ async function loadPublicDirectory(){
    const card=playerLink(u.handle,'','public-user-card'),img=make('img'),name=make('strong','',u.displayName)
    img.alt='';img.loading='lazy';if(u.avatar)img.src=u.avatar;else img.style.visibility='hidden'
    img.onerror=()=>{img.style.visibility='hidden'}
-   card.append(img,name);return card
+   name.title=u.displayName;card.append(img,name);if(state.admin){let down=null,held=false;card.onpointerdown=e=>{held=false;if(e.button===0)down={x:e.clientX,y:e.clientY,t:Date.now(),id:e.pointerId};};card.onpointermove=e=>{if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>12)down=null;};card.onpointercancel=()=>{down=null;};card.oncontextmenu=e=>e.preventDefault();card.onpointerup=e=>{if(down&&down.id===e.pointerId&&Date.now()-down.t>=500){held=true;e.preventDefault();switchAdminPlayer(u.handle);}down=null;};const open=card.onclick;card.onclick=e=>{if(held){held=false;e.preventDefault();e.stopPropagation();return;}open(e);};}return card
   }))
  }catch{root.textContent='Unable to load users.'}
  finally{directoryLoading=false}
