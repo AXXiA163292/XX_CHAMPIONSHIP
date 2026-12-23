@@ -2116,6 +2116,19 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             })
         }
 
+        const editionIconMatch = path.match(/^\/api\/admin\/championship\/icon\/([WPSFU][0-9]{2})$/i)
+        if(editionIconMatch && (req.method==='PUT'||req.method==='DELETE')){
+            if(!await websiteAdminSession(req,env))return message(403,'Administrator only.')
+            const bucket=assetsBucket(env)
+            if(!bucket)return message(503,'Assets unavailable.')
+            const key='server/'+editionIconMatch[1]!.toUpperCase()+'.png'
+            if(req.method==='DELETE'){await bucket.delete(key);return json({ok:true})}
+            const bytes=await req.arrayBuffer()
+            const signature=new Uint8Array(bytes,0,Math.min(8,bytes.byteLength))
+            if(bytes.byteLength>5242880||signature.length!==8||![137,80,78,71,13,10,26,10].every((v,i)=>signature[i]===v))return message(400,'PNG image required, maximum 5 MB.')
+            await bucket.put(key,bytes,{httpMetadata:{contentType:'image/png'}})
+            return json({ok:true})
+        }
         const tournamentCoverMatch = path.match(
             /^\/sonolus\/rooms\/cover\/([WPSFU]\d{2}|XX)$/i,
         )
