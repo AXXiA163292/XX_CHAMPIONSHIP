@@ -250,6 +250,27 @@ async function handleBreakdown(env, workerName, mode) {
     calculations:result.payload.result?.calculations || []});
 }
 
+async function serviceUsage(env, service) {
+  const now=new Date(), day=new Date(now), month=new Date(now);
+  day.setUTCHours(0,0,0,0);month.setUTCDate(1);month.setUTCHours(0,0,0,0);
+  const nextMonth=new Date(month);nextMonth.setUTCMonth(nextMonth.getUTCMonth()+1);
+  const specs={
+    r2:{dataset:"r2OperationsAdaptiveGroups",fields:"sum { requests } dimensions { actionType bucketName }",from:month,reset:nextMonth},
+    durable:{dataset:"durableObjectsInvocationsAdaptiveGroups",fields:"sum { requests }",from:day,reset:new Date(day.getTime()+86400000)}
+  };
+  if(service==="logs"){
+    const result=await cloudflareRequest(env,"query",{queryId:"xx-monitor-log-usage",timeframe:{from:day.getTime(),to:now.getTime()},view:"calculations",limit:1,dry:true,ignoreSeries:true,parameters:{datasets:[DATASET],calculations:[{operator:"count",alias:"events"}],limit:1}});
+    if(!result.ok)return json({error:result.error},502);
+    return json({service,source:"Retained observability events, not billable ingestion",calculations:result.payload.result?.calculations||[],updatedAt:now.toISOString()});
+  }
+  const spec=specs[service];if(!spec)return json({error:"Unknown service"},400);
+  const query="query ServiceUsage($account: String!, $from: Time!, $to: Time!) { viewer { accounts(filter: {accountTag: $account}) { usage: "+spec.dataset+"(limit: 1000, filter: {datetime_geq: $from, datetime_lt: $to}) { "+spec.fields+" } } } }";
+  const response=await fetch(API_BASE+"/graphql",{method:"POST",headers:{Authorization:"Bearer "+env.CF_API_TOKEN,"Content-Type":"application/json"},body:JSON.stringify({query,variables:{account:env.CF_ACCOUNT_ID,from:spec.from.toISOString(),to:now.toISOString()}})});
+  const payload=await response.json().catch(()=>null),rows=payload?.data?.viewer?.accounts?.[0]?.usage;
+  if(!response.ok||payload?.errors?.length||!Array.isArray(rows))return json({error:payload?.errors?.map(e=>e.message).join("; ")||"Analytics unavailable"},502);
+  return json({service,rows,from:spec.from.toISOString(),reset:spec.reset.toISOString(),updatedAt:now.toISOString(),source:"Cloudflare account analytics"});
+}
+
 export default {
   async fetch(request, env) {
     if (request.method !== "GET") {
@@ -280,6 +301,7 @@ export default {
       return json({mode:"endpoints",workers:results,source:"Retained observability logs"});
     }
     if (breakdown) return handleBreakdown(env, workerName, breakdown[1]);
+    if (/^\/api\/service\/(r2|durable|logs)$/.test(url.pathname)) return serviceUsage(env,url.pathname.split("/").pop());
     if (url.pathname === "/api/daily-usage") return handleDailyUsage(env);
     if (Object.hasOwn(AGGREGATES, url.pathname)) return handleAggregate(url, env, workerName, AGGREGATES[url.pathname]);
     if (url.pathname === "/health") {
