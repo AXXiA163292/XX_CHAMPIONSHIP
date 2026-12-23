@@ -1139,7 +1139,7 @@ function renderFavoriteComparison(){var root=$('favoriteCompareResults'),data=fa
  if(!filtered.length)root.append(make('p','favorite-compare-status','No songs match this comparison filter.'));if(filtered.length>favoriteComparisonLimit){var more=make('button','button small favorite-compare-more','Show more');more.type='button';more.onclick=()=>{favoriteComparisonLimit+=60;renderFavoriteComparison();};root.append(more);}}
 $('favoriteShare').onchange=async function(){var share=this.checked;this.disabled=true;try{await patchPersonalAccount({settings:{shareSongRatings:share,publicFavorites:share}});}catch(e){this.checked=!share;$('favoriteCompareResults').textContent=e.message;}finally{this.disabled=false;}};
 const compareSelects=[$('favoriteCompareHandle')];
-for(let i=2;i<=3;i++){
+for(let i=2;i<=2;i++){
  const select=make('select','favorite-compare-select');select.setAttribute('aria-label','Compare user '+i);
  select.hidden=true;compareSelects[0].parentNode.append(select);compareSelects.push(select);
 }
