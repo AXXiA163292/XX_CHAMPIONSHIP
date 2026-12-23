@@ -1360,7 +1360,7 @@ async function sorterLoad(kind){var kinds=kind==='all'?['official','custom']:[ki
 async function sorterSave(){await api('/api/user/sorter',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(sorterState)});if(personalAccount){personalAccount.favorites=sorterState.ranked.slice();personalAccount.songTiers={...sorterState.tierAssignments};renderPersonalAccount();}}
 function sorterIdentity(key){var id=sorterRawIdentity(key);return (typeof sorterAliases!=='undefined'&&sorterAliases.get(id))||id;}
 function sorterRawIdentity(key){return String(key||'').split(':').slice(0,2).join(':');}
-function sorterIsMedley(song){return /medley|メドレー/i.test([song?.displayTitle,song?.type,song?.title_en,song?.title_jp,song?.romanizedTitle,song?.fandomUrl].join(' '));}
+function sorterIsMedley(song){return ['ez','nm','hr','ex','ms','ap'].filter(d=>Number(song?.[d+'PlayLevel'])>0).length===1&&Object.entries(song||{}).some(([field,value])=>/^(?:displayTitle|title(?:_[a-z]+)?|romanizedTitle|translatedTitle|chineseTitle|hangulTitle)$/i.test(field)&&/medley|メドレー|串烧|串燒|메들리/i.test(String(value||'')));}
 function sorterGroupKey(kind,s){var title=String(s?.displayTitle||'');if(!title||sorterIsMedley(s))return '';var info=[s.type,s.title_en,s.title_jp,s.romanizedTitle,s.translatedTitle,s.displayCreatorArtist,s.displayArranger,s.fandomUrl].join(' ');if(/remix|リミックス/i.test(title+' '+info))return '';if(/regulus|レグルス/i.test(title+' '+info))return '';return kind+'|'+title;}
 function sorterIndexAliases(kind,keys){
  var groups=new Map(),byTitle=new Map(),parents=new Map();
