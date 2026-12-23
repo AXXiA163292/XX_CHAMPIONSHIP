@@ -859,7 +859,7 @@ let autoRecordingKey='',autoRecordingStarting=false;if(studio)setInterval(async(
 // Stills only need a heartbeat, but scene and transition changes draw immediately.
 function framePeriod(scene,elapsed,transition,fps){
  if(scene==='gameplay')return 1000/fps
- if(transition||scene==='song-pick'||scene==='results'&&elapsed%${RESULT_PAGE_MS}<1100||scene==='standings'&&(elapsed<9500||(elapsed-8000)%8000<1500))return 1000/30
+ if(transition||scene==='song-pick'||scene==='results'&&elapsed%${RESULT_PAGE_MS}<1100||scene==='standings'&&(elapsed<9500||(elapsed-8000)%8000<1500))return 1000/fps
  return 250
 }
 let nextFrameAt=0,frameSession=null,framePeriodMs=0
