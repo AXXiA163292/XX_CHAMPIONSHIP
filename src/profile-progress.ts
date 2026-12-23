@@ -19,6 +19,7 @@ function chartProgress(records,index,kind){
   if(!chart||Number(score.speed??1)!==1)continue
   chart.played=true
   const grade=personalScoreGrade(score)[0]
+  const order=['AP','FC','CLEAR','PASS','FAIL'];if(!chart.grade||order.indexOf(grade)>=0&&order.indexOf(grade)<order.indexOf(chart.grade))chart.grade=grade
   if(grade==='AP'||grade==='FC'||grade==='CLEAR')chart.clear=true
   for(const type of ['fc','ap']){
    if(grade!=='AP'&&(type==='ap'||grade!=='FC'))continue
@@ -81,12 +82,15 @@ function showChartProgress(root,records,index,readOnly,initial='official'){
     table.append(button)
    }
   }
-  if(table.childElementCount)content.append(make('h4','','Best constants'),table,details)
-  const bar=make('div','xx-progress-line'),levels=make('div'),picker=make('div','xx-progress-difficulties')
+  if(table.childElementCount)content.append(make('h4','','Best performances'),table,details)
+  const bar=make('div','xx-progress-line'),levels=make('div'),picker=make('div','xx-progress-difficulties'),statusPicker=make('div','xx-progress-switch');let completionField='ap'
   picker.setAttribute('role','group');picker.setAttribute('aria-label','Completion difficulty')
-  for(const mode of modes){const button=make('button','',mode);button.type='button';button.dataset.diff=mode;button.setAttribute('aria-pressed',String(difficulty.value===mode));button.onclick=()=>{difficulty.value=mode;for(const b of picker.children)b.setAttribute('aria-pressed',String(b===button));draw()};picker.append(button)}
+  for(const mode of modes.slice().reverse()){const button=make('button','',mode);button.type='button';button.dataset.diff=mode;button.setAttribute('aria-pressed',String(difficulty.value===mode));button.onclick=()=>{difficulty.value=mode;for(const b of picker.children)b.setAttribute('aria-pressed',String(b===button));draw()};const count=make('span','xx-completion-count');button.append(count);picker.append(button)}
+  function updateCounts(){for(const b of picker.children){const charts=groups.filter(g=>g.diff===b.dataset.diff).flatMap(g=>g.charts);b.querySelector('.xx-completion-count').textContent=charts.filter(c=>c[completionField]).length+'/'+charts.length;}}
+  for(const [field,label] of [['played','Played'],['clear','Clear'],['fc','Full Combo'],['ap','AP']]){const b=make('button','',label);b.type='button';b.setAttribute('aria-pressed',String(field===completionField));b.onclick=()=>{completionField=field;for(const x of statusPicker.children)x.setAttribute('aria-pressed',String(x===b));updateCounts()};statusPicker.append(b)}
+  updateCounts()
   bar.append(make('h4','','Completion'))
-  content.append(bar,picker,levels)
+  content.append(bar,statusPicker,picker,levels)
   function draw(){
    const selected=groups.filter(g=>g.diff===difficulty.value)
    levels.replaceChildren()
@@ -104,20 +108,16 @@ function showChartProgress(root,records,index,readOnly,initial='official'){
     wrap.append(line)
     wrap.ontoggle=()=>{
      if(!wrap.open||wrap.childElementCount>1)return
-     const filter=make('select'),list=make('div','xx-goals')
-     filter.setAttribute('aria-label','Remaining charts')
-     for(const [key,label] of [['fc','Missing FC'],['ap','Missing AP'],['clear','Missing clear'],['played','Unplayed']])filter.add(new Option(label,key))
-     function remaining(){
-      list.replaceChildren()
-      for(const chart of group.charts.filter(c=>!c[filter.value])){
-       const s=chart.item.song,a=make('a','',s.displayTitle||s.id)
+     const list=make('div','xx-goals'),order=['AP','FC','CLEAR','PASS','FAIL','UNPLAYED']
+     const constant=c=>Number(c.item.song[c.d+'Ranked']||c.item.song[c.d+'PlayLevel']||0)
+     for(const chart of group.charts.slice().sort((a,b)=>order.indexOf(a.grade||'UNPLAYED')-order.indexOf(b.grade||'UNPLAYED')||constant(b)-constant(a))){
+       const s=chart.item.song,a=make('a',''),grade=chart.grade||'UNPLAYED'
+       a.append(make('span','',s.displayTitle||s.id));const status=make('strong','xx-chart-grade',grade==='UNPLAYED'?'Unplayed':grade);status.dataset.grade=grade.toLowerCase();a.append(status)
        a.href='#songs/'+source.value+'/'+encodeURIComponent(s.id)+'?difficulty='+chart.d
        a.onclick=e=>{if(e.metaKey||e.ctrlKey)return;e.preventDefault();history.pushState({},'','/'+a.getAttribute('href'));window.dispatchEvent(new PopStateEvent('popstate'))}
        list.append(a)
-      }
-      if(!list.childElementCount)list.append(make('span','muted','Complete'))
      }
-     filter.onchange=remaining;wrap.append(filter,list);remaining()
+     wrap.append(list)
     }
     if(group.label==='All'||root.id==='dataCompletion')levels.append(wrap);else more.append(wrap)
    }
@@ -149,6 +149,6 @@ export const progressStyle=`
 .xx-level progress{display:block;width:100%;height:7px;accent-color:var(--accent)}
 .xx-level [data-grade=fc] progress{accent-color:#e168a2}
 .xx-level [data-grade=ap] progress{accent-color:#9974dc}
-.xx-goals{display:grid;max-height:220px;overflow:auto}
+.xx-goals{display:grid}.xx-goals a{display:flex;justify-content:space-between;align-items:center;gap:8px}.xx-chart-grade{font-size:11px;color:var(--muted);white-space:nowrap}.xx-chart-grade[data-grade=ap]{color:#b79af8}.xx-chart-grade[data-grade=fc]{color:#e168a2}.xx-chart-grade[data-grade=clear]{color:#69bd88}.xx-completion-count{display:block;font-size:12px;margin-top:5px}.xx-progress-difficulties button{min-width:0;font-size:clamp(8px,2.1vw,11px)}.xx-progress-difficulties [data-diff=EASY]{background:#b9f4d0;--diff-ink:#087c43}.xx-progress-difficulties [data-diff=NORMAL]{background:#b6edff;--diff-ink:#087ca5}.xx-progress-difficulties [data-diff=HARD]{background:#ffe5a0;--diff-ink:#986400}
 .xx-goals a{padding:9px 0;color:inherit;font-weight:700;font-size:13px}
 `
