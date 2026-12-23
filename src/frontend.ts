@@ -789,7 +789,7 @@ function cachedSiteRead(path,options){
 function api(path,options){
  var url=new URL(path,location.origin),method=String(options?.method||'GET').toUpperCase();
  if(url.origin===location.origin&&url.pathname==='/api/user/scores'&&method!=='GET'){scoreCheckedAt=0;scoreMutationEpoch++;invalidatePublicScores();}
- if(url.origin===location.origin&&method!=='GET'&&(/^\/api\/(user\/(sorter|account)|auth\/|admin\/users)/.test(url.pathname)))invalidateRatingReads();
+ if(url.origin===location.origin&&method!=='GET'&&['/api/user/sorter','/api/user/account','/api/auth/','/api/admin/users'].some(prefix=>url.pathname.startsWith(prefix)))invalidateRatingReads();
  if(url.origin===location.origin&&url.pathname==='/api/user/rating-comparison'&&method==='GET'&&!options?.signal&&!options?.headers)return cachedRatingRead(path,options);
  if(url.origin===location.origin&&method!=='GET'){invalidateSiteRead();if(url.pathname.startsWith('/api/auth/')||url.pathname==='/api/user/account')invalidatePublicScores();}
  if(url.origin===location.origin&&url.pathname==='/api/site'&&!url.search&&method==='GET'&&!options?.signal&&!options?.headers&&!options?.cache)return cachedSiteRead(path,options);
