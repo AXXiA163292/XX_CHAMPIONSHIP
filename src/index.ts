@@ -1947,6 +1947,20 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(!await websiteAdminSession(req,env))return message(403,'Administrator only.')
             if(!env.MONITOR_ACCESS_KEY)return message(503,'Monitor access key is not configured.')
             const mode=url.searchParams.get('mode')||'daily'
+            if(mode==='all'){
+                if(!env.CLOUDFLARE_MONITOR)return message(503,'CLOUDFLARE_MONITOR service binding missing.')
+                const monitor=env.CLOUDFLARE_MONITOR
+                const modes=['daily','endpoints','countries','methods','users']
+                const results=await Promise.all(modes.map(async name=>{
+                    try{
+                        const endpoint=name==='daily'?'/api/daily-usage':'/api/breakdown/'+name
+                        const response=await monitor.fetch('https://monitor.internal'+endpoint,{headers:{Authorization:'Bearer '+env.MONITOR_ACCESS_KEY}})
+                        const payload=await response.json()
+                        return response.ok?payload:{error:payload?.message||payload?.error||'Monitor HTTP '+response.status}
+                    }catch{return {error:'Monitor unavailable'}}
+                }))
+                return json(Object.fromEntries(modes.map((name,i)=>[name,results[i]])))
+            }
             if(!['daily','endpoints','countries','methods','users'].includes(mode))return message(400,'Invalid breakdown.')
             const endpoint=mode==='daily'?'/api/daily-usage':'/api/breakdown/'+mode
             try{
