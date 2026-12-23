@@ -62,7 +62,7 @@ function showChartProgress(root,records,index,readOnly,initial='official'){
   difficulty.replaceChildren(...modes.map(d=>new Option(d,d)))
   if(modes.includes(previous||'MASTER'))difficulty.value=previous||'MASTER'
   const table=make('div','xx-records'),details=make('div','xx-record-detail')
-  table.append(make('span'),make('strong','xx-record-heading','FC'),make('strong','xx-record-heading','AP'))
+  table.append(make('h4','xx-record-heading-title','Best performances'),make('strong','xx-record-heading','Full Combo'),make('strong','xx-record-heading','All Perfect'))
   for(const scope of ['APPEND','MASTER','EXPERT']){
    if(!groups.some(g=>g.diff===scope))continue
    const label=make('strong','xx-record-diff',scope);label.dataset.diff=scope;table.append(label)
@@ -70,7 +70,7 @@ function showChartProgress(root,records,index,readOnly,initial='official'){
     const entry=bests.get(scope+type)
     if(!entry){table.append(make('span','muted','–'));continue}
     const button=make('button','',entry.constant.toFixed(entry.scores[0].difficulty==='APPEND'?2:1)+(entry.scores.length>1?' ×'+entry.scores.length:''))
-    button.type='button';button.dataset.grade=type
+    button.type='button';button.dataset.grade=type;button.dataset.diff=scope
     button.onclick=()=>{
      const open=button.getAttribute('aria-expanded')==='true'
      for(const row of table.querySelectorAll('button'))row.setAttribute('aria-expanded','false')
@@ -83,7 +83,7 @@ function showChartProgress(root,records,index,readOnly,initial='official'){
     table.append(button)
    }
   }
-  if(table.childElementCount>3)content.append(make('h4','','Best performances'),table,details)
+  if(table.childElementCount>3)content.append(table,details)
   const bar=make('div','xx-progress-line'),levels=make('div'),picker=make('div','xx-progress-difficulties'),statusPicker=make('div','xx-progress-switch xx-completion-switch');let completionField='ap'
   picker.setAttribute('role','group');picker.setAttribute('aria-label','Completion difficulty')
   for(const mode of modes){const button=make('button','');button.append(make('span','xx-completion-label',mode));button.type='button';button.dataset.diff=mode;button.setAttribute('aria-pressed',String(difficulty.value===mode));button.onclick=()=>{difficulty.value=mode;for(const b of picker.children)b.setAttribute('aria-pressed',String(b===button));draw()};const count=make('span','xx-completion-count');button.append(count);picker.append(button)}
@@ -115,7 +115,7 @@ function showChartProgress(root,records,index,readOnly,initial='official'){
      for(const chart of group.charts.slice().sort((a,b)=>order.indexOf(a.grade||'UNPLAYED')-order.indexOf(b.grade||'UNPLAYED')||constant(b)-constant(a))){
        const s=chart.item.song,a=make('a','personal-result-jacket xx-completion-jacket'),grade=chart.grade||'UNPLAYED',img=make('img')
        img.alt=s.displayTitle||String(s.id);img.loading='lazy';window.xxSongCover.set(img,s,source.value,UNKNOWN_JACKET);a.append(img)
-       const level=make('span','score-jacket-level',group.label);level.dataset.diff=chart.d;level.setAttribute('aria-label',chart.diff+' '+group.label);a.append(level);
+       const levelText=String(s[chart.d+'PlayLevel'])+(/^(true|1|yes)$/i.test(s[chart.d+'IsPlus']||'')?'+':'');const level=make('span','score-jacket-level',levelText);level.dataset.diff=chart.d;level.setAttribute('aria-label',chart.diff+' '+levelText);a.append(level);
        a.title=img.alt+' · '+grade;a.setAttribute('aria-label',a.title)
        if(chart.grade){const marker=make('span','personal-result-status');marker.dataset.grade=grade.toLowerCase();marker.dataset.diff=chart.d;marker.setAttribute('role','img');marker.setAttribute('aria-label',grade);a.append(marker)}
        a.href='#songs/'+source.value+'/'+encodeURIComponent(s.id)+'?difficulty='+chart.d
@@ -154,7 +154,7 @@ export const progressStyle=`
 .xx-level progress{display:block;width:100%;height:7px;accent-color:var(--accent)}
 .xx-level [data-grade=fc] progress{accent-color:#e168a2}
 .xx-level [data-grade=ap] progress{accent-color:#9974dc}
-.xx-goals{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;padding:8px 4px 12px}.xx-goals a.xx-completion-jacket{display:block;position:relative;width:100%;height:auto;aspect-ratio:1;padding:0;min-width:0;border-radius:4px;overflow:visible}.xx-completion-jacket img{display:block;width:100%;height:100%;object-fit:cover}.xx-completion-jacket .personal-result-status{position:absolute;bottom:0;right:0;top:auto;left:auto;width:19%;height:19%;z-index:2;translate:25% 25%}.xx-completion-jacket[aria-expanded=true]{outline:2px solid var(--accent)}.xx-goals a{display:flex;justify-content:space-between;align-items:center;gap:8px}.xx-chart-grade{font-size:11px;color:var(--muted);white-space:nowrap}.xx-chart-grade[data-grade=ap]{color:#b79af8}.xx-chart-grade[data-grade=fc]{color:#e168a2}.xx-chart-grade[data-grade=clear]{color:#69bd88}.xx-completion-count{display:block;font-size:12px;margin-top:5px}.xx-progress-difficulties button{min-width:0;font-size:clamp(8px,2.1vw,11px)}.xx-progress-difficulties [data-diff=EASY]{background:#b9f4d0;--diff-ink:#087c43}.xx-progress-difficulties [data-diff=NORMAL]{background:#b6edff;--diff-ink:#087ca5}.xx-progress-difficulties [data-diff=HARD]{background:#ffe5a0;--diff-ink:#986400}
+.xx-goals{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;padding:8px 4px 12px}.xx-goals a.xx-completion-jacket{display:block;position:relative;width:100%;height:auto;aspect-ratio:1;padding:0;min-width:0;border-radius:4px;overflow:visible}.xx-completion-jacket img{display:block;width:100%;height:100%;object-fit:cover}.xx-completion-jacket[aria-expanded=true]{outline:2px solid var(--accent)}.xx-goals a{display:flex;justify-content:space-between;align-items:center;gap:8px}.xx-chart-grade{font-size:11px;color:var(--muted);white-space:nowrap}.xx-chart-grade[data-grade=ap]{color:#b79af8}.xx-chart-grade[data-grade=fc]{color:#e168a2}.xx-chart-grade[data-grade=clear]{color:#69bd88}.xx-completion-count{display:block;font-size:12px;margin-top:5px}.xx-progress-difficulties button{min-width:0;font-size:clamp(8px,2.1vw,11px)}.xx-progress-difficulties [data-diff=EASY]{background:#b9f4d0;--diff-ink:#087c43}.xx-progress-difficulties [data-diff=NORMAL]{background:#b6edff;--diff-ink:#087ca5}.xx-progress-difficulties [data-diff=HARD]{background:#ffe5a0;--diff-ink:#986400}
 .xx-goals a{padding:9px 0;color:inherit;font-weight:700;font-size:13px}
 
 .xx-completion-switch{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;box-sizing:border-box}
@@ -172,4 +172,10 @@ export const progressStyle=`
 .xx-level progress::-moz-progress-bar{background:var(--fill);border-radius:999px}
 
 .xx-record-heading{text-align:center}.xx-record-diff{display:block;text-align:center;padding:8px 2px;border-radius:7px;font:800 12px var(--display)}.xx-record-diff[data-diff=APPEND]{background:#f8dce9;color:#a64e80}.xx-record-diff[data-diff=MASTER]{background:#e8ddfa;color:#8253bd}.xx-record-diff[data-diff=EXPERT]{background:#fbdada;color:#bd4848}.xx-records>span.muted{text-align:center}
+
+.xx-records{grid-template-columns:minmax(0,1.65fr) minmax(0,1fr) minmax(0,1fr);gap:5px}
+.xx-record-heading-title{font-size:clamp(10px,2.8vw,15px);white-space:nowrap;margin:9px 0}
+.xx-record-heading{font-size:clamp(9px,2.5vw,12px);white-space:nowrap}
+.xx-records button,.xx-records button[data-grade=ap]{background:transparent;font-size:16px;font-weight:800}
+.xx-records button[data-diff=APPEND]{color:#d5a7bb}.xx-records button[data-diff=MASTER]{color:#b6a7d5}.xx-records button[data-diff=EXPERT]{color:#e99999}
 `
