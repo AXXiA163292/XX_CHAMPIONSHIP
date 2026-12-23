@@ -815,13 +815,15 @@ window.addEventListener('xx-route',()=>{if(currentPage)pageHashes[currentPage]=l
 function pushPageRoute(hash){if(location.hash!==hash){history.pushState({},'',hash);window.dispatchEvent(new Event('xx-route'));}}
 ${shellScript}
 function setPage(page,fromHistory=false){
+if(page==='music')page='favorites';
 if(!['home','news','scores','favorites','championship','songs','data','users','ranked','settings'].includes(page))page='home';
-if(currentPage===page){if(fromHistory){pageHashes[page]=location.hash;applySubroute(page);window.dispatchEvent(new CustomEvent('xx-page',{detail:page}));}return;}
+if(currentPage===page){if(fromHistory){if(page==='favorites'&&location.hash==='#favorites')history.replaceState(history.state||{},'','#music');pageHashes[page]=location.hash;applySubroute(page);window.dispatchEvent(new CustomEvent('xx-page',{detail:page}));}return;}
 var previous=currentPage;
 if(previous){pagePositions[previous]=window.scrollY;if(!fromHistory)pageHashes[previous]=location.hash;}
 var firstVisit=!visitedPages[page];visitedPages[page]=true;currentPage=page;try{localStorage.setItem('xx.lastPage',page)}catch{}
-var hash=fromHistory?location.hash:(pageHashes[page]||'#'+page);
-if(!hash||hash.split('/')[0]!=='#'+page)hash='#'+page;
+var route=page==='favorites'?'music':page;
+var hash=fromHistory?location.hash:(pageHashes[page]||'#'+route);
+if(!hash||hash.split('/')[0]!=='#'+route)hash='#'+route;
 if(!previous||fromHistory){if(location.hash!==hash)history.replaceState(history.state||{},'',hash);}
 else if(location.hash!==hash){if(history.state?.xxDialogs?.at(-1)==='siteDrawer')history.replaceState({},'',hash);else history.pushState({},'',hash);}
 pageHashes[page]=hash;
@@ -3058,6 +3060,7 @@ updateHeader();
 });
 safeRun('init-page',function(){
 var initialPage=String(location.hash||(startSelect.value==='last'?localStorage.getItem('xx.lastPage'):startSelect.value)||'home').replace('#','').split('/')[0];
+if(initialPage==='music')initialPage='favorites';
 if(['home','news','scores','favorites','championship','songs','data','users','ranked','settings'].indexOf(initialPage)===-1)initialPage='home';
 setPage(initialPage,true);
 });
@@ -3088,7 +3091,7 @@ async function showPublicPlayer(handle){
    list.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px';
    const keys=sorterUnique([...ranked,...Array.from(sorterCatalog.keys())].map(sorterCanonicalKey)).filter(k=>['SSS','SS'].includes(assignments[sorterIdentity(k)])).sort((a,b)=>sorterTiers.indexOf(assignments[sorterIdentity(a)])-sorterTiers.indexOf(assignments[sorterIdentity(b)]));
    for(const key of keys){const item=sorterCatalog.get(key);if(!item)continue;const pos=ranked.findIndex(k=>sorterIdentity(k)===sorterIdentity(key));list.append(favoriteCard({key,position:pos<0?null:pos+1},item,assignments[sorterIdentity(key)],false,ranked,assignments));}
-   if(list.children.length){songs.append(make('h2','','Favorite Songs'),list);view.append(songs);}
+   if(list.children.length){songs.append(make('h2','','Favorite Songs'),list);best.before(songs);}
   }
   const records=await scoreRequest;if(!view.isConnected||!dialog.open)return;
   const index=personalScoreCatalogIndex(sorterCatalog.values()),rows=personalScoreOrder(records,index).best.slice(0,39);
