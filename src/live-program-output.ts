@@ -171,10 +171,10 @@ function updateJacket(){
  // Start the host's network reads during setup, not on the first frame of the reveal.
  const before=['countdown','groups','song-pick','delay-wait'].includes(s.scene)
  const music=state.music||(before?state.roundChart:null)
- if(before&&!state.announcementComplete&&music?.previewUrl&&(programAudio||previewContext)?.decodeAudioData)preparePreviewBuffer(programAudio||previewContext)
+ if(before&&!state.announcementComplete&&music?.previewUrl&&window.AudioContext){const context=programAudio||(previewContext??=new AudioContext());preparePreviewBuffer(context)}
  const key=music?.jacketUrl?round+':'+music.jacketUrl:''
  if(key===programJacketKey)return
- programJacketKey=key;programJacket=null;jacketDeadline=performance.now()+600
+ programJacketKey=key;programJacket=null;jacketDeadline=performance.now()+3000
  if(key){
   const im=new Image()
   im.fetchPriority='high'
@@ -294,7 +294,7 @@ function livePortrait(handle,art=false){
     entry.avatar=portraitImage(info.avatar)
     entry.avatar.addEventListener?.('load',()=>{for(const img of document.querySelectorAll('.branch-member img'))if(img.dataset.handle===key)img.src=entry.avatar.src})
    }
-   entry.artUrl=info.art;entry.artCrop=info.artCrop
+   entry.artUrl=info.art;entry.artCrop=info.artCrop;if(entry.artUrl)entry.art=portraitImage(entry.artUrl)
   }).catch(()=>{})
  }
  if(art&&entry.artUrl&&!entry.art)entry.art=portraitImage(entry.artUrl)
