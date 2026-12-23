@@ -1972,10 +1972,22 @@ async function loadCfService(force){
  }
  if(cfService!==service)return;
  var data=entry.data;root.replaceChildren();if(data.error)throw Error(data.error);
- root.append(make('p','muted',data.source||'Cloudflare analytics'));
- if(data.reset)root.append(make('p','','Period ends: '+new Date(data.reset).toLocaleString('en-GB',{timeZone:'UTC'})+' UTC'));
- if(Array.isArray(data.rows)){var total=data.rows.reduce((sum,row)=>sum+Number(row.sum?.requests||0),0);root.append(make('h2','',total.toLocaleString('en-US')+' requests'));for(var row of data.rows){var line=make('p','',Object.values(row.dimensions||{}).join(' · ')+' '+Number(row.sum?.requests||0).toLocaleString('en-US'));root.append(line);}}
- else {var pre=make('pre','',JSON.stringify(data.calculations||[],null,2));pre.style.whiteSpace='pre-wrap';root.append(pre);}
+ function metric(label,value,limit){
+  var block=make('div');block.style.cssText='margin:12px 0';
+  var heading=make('div','muted',label);heading.style.fontSize='12px';
+  var number=make('div','',Number(value).toLocaleString('en-US'));number.style.cssText='font-size:32px;font-weight:900;color:#f48120;line-height:1.2';
+  block.append(heading,number);
+  if(limit){var bar=make('progress');bar.max=limit;bar.value=Math.min(value,limit);bar.style.cssText='width:100%;height:8px;accent-color:#f48120';var detail=make('div','muted',(value/limit*100).toFixed(2)+'% of '+limit.toLocaleString('en-US')+' free-tier quota');detail.style.fontSize='12px';block.append(bar,detail);}
+  root.append(block);
+ }
+ function breakdown(rows){for(var item of rows.sort((a,b)=>b.value-a.value)){var line=make('div');line.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px';var label=make('span','',item.label);label.style.overflowWrap='anywhere';line.append(label,make('strong','',item.value.toLocaleString('en-US')));root.append(line);}}
+ if(service==='r2'&&Array.isArray(data.rows)){
+ var classA=0,classB=0,other=0;var rows=data.rows.map(row=>{var action=row.dimensions?.actionType||'Unknown',value=Number(row.sum?.requests||0);if(['PutObject','CopyObject','ListObjects','ListObjectsV2','ListMultipartUploads','ListParts','CreateMultipartUpload','CompleteMultipartUpload','UploadPart','UploadPartCopy','PutBucket','ListBuckets'].includes(action))classA+=value;else if(['GetObject','HeadObject','HeadBucket','GetBucketLocation'].includes(action))classB+=value;else other+=value;return {label:action+' · '+(row.dimensions?.bucketName||'Account'),value};});
+ metric('Class A operations · monthly',classA,1000000);metric('Class B operations · monthly',classB,10000000);if(other)metric('Other operations · monthly',other);breakdown(rows);
+ }else if(service==='durable'&&Array.isArray(data.rows)){metric('Requests · daily',data.rows.reduce((sum,row)=>sum+Number(row.sum?.requests||0),0),100000);}
+ else if(service==='logs'){var aggregates=(data.calculations||[]).flatMap(c=>c.aggregates||[]);if(aggregates.length)metric('Retained events · today',aggregates.reduce((sum,row)=>sum+Number(row.value||0),0));else root.append(make('p','muted','No retained events returned.'));}
+ var meta=make('div','muted');meta.style.cssText='font-size:12px;margin-top:12px';meta.textContent=(data.reset?'Resets '+new Date(data.reset).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})+' · 00:00 UTC · ':'')+(service==='logs'?'Retained events, not ingestion quota':data.source||'Cloudflare analytics');root.append(meta);
+
  }catch(e){if(cfService===service)root.textContent=e.message||'Analytics unavailable';}
 }
 $('cfServiceTabs').addEventListener('click',function(e){var button=e.target.closest('[data-service]');if(!button)return;cfService=button.dataset.service;this.querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',String(b===button));b.style.background=b===button?'var(--accent)':'';b.style.color=b===button?'var(--surface)':'';});$('cfWorkersData').hidden=cfService!=='workers';$('cfServiceData').hidden=cfService==='workers';if(cfService!=='workers')loadCfService(false);});
