@@ -191,6 +191,32 @@ async function handleAggregate(url, env, workerName, mode) {
     calculations:result.payload.result?.calculations || []});
 }
 
+
+async function handleDailyUsage(env) {
+  const now = new Date();
+  const start = new Date(now);
+  start.setUTCHours(0,0,0,0);
+  const recent = new Date(now.getTime()-3600000);
+  const query = `query Usage($account: String!, $from: Time!, $recent: Time!, $to: Time!) {
+    viewer { accounts(filter: {accountTag: $account}) {
+      daily: workersInvocationsAdaptive(limit: 1000, filter: {datetime_geq: $from, datetime_lt: $to}) { sum { requests } dimensions { scriptName } }
+      recent: workersInvocationsAdaptive(limit: 1000, filter: {datetime_geq: $recent, datetime_lt: $to}) { sum { requests } dimensions { scriptName } }
+    } }
+  }`;
+  const response = await fetch(API_BASE+"/graphql", {method:"POST",headers:{Authorization:"Bearer "+env.CF_API_TOKEN,"Content-Type":"application/json"},body:JSON.stringify({query,variables:{account:env.CF_ACCOUNT_ID,from:start.toISOString(),recent:recent.toISOString(),to:now.toISOString()}})});
+  const payload = await response.json().catch(()=>null);
+  const account = payload?.data?.viewer?.accounts?.[0];
+  if (!response.ok || payload?.errors?.length || !Array.isArray(account?.daily) || !Array.isArray(account?.recent)) return json({error:"Cloudflare account analytics unavailable. Check Account Analytics Read permission."},502);
+  const workers = account.daily.map(row=>({name:row.dimensions.scriptName,requests:Number(row.sum.requests)})).sort((a,b)=>b.requests-a.requests);
+  const used=workers.reduce((sum,row)=>sum+row.requests,0);
+  const rate=account.recent.reduce((sum,row)=>sum+Number(row.sum.requests),0);
+  const limit=100000, remaining=Math.max(0,limit-used);
+  const lifespanSeconds=remaining===0?0:rate>0?remaining/rate*3600:null;
+  const reset=start.getTime()+86400000;
+  const exhaustion=lifespanSeconds===null?null:now.getTime()+lifespanSeconds*1000;
+  return json({used,limit,remaining,percentage:used/limit*100,rate,workers,lifespanSeconds,estimatedLimitReached:exhaustion!==null&&exhaustion<reset?new Date(exhaustion).toISOString():null,withinDailyLimit:exhaustion===null||exhaustion>=reset,updatedAt:now.toISOString(),source:"Cloudflare adaptive account analytics"});
+}
+
 export default {
   async fetch(request, env) {
     if (request.method !== "GET") {
@@ -208,6 +234,7 @@ export default {
     const workerName = String(env.CF_WORKER_NAME || DEFAULT_WORKER).trim();
     if (!workerName) return json({ error: "CF_WORKER_NAME is empty." }, 500);
 
+    if (url.pathname === "/api/daily-usage") return handleDailyUsage(env);
     if (Object.hasOwn(AGGREGATES, url.pathname)) return handleAggregate(url, env, workerName, AGGREGATES[url.pathname]);
     if (url.pathname === "/health") {
       return json({ ok: true, worker: workerName, service: "XX Cloudflare Monitor" });
