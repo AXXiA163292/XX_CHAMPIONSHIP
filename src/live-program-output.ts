@@ -171,7 +171,7 @@ function updateJacket(){
  // Start the host's network reads during setup, not on the first frame of the reveal.
  const before=['countdown','groups','song-pick','delay-wait'].includes(s.scene)
  const music=state.music||(before?state.roundChart:null)
- if(before&&typeof studio!=='undefined'&&studio&&!state.announcementComplete&&music?.previewUrl&&programAudio?.decodeAudioData)preparePreviewBuffer(programAudio)
+ if(before&&!state.announcementComplete&&music?.previewUrl&&(programAudio||previewContext)?.decodeAudioData)preparePreviewBuffer(programAudio||previewContext)
  const key=music?.jacketUrl?round+':'+music.jacketUrl:''
  if(key===programJacketKey)return
  programJacketKey=key;programJacket=null;jacketDeadline=performance.now()+600
@@ -520,7 +520,7 @@ function standingsIntro(ctx,players,handles,elapsed,accent){
   const size=Math.min(w*.75,top-y-4),roll=standingsRoll(elapsed,i)
   ctx.save();roundRect(ctx,x,y,w,h,Math.min(18,h*.1));ctx.clip()
   surface(ctx,x,y,w,h,'#302d46',0)
-  if(!(lineup.length<=9&&drawStandingArt(ctx,r.handle,x,y,w,top-y)))playerBadge(ctx,r.handle,x+(w-size)/2,y+2,size,accent)
+  playerBadge(ctx,r.handle,x+(w-size)/2,y+2,size,accent)
   surface(ctx,x,top,w,nameH,'#232235',0)
   ptext(ctx,playerName(r.handle),x+w/2,top+nameH/2,nameH*.59,'#fff','center',w-14,800)
   surface(ctx,x,y+h-scoreH,w,scoreH,'#272538',0)
@@ -542,7 +542,7 @@ function renderProgramFrame(){
  if(cardShow!==id.value){cardImages.clear();cardShow=id.value}
  if(state.session!==livePortrait.session){
   livePortrait.session=state.session
-  for(const handle of s.handles.slice(0,9))livePortrait(handle,s.scene==='round-wait'||s.scene==='results')
+  for(const handle of s.handles)livePortrait(handle,s.scene==='round-wait'||s.scene==='results')
  }
  if(s.scene==='gameplay'){
   drawGameplay(ctx,s,base,accent)
@@ -564,7 +564,7 @@ function renderProgramFrame(){
   else{surface(ctx,290,240,700,400,'#292037',24,'#ffffff22');try{imageCard(ctx,programJacket,530,250,220,220,14)}catch{}ptext(ctx,state.music?.title||'Selected song',w/2,510,40,'#fff','center',650);ptext(ctx,(state.music?.difficulty||'')+' Lvl.'+(state.music?.rating??''),w/2,560,26,accent,'center');ptext(ctx,chartCredit(state.music?.author),w/2,602,21,'#e1d7ec','center',650)}
  }else if(s.scene==='new-music'){
   const elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now()));
-  if(!state.music?.previewUrl&&elapsed>=15000){
+  if(elapsed>=15000){
    championshipSky(ctx,base,accent);liveHeader(ctx,s,base,accent)
    drawLineup(ctx,s,base,accent)
    surface(ctx,160,579,960,88,base,22)
@@ -580,14 +580,14 @@ function renderProgramFrame(){
   const isResults=s.scene!=='standings',allRows=(isResults?state.results:state.standings)||[]
   const scores=allRows
   const missing=(s.sources||[]).filter(src=>src.kind==='replay'&&!scores.some(r=>r.handle===src.handle)&&!s.replayExcluded?.includes(src.handle)).map(src=>({handle:src.handle,unavailable:true}))
-  const results=isResults?scores.concat(missing):scores,pageSize=isResults?6:8,elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())),boardAge=Math.max(0,elapsed-8000),page=isResults?Math.min(Math.floor(elapsed/${RESULT_PAGE_MS}),Math.max(0,Math.ceil(results.length/pageSize)-1)):Math.min(Math.floor(boardAge/8000),Math.max(0,Math.ceil(results.length/pageSize)-1)),shown=results.slice(page*pageSize,(page+1)*pageSize);
-  if(!isResults&&!page)shown.sort((a,b)=>Number(a.handle)-Number(b.handle))
+  const results=isResults?scores.concat(missing):scores,pageSize=isResults?6:12,elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())),boardAge=Math.max(0,elapsed-8000),page=isResults?Math.min(Math.floor(elapsed/${RESULT_PAGE_MS}),Math.max(0,Math.ceil(results.length/pageSize)-1)):Math.min(Math.floor(boardAge/8000),Math.max(0,Math.ceil(results.length/pageSize)-1)),shown=results.slice(page*pageSize,(page+1)*pageSize);
+
   ptext(ctx,isResults?'Round results':'Standings',w/2,90,36,'#fff','center',1100,800);
   if(!isResults&&results.length&&elapsed<8000&&!calmMotion?.matches){
    standingsIntro(ctx,shown,shown.map(r=>r.handle),elapsed,accent)
   }else{
-  const columns=isResults?Math.max(1,shown.length):shown.length>6?2:1,rows=Math.max(1,Math.ceil(shown.length/columns)),rh=isResults?522:Math.min(78,500/rows),rw=Math.min(isResults?272:w,(w-64)/columns)
-  for(let i=0;i<shown.length;i++){const r=shown[i],x=(w-rw*columns)/2+(i%columns)*rw,y=125+Math.floor(i/columns)*rh;
+  const columns=isResults?Math.max(1,shown.length):shown.length>6?2:1,rows=isResults?1:Math.min(6,Math.max(1,shown.length)),rh=isResults?522:Math.min(78,500/rows),rw=Math.min(isResults?272:w,(w-64)/columns)
+  for(let i=0;i<shown.length;i++){const r=shown[i],x=(w-rw*columns)/2+(isResults?i:Math.floor(i/6))*rw,y=125+(isResults?0:i%6)*rh;
    const reveal=calmMotion?.matches?1:1-Math.pow(1-Math.max(0,Math.min(1,((isResults?(elapsed-page*${RESULT_PAGE_MS}):(boardAge-page*8000))-i*75)/520)),3)
    ctx.save();ctx.globalAlpha=reveal;ctx.translate(0,26*(1-reveal))
    const rank=allRows.indexOf(r)+1||page*pageSize+i+1
@@ -678,9 +678,9 @@ let soundEnabled=true,localIntro=null,localIntroKey='',introBlocked=false;
 function stopIntro(entry){if(!entry)return;entry.audio.onloadedmetadata=null;entry.audio.pause();entry.audio.removeAttribute('src');entry.audio.load()}
 function releaseLocalIntro(){stopIntro(localIntro);localIntro=null;localIntroKey='';introBlocked=false}
 function previewComplete(){
- const duration=(typeof previewBuffer!=='undefined'?previewBuffer?.buffer?.duration:0)||localIntro?.audio?.duration;return state.session.scene!=='new-music'||introPosition()>=(Number.isFinite(duration)&&duration>0?duration:state.music?.previewUrl?Infinity:35)
+ const duration=(typeof previewBuffer!=='undefined'?previewBuffer?.buffer?.duration:0)||localIntro?.audio?.duration;return state.session.scene!=='new-music'||introPosition()>=35
 }
-function previewFade(audio){return 1}
+function previewFade(audio){const d=audio?.duration||35,t=introPosition();return t<=d?1:Math.max(0,1-(t-d)/Math.max(1,35-d))}
 function introPosition(){return Math.max(0,(Date.now()+liveClockOffset-(state?.sceneStartedAt??Date.now()))/1000)}
 // Play each announcement once. Polling, volume updates and metadata events must not
 // restart the clip or repeatedly seek while the audio is buffering.
@@ -797,16 +797,16 @@ function syncPreviewBuffer(){
  if(clip.failed)return false
  if(!clip.buffer||context.state!=='running'){stopPreviewVoice();return true}
  const offset=introPosition(),now=context.currentTime,end=clip.buffer.duration
- if(offset>=end){stopPreviewVoice();return true}
+ if(!end){stopPreviewVoice();return true}
  const output=programAudio?programMix:context.destination
  const voice=clip.voice
  if(voice&&(voice.output!==output||voice.scene!==state.sceneStartedAt||Math.abs(now-voice.origin-offset)>.12))stopPreviewVoice()
  if(!clip.voice){
   const source=context.createBufferSource(),gain=context.createGain()
-  source.buffer=clip.buffer
+  source.buffer=clip.buffer;source.loop=true
   source.connect(gain);gain.connect(output)
   clip.voice={source,gain,output,origin:now-offset,scene:state.sceneStartedAt}
-  source.start(now,offset,end-offset)
+  source.start(now,offset%end)
  }
  clip.voice.gain.gain.value=(programAudio||soundEnabled?s.musicVolume:0)*previewFade(clip.buffer)
  return true
