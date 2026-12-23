@@ -70,11 +70,11 @@ function startLocalPresence(){
  const endpoint=new URL('/api/live/state',location.href);endpoint.protocol=location.protocol==='https:'?'wss:':'ws:'
  let guest=crypto.randomUUID();try{guest=localStorage.xxLiveGuest||guest;localStorage.xxLiveGuest=guest}catch{}
  endpoint.search=new URLSearchParams({id:id.value,signal:studio?'studio':'viewer',guest})
- let socket,timer,retry,stopped=false,token=''
+ let socket,timer,retry,stopped=false,token='',backoff=1000
  const send=data=>{if(socket?.readyState===1)socket.send(JSON.stringify(data))}
  const ping=()=>send({ping:true,playing:!studio&&viewerStarted&&!!state})
- function connect(){if(stopped)return;if(token)endpoint.searchParams.set('resume',token);socket=new WebSocket(endpoint.href);socket.onopen=ping;socket.onmessage=e=>{const m=JSON.parse(e.data);stateSocketMessage(m);if(m.token)token=m.token;if(m.count!==undefined&&audience)audience.textContent=String(m.count);if(m.replaced)stopTransport?.()};socket.onclose=()=>{stateSocketSeen=0;if(!stopped)retry=setTimeout(connect,1000)}}
- timer=setInterval(ping,3000);connect()
+ function connect(){if(stopped)return;if(token)endpoint.searchParams.set('resume',token);socket=new WebSocket(endpoint.href);socket.onopen=()=>{backoff=1000;ping()};socket.onmessage=e=>{const m=JSON.parse(e.data);stateSocketMessage(m);if(m.token)token=m.token;if(m.count!==undefined&&audience)audience.textContent=String(m.count);if(m.replaced)stopTransport?.()};socket.onclose=()=>{stateSocketSeen=0;if(!stopped){retry=setTimeout(connect,backoff);backoff=Math.min(15000,backoff*2)}}}
+ timer=setInterval(ping,30000);connect()
  stopTransport=()=>{stopped=true;stateSocketSeen=0;send({bye:true});clearInterval(timer);clearTimeout(retry);socket?.close();stopTransport=null;if(audience)audience.textContent='0'}
 }
 function startTransport(){
