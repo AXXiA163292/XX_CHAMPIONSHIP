@@ -766,6 +766,7 @@ return h;
 var publicCatalogCache=new Map(),publicCatalogPending=new Map();
 function api(path,options){
  var url=new URL(path,location.origin),method=String(options?.method||'GET').toUpperCase();
+ if(url.origin===location.origin&&url.pathname==='/api/user/scores'&&method!=='GET'){scoreCheckedAt=0;scoreMutationEpoch++;}
  var catalog=url.origin===location.origin&&url.pathname==='/api/songs'&&['official','custom'].includes(url.searchParams.get('kind'))&&Array.from(url.searchParams.keys()).every(k=>['kind','v'].includes(k));
  if(method!=='GET'||!catalog||options?.signal||options?.headers)return apiUncached(path,options);
  var key='xx.catalog.cache.v2.'+url.searchParams.get('kind')+'.'+(url.searchParams.get('v')||'default'),cached=publicCatalogCache.get(key);
@@ -1625,8 +1626,15 @@ async function scorePageRequest(path,active=()=>true){
   }
  }
 }
-async function loadPersonalScores(){
- var handle=state.handle,records=[],cursor=null,version=++personalScoresRequest,active=()=>handle===state.handle&&version===personalScoresRequest;
+var scoreLoadPending=null,scoreLoadHandle=null,scoreCheckedAt=0,scoreCheckedHandle=null,scoreMutationEpoch=0;
+function loadPersonalScores(force){
+ var handle=state.handle;if(!handle)return Promise.resolve();
+ if(force!==true&&scoreLoadPending&&scoreLoadHandle===handle)return scoreLoadPending;
+ if(force!==true&&personalScoresReady&&personalScoresHandle===String(handle)&&scoreCheckedHandle===handle&&Date.now()-scoreCheckedAt<60000)return Promise.resolve();
+ var pending=loadPersonalScoresNow();scoreLoadPending=pending;scoreLoadHandle=handle;return pending.finally(()=>{if(scoreLoadPending===pending)scoreLoadPending=null;});
+}
+async function loadPersonalScoresNow(){
+ var epoch=scoreMutationEpoch,handle=state.handle,records=[],cursor=null,version=++personalScoresRequest,active=()=>handle===state.handle&&version===personalScoresRequest;
  if(!handle)return;
  var status=$('personalScoreStatus'),list=$('personalScoreList');status.textContent='';
  if(!personalScoresReady||personalScoresHandle!==String(handle)){$('profileProgress').replaceChildren();$('personalScoresPanel').classList.remove('hidden');$('personalB39').textContent='…';list.style.minHeight='420px';list.replaceChildren(make('p','','Loading scores…'));}
@@ -1638,12 +1646,12 @@ async function loadPersonalScores(){
  }
  try{revision=(await scorePageRequest('/api/user/scores?version=1',active)).version}catch{}
  if(!active())return;
- if(revision&&cachedFull?.version===revision&&Array.isArray(cachedFull.records)){personalScoreRecords=cachedFull.records;personalScoresHandle=String(handle);personalScoresReady=true;list.style.minHeight='';renderPersonalScores();status.textContent='';return}
+ if(revision&&cachedFull?.version===revision&&Array.isArray(cachedFull.records)){if(epoch===scoreMutationEpoch){scoreCheckedAt=Date.now();scoreCheckedHandle=handle;}personalScoreRecords=cachedFull.records;personalScoresHandle=String(handle);personalScoresReady=true;list.style.minHeight='';renderPersonalScores();status.textContent='';return}
  do{var data=await scorePageRequest('/api/user/scores'+(cursor?'?cursor='+encodeURIComponent(cursor):''),active);if(!active())return;records.push(...(data.scores||[]));cursor=data.cursor;if(cursor)status.textContent=personalScoresReady&&personalScoresHandle===String(handle)?'Refreshing remaining scores…':'Finding best 39 scores…';}while(cursor);
  if(!active())return;personalScoreRecords=records;personalScoresHandle=String(handle);personalScoresReady=true;list.style.minHeight='';$('personalScoresPanel').classList.remove('hidden');renderPersonalScores();status.textContent='';
  try{var best=personalScoreOrder(records,personalScoreCatalogIndex(sorterCatalog.values())).best.slice(0,39);localStorage.setItem(cacheKey,JSON.stringify(best));}catch{}
- try{if(revision&&active()){var finalRevision=(await scorePageRequest('/api/user/scores?version=1',active)).version;if(active()&&finalRevision===revision)localStorage.setItem(fullKey,JSON.stringify({version:revision,records}));}}catch{}
- }catch(e){if(active()){list.style.minHeight='';status.textContent='';status.append(make('span','',e.message||'Scores temporarily unavailable.'),make('span','',' '));var retry=make('button','button small','Retry');retry.type='button';retry.onclick=loadPersonalScores;status.append(retry);}}
+ try{if(revision&&active()){var finalRevision=(await scorePageRequest('/api/user/scores?version=1',active)).version;if(active()&&finalRevision===revision&&epoch===scoreMutationEpoch){scoreCheckedAt=Date.now();scoreCheckedHandle=handle;localStorage.setItem(fullKey,JSON.stringify({version:revision,records}));}}}catch{}
+ }catch(e){if(active()){list.style.minHeight='';status.textContent='';status.append(make('span','',e.message||'Scores temporarily unavailable.'),make('span','',' '));var retry=make('button','button small','Retry');retry.type='button';retry.onclick=()=>loadPersonalScores(true);status.append(retry);}}
 }
 function scoreLevel(song,d){var n=Number(song[d+'PlayLevel']);return n>0?n+(/^(true|1|yes)$/i.test(song[d+'IsPlus']||'')?0.5:0):0;}
 function scoreHighestDifficulty(song,selected){if(selected)return scoreLevel(song,selected)>0?selected:null;return ['ap','ms','ex','hr','nm','ez'].filter(d=>scoreLevel(song,d)>0).sort((a,b)=>scoreLevel(song,b)-scoreLevel(song,a))[0]||null;}
@@ -1697,7 +1705,7 @@ async function runScoreImport(source){
   }
  }catch(e){job.failed++;if(active())$('personalImportStatus').textContent=e.message||'Import unavailable.';}
  finally{
-  if(personalAccount?.handle===viewer){await loadPersonalScores();$('personalImportStatus').textContent=(job.cancelled?'Stopped':job.failed?'Import incomplete':'Import complete')+' · '+job.added+' added · '+job.updated+' updated'+(job.unchanged?' · '+job.unchanged+' unchanged':'')+(job.failed?' · '+job.failed+' unavailable':'')+(job.unsupported?' · '+job.unsupported+' unsupported':'');}
+  if(personalAccount?.handle===viewer){await loadPersonalScores(true);$('personalImportStatus').textContent=(job.cancelled?'Stopped':job.failed?'Import incomplete':'Import complete')+' · '+job.added+' added · '+job.updated+' updated'+(job.unchanged?' · '+job.unchanged+' unchanged':'')+(job.failed?' · '+job.failed+' unavailable':'')+(job.unsupported?' · '+job.unsupported+' unsupported':'');}
   if(personalImportJob===job)personalImportJob=null;renderScoreImportControls();
  }
 }
@@ -1799,7 +1807,7 @@ $('personalScpFile').onchange=async function(){
  if(personalAccount?.handle===viewer){status.textContent='Import complete · '+result.added+' added · '+result.updated+' updated · '+result.unchanged+' unchanged · '+result.rejected+' rejected'+(result.reasons?.length?' · '+result.reasons.join(' | '):'');refreshScores=true;}
  }catch(e){if(personalAccount?.handle===viewer)status.textContent=(doneCount?doneCount+' replays processed · ':'')+(e.message||'SCP import failed.')+(result.reasons.length?' · '+result.reasons.join(' | '):'');
  if(doneCount&&personalAccount?.handle===viewer)refreshScores=true;}
- finally{input.value='';if(personalImportJob===job){$('scpProgress').hidden=true;personalImportJob=null;}renderScoreImportControls();if(refreshScores&&personalAccount?.handle===viewer)void loadPersonalScores();}
+ finally{input.value='';if(personalImportJob===job){$('scpProgress').hidden=true;personalImportJob=null;}renderScoreImportControls();if(refreshScores&&personalAccount?.handle===viewer)void loadPersonalScores(true);}
 };
 $('personalScoreOpen').onclick=function(){$('personalScorePicker').classList.toggle('hidden');var open=!$('personalScorePicker').classList.contains('hidden');this.textContent=open?'−':'+';this.setAttribute('aria-expanded',String(open));this.setAttribute('aria-label',open?'Close score catalog':'Add scores');if(open){if(!personalScoreCatalog.length)loadPersonalScorePicker();if(!personalImportJob)refreshRankedImport();renderScoreImportControls();}};
 
