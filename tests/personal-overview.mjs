@@ -29,7 +29,7 @@ assert.ok(html.indexOf('id="personalFavoritesPanel"')>html.indexOf('id="personal
 assert.ok(html.includes('.favorite-song-card[data-tier="SSS"]'))
 assert.ok(script.includes('card.dataset.tier=tier'))
 assert.ok(!script.includes('favorite-rank-input'))
-assert.ok(script.includes('favoriteCard(entry,item,tier,favoriteEditing,ranked,assignments)'))
+assert.ok(script.includes('favoriteCard(entry,item,tier,favoriteEditing,ranked,assignments,quota)'))
 const edit=vm.createContext({localStorage:{getItem:()=> 'voice'},sorterPreferenceKey:k=>k,sorterTiers:['SSS','SS','S','A','B','C','D','E']})
 vm.runInContext(script.slice(script.indexOf('function sorterIdentity'),script.indexOf('var sorterTiers='))+script.slice(script.indexOf('function favoriteCanMove'),script.indexOf('function favoriteCard'))+script.slice(script.indexOf('function favoriteVersionLabel'),script.indexOf('function favoriteVersionText')),edit)
 assert.equal(edit.favoriteCanMove(['official:1','official:2'],{'official:1':'S','official:2':'S'},'official:2',-1),true)
