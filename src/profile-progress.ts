@@ -19,7 +19,7 @@ function chartProgress(records,index,kind){
   if(!chart||Number(score.speed??1)!==1)continue
   chart.played=true
   const grade=personalScoreGrade(score)[0]
-  const order=['AP','FC','CLEAR','PASS','FAIL'];if(!chart.grade||order.indexOf(grade)>=0&&order.indexOf(grade)<order.indexOf(chart.grade))chart.grade=grade
+  const order=['AP','FC','CLEAR','PASS','FAIL'];if(order.includes(grade)&&(!chart.grade||order.indexOf(grade)<order.indexOf(chart.grade)||grade===chart.grade&&Number(score.pp)>Number(chart.bestScore?.pp||0))){chart.grade=grade;chart.bestScore=score}
   if(grade==='AP'||grade==='FC'||grade==='CLEAR')chart.clear=true
   for(const type of ['fc','ap']){
    if(grade!=='AP'&&(type==='ap'||grade!=='FC'))continue
@@ -110,14 +110,17 @@ function showChartProgress(root,records,index,readOnly,initial='official'){
      if(!wrap.open||wrap.childElementCount>1)return
      const list=make('div','xx-goals'),order=['AP','FC','CLEAR','PASS','FAIL','UNPLAYED']
      const constant=c=>Number(c.item.song[c.d+'Ranked']||c.item.song[c.d+'PlayLevel']||0)
+     const detail=make('div','xx-record-detail')
      for(const chart of group.charts.slice().sort((a,b)=>order.indexOf(a.grade||'UNPLAYED')-order.indexOf(b.grade||'UNPLAYED')||constant(b)-constant(a))){
-       const s=chart.item.song,a=make('a',''),grade=chart.grade||'UNPLAYED'
-       a.append(make('span','',s.displayTitle||s.id));const status=make('strong','xx-chart-grade',grade==='UNPLAYED'?'Unplayed':grade);status.dataset.grade=grade.toLowerCase();a.append(status)
+       const s=chart.item.song,a=make('a','personal-result-jacket xx-completion-jacket'),grade=chart.grade||'UNPLAYED',img=make('img')
+       img.alt=s.displayTitle||String(s.id);img.loading='lazy';window.xxSongCover.set(img,s,source.value,UNKNOWN_JACKET);a.append(img)
+       a.title=img.alt+' · '+grade;a.setAttribute('aria-label',a.title)
+       if(chart.grade){const marker=make('span','personal-result-status');marker.dataset.grade=grade.toLowerCase();marker.dataset.diff=chart.d;marker.setAttribute('role','img');marker.setAttribute('aria-label',grade);a.append(marker)}
        a.href='#songs/'+source.value+'/'+encodeURIComponent(s.id)+'?difficulty='+chart.d
-       a.onclick=e=>{if(e.metaKey||e.ctrlKey)return;e.preventDefault();history.pushState({},'','/'+a.getAttribute('href'));window.dispatchEvent(new PopStateEvent('popstate'))}
+       a.onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();if(chart.bestScore){const selected=a.getAttribute('aria-expanded')==='true';for(const x of list.children)x.setAttribute('aria-expanded','false');detail.replaceChildren();if(!selected){a.setAttribute('aria-expanded','true');const row=personalScoreRow(chart.bestScore,null,index,readOnly);row.open=true;detail.append(row)}return}history.pushState({},'','/'+a.getAttribute('href'));window.dispatchEvent(new PopStateEvent('popstate'))}
        list.append(a)
      }
-     wrap.append(list)
+     wrap.append(list,detail)
     }
     if(group.label==='All'||root.id==='dataCompletion')levels.append(wrap);else more.append(wrap)
    }
@@ -149,6 +152,6 @@ export const progressStyle=`
 .xx-level progress{display:block;width:100%;height:7px;accent-color:var(--accent)}
 .xx-level [data-grade=fc] progress{accent-color:#e168a2}
 .xx-level [data-grade=ap] progress{accent-color:#9974dc}
-.xx-goals{display:grid}.xx-goals a{display:flex;justify-content:space-between;align-items:center;gap:8px}.xx-chart-grade{font-size:11px;color:var(--muted);white-space:nowrap}.xx-chart-grade[data-grade=ap]{color:#b79af8}.xx-chart-grade[data-grade=fc]{color:#e168a2}.xx-chart-grade[data-grade=clear]{color:#69bd88}.xx-completion-count{display:block;font-size:12px;margin-top:5px}.xx-progress-difficulties button{min-width:0;font-size:clamp(8px,2.1vw,11px)}.xx-progress-difficulties [data-diff=EASY]{background:#b9f4d0;--diff-ink:#087c43}.xx-progress-difficulties [data-diff=NORMAL]{background:#b6edff;--diff-ink:#087ca5}.xx-progress-difficulties [data-diff=HARD]{background:#ffe5a0;--diff-ink:#986400}
+.xx-goals{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px;padding:8px 0}.xx-goals a.xx-completion-jacket{display:block;position:relative;width:100%;height:auto;aspect-ratio:1;padding:0;min-width:0;border-radius:4px;overflow:hidden}.xx-completion-jacket img{display:block;width:100%;height:100%;object-fit:cover}.xx-completion-jacket .personal-result-status{position:absolute;bottom:0;right:0;top:auto;left:auto;width:45%;height:45%}.xx-completion-jacket[aria-expanded=true]{outline:2px solid var(--accent)}.xx-goals a{display:flex;justify-content:space-between;align-items:center;gap:8px}.xx-chart-grade{font-size:11px;color:var(--muted);white-space:nowrap}.xx-chart-grade[data-grade=ap]{color:#b79af8}.xx-chart-grade[data-grade=fc]{color:#e168a2}.xx-chart-grade[data-grade=clear]{color:#69bd88}.xx-completion-count{display:block;font-size:12px;margin-top:5px}.xx-progress-difficulties button{min-width:0;font-size:clamp(8px,2.1vw,11px)}.xx-progress-difficulties [data-diff=EASY]{background:#b9f4d0;--diff-ink:#087c43}.xx-progress-difficulties [data-diff=NORMAL]{background:#b6edff;--diff-ink:#087ca5}.xx-progress-difficulties [data-diff=HARD]{background:#ffe5a0;--diff-ink:#986400}
 .xx-goals a{padding:9px 0;color:inherit;font-weight:700;font-size:13px}
 `
