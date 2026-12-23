@@ -777,11 +777,22 @@ function cachedRatingRead(path,options){
  }
  return ratingReadPending.get(key).then(data=>JSON.parse(JSON.stringify(data)));
 }
+var siteReadCache=null,siteReadPending=null,siteReadEpoch=0;
+function invalidateSiteRead(){siteReadEpoch++;siteReadCache=null;siteReadPending=null;}
+function cachedSiteRead(path,options){
+ var key=JSON.stringify([state.handle||'',state.adminToken||'',!!state.admin]),epoch=siteReadEpoch;
+ if(siteReadCache?.key===key&&Date.now()-siteReadCache.time<30000)return Promise.resolve(JSON.parse(JSON.stringify(siteReadCache.data)));
+ if(siteReadPending?.key===key)return siteReadPending.promise.then(data=>JSON.parse(JSON.stringify(data)));
+ var pending=apiUncached(path,options).then(data=>{if(epoch===siteReadEpoch)siteReadCache={key,time:Date.now(),data};return data;}).finally(()=>{if(siteReadPending?.promise===pending)siteReadPending=null;});
+ siteReadPending={key,promise:pending};return pending.then(data=>JSON.parse(JSON.stringify(data)));
+}
 function api(path,options){
  var url=new URL(path,location.origin),method=String(options?.method||'GET').toUpperCase();
  if(url.origin===location.origin&&url.pathname==='/api/user/scores'&&method!=='GET'){scoreCheckedAt=0;scoreMutationEpoch++;}
  if(url.origin===location.origin&&method!=='GET'&&(/^\/api\/(user\/(sorter|account)|auth\/|admin\/users)/.test(url.pathname)))invalidateRatingReads();
  if(url.origin===location.origin&&url.pathname==='/api/user/rating-comparison'&&method==='GET'&&!options?.signal&&!options?.headers)return cachedRatingRead(path,options);
+ if(url.origin===location.origin&&method!=='GET')invalidateSiteRead();
+ if(url.origin===location.origin&&url.pathname==='/api/site'&&!url.search&&method==='GET'&&!options?.signal&&!options?.headers&&!options?.cache)return cachedSiteRead(path,options);
  var catalog=url.origin===location.origin&&url.pathname==='/api/songs'&&['official','custom'].includes(url.searchParams.get('kind'))&&Array.from(url.searchParams.keys()).every(k=>['kind','v'].includes(k));
  if(method!=='GET'||!catalog||options?.signal||options?.headers)return apiUncached(path,options);
  var key='xx.catalog.cache.v2.'+url.searchParams.get('kind')+'.'+(url.searchParams.get('v')||'default'),cached=publicCatalogCache.get(key);
