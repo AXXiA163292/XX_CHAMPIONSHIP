@@ -788,10 +788,10 @@ function cachedSiteRead(path,options){
 }
 function api(path,options){
  var url=new URL(path,location.origin),method=String(options?.method||'GET').toUpperCase();
- if(url.origin===location.origin&&url.pathname==='/api/user/scores'&&method!=='GET'){scoreCheckedAt=0;scoreMutationEpoch++;}
+ if(url.origin===location.origin&&url.pathname==='/api/user/scores'&&method!=='GET'){scoreCheckedAt=0;scoreMutationEpoch++;invalidatePublicScores();}
  if(url.origin===location.origin&&method!=='GET'&&(/^\/api\/(user\/(sorter|account)|auth\/|admin\/users)/.test(url.pathname)))invalidateRatingReads();
  if(url.origin===location.origin&&url.pathname==='/api/user/rating-comparison'&&method==='GET'&&!options?.signal&&!options?.headers)return cachedRatingRead(path,options);
- if(url.origin===location.origin&&method!=='GET')invalidateSiteRead();
+ if(url.origin===location.origin&&method!=='GET'){invalidateSiteRead();if(url.pathname.startsWith('/api/auth/')||url.pathname==='/api/user/account')invalidatePublicScores();}
  if(url.origin===location.origin&&url.pathname==='/api/site'&&!url.search&&method==='GET'&&!options?.signal&&!options?.headers&&!options?.cache)return cachedSiteRead(path,options);
  var catalog=url.origin===location.origin&&url.pathname==='/api/songs'&&['official','custom'].includes(url.searchParams.get('kind'))&&Array.from(url.searchParams.keys()).every(k=>['kind','v'].includes(k));
  if(method!=='GET'||!catalog||options?.signal||options?.headers)return apiUncached(path,options);
@@ -3178,6 +3178,17 @@ $('publicPlayer').addEventListener('close',()=>{
  if(!profilePath()||$('publicPlayer').open)return;
  if(history.state?.xxProfile)history.back();else history.replaceState({},'','/#home');
 });
+var publicScoreCache=new Map(),publicScorePending=new Map(),publicScoreEpoch=0;
+function invalidatePublicScores(){publicScoreEpoch++;publicScoreCache.clear();publicScorePending.clear();}
+function loadPublicScoreRecords(url){
+ const key=JSON.stringify([state.handle||'',state.adminToken||'',!!state.admin,url]),epoch=publicScoreEpoch,entry=publicScoreCache.get(key);
+ if(entry&&Date.now()-entry.time<300000)return Promise.resolve(JSON.parse(JSON.stringify(entry.records)));
+ if(!publicScorePending.has(key)){
+ const pending=(async()=>{let cursor=null;const records=[];do{if(epoch!==publicScoreEpoch)throw Error('Score loading cancelled.');const page=await scorePageRequest(url+'/scores'+(cursor?'?cursor='+encodeURIComponent(cursor):''),()=>epoch===publicScoreEpoch);records.push(...page.scores);cursor=page.cursor;}while(cursor);if(epoch===publicScoreEpoch){if(publicScoreCache.size>=12)publicScoreCache.delete(publicScoreCache.keys().next().value);publicScoreCache.set(key,{time:Date.now(),records});}return records;})().finally(()=>{if(publicScorePending.get(key)===pending)publicScorePending.delete(key);});
+ publicScorePending.set(key,pending);
+ }
+ return publicScorePending.get(key).then(records=>JSON.parse(JSON.stringify(records)));
+}
 async function showPublicPlayer(handle){
  const dialog=$('publicPlayer'),root=$('playerView'),view=make('div','','Loading profile…'),url='/api/profile/'+handle;
  root.replaceChildren(view);if(!dialog.open)dialog.showModal();
@@ -3190,7 +3201,7 @@ async function showPublicPlayer(handle){
   name.append(make('h2','',data.displayName),make('p','','#'+handle));main.append(name);profile.append(main);view.replaceChildren(profile);
   if(data.ranked){const rank=make('section','panel');rank.append(make('h3','','Ranked Match'),make('p','','#'+data.ranked.rank+' · '+intText(data.ranked.index)+' !NDEX'));view.append(rank);}
   const best=make('section','panel');view.append(best);best.textContent='Loading B39…';
-  const scoreRequest=(async()=>{let cursor=null;const records=[];do{if(!view.isConnected||!dialog.open)return records;const page=await scorePageRequest(url+'/scores'+(cursor?'?cursor='+encodeURIComponent(cursor):''),()=>view.isConnected&&dialog.open);records.push(...page.scores);cursor=page.cursor;}while(cursor);return records;})();
+  const scoreRequest=loadPublicScoreRecords(url);
   scoreRequest.catch(()=>{});
   await sorterLoad('all');
   if(!view.isConnected||!dialog.open)return;
