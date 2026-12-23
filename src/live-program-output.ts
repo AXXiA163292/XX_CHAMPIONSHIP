@@ -156,7 +156,7 @@ function musicImageButton(readSong){
 export const liveProgramOutputScript=String.raw`
 const programCanvas=document.createElement('canvas');const defaultHeight=1080;programCanvas.width=defaultHeight*16/9;programCanvas.height=defaultHeight;programCanvas.style.cssText='width:100%;aspect-ratio:16/9;object-fit:contain;display:block;background:#111827;border-radius:8px';
 const programCtx=programCanvas.getContext('2d',{alpha:false});
-let programStream=null,programAudio=null,programMix=null,programMonitor=null,programRecorder=null,programRecordStarted=0,programQuality=defaultHeight,programFps=30,programRecording=false,programFailure='',programJacketKey='',programJacket=null,programSong=null,programSongKey='';
+let programStream=null,programAudio=null,programMix=null,programMonitor=null,programRecorder=null,programRecordStarted=0,programQuality=defaultHeight,programFps=60,programRecording=false,programFailure='',programJacketKey='',programJacket=null,programSong=null,programSongKey='';
 const programReplayInputs=new Map();
 ${musicImageScript}
 function programAsset(field){return '/api/live/state?id='+encodeURIComponent(id.value)+'&round='+encodeURIComponent(state.session.stage+':'+state.session.round)+'&music='+field}
