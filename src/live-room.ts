@@ -1,6 +1,6 @@
 // The control socket can briefly disappear while WebRTC is still carrying media.
 // Keep each peer's routing ID through the same grace period as its viewer count.
-const leaseMs = 15000
+const leaseMs = 90000
 type Member = {
     socket:WebSocket|null
     identity:string
@@ -15,7 +15,7 @@ export class LiveRoom {
     timer?:ReturnType<typeof setInterval>
     count(now=Date.now()){
         const viewers=new Set<string>()
-        for(const m of this.members.values())if(m.playing && now-m.seen<leaseMs)viewers.add(m.identity)
+        for(const m of this.members.values())if(m.socket && m.playing && now-m.seen<leaseMs)viewers.add(m.identity)
         return viewers.size
     }
     send(id:string, message:unknown){
@@ -68,7 +68,7 @@ export class LiveRoom {
         member.socket=socket
         member.seen=now
         this.members.set(id,member)
-        const detach=()=>{if(member.socket===socket)this.detach(member)}
+        const detach=()=>{if(member.socket===socket){this.detach(member);this.report()}}
         socket.addEventListener('close',detach)
         socket.addEventListener('error',detach)
         socket.addEventListener('message',e=>{
