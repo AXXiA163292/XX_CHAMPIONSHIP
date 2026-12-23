@@ -1961,6 +1961,19 @@ if(!root.children.length)root.textContent='Cloudflare returned an unsupported br
 }
 $('cfUsageMode').addEventListener('click',function(e){var button=e.target.closest('button[data-mode]');if(!button)return;this.querySelectorAll('button').forEach(function(b){b.setAttribute('aria-pressed',String(b===button));});renderCfUsageBreakdown();});
 var cfStorage=false,cfService='workers',cfServiceCache=new Map(),cfServicePending=new Map();
+function cfBytes(bytes){var n=Number(bytes),units=['B','KB','MB','GB','TB'],i=0;while(n>=1000&&i<units.length-1){n/=1000;i++;}return n.toLocaleString('en-US',{maximumFractionDigits:2})+' '+units[i];}
+function cfR2Tree(bucket,prefix,label,size){
+ var node=make('details'),head=make('summary'),body=make('div');node.style.cssText='padding:8px 0;border-bottom:1px solid var(--line)';head.style.cssText='cursor:pointer;overflow-wrap:anywhere';head.append(make('span','',label),make('strong','',size==null?'':' · '+cfBytes(size)));body.style.cssText='padding-left:12px';node.append(head,body);
+ var loaded=false,busy=false,cursor=null;
+ async function page(){if(busy)return;busy=true;var status=make('p','muted','Loading…');body.append(status);try{
+ var data=await api('/api/admin/r2-tree?bucket='+encodeURIComponent(bucket)+'&prefix='+encodeURIComponent(prefix)+(cursor?'&cursor='+encodeURIComponent(cursor):''),{timeout:20000});
+ if(data.error)throw Error(data.error);
+ for(var folder of data.folders||[])body.append(cfR2Tree(bucket,folder,folder.slice(prefix.length),null));
+ for(var file of data.files||[]){var line=make('div');line.style.cssText='display:flex;justify-content:space-between;gap:8px;padding:5px 0;font-size:12px;overflow-wrap:anywhere';line.append(make('span','',file.key.slice(prefix.length)),make('strong','',cfBytes(file.size)));body.append(line);}
+ cursor=data.cursor;loaded=true;if(cursor){var more=make('button','button small','Load more');more.onclick=()=>{more.remove();page();};body.append(more);}else if(!body.children.length)body.append(make('p','muted','Empty folder'));
+ }catch(e){var retry=make('button','button small','Retry');retry.onclick=()=>{retry.remove();page();};body.append(make('p','muted',e.message||'Unable to list files'),retry);}finally{status.remove();busy=false;}}
+ node.addEventListener('toggle',()=>{if(node.open&&!loaded&&!busy)page();});return node;
+}
 async function loadCfService(force){
  var service=cfService+(cfStorage?'-storage':''),root=$('cfServiceData'),entry=cfServiceCache.get(service);
  if(service==='workers')return;
@@ -1985,7 +1998,7 @@ async function loadCfService(force){
  var r2=service==='r2-storage',rows=data.rows.map(row=>({label:row.dimensions?.bucketName||row.dimensions?.namespaceId||'Account',value:r2?Number(row.max?.payloadSize||0)+Number(row.max?.metadataSize||0):Number(row.max?.storedBytes||0),objects:row.max?.objectCount}));
  var total=rows.reduce((sum,row)=>sum+row.value,0),gb=total/1000000000;
  metric('Peak storage · GB',Number(gb.toFixed(3)),r2?10:5);
- for(var item of rows.sort((a,b)=>b.value-a.value)){var line=make('div');line.style.cssText='display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px';line.append(make('span','',item.label+(item.objects!=null?' · '+Number(item.objects).toLocaleString('en-US')+' objects':'')),make('strong','',(item.value/1000000000).toFixed(3)+' GB'));root.append(line);}
+ for(var item of rows.sort((a,b)=>b.value-a.value)){if(r2&&['community','sonolus-assets'].includes(item.label)){root.append(cfR2Tree(item.label,'',item.label+(item.objects!=null?' · '+Number(item.objects).toLocaleString('en-US')+' objects':''),item.value));continue;}var line=make('div');line.style.cssText='display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px';line.append(make('span','',item.label+(item.objects!=null?' · '+Number(item.objects).toLocaleString('en-US')+' objects':'')),make('strong','',(item.value/1000000000).toFixed(3)+' GB'));root.append(line);}
  }else if(service==='r2'&&Array.isArray(data.rows)){
  var classA=0,classB=0,other=0;var rows=data.rows.map(row=>{var action=row.dimensions?.actionType||'Unknown',value=Number(row.sum?.requests||0);if(['PutObject','CopyObject','ListObjects','ListObjectsV2','ListMultipartUploads','ListParts','CreateMultipartUpload','CompleteMultipartUpload','UploadPart','UploadPartCopy','PutBucket','ListBuckets'].includes(action))classA+=value;else if(['GetObject','HeadObject','HeadBucket','GetBucketLocation'].includes(action))classB+=value;else other+=value;return {label:action+' · '+(row.dimensions?.bucketName||'Account'),value};});
  metric('Class A operations · monthly',classA,1000000);metric('Class B operations · monthly',classB,10000000);if(other)metric('Other operations · monthly',other);breakdown(rows);
