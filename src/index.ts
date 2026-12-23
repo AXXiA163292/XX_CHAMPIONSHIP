@@ -116,7 +116,7 @@ async function releasedScoreCharts(env:Env,custom:boolean):Promise<Set<string>> 
 
 async function readRegisteredUsers(env: WorkerEnv) {
     const directory = await readUserDirectory(env)
-    return directory.users.filter(user => user.rankedMatch && user.discordId).map(user => ({ handle: user.handle, discordId: user.discordId }))
+    return directory.users.filter(user => user.rankedMatch && user.discordId && user.handle!==user.discordId).map(user => ({ handle: user.handle, discordId: user.discordId }))
 }
 
 function assetsBucket(env: WorkerEnv): R2Bucket | null {
@@ -1525,7 +1525,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
         const bucket=env.COMMUNITY_BUCKET,prefix='personal/'+user.handle+'/scores/'
         const importSource=url.searchParams.get('import')
         if(importSource){
-            const registered=user.rankedMatch&&Boolean(user.discordId)
+            const registered=user.rankedMatch&&Boolean(user.discordId)&&user.handle!==user.discordId
             if(importSource==='ranked'&&req.method==='GET'){
                 return json({available:registered&&await rankingStub(env).hasPersonalImportScores(user.handle)})
             }
@@ -1870,8 +1870,12 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
             const member=await fetch('https://discord.com/api/v10/users/@me/guilds/'+encodeURIComponent(env.DISCORD_GUILD_ID)+'/member',{headers:{Authorization:'Bearer '+tokens.access_token}})
             if(!member.ok)return fail(member.status===404?'unregistered':'failed')
         }
-        const user=await env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('user-directory')).directoryRegister('discord',profile.id,profile.username||'').catch(()=>null)
-        if(!user)return fail('failed')
+        const existing=(await readUserDirectory(env)).users.find(u=>u.discordId===profile.id)
+        if(!existing){
+            const pending=await signToken(env.SESSION_SECRET,{kind:'discord-registration',id:profile.id,name:profile.username||'',exp:Date.now()+600000})
+            return redirect('/auth/discord/register',[clear,discordSetCookie('xx_discord_registration',pending,600)])
+        }
+        const user=existing
         if(env.COMMUNITY_BUCKET&&profile.avatar&&/^[a-zA-Z0-9_]+$/.test(profile.avatar)){
             const account=await readPersonalAccount(env,user.handle)
             account.discordAvatar='https://cdn.discordapp.com/avatars/'+profile.id+'/'+profile.avatar+'.png?size=256'
@@ -1879,6 +1883,26 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
         }
         const token=await signToken(env.SESSION_SECRET,{kind:'discord-website',handle:user.handle,discordId:user.discordId,exp:Date.now()+DISCORD_SESSION_SECONDS*1000} satisfies DiscordWebsiteSession)
         return redirect('/?auth=success',[clear,discordSetCookie('xx_discord_session',token,DISCORD_SESSION_SECONDS)])
+    }
+    if(path==='/auth/discord/register'&&['GET','POST'].includes(req.method)){
+        const pending=await verifyToken<{kind:string;id:string;name:string;exp:number}>(env.SESSION_SECRET,discordCookie(req,'xx_discord_registration'))
+        if(!pending||pending.kind!=='discord-registration')return redirect('/?auth=failed',[])
+        if(req.method==='GET')return new Response('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>XX! Registration</title><style>body{font:16px system-ui;max-width:420px;margin:12vh auto;padding:24px}input,button{font:inherit;padding:12px;margin:8px 0;border-radius:8px}input{width:90%}</style><h1>Sonolus handle</h1><p>Enter your Sonolus handle to participate in Ranked Match and tournaments. You can skip if you do not have one.</p><form method="post"><input name="handle" inputmode="numeric" pattern="[0-9]{1,24}" placeholder="Sonolus handle"><button type="submit">Continue</button> <button type="submit" name="skip" value="1" formnovalidate>Skip</button></form>',{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}})
+        if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
+        const form=await req.formData()
+        const handle=form.get('skip')?'':String(form.get('handle')||'').trim()
+        if(handle&&(!/^[0-9]{1,24}$/.test(handle)||handle===pending.id))return message(400,'Invalid Sonolus handle.')
+        const user=await env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('user-directory')).directoryRegister('discord',pending.id,pending.name,handle).catch(()=>null)
+        if(!user)return message(409,'Handle unavailable. Go back and try again.')
+        if(env.COMMUNITY_BUCKET){
+            const account=await readPersonalAccount(env,user.handle)
+            if(account.settings?.shareSongRatings===undefined){
+                account.settings={...account.settings,shareSongRatings:true}
+                await env.COMMUNITY_BUCKET.put('personal/'+user.handle+'/profile.json',JSON.stringify(account))
+            }
+        }
+        const token=await signToken(env.SESSION_SECRET,{kind:'discord-website',handle:user.handle,discordId:user.discordId,exp:Date.now()+DISCORD_SESSION_SECONDS*1000} satisfies DiscordWebsiteSession)
+        return redirect('/?auth=success',[discordSetCookie('xx_discord_registration','',0),discordSetCookie('xx_discord_session',token,DISCORD_SESSION_SECONDS)])
     }
     if(path==='/api/auth/sub'&&req.method==='POST'){
         if(!await websiteAdminSession(req,env))return message(403,'Admin required.')
@@ -2555,7 +2579,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if (directory.users.length !== body.users.length) return message(400, 'Some users have invalid or duplicate handles or Discord IDs.')
             try {
                 const saved = await writeUserDirectory(env, directory)
-                const registered = saved.users.filter(user => user.rankedMatch && user.discordId).map(user => ({ handle: user.handle, discordId: user.discordId }))
+                const registered = saved.users.filter(user => user.rankedMatch && user.discordId && user.handle!==user.discordId).map(user => ({ handle: user.handle, discordId: user.discordId }))
                 return json({ ok: true, users: saved.users, registeredUsers: registered })
             } catch (error) { return message(503, error instanceof Error ? error.message : 'Could not save user directory.') }
         }
