@@ -763,7 +763,22 @@ function resolvePerfPlayerHandle(p,fallbackHandle){
 var h=String((p&&(p.handle||p.playerHandle||p.userHandle||(p.player&&p.player.handle)||(p.user&&p.user.handle)))||fallbackHandle||'').trim();
 return h;
 }
+var publicCatalogCache=new Map(),publicCatalogPending=new Map();
 function api(path,options){
+ var url=new URL(path,location.origin),method=String(options?.method||'GET').toUpperCase();
+ var catalog=url.origin===location.origin&&url.pathname==='/api/songs'&&['official','custom'].includes(url.searchParams.get('kind'))&&Array.from(url.searchParams.keys()).every(k=>['kind','v'].includes(k));
+ if(method!=='GET'||!catalog||options?.signal||options?.headers)return apiUncached(path,options);
+ var key='xx.catalog.cache.v2.'+url.searchParams.get('kind')+'.'+(url.searchParams.get('v')||'default'),cached=publicCatalogCache.get(key);
+ if(!cached)try{cached=JSON.parse(localStorage.getItem(key)||'null');}catch{}
+ function visible(rows){var copy=JSON.parse(JSON.stringify(rows));return url.searchParams.get('kind')==='official'?copy.filter(catalogVisible):copy;}
+ if(cached&&Array.isArray(cached.rows)&&Date.now()-cached.time<300000)return Promise.resolve(visible(cached.rows));
+ if(!publicCatalogPending.has(key)){
+ var pending=apiUncached(path,options,true).then(rows=>{if(Array.isArray(rows)){var entry={time:Date.now(),rows};publicCatalogCache.set(key,entry);try{localStorage.setItem(key,JSON.stringify(entry));}catch{}}return rows;}).finally(()=>publicCatalogPending.delete(key));
+ publicCatalogPending.set(key,pending);
+ }
+ return publicCatalogPending.get(key).then(rows=>Array.isArray(rows)?visible(rows):rows);
+}
+function apiUncached(path,options,rawCatalog){
 options=Object.assign({},options||{});
 var timeoutMs=Number(options.timeout)||0;
 delete options.timeout;
@@ -779,7 +794,7 @@ timer=setTimeout(function(){controller.abort();},timeoutMs);
 }
 return fetch(path,options).then(r=>r.json().catch(()=>({})).then(data=>{
 if(!r.ok)throw Object.assign(new Error(data.message||('Request failed ('+r.status+')')),{status:r.status});
-if(Array.isArray(data)&&String(path).startsWith('/api/songs?')&&String(path).includes('kind=official'))return data.filter(catalogVisible);
+if(!rawCatalog&&Array.isArray(data)&&String(path).startsWith('/api/songs?')&&String(path).includes('kind=official'))return data.filter(catalogVisible);
 return data;
 })).catch(err=>{
 if(err&&err.name==='AbortError')throw new Error('The request timed out. Please check your connection and retry.');
