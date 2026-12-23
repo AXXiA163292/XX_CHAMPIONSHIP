@@ -542,6 +542,7 @@ border-top:1px solid var(--accent);background:var(--accent);box-shadow:0 -5px 20
 @media(max-width:520px){.art-editor-grid{grid-template-columns:1fr}.art-editor-grid section:last-child canvas{max-width:180px;margin:auto}}
 ${progressStyle}
 select{color-scheme:light dark;background-color:var(--surface2);color:var(--ink);border:1px solid var(--line);border-radius:8px;font-family:var(--display);font-weight:700;accent-color:var(--accent)}select option,select optgroup{background:var(--surface2);color:var(--ink)}select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.topbar.has-admin-sub{height:auto;padding:0;overflow:hidden}.topbar.has-admin-sub .topbar-inner{height:68px;padding:0 24px;box-sizing:border-box}.topbar.has-admin-sub .xx-sub-banner{position:relative;z-index:2;margin:0;border-radius:0;color:var(--ink);padding:4px 12px;min-height:26px;font-size:12px}.topbar.has-admin-sub .xx-sub-banner span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.topbar.has-admin-sub .xx-sub-banner button{flex:none;min-height:24px;padding:3px 8px;font-size:10px}@media(max-width:600px){.topbar.has-admin-sub .topbar-inner{height:61px;padding:0 11px}}
 </style>
 </head>
 <body>
@@ -1800,7 +1801,7 @@ function checkAdminSession(){
 return api('/api/auth/session',{cache:'no-store'}).then(data=>{
 sessionChecking=false;if(!data.handle){clearPlayer();return false;}
 state.admin=!!data.admin;
-if(data.sub){var banner=make('div','xx-sub-banner'),exit=make('button','button small','Return to admin');exit.type='button';exit.onclick=()=>switchAdminPlayer('');banner.append(make('span','','Connected as '+data.name+' · '+data.handle),exit);$('homePage').prepend(banner);var globalExit=exit.cloneNode(true);globalExit.onclick=()=>switchAdminPlayer('');$('userDirectoryList').parentElement.prepend(globalExit);}
+if(data.sub){var banner=make('div','xx-sub-banner'),exit=make('button','button small','Return to admin');exit.type='button';exit.onclick=()=>switchAdminPlayer('');banner.append(make('span','','Connected as '+data.name+' · '+data.handle),exit);$('topbar').querySelector('.xx-sub-banner')?.remove();$('topbar').append(banner);$('topbar').classList.add('has-admin-sub');}
 state.adminToken=state.admin?'discord-session':'';
 setPlayer(data.handle,data.name,null);
 loadPersonalAccount();
