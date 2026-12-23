@@ -1,6 +1,6 @@
 import { patternData, keywordText, translateSongPatterns } from './song-patterns.ts'
 import { isSongTitleField } from './song-search.ts'
-import { CUSTOM_SHEET_ID, parseCSV, judgmentConstant, fillMissingJudgments, XX_JUDGMENT_TAB } from './sheets.ts'
+import { CUSTOM_SHEET_ID, parseCSV, judgmentConstant, fillMissingJudgments, fillCommunityJudgments, XX_JUDGMENT_TAB } from './sheets.ts'
 
 type Fields = Record<string, string>
 type CatalogEntry = {id:string,row:number,[key:string]:string|number}
@@ -70,7 +70,8 @@ async function headerFor(sheet:string) {
     return names
 }
 
-async function xxJudgments(){
+async function communityJudgments(){return csv('community',{range:'A1:J2521'}).catch(()=>[])}
+function xxJudgments(){
     return csv(XX_JUDGMENT_TAB,{range:'A1:F'}).catch(error=>{
         console.warn('XX! judgment fallback unavailable',error)
         return []
@@ -88,7 +89,7 @@ async function metadata(custom:boolean, row:number) {
         const columns = names.map((k,i)=>summaryField(k.trim()) ? '`'+column(i)+'`' : '').filter(Boolean)
         const [header,...rows] = await csv(sheet,{tq:'select '+columns.join(',')})
         if (!header.includes('displayTitle')) throw Error('Missing index: '+header[0]?.slice(0,100))
-        if(!custom)fillMissingJudgments(header,rows,await xxJudgments())
+        if(!custom){fillCommunityJudgments(header,rows,await communityJudgments());fillMissingJudgments(header,rows,await xxJudgments())}
         const list:CatalogEntry[] = rows.flatMap((r,i)=>{
             const item = record(header,r,custom,false)
             return item ? [{...item,id:item.id,row:i+2}] : []
@@ -371,7 +372,8 @@ export async function buildCatalog(){
         notes.set(id,current)
     }
     // Explicitly include the difficulty columns at the far right of METADATA_RAW.
-    const [[names,...rows],fallback]=await Promise.all([csv('METADATA_RAW',{range:'A1:RH1000'}),xxJudgments()])
+    const [[names,...rows],fallback,community]=await Promise.all([csv('METADATA_RAW',{range:'A1:RH1000'}),xxJudgments(),communityJudgments()])
+    fillCommunityJudgments(names,rows,community)
     fillMissingJudgments(names,rows,fallback)
     const index:CatalogEntry[]=[],chunks:Uint8Array[]=[]
     const encoder=new TextEncoder()
