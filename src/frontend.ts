@@ -1964,7 +1964,8 @@ $('cfUsageRefresh').addEventListener('click',async function(){
 var button=$('cfUsageRefresh'),generation=++cfUsageGeneration;button.disabled=true;$('cfUsageSummary').removeAttribute('data-count');$('cfUsageSummary').textContent='Loading...';
 try{
 var modes=['daily','endpoints','countries','methods','users'];
-var results=await Promise.all(modes.map(async function(mode){try{return await api('/api/admin/cloudflare-usage?mode='+mode,{timeout:20000});}catch(e){return {error:e.message||'Unavailable'};}}));
+var combined=await api('/api/admin/cloudflare-usage?mode=all',{timeout:20000});
+var results=modes.map(mode=>combined[mode]||{error:'Unavailable'});
 if(generation!==cfUsageGeneration)return;
 var d=results[0];if(d.error||d.message||!Number.isFinite(d.used))throw new Error(d.error||d.message||'Usage unavailable');
 cfUsageData=d;cfUsageGroups={};modes.slice(1).forEach(function(mode,i){cfUsageGroups[mode]=results[i+1];});
