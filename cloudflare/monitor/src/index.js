@@ -217,6 +217,39 @@ async function handleDailyUsage(env) {
   return json({used,limit,remaining,percentage:used/limit*100,rate,workers,lifespanSeconds,estimatedLimitReached:exhaustion!==null&&exhaustion<reset?new Date(exhaustion).toISOString():null,withinDailyLimit:exhaustion===null||exhaustion>=reset,updatedAt:now.toISOString(),source:"Cloudflare adaptive account analytics"});
 }
 
+
+const BREAKDOWN_FIELDS = {
+  endpoints: "$workers.event.path",
+  countries: "$workers.event.request.cf.country",
+  methods: "$workers.event.request.method",
+  users: "xxRequestHandle",
+};
+
+async function handleBreakdown(env, workerName, mode) {
+  const to = Date.now();
+  const start = new Date(to);
+  start.setUTCHours(0,0,0,0);
+  const from = start.getTime();
+  const field = BREAKDOWN_FIELDS[mode];
+  const filters = [serviceFilter(workerName)];
+  if (mode !== "users") filters.push(
+    {key:"$metadata.type",operation:"eq",type:"string",value:"cf-worker-event"},
+    {key:"$workers.eventType",operation:"eq",type:"string",value:"fetch"});
+  filters.push({key:field,operation:"exists",type:"string"});
+  const result = await cloudflareRequest(env,"query",{
+    queryId:"xx-monitor-breakdown-"+mode,timeframe:{from,to},view:"calculations",
+    limit:60,dry:true,ignoreSeries:true,
+    parameters:{datasets:[DATASET],filterCombination:"and",filters,
+      calculations:[{operator:"count",alias:"requests"}],
+      groupBys:[{value:field,type:"string"}],
+      orderBy:{value:"requests",order:"desc"},limit:60}
+  });
+  if (!result.ok) return json({error:result.error},result.status);
+  return json({worker:workerName,mode,timeframe:{from,to},limit:60,
+    source:"retained observability logs; sampling and missing fields may affect counts",
+    calculations:result.payload.result?.calculations || []});
+}
+
 export default {
   async fetch(request, env) {
     if (request.method !== "GET") {
@@ -234,6 +267,8 @@ export default {
     const workerName = String(env.CF_WORKER_NAME || DEFAULT_WORKER).trim();
     if (!workerName) return json({ error: "CF_WORKER_NAME is empty." }, 500);
 
+    const breakdown = /^\/api\/breakdown\/(endpoints|countries|methods|users)$/.exec(url.pathname);
+    if (breakdown) return handleBreakdown(env, workerName, breakdown[1]);
     if (url.pathname === "/api/daily-usage") return handleDailyUsage(env);
     if (Object.hasOwn(AGGREGATES, url.pathname)) return handleAggregate(url, env, workerName, AGGREGATES[url.pathname]);
     if (url.pathname === "/health") {
