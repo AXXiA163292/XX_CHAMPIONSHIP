@@ -8,7 +8,7 @@ import {livePage} from './live-page.ts'
 import {applyLiveTestPools,normalizeLiveTestPools,defaultLiveTestPools,type LiveTestPools,championshipLiveRound,championshipLiveEvents,editionLiveId,recordingLiveId,editionLivePlan,livePresentation,editionPhaseResults,officialRoundPlays,delayedReplayStart} from './live-championship.ts'
 import {broadcastStandings,broadcastMusic,broadcastResults,initialBroadcast,type BroadcastState,type BroadcastCommand} from './live-state.ts'
 import {chartRating,ratingIndex,catalogScore} from './chart-ratings.ts'
-import { readRatingComparison, listRatingComparisonUsers } from './rating-comparison.ts'
+import { readRatingComparison, listRatingComparisonUsers, communityRatingPage } from './rating-comparison.ts'
 import { recoverFavoriteRanks } from './favorite-ranking.ts'
 import { importScpScores } from './scp-run.ts'
 import { personalScoreJudgements } from './personal-score.ts'
@@ -1494,6 +1494,16 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
         if(req.method!=='GET')return message(405,'Method not allowed.')
         const handle=url.searchParams.get('handle')
         const users=(await readUserDirectory(env)).users
+        const sharing=(await readPersonalAccount(env,user.handle)).settings?.shareSongRatings===true
+        if(url.searchParams.get('community')==='1'){
+            const offset=Number(url.searchParams.get('offset')||0)
+            if(!Number.isSafeInteger(offset)||offset<0)return message(400,'Invalid page.')
+            return json(await communityRatingPage(env.COMMUNITY_BUCKET,users,offset))
+        }
+        if(!sharing){
+            if(handle===null)return json({users:[],nextOffset:null})
+            return message(403,'Share your song ratings to compare with other users.')
+        }
         if(handle===null){
             const offset=Number(url.searchParams.get('offset')||0)
             if(!Number.isSafeInteger(offset)||offset<0)return message(400,'Invalid page.')
