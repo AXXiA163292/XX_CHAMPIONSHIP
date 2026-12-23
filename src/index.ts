@@ -1474,12 +1474,15 @@ async function publicProfile(env:WorkerEnv,url:URL,handle:string,scores:boolean)
     const ranked=target?.rankedMatch===false?null:await rankingStub(env).bestPerformances(handle).catch(()=>null)
     if(!target&&!ranked&&!account.displayName)return message(404,'Profile unavailable.')
     let favorites:string[]|null=null
-    if(account.settings?.publicFavorites===true){
+    let songTiers:Record<string,string>|null=null
+    if(account.settings?.shareSongRatings===true||account.settings?.publicFavorites===true){
         const sorter=await bucket.get('personal/'+handle+'/sorter.json')
-        favorites=(sorter?recoverFavoriteRanks(await sorter.json()):account.favorites||[]).map(k=>k.split(':').slice(0,2).join(':')).filter(k=>/^(official|custom):[^:]+$/.test(k))
+        const stored=sorter?await sorter.json<{tierAssignments?:Record<string,string>}>():null
+        favorites=(stored?recoverFavoriteRanks(stored):account.favorites||[]).map(k=>k.split(':').slice(0,2).join(':')).filter(k=>/^(official|custom):[^:]+$/.test(k))
+        songTiers=Object.fromEntries(Object.entries(stored?.tierAssignments||account.songTiers||{}).filter(([key,tier])=>/^(official|custom):[^:]+$/.test(key)&&['SS','SSS'].includes(tier)))
     }
     return json({handle,displayName:account.displayName||target?.displayName||ranked?.name||handle,
-        ranked:ranked?{rank:ranked.rank,index:ranked.index}:null,shareScores:true,favorites,songTiers:account.settings?.shareSongRatings===true?account.songTiers||{}:null,avatar:account.customAvatar?'/api/profile/'+handle+'/avatar':account.discordAvatar||null})
+        ranked:ranked?{rank:ranked.rank,index:ranked.index}:null,shareScores:true,favorites,songTiers,avatar:account.customAvatar?'/api/profile/'+handle+'/avatar':account.discordAvatar||null})
 }
 
 async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:URL):Promise<Response|null>{
