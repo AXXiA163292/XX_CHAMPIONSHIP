@@ -26,6 +26,7 @@
       "persist": true
     }
   },
+  "services": [{"binding":"CLOUDFLARE_MONITOR","service":"xx-cloudflare"}],
   "durable_objects": {
     "bindings": [
       {
