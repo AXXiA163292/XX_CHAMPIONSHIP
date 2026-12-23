@@ -558,7 +558,7 @@ let advancing=false,nextAdvanceAt=0;if(studio)setInterval(async()=>{
  advancing=true;try{await command({type:'advance'});nextAdvanceAt=Date.now()+3000}finally{advancing=false}
 },150);
 function pollDelay(){
- if(state&&Date.now()-stateSocketSeen<10000)return studio?5000:30000
+ if(state&&Date.now()-stateSocketSeen<65000)return 3000
  const t=state?.timeline
  if(state?.session.scene==='gameplay'&&t?.playing&&state.outroStartedAt===undefined){
   const remaining=t.durationMs-t.positionMs-Math.max(0,Date.now()+liveClockOffset-t.anchorMs)
@@ -566,7 +566,7 @@ function pollDelay(){
  }
  return 1000
 }
-function startPoll(g){clearTimeout(timer);const poll=async()=>{if(g!==generation)return;await refresh(g);if(g===generation)timer=setTimeout(poll,pollDelay())};timer=setTimeout(poll,750)}
+function startPoll(g){clearTimeout(timer);const poll=async()=>{if(g!==generation)return;if(!state||!stateSocketSeen||Date.now()-stateSocketSeen>=65000)await refresh(g);if(g===generation)timer=setTimeout(poll,pollDelay())};timer=setTimeout(poll,750)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&id.value)refresh(generation)});function openBroadcast(){releaseLocalIntro();if(programRecording){status.textContent='Stop recording before switching shows.';return}resetPreviewBuffer();rotationKey='';stopTransport?.();for(const key of livePlayers.keys())disposeLivePlayer(key);clearInterval(timer);clearInterval(scanTimer);progress.clear();for(const host of sourceHosts.values())host.remove();sourceHosts.clear();collection.hidden=true;generation++;state=null;viewerStarted=false;branchMenu=false;choosingUser=false;branchChoice=null;displayedGrid=null;program.replaceChildren();if(!id.value)return;document.body.classList.add('broadcast-open');document.getElementById('backLive').hidden=false;history.replaceState(null,'','/live?'+(studio?'studio=1&':'watch=1&')+'id='+encodeURIComponent(id.value));status.textContent='Loading synchronized broadcast…';const g=generation;refresh(g);startPoll(g);if(studio)startScan(g)}document.getElementById('open').onclick=openBroadcast;
 if(studio){document.getElementById('create').hidden=!!id.value;const testMode=document.getElementById('testMode');document.getElementById('clearPools').onclick=()=>{
  for(const field of document.querySelectorAll('.test-pools input[type=url]'))field.value=''
