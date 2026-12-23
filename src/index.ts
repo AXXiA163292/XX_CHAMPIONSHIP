@@ -1947,6 +1947,13 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(!await websiteAdminSession(req,env))return message(403,'Administrator only.')
             if(!env.MONITOR_ACCESS_KEY)return message(503,'Monitor access key is not configured.')
             const mode=url.searchParams.get('mode')||'daily'
+            if(['r2','durable','logs'].includes(mode)){
+                if(!env.CLOUDFLARE_MONITOR)return message(503,'Monitor binding missing.')
+                try{
+                    const response=await env.CLOUDFLARE_MONITOR.fetch('https://monitor.internal/api/service/'+mode,{headers:{Authorization:'Bearer '+env.MONITOR_ACCESS_KEY}})
+                    return json(await response.json(),response.status)
+                }catch{return message(502,'Service analytics unavailable.')}
+            }
             if(mode==='all'){
                 if(!env.CLOUDFLARE_MONITOR)return message(503,'CLOUDFLARE_MONITOR service binding missing.')
                 const monitor=env.CLOUDFLARE_MONITOR
