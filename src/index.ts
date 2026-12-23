@@ -2145,6 +2145,10 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             await bucket.put(key,bytes,{httpMetadata:{contentType:'image/png'}})
             return json({ok:true})
         }
+        if(['/favicon.ico','/site/icon.png','/site/social-card.png'].includes(path)&&['GET','HEAD'].includes(req.method)){
+            const icon=await getBucketObject(assetsBucket(env),['server/XX!.png'])
+            if(icon)return new Response(req.method==='HEAD'?null:icon.body,{headers:{'Content-Type':'image/png','Cache-Control':'public, max-age=300','ETag':icon.httpEtag}})
+        }
         const tournamentCoverMatch = path.match(
             /^\/sonolus\/rooms\/cover\/([WPSFU]\d{2}|XX)$/i,
         )
