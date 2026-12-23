@@ -1500,7 +1500,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             if(!Number.isSafeInteger(offset)||offset<0)return message(400,'Invalid page.')
             return json(await communityRatingPage(env.COMMUNITY_BUCKET,users,offset))
         }
-        if(!sharing){
+        if(!sharing&&user.handle!==TOURNAMENT_HOST_HANDLE){
             if(handle===null)return json({users:[],nextOffset:null})
             return message(403,'Share your song ratings to compare with other users.')
         }
