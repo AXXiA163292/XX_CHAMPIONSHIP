@@ -1823,8 +1823,8 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
         if(!sig||!await verifySonolusSignature(raw,sig))return message(401,'Invalid signature.')
         let body:any;try{body=JSON.parse(new TextDecoder().decode(raw))}catch{return message(401,'Invalid request.')}
         if(body.type!=='authenticateExternal'||body.url!==url.href||typeof body.time!=='number'||!Number.isFinite(body.time)||Math.abs(Date.now()-body.time)>60000||typeof body.userProfile?.handle!=='string')return message(401,'Invalid authentication.')
-        const user=(await readUserDirectory(env)).users.find(u=>u.handle===body.userProfile.handle)
-        if(!user)return message(401,'Your Sonolus handle is not registered.')
+        const user=await env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('user-directory')).directoryRegister('sonolus',body.userProfile.handle,typeof body.userProfile.name==='string'?body.userProfile.name:'').catch(()=>null)
+        if(!user)return message(409,'Could not register this Sonolus identity.')
         await env.COMMUNITY_BUCKET.put('auth/sonolus/'+ticket.nonce,JSON.stringify({handle:user.handle,exp:ticket.exp}),{onlyIf:{etagDoesNotMatch:'*'}})
         return json({message:'Signed in. Return to XX! to continue.'})
     }
@@ -1863,16 +1863,15 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
         if(!tokens.access_token)return fail('failed')
         const identity=await fetch('https://discord.com/api/v10/users/@me',{headers:{Authorization:'Bearer '+tokens.access_token}})
         if(!identity.ok)return fail('failed')
-        const profile=await identity.json() as {id?:string;avatar?:string}
+        const profile=await identity.json() as {id?:string;avatar?:string;username?:string}
         if(!profile.id)return fail('failed')
-        const directory=await readUserDirectory(env)
-        const user=directory.users.find(u=>u.discordId===profile.id)
-        if(!user)return fail('unregistered')
         if(!env.DISCORD_GUILD_ID)return fail('configuration')
         {
             const member=await fetch('https://discord.com/api/v10/users/@me/guilds/'+encodeURIComponent(env.DISCORD_GUILD_ID)+'/member',{headers:{Authorization:'Bearer '+tokens.access_token}})
             if(!member.ok)return fail(member.status===404?'unregistered':'failed')
         }
+        const user=await env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('user-directory')).directoryRegister('discord',profile.id,profile.username||'').catch(()=>null)
+        if(!user)return fail('failed')
         if(env.COMMUNITY_BUCKET&&profile.avatar&&/^[a-zA-Z0-9_]+$/.test(profile.avatar)){
             const account=await readPersonalAccount(env,user.handle)
             account.discordAvatar='https://cdn.discordapp.com/avatars/'+profile.id+'/'+profile.avatar+'.png?size=256'
