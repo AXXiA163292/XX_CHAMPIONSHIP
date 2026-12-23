@@ -51,6 +51,7 @@ import { readUserDirectory, writeUserDirectory, normalizeUserDirectory } from '.
 import { CHAMPIONSHIP_SPREADSHEET_ID, googleSheetsRequest } from './google-sheets.ts'
 import { calculatePP } from './pp.ts'
 type WorkerEnv = Env & {
+    MONITOR_ACCESS_KEY?:string
     LIVE_ICE_SERVERS?:string
     DISCORD_CLIENT_ID?: string
     DISCORD_CLIENT_SECRET?: string
@@ -1941,6 +1942,17 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
 async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         const url = new URL(req.url)
         const path = url.pathname.replace(/\/+$/, '') || '/'
+        if(path==='/api/admin/cloudflare-usage'&&req.method==='GET'){
+            if(!await websiteAdminSession(req,env))return message(403,'Administrator only.')
+            if(!env.MONITOR_ACCESS_KEY)return message(503,'Monitor access key is not configured.')
+            const mode=url.searchParams.get('mode')||'daily'
+            if(!['daily','endpoints','countries','methods','users'].includes(mode))return message(400,'Invalid breakdown.')
+            const endpoint=mode==='daily'?'/api/daily-usage':'/api/breakdown/'+mode
+            try{
+                const response=await fetch('https://xx-cloudflare.axxia163292.workers.dev'+endpoint,{headers:{Authorization:'Bearer '+env.MONITOR_ACCESS_KEY}})
+                return json(await response.json(),response.status)
+            }catch{return message(502,'Cloudflare monitor unavailable.')}
+        }
         if(path==='/api/media/download'&&['GET','HEAD'].includes(req.method))return mediaDownload(url,req.method)
         if(path==='/admin/score-import'&&req.method==='GET'){
             if(!await websiteAdminSession(req,env))return message(403,'Administrator only.')
