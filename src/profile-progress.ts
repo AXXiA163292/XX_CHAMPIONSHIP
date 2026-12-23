@@ -83,9 +83,9 @@ function showChartProgress(root,records,index,readOnly,initial='official'){
    }
   }
   if(table.childElementCount)content.append(make('h4','','Best performances'),table,details)
-  const bar=make('div','xx-progress-line'),levels=make('div'),picker=make('div','xx-progress-difficulties'),statusPicker=make('div','xx-progress-switch');let completionField='ap'
+  const bar=make('div','xx-progress-line'),levels=make('div'),picker=make('div','xx-progress-difficulties'),statusPicker=make('div','xx-progress-switch xx-completion-switch');let completionField='ap'
   picker.setAttribute('role','group');picker.setAttribute('aria-label','Completion difficulty')
-  for(const mode of modes.slice().reverse()){const button=make('button','',mode);button.type='button';button.dataset.diff=mode;button.setAttribute('aria-pressed',String(difficulty.value===mode));button.onclick=()=>{difficulty.value=mode;for(const b of picker.children)b.setAttribute('aria-pressed',String(b===button));draw()};const count=make('span','xx-completion-count');button.append(count);picker.append(button)}
+  for(const mode of modes.slice().reverse()){const button=make('button','');button.append(make('span','xx-completion-label',mode));button.type='button';button.dataset.diff=mode;button.setAttribute('aria-pressed',String(difficulty.value===mode));button.onclick=()=>{difficulty.value=mode;for(const b of picker.children)b.setAttribute('aria-pressed',String(b===button));draw()};const count=make('span','xx-completion-count');button.append(count);picker.append(button)}
   function updateCounts(){for(const b of picker.children){const charts=groups.filter(g=>g.diff===b.dataset.diff).flatMap(g=>g.charts);b.querySelector('.xx-completion-count').textContent=charts.filter(c=>c[completionField]).length+'/'+charts.length;}}
   for(const [field,label] of [['played','Played'],['clear','Clear'],['fc','Full Combo'],['ap','AP']]){const b=make('button','',label);b.type='button';b.setAttribute('aria-pressed',String(field===completionField));b.onclick=()=>{completionField=field;for(const x of statusPicker.children)x.setAttribute('aria-pressed',String(x===b));updateCounts()};statusPicker.append(b)}
   updateCounts()
@@ -152,6 +152,20 @@ export const progressStyle=`
 .xx-level progress{display:block;width:100%;height:7px;accent-color:var(--accent)}
 .xx-level [data-grade=fc] progress{accent-color:#e168a2}
 .xx-level [data-grade=ap] progress{accent-color:#9974dc}
-.xx-goals{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px;padding:8px 0}.xx-goals a.xx-completion-jacket{display:block;position:relative;width:100%;height:auto;aspect-ratio:1;padding:0;min-width:0;border-radius:4px;overflow:hidden}.xx-completion-jacket img{display:block;width:100%;height:100%;object-fit:cover}.xx-completion-jacket .personal-result-status{position:absolute;bottom:0;right:0;top:auto;left:auto;width:45%;height:45%}.xx-completion-jacket[aria-expanded=true]{outline:2px solid var(--accent)}.xx-goals a{display:flex;justify-content:space-between;align-items:center;gap:8px}.xx-chart-grade{font-size:11px;color:var(--muted);white-space:nowrap}.xx-chart-grade[data-grade=ap]{color:#b79af8}.xx-chart-grade[data-grade=fc]{color:#e168a2}.xx-chart-grade[data-grade=clear]{color:#69bd88}.xx-completion-count{display:block;font-size:12px;margin-top:5px}.xx-progress-difficulties button{min-width:0;font-size:clamp(8px,2.1vw,11px)}.xx-progress-difficulties [data-diff=EASY]{background:#b9f4d0;--diff-ink:#087c43}.xx-progress-difficulties [data-diff=NORMAL]{background:#b6edff;--diff-ink:#087ca5}.xx-progress-difficulties [data-diff=HARD]{background:#ffe5a0;--diff-ink:#986400}
+.xx-goals{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;padding:8px 4px 12px}.xx-goals a.xx-completion-jacket{display:block;position:relative;width:100%;height:auto;aspect-ratio:1;padding:0;min-width:0;border-radius:4px;overflow:visible}.xx-completion-jacket img{display:block;width:100%;height:100%;object-fit:cover}.xx-completion-jacket .personal-result-status{position:absolute;bottom:-8%;right:-8%;top:auto;left:auto;width:48%;height:48%;z-index:2}.xx-completion-jacket[aria-expanded=true]{outline:2px solid var(--accent)}.xx-goals a{display:flex;justify-content:space-between;align-items:center;gap:8px}.xx-chart-grade{font-size:11px;color:var(--muted);white-space:nowrap}.xx-chart-grade[data-grade=ap]{color:#b79af8}.xx-chart-grade[data-grade=fc]{color:#e168a2}.xx-chart-grade[data-grade=clear]{color:#69bd88}.xx-completion-count{display:block;font-size:12px;margin-top:5px}.xx-progress-difficulties button{min-width:0;font-size:clamp(8px,2.1vw,11px)}.xx-progress-difficulties [data-diff=EASY]{background:#b9f4d0;--diff-ink:#087c43}.xx-progress-difficulties [data-diff=NORMAL]{background:#b6edff;--diff-ink:#087ca5}.xx-progress-difficulties [data-diff=HARD]{background:#ffe5a0;--diff-ink:#986400}
 .xx-goals a{padding:9px 0;color:inherit;font-weight:700;font-size:13px}
+
+.xx-completion-switch{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;box-sizing:border-box}
+.xx-completion-switch button{min-width:0;padding:8px 2px;font-size:clamp(10px,2.7vw,13px)}
+.xx-progress-difficulties{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.xx-progress-difficulties button{display:flex;flex-direction:column;align-items:center;background:transparent!important;border:0;padding:0;gap:4px;color:var(--ink);opacity:1}
+.xx-completion-label{display:block;width:100%;box-sizing:border-box;padding:6px 0;border-radius:5px;color:var(--diff-ink);background:var(--completion-bg)}
+.xx-progress-difficulties button[aria-pressed=true] .xx-completion-label{outline:2px solid var(--diff-ink);outline-offset:-2px}
+.xx-progress-difficulties [data-diff=EASY]{--completion-bg:#b9f4d0}.xx-progress-difficulties [data-diff=NORMAL]{--completion-bg:#b6edff}.xx-progress-difficulties [data-diff=HARD]{--completion-bg:#ffe5a0}.xx-progress-difficulties [data-diff=EXPERT]{--completion-bg:#fbdada}.xx-progress-difficulties [data-diff=MASTER]{--completion-bg:#e8ddfa}.xx-progress-difficulties [data-diff=APPEND]{--completion-bg:#f8dce9}
+.xx-completion-count{font-size:clamp(10px,2.7vw,14px);margin:0;color:var(--ink)}
+.xx-level progress{appearance:none;-webkit-appearance:none;border:0;border-radius:999px;height:10px;background:var(--line);overflow:hidden;--fill:var(--accent)}
+.xx-level [data-grade=clear] progress{--fill:#f4c84e}.xx-level [data-grade=fc] progress{--fill:#e168a2}.xx-level [data-grade=ap] progress{--fill:#9974dc}
+.xx-level progress::-webkit-progress-bar{background:var(--line);border-radius:999px}
+.xx-level progress::-webkit-progress-value{background:var(--fill);border-radius:999px}
+.xx-level progress::-moz-progress-bar{background:var(--fill);border-radius:999px}
 `
