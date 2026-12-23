@@ -51,6 +51,7 @@ import { readUserDirectory, writeUserDirectory, normalizeUserDirectory } from '.
 import { CHAMPIONSHIP_SPREADSHEET_ID, googleSheetsRequest } from './google-sheets.ts'
 import { calculatePP } from './pp.ts'
 type WorkerEnv = Env & {
+    CLOUDFLARE_MONITOR?:Fetcher
     MONITOR_ACCESS_KEY?:string
     LIVE_ICE_SERVERS?:string
     DISCORD_CLIENT_ID?: string
@@ -1949,9 +1950,12 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(!['daily','endpoints','countries','methods','users'].includes(mode))return message(400,'Invalid breakdown.')
             const endpoint=mode==='daily'?'/api/daily-usage':'/api/breakdown/'+mode
             try{
-                const response=await fetch('https://xx-cloudflare.axxia163292.workers.dev'+endpoint,{headers:{Authorization:'Bearer '+env.MONITOR_ACCESS_KEY}})
-                return json(await response.json(),response.status)
-            }catch{return message(502,'Cloudflare monitor unavailable.')}
+                if(!env.CLOUDFLARE_MONITOR)return message(503,'CLOUDFLARE_MONITOR service binding missing.')
+                const response=await env.CLOUDFLARE_MONITOR.fetch('https://monitor.internal'+endpoint,{headers:{Authorization:'Bearer '+env.MONITOR_ACCESS_KEY}})
+                const payload=await response.json().catch(()=>null)
+                if(!payload)return message(502,'Monitor returned invalid JSON (HTTP '+response.status+').')
+                return json(payload,response.status)
+            }catch(error){console.error('Cloudflare monitor binding failed',error);return message(502,'Cloudflare monitor service binding request failed.')}
         }
         if(path==='/api/media/download'&&['GET','HEAD'].includes(req.method))return mediaDownload(url,req.method)
         if(path==='/admin/score-import'&&req.method==='GET'){
