@@ -3,5 +3,15 @@
   "name": "xx-cloudflare",
   "main": "src/index.js",
   "compatibility_date": "2026-12-14",
-  "workers_dev": true
+  "workers_dev": true,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true,
+      "head_sampling_rate": 1,
+      "persist": true
+    }
+  }
 }
