@@ -69,7 +69,7 @@ function showChartProgress(root,records,index,readOnly,initial='official'){
    for(const type of ['fc','ap']){
     const entry=bests.get(scope+type)
     if(!entry){table.append(make('span','muted','–'));continue}
-    const button=make('button','',entry.constant.toFixed(entry.scores[0].difficulty==='APPEND'?2:1)+(entry.scores.length>1?' ×'+entry.scores.length:''))
+    const button=make('button','',entry.constant.toFixed(entry.scores[0].difficulty==='APPEND'?2:1))
     button.type='button';button.dataset.grade=type;button.dataset.diff=scope
     button.onclick=()=>{
      const open=button.getAttribute('aria-expanded')==='true'
