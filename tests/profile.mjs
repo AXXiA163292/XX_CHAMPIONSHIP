@@ -21,9 +21,12 @@ const env={SONOLUS_ASSETS_BUCKET:{head:async()=>null},COMMUNITY_BUCKET:{
  list:async({prefix})=>({objects:[{key:prefix+'test.json'}],truncated:false})
 }}
 const get=scores=>profile(env,new URL('https://test/api/profile/123'),'123',scores)
-assert.deepEqual(await get(false),{handle:'123',displayName:'Song fan',ranked:{rank:2,index:3900},shareScores:true,favorites:null,songTiers:{},avatar:null})
+assert.deepEqual(await get(false),{handle:'123',displayName:'Song fan',ranked:{rank:2,index:3900},shareScores:true,favorites:['official:2'],songTiers:{},avatar:null})
 assert.equal((await get(true)).scores.length,1)
 assert.ok(!(await (await handleSiteRoute('/profile/123','GET',deps)).text()).includes('publicBestScores'))
+settings.shareSongRatings=false
+assert.equal((await get(false)).favorites,null)
+settings.shareSongRatings=true
 settings.publicFavorites=true
 settings.publicBestScores=false
 assert.deepEqual((await get(false)).favorites,['official:2'])
