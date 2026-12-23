@@ -265,7 +265,7 @@ async function serviceUsage(env, service) {
   }
   if(service==="r2-storage"||service==="durable-storage"){
     const r2=service==="r2-storage";
-    const dataset=r2?"r2StorageAdaptiveGroups":"durableObjectsStorageGroups";
+    const dataset=r2?"r2StorageAdaptiveGroups":"durableObjectsSqlStorageGroups";
     const fields=r2?"max { payloadSize metadataSize objectCount } dimensions { bucketName }":"max { storedBytes } dimensions { namespaceId }";
     const from=new Date(now.getTime()-86400000);
     const query="query Storage($account: String!, $from: Time!, $to: Time!) { viewer { accounts(filter: {accountTag: $account}) { usage: "+dataset+"(limit: 1000, filter: {datetime_geq: $from, datetime_lt: $to}) { "+fields+" } } } }";
