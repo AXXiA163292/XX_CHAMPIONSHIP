@@ -12,8 +12,9 @@ function recordedLiveOptions(configuration){
 }
 async function prepareLiveReplaySettings(files,signal){
  // Pass the fetched bytes to the watch runtime, avoiding a second configuration request.
- const response=await fetch(files.replay.configuration,{signal});if(!response.ok)throw Error('Replay configuration HTTP '+response.status)
- const bytes=new Uint8Array(await response.arrayBuffer());files.replay.configuration=bytes
+ const blob=await liveDownload('replay-config|'+files.replay.configuration,files.replay.configuration)
+ if(signal.aborted)throw new DOMException('Aborted','AbortError')
+ const bytes=new Uint8Array(await blob.arrayBuffer());files.replay.configuration=bytes
  let recorded=null
  try{const json=bytes[0]===31&&bytes[1]===139?await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text():new TextDecoder().decode(bytes);recorded=recordedLiveOptions(JSON.parse(json))}catch{}
  files.runtime={...files.runtime,options:{...liveForcedOptions,...recorded}}
@@ -27,6 +28,37 @@ async function restoreLegacyLiveOptions(player){
  if(Object.keys(changes).length)await player.setOptions(changes)
 }
 // Keep one browser-local URL per shared file for the lifetime of its players.
+// Keep successful downloads across renderer rotations, without sharing mutable replay settings.
+const liveDownloads=new Map()
+const liveDownloadLimit=128*1024*1024
+let liveDownloadBytes=0
+function liveDownload(key,url,persistent=false){
+ let entry=liveDownloads.get(key)
+ if(entry){liveDownloads.delete(key);liveDownloads.set(key,entry);return entry.promise}
+ entry={size:0}
+ entry.promise=(async()=>{
+  let cache,cacheKey,response
+  if(persistent&&typeof caches!=='undefined'){
+   try{cache=await caches.open('xx-live-assets-v1');cacheKey=new Request(location.origin+'/.xx-live-cache/'+encodeURIComponent(key));response=await cache.match(cacheKey)}catch{}
+  }
+  if(!response){
+   response=await fetch(url)
+   if(!response.ok)throw Error('Live resource HTTP '+response.status)
+   if(cache&&cacheKey)try{await cache.put(cacheKey,response.clone())}catch{}
+  }
+  const blob=await response.blob()
+  entry.size=blob.size;liveDownloadBytes+=entry.size
+  for(const [old,item] of liveDownloads){
+   if(liveDownloadBytes<=liveDownloadLimit)break
+   if(!item.size||item===entry)continue
+   liveDownloads.delete(old);liveDownloadBytes-=item.size
+  }
+  if(entry.size>liveDownloadLimit){liveDownloads.delete(key);liveDownloadBytes-=entry.size}
+  return blob
+ })().catch(error=>{if(liveDownloads.get(key)===entry)liveDownloads.delete(key);throw error})
+ liveDownloads.set(key,entry)
+ return entry.promise
+}
 const liveAssets=new Map()
 async function shareLiveFiles(files,entry,scope){
  const identities=files.identities
@@ -39,15 +71,13 @@ async function shareLiveFiles(files,entry,scope){
    if(typeof value!=='string'||!value.startsWith('/api/live/'))return
    const field=new URL(value,location.origin).searchParams.get('replay'),hash=identities[field]
    if(!hash)return
-   const key=scope+'|'+field+'|'+hash
+   const key=field+'|'+hash
    let asset=liveAssets.get(key)
    if(!asset){
     const controller=new AbortController()
     asset={refs:0,controller}
     liveAssets.set(key,asset)
-    asset.ready=fetch(value,{signal:controller.signal}).then(async response=>{
-     if(!response.ok)throw Error('Asset HTTP '+response.status)
-     const blob=await response.blob()
+    asset.ready=liveDownload('asset|'+key,value,true).then(async blob=>{
      if(asset.refs)asset.url=URL.createObjectURL(blob)
      return asset.url
     })
@@ -114,9 +144,9 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false,round='',standb
  const [named]=await Promise.all([
   prepareLiveReplaySettings(files,entry.abort.signal),
   shareLiveFiles(files,entry,broadcastId+'|'+round),
-  fetch(files.replay.data,{signal:entry.abort.signal}).then(async response=>{
-   if(response.ok)files.replay.data=new Uint8Array(await response.arrayBuffer())
-  }).catch(()=>{})
+  liveDownload('replay-data|'+files.replay.data,files.replay.data).then(async blob=>{
+   files.replay.data=new Uint8Array(await blob.arrayBuffer())
+  })
  ])
  release();release=null
  entry.status='Buffered'
