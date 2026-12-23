@@ -237,7 +237,7 @@ async function handleBreakdown(env, workerName, mode) {
     {key:"$workers.eventType",operation:"eq",type:"string",value:"fetch"});
   filters.push({key:field,operation:"exists",type:"string"});
   const result = await cloudflareRequest(env,"query",{
-    queryId:"xx-monitor-breakdown-"+mode,timeframe:{from,to},view:"calculations",
+    queryId:"xx-monitor-breakdown-"+mode+"-"+workerName,timeframe:{from,to},view:"calculations",
     limit:60,dry:true,ignoreSeries:true,
     parameters:{datasets:[DATASET],filterCombination:"and",filters,
       calculations:[{operator:"count",alias:"requests"}],
@@ -274,7 +274,7 @@ export default {
         try {
           const response = await handleBreakdown(env,name,"endpoints");
           const payload = await response.json();
-          return {worker:name,...payload};
+          return {worker:name,...payload,...(!response.ok?{error:payload.error||"Endpoint analytics unavailable."}:{})};
         } catch { return {worker:name,error:"Endpoint analytics unavailable."}; }
       }));
       return json({mode:"endpoints",workers:results,source:"Retained observability logs"});
