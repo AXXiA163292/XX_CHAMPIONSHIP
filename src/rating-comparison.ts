@@ -1,3 +1,4 @@
+import { TOURNAMENT_HOST_HANDLE } from './config.ts'
 import type { DirectoryUser } from './users.ts'
 
 type RatingUser = Pick<DirectoryUser,'handle'|'displayName'>
@@ -12,7 +13,7 @@ export async function readRatingComparison(bucket:Pick<R2Bucket,'get'>,viewer:Ra
     const profileObject=await bucket.get('personal/'+target.handle+'/profile.json')
     const profile=profileObject?await profileObject.json<RatingProfile>():{}
     const shared=profile.settings?.shareSongRatings===true
-    if(!shared)return null
+    if(!shared&&viewer.handle!==TOURNAMENT_HOST_HANDLE)return null
     const stored=await bucket.get('personal/'+target.handle+'/sorter.json')
     const ratings=stored?await stored.json<{tierAssignments?:Record<string,string>}>():null
     const songTiers=Object.fromEntries(Object.entries(ratings?.tierAssignments||{}).filter(([key,tier])=>/^(official|custom):[^:]+$/.test(key)&&tiers.has(tier)))
@@ -28,10 +29,9 @@ export async function listRatingComparisonUsers(bucket:Pick<R2Bucket,'get'>,view
 }
 
 export async function communityRatingPage(bucket:Pick<R2Bucket,'get'>,users:RatingUser[],offset:number){
- const page=users.slice(offset,offset+ratingComparisonPageSize)
- const entries=await Promise.all(page.map(target=>readRatingComparison(bucket,{handle:'',displayName:''},target)))
+ const entries=await Promise.all(users.map(async target=>{const stored=await bucket.get('personal/'+target.handle+'/sorter.json');return stored?await stored.json<{tierAssignments?:Record<string,string>}>():null}))
  const points:Record<string,number>={SSS:39,SS:33,S:27,A:21,B:16,C:11,D:6,E:1}
  const totals:Record<string,{sum:number,count:number}>=Object.create(null)
- for(const entry of entries)if(entry)for(const [id,tier] of Object.entries(entry.songTiers)){const t=totals[id]||(totals[id]={sum:0,count:0});t.sum+=points[tier];t.count++}
- return {totals,nextOffset:offset+page.length<users.length?offset+page.length:null}
+ for(const entry of entries)if(entry)for(const [id,tier] of Object.entries(entry.tierAssignments||{})){if(!/^(official|custom):[^:]+$/.test(id)||!tiers.has(tier))continue;const t=totals[id]||(totals[id]={sum:0,count:0});t.sum+=points[tier];t.count++}
+ return {totals:Object.fromEntries(Object.entries(totals).filter(([,t])=>t.count>=3)),nextOffset:null}
 }
