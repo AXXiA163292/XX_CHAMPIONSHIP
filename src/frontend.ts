@@ -764,9 +764,24 @@ var h=String((p&&(p.handle||p.playerHandle||p.userHandle||(p.player&&p.player.ha
 return h;
 }
 var publicCatalogCache=new Map(),publicCatalogPending=new Map();
+var ratingReadCache=new Map(),ratingReadPending=new Map(),ratingReadEpoch=0;
+function invalidateRatingReads(){ratingReadEpoch++;ratingReadCache.clear();ratingReadPending.clear();if(typeof popularCache!=='undefined')popularCache=null;}
+function cachedRatingRead(path,options){
+ var viewer=String(personalAccount?.handle||''),key=JSON.stringify([viewer,state.adminToken||'',!!state.admin,path]),epoch=ratingReadEpoch;
+ if(!viewer)return apiUncached(path,options);
+ var entry=ratingReadCache.get(key);
+ if(entry&&Date.now()-entry.time<60000)return Promise.resolve(JSON.parse(JSON.stringify(entry.data)));
+ if(!ratingReadPending.has(key)){
+ var pending=apiUncached(path,options).then(data=>{if(epoch===ratingReadEpoch&&String(personalAccount?.handle||'')===viewer){if(ratingReadCache.size>=128)ratingReadCache.delete(ratingReadCache.keys().next().value);ratingReadCache.set(key,{time:Date.now(),data});}return data;}).finally(()=>{if(ratingReadPending.get(key)===pending)ratingReadPending.delete(key);});
+ ratingReadPending.set(key,pending);
+ }
+ return ratingReadPending.get(key).then(data=>JSON.parse(JSON.stringify(data)));
+}
 function api(path,options){
  var url=new URL(path,location.origin),method=String(options?.method||'GET').toUpperCase();
  if(url.origin===location.origin&&url.pathname==='/api/user/scores'&&method!=='GET'){scoreCheckedAt=0;scoreMutationEpoch++;}
+ if(url.origin===location.origin&&method!=='GET'&&(/^\/api\/(user\/(sorter|account)|auth\/|admin\/users)/.test(url.pathname)))invalidateRatingReads();
+ if(url.origin===location.origin&&url.pathname==='/api/user/rating-comparison'&&method==='GET'&&!options?.signal&&!options?.headers)return cachedRatingRead(path,options);
  var catalog=url.origin===location.origin&&url.pathname==='/api/songs'&&['official','custom'].includes(url.searchParams.get('kind'))&&Array.from(url.searchParams.keys()).every(k=>['kind','v'].includes(k));
  if(method!=='GET'||!catalog||options?.signal||options?.headers)return apiUncached(path,options);
  var key='xx.catalog.cache.v2.'+url.searchParams.get('kind')+'.'+(url.searchParams.get('v')||'default'),cached=publicCatalogCache.get(key);
