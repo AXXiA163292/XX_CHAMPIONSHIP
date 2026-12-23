@@ -268,6 +268,17 @@ export default {
     if (!workerName) return json({ error: "CF_WORKER_NAME is empty." }, 500);
 
     const breakdown = /^\/api\/breakdown\/(endpoints|countries|methods|users)$/.exec(url.pathname);
+    if (breakdown?.[1] === "endpoints") {
+      const names = [...new Set([workerName,"xx","axxia163292","xx-cloudflare"])];
+      const results = await Promise.all(names.map(async name => {
+        try {
+          const response = await handleBreakdown(env,name,"endpoints");
+          const payload = await response.json();
+          return {worker:name,...payload};
+        } catch { return {worker:name,error:"Endpoint analytics unavailable."}; }
+      }));
+      return json({mode:"endpoints",workers:results,source:"Retained observability logs"});
+    }
     if (breakdown) return handleBreakdown(env, workerName, breakdown[1]);
     if (url.pathname === "/api/daily-usage") return handleDailyUsage(env);
     if (Object.hasOwn(AGGREGATES, url.pathname)) return handleAggregate(url, env, workerName, AGGREGATES[url.pathname]);
