@@ -1943,6 +1943,15 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
 async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         const url = new URL(req.url)
         const path = url.pathname.replace(/\/+$/, '') || '/'
+        if(path==='/api/admin/r2-tree'&&req.method==='GET'){
+            if(!await websiteAdminSession(req,env))return message(403,'Administrator only.')
+            const name=url.searchParams.get('bucket'),prefix=url.searchParams.get('prefix')||'',cursor=url.searchParams.get('cursor')||undefined
+            const bucket=name==='community'?env.COMMUNITY_BUCKET:name==='sonolus-assets'?env.SONOLUS_ASSETS_BUCKET:null
+            if(!bucket)return message(400,'Unknown bucket.')
+            if(prefix.length>1024)return message(400,'Invalid prefix.')
+            const page=await bucket.list({prefix,delimiter:'/',limit:200,cursor})
+            return json({folders:page.delimitedPrefixes,files:page.objects.map(o=>({key:o.key,size:o.size})),cursor:page.truncated?page.cursor:null})
+        }
         if(path==='/api/admin/cloudflare-usage'&&req.method==='GET'){
             if(!await websiteAdminSession(req,env))return message(403,'Administrator only.')
             if(!env.MONITOR_ACCESS_KEY)return message(503,'Monitor access key is not configured.')
