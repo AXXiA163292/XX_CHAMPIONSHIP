@@ -690,6 +690,25 @@ export class Championship extends DurableObject<Env> {
         })
     }
 
+    async directoryRegister(provider:'sonolus'|'discord',id:string,name:string):Promise<userDirectory.DirectoryUser>{
+        return this.serialize(async()=>{
+            const store=await this.directoryLoad()
+            if(!/^[0-9]{1,24}$/.test(id))throw Error('Invalid identity')
+            const existing=store.users.find(u=>provider==='discord'?u.discordId===id:u.handle===id)
+            if(existing){
+                if(provider==='sonolus'&&existing.handle===existing.discordId)throw Error('Discord-only account')
+                return existing
+            }
+            if(store.users.length>=5000||store.users.some(u=>u.handle===id))throw Error('Account unavailable')
+            const now=new Date().toISOString()
+            const user=userDirectory.normalizeDirectoryUser({handle:id,displayName:name||id,discordId:provider==='discord'?id:'',rankedMatch:false,createdAt:now,updatedAt:now})
+            if(!user)throw Error('Invalid identity')
+            store.users.push(user);store.updatedAt=now
+            await this.state.storage.put('user-directory:v1',store)
+            return user
+        })
+    }
+
     // Room start/end signals are stored separately from Sheets and never block gameplay.
     async liveRecordRoundTiming(code:string,group:string,chart:string,roundId:string,startedAt:number,endedAt?:number) {
         if(!code||!group||!chart||!roundId||!Number.isFinite(startedAt))return
