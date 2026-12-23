@@ -4386,6 +4386,17 @@ export default {
         const requestId = req.headers.get('cf-ray') || crypto.randomUUID()
         const path = new URL(req.url).pathname
         try {
+            // Attribute requests using signed credentials only; no directory or storage reads.
+            let handle = 'Anonymous'
+            try {
+                const website = await verifyToken<DiscordWebsiteSession>(env.SESSION_SECRET, discordCookie(req,'xx_discord_session'))
+                if (website?.kind === 'discord-website' && typeof website.handle === 'string') handle = website.handle
+                else {
+                    const session = await sessionOf(req, env, new URL(req.url))
+                    if (typeof session?.user?.handle === 'string') handle = session.user.handle
+                }
+            } catch { /* Invalid credentials remain anonymous. */ }
+            console.log({xxRequestHandle:handle})
             return await handleRequest(req, env)
         } catch (error) {
             const detail = error instanceof Error ? error.message : String(error)
