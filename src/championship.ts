@@ -690,7 +690,7 @@ export class Championship extends DurableObject<Env> {
         })
     }
 
-    async directoryRegister(provider:'sonolus'|'discord',id:string,name:string):Promise<userDirectory.DirectoryUser>{
+    async directoryRegister(provider:'sonolus'|'discord',id:string,name:string,sonolusHandle=''):Promise<userDirectory.DirectoryUser>{
         return this.serialize(async()=>{
             const store=await this.directoryLoad()
             if(!/^[0-9]{1,24}$/.test(id))throw Error('Invalid identity')
@@ -699,9 +699,11 @@ export class Championship extends DurableObject<Env> {
                 if(provider==='sonolus'&&existing.handle===existing.discordId)throw Error('Discord-only account')
                 return existing
             }
-            if(store.users.length>=5000||store.users.some(u=>u.handle===id))throw Error('Account unavailable')
+            const handle=provider==='discord'&&sonolusHandle?sonolusHandle:id
+            if(!/^[0-9]{1,24}$/.test(handle))throw Error('Invalid Sonolus handle')
+            if(store.users.length>=5000||store.users.some(u=>u.handle===handle))throw Error('Account unavailable')
             const now=new Date().toISOString()
-            const user=userDirectory.normalizeDirectoryUser({handle:id,displayName:name||id,discordId:provider==='discord'?id:'',rankedMatch:false,createdAt:now,updatedAt:now})
+            const user=userDirectory.normalizeDirectoryUser({handle,displayName:name||id,discordId:provider==='discord'?id:'',rankedMatch:false,createdAt:now,updatedAt:now})
             if(!user)throw Error('Invalid identity')
             store.users.push(user);store.updatedAt=now
             await this.state.storage.put('user-directory:v1',store)
