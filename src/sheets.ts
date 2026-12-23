@@ -388,6 +388,34 @@ async function writeBucketJson<T>(
 export const XX_JUDGMENT_TAB='judgment_XX!'
 
 // Match by song ID. Sheet order is independent of METADATA_RAW.
+export function fillCommunityJudgments(headers:string[],rows:string[][],community:string[][]){
+    const labels=community[0]||[], col=(name:string)=>labels.indexOf(name), target=(name:string)=>headers.indexOf(name)
+    if(col('title')<0||col('judgment')<0)return
+    const normalize=(v:string)=>v.normalize('NFKC').toLowerCase().replace(/[~〜～ー]/g,'ー').replace(/[\s!！]/g,'')
+    const aliases:Record<string,string>={'nyanyanyanya':'nyanyanyanyanyanyanya'}
+    const titles=rows.map(row=>({row,id:row[target('id')],names:['title_jp','displayTitle','romanizedTitle','title_en'].map(k=>row[target(k)]||'').filter(Boolean)}))
+    const translation:Record<string,string>={'最上位':'Top','上位':'High','適正':'Appropriate','下位':'Lower','最下位':'Last Place','最上位+':'Top+','最下位-':'Lowest-','個人差':'Unclear'}
+    for(const entry of community.slice(1)){
+        const id=entry[col('id')]?.trim(), title=entry[col('title')]?.trim()||'', key=normalize(title)
+        const diff=({HARD:'hr',EXPERT:'ex',MASTER:'ms',APPEND:'ap'} as Record<string,string>)[entry[col('difficulty')]?.toUpperCase()]
+        if(!diff||!key)continue
+        let matches=id?titles.filter(x=>x.id===id):titles.filter(x=>x.names.includes(title))
+        if(!id&&!matches.length)matches=titles.filter(x=>x.names.some(n=>normalize(n)===key||normalize(n)===aliases[key]))
+        if(!id&&!matches.length&&key.length>=4)matches=titles.filter(x=>x.names.some(n=>normalize(n).includes(key)))
+        if(matches.length!==1)continue
+        const row=matches[0].row, level=target(diff+'PlayLevel')
+        if(level>=0&&Number(row[level])!==Number(entry[col('lvl')]))continue
+        const raw=entry[col('judgment')]?.trim()||'', value=translation[raw]||raw
+        if(judgmentConstant(30,value,diff as OfficialDiff,false)===null)continue
+        let en=target(diff+'Judgment_en')
+        if(en<0)en=headers.push(diff+'Judgment_en')-1
+        const native=target(diff+'Judgment')
+        if([native,en].some(i=>i>=0&&!/^(?:-|N\/A|#N\/A)?$/i.test(row[i]?.trim()||'')))continue
+        row[en]=value
+        if(native>=0)row[native]=raw
+    }
+}
+
 export function fillMissingJudgments(headers:string[],rows:string[][],extra:string[][]){
     const labels=extra[0]?.map(x=>x.trim())||[]
     const id=labels.indexOf('id'),target=headers.findIndex(x=>x.trim()==='id')
@@ -492,12 +520,13 @@ async function getMetadataRows(
     }
 }
 
-    const [main,extra]=await Promise.all([
+    const [main,extra,community]=await Promise.all([
         fetchSheet(CUSTOM_SHEET_ID,METADATA_TAB),
         fetchSheet(CUSTOM_SHEET_ID,XX_JUDGMENT_TAB).catch(()=>[]),
+        fetchSheet(CUSTOM_SHEET_ID,'community').catch(()=>[]),
     ])
     const header=main.findIndex(row=>row.some(cell=>rankingCompactHeader(cell)==='displaytitle'))
-    if(header>=0)fillMissingJudgments(main[header],main.slice(header+1),extra)
+    if(header>=0){fillCommunityJudgments(main[header],main.slice(header+1),community);fillMissingJudgments(main[header],main.slice(header+1),extra)}
     const rows=projectMetadataRows(main)
 
     if (env) {
