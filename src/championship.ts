@@ -761,7 +761,7 @@ export class Championship extends DurableObject<Env> {
             await this.expireTestBroadcast()
             const next=await initializeBroadcast(this.state.storage,state,actor)
             await this.touchTestBroadcast(next)
-            this.liveRoom?.notifyRevision(next.revision)
+            this.liveRoom?.notifyRevision(next.revision,next)
             return next
         })
     }
@@ -770,7 +770,7 @@ export class Championship extends DurableObject<Env> {
             if(await this.expireTestBroadcast())throw Error('Test broadcast expired')
             const next=await persistRoundReplay(this.state.storage,actor,revision,replay)
             await this.touchTestBroadcast(next)
-            this.liveRoom?.notifyRevision(next.revision)
+            this.liveRoom?.notifyRevision(next.revision,next)
             return next
         })
     }
@@ -795,7 +795,7 @@ export class Championship extends DurableObject<Env> {
             if(await this.expireTestBroadcast())throw Error('Test broadcast expired')
             const next=await changeBroadcast(this.state.storage,actor,revision,command,Date.now())
             await this.touchTestBroadcast(next)
-            this.liveRoom?.notifyRevision(next.revision)
+            this.liveRoom?.notifyRevision(next.revision,next)
             return next
         })
     }
