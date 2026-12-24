@@ -311,7 +311,7 @@ function phasePresentation(snapshot){
  const all=filtered.length?filtered:[{label:stageTitle(s),players:[]}]
  const pages=all.flatMap(g=>Array.from({length:Math.max(1,Math.ceil(g.players.length/8))},(_,i)=>({label:g.label,players:g.players.slice(i*8,(i+1)*8),offset:i*8})))
  const top=all[0].players[0],winners=s.stage!=='group'&&all.length===1&&top?.pp>0?all[0].players.filter(r=>r.pp===top.pp):[]
- return {all,pages,winners,duration:pages.length*8000+winners.length*10000}
+ return {all,pages,winners,duration:pages.length*8000}
 }
 function drawStandingArt(ctx,handle,x,y,w,h){
  const art=livePortrait(handle,true)
@@ -594,11 +594,19 @@ function renderProgramFrame(){
   const isResults=s.scene!=='standings',allRows=(isResults?state.results:state.standings)||[]
   const scores=allRows
   const missing=(s.sources||[]).filter(src=>src.kind==='replay'&&!scores.some(r=>r.handle===src.handle)&&!s.replayExcluded?.includes(src.handle)).map(src=>({handle:src.handle,unavailable:true}))
-  const results=isResults?scores.concat(missing):scores,pageSize=isResults?6:8,elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())),boardAge=Math.max(0,elapsed-8000),page=isResults?Math.min(Math.floor(elapsed/${RESULT_PAGE_MS}),Math.max(0,Math.ceil(results.length/pageSize)-1)):Math.min(Math.floor(boardAge/8000),Math.max(0,Math.ceil(results.length/pageSize)-1)),shown=results.slice(page*pageSize,(page+1)*pageSize);
+  const results=isResults?scores.concat(missing):scores,pageSize=isResults?6:8,elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())),winnerTime=!isResults&&s.stage!=='group'&&Number(s.round.slice(1))===state.roundCount&&scores.length?10000:0,boardAge=Math.max(0,elapsed-8000-winnerTime),page=isResults?Math.min(Math.floor(elapsed/${RESULT_PAGE_MS}),Math.max(0,Math.ceil(results.length/pageSize)-1)):Math.min(Math.floor(boardAge/8000),Math.max(0,Math.ceil(results.length/pageSize)-1)),shown=results.slice(page*pageSize,(page+1)*pageSize);
 
   ptext(ctx,isResults?'Round results':'Standings',w/2,90,36,'#fff','center',1100,800);
   if(!isResults&&results.length&&elapsed<8000&&!calmMotion?.matches){
    standingsIntro(ctx,shown.slice(0,8),shown.slice(0,8).map(r=>r.handle),elapsed,accent)
+  }else if(winnerTime&&elapsed>=8000&&elapsed<8000+winnerTime){
+   const winner=scores[0],art=livePortrait(winner.handle,true)
+   if(art)fitImage(ctx,art,0,0,w,h,false)
+   const shade=ctx.createLinearGradient(0,0,0,h);shade.addColorStop(0,'#0003');shade.addColorStop(.45,'#0000');shade.addColorStop(1,'#000b');ctx.fillStyle=shade;ctx.fillRect(0,0,w,h)
+   liveHeader(ctx,s,base,'#f1dce8')
+   ptext(ctx,'WINNER',w/2,h*.75,88,'#ffdb75','center',1100,900)
+   ptext(ctx,winner.displayName||playerName(winner.handle),w/2,h*.86,48,'#fff','center',1100,900)
+   sceneCut(ctx,s,accent);return
   }else{
   const columns=isResults?Math.max(1,shown.length):shown.length>6?2:1,rows=isResults?1:Math.min(6,Math.max(1,shown.length)),rh=isResults?522:Math.min(78,500/rows),rw=Math.min(isResults?(w-64)/6:w,(w-64)/columns)
   for(let i=0;i<shown.length;i++){const r=shown[i],x=(w-rw*columns)/2+(isResults?i:Math.floor(i/6))*rw,y=125+(isResults?0:i%6)*rh;
@@ -621,7 +629,7 @@ function renderProgramFrame(){
   const {all,pages,winners}=phasePresentation(state)
   const elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now()))
   for(const winner of winners)livePortrait(winner.handle,true)
-  const winnerIndex=Math.floor((elapsed-pages.length*8000)/10000)
+  const winnerIndex=-1
   if(winners.length&&winnerIndex>=0){
    const winner=winners[Math.min(winners.length-1,winnerIndex)]
    const art=livePortrait(winner.handle,true)
