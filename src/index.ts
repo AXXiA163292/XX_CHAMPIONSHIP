@@ -2535,6 +2535,17 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             }catch{return message(503,'Leaderboard verification unavailable. Try again later.')}
         }
 
+        if(path==='/api/championship/spotlight-results'&&req.method==='GET'){
+            if(!(await isWebsiteAdmin(req,env)))return message(403,'Administrator only.')
+            const code=url.searchParams.get('edition')||''
+            const edition=(await readChampionshipStore(env)).editions.find(e=>e.code===code)
+            if(!edition)return message(404,'Edition not found.')
+            const writer=env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('spotlight-voting'))
+            const totals=await writer.spotlightTotals(code)
+            const results=(edition.spotlightSubmissions||[]).map(chart=>({id:chart.id,title:chart.title,score:totals.find(row=>row.id===chart.id)?.score||0})).sort((a,b)=>b.score-a.score)
+            return Response.json({results},{headers:{'Cache-Control':'private, no-store'}})
+        }
+
         if (path === '/api/championship/revision' && req.method === 'GET') {
             const writer = env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('main'))
             return json({revision:await writer.resultsRevision()})
