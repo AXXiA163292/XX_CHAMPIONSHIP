@@ -1,4 +1,4 @@
-const formats={sus:'sus',usc:'usc',pjsk:'pjsk',mmws:'mmws',ccmmws:'ccmmws',unchmmws:'unchmmws',nsld:'next_sekai',json:'next_sekai','json.gz':'next_sekai'};
+const formats={sus:'sus',usc:'usc',mmws:'mmws',ccmmws:'ccmmws',unchmmws:'unchmmws',nsld:'next_sekai',json:'next_sekai','json.gz':'next_sekai'};
 export const extensions=Object.keys(formats);
 let pending;
 function engine(){return pending??=(import('./rg.mjs').then(m=>m.default()).catch(e=>{pending=null;throw e}));}
@@ -15,7 +15,7 @@ export async function convert(bytes,target,{source='auto',musicId=0}={}){
   if(source==='auto'){check(m._rg_detect(data,bytes.length,0,out));const p=ptr(out);owned.push(p);format=JSON.parse(m.UTF8ToString(p)).find(f=>Object.values(formats).includes(f));}
   if(!format||!formats[target])throw Error('Unsupported chart format');
   check(m._rg_load(str(format),data,bytes.length,0,out,0));score=ptr(out);
-  const options=target==='pjsk'?{music_id:Number(musicId),compressed:true}:formats[target]==='next_sekai'?{compressed:target!=='json'}:{};
+  const options=formats[target]==='next_sekai'?{compressed:target!=='json'}:{};
   check(m._rg_export(str(formats[target]),score,str(JSON.stringify(options)),out,size,0));
   const p=ptr(out);owned.push(p);return m.HEAPU8.slice(p,p+ptr(size));
  }finally{if(score)m._rg_score_free(score);for(const p of owned)m._rg_free(p);for(const p of alloc)m._free(p);}
