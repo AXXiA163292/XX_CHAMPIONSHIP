@@ -12,7 +12,7 @@ const entry=root+'/watch-runtime/index.js'
 await build({entryPoints:[entry],outfile:root+'/watch-runtime/index.bundle.js',bundle:true,format:'esm',platform:'browser',target:'es2022',minify:true,external:['*.wasm'],logLevel:'warning'})
 
 // Compile the converter automatically when preparing deployment assets.
-if(!existsSync('public/chart-converter/rg.wasm')||!existsSync('public/chart-converter/rg.mjs')){
+if(true){
  execFileSync('bash',['scripts/ensure-chart-converter.sh'],{stdio:'inherit'})
 }
 // Serve the converter alongside the existing runtime assets.
