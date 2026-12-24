@@ -51,6 +51,7 @@ import { readUserDirectory, writeUserDirectory, normalizeUserDirectory } from '.
 import { CHAMPIONSHIP_SPREADSHEET_ID, googleSheetsRequest } from './google-sheets.ts'
 import { calculatePP } from './pp.ts'
 type WorkerEnv = Env & {
+    SAMPLECUT_KEY?: string
     CLOUDFLARE_MONITOR?:Fetcher
     MONITOR_ACCESS_KEY?:string
     LIVE_ICE_SERVERS?:string
@@ -1986,6 +1987,30 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 if(!payload)return message(502,'Monitor returned invalid JSON (HTTP '+response.status+').')
                 return json(payload,response.status)
             }catch(error){console.error('Cloudflare monitor binding failed',error);return message(502,'Cloudflare monitor service binding request failed.')}
+        }
+        if(path==='/api/studio/youtube'){
+            const actor=await discordWebsiteSession(req,env)
+            if(actor?.handle!=='163292')return message(403,'YouTube import is restricted to 163292.')
+            if(req.method==='GET')return json({enabled:Boolean(env.SAMPLECUT_KEY)})
+            if(req.method!=='POST')return message(405,'Method not allowed.')
+            if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
+            if(!env.SAMPLECUT_KEY)return message(503,'Samplecut key is not configured.')
+            if(!req.headers.get('Content-Type')?.startsWith('application/json'))return message(415,'JSON required.')
+            const input=await req.text()
+            if(input.length>4096)return message(413,'Request too large.')
+            let video:URL
+            try{const body=JSON.parse(input);if(typeof body.url!=='string'||body.url.length>2048)throw Error();video=new URL(body.url)}catch{return message(400,'Invalid YouTube URL.')}
+            if(video.protocol!=='https:'||video.username||video.password||video.port||!['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','youtu.be'].includes(video.hostname))return message(400,'YouTube URL required.')
+            const id=video.hostname==='youtu.be'?video.pathname.split('/')[1]:video.pathname==='/watch'?video.searchParams.get('v'):/^\/(shorts|live|embed)\//.test(video.pathname)?video.pathname.split('/')[2]:null
+            if(!id||! /^[A-Za-z0-9_-]{11}$/.test(id))return message(400,'Invalid YouTube video ID.')
+            try{
+                const upstream=await fetch('https://api.samplecut.app/v1/downloads',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+env.SAMPLECUT_KEY,'Content-Type':'application/json','X-Client-Name':'XX Studio'},body:JSON.stringify({url:'https://www.youtube.com/watch?v='+id,format:'mp3',response:'file'}),signal:AbortSignal.timeout(210000)})
+                if(!upstream.ok){const data=await upstream.json().catch(()=>null) as {error?:{message?:string;code?:string;retryable?:boolean}}|null;return json({message:data?.error?.message||'Audio extraction failed.',code:data?.error?.code,retryable:data?.error?.retryable,retryAfter:upstream.headers.get('Retry-After')},upstream.status)}
+                if(!upstream.headers.get('Content-Type')?.toLowerCase().startsWith('audio/mpeg')||!upstream.body)return message(502,'Samplecut did not return MP3 audio.')
+                const headers=new Headers({'Content-Type':'audio/mpeg','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
+                for(const name of ['Content-Disposition','X-Samplecut-Title','X-Imports-Remaining']){const value=upstream.headers.get(name);if(value)headers.set(name,value)}
+                return new Response(upstream.body,{headers})
+            }catch{return message(502,'Samplecut unavailable or timed out.')}
         }
         if(path==='/api/media/download'&&['GET','HEAD'].includes(req.method))return mediaDownload(url,req.method)
         if(path==='/admin/score-import'&&req.method==='GET'){
