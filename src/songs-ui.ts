@@ -854,7 +854,7 @@ function singerRow(icons,value){
   item.title=name;icons.append(item)
  }
 }
-function audioBar(audio){
+function audioBar(audio,filename=()=> 'track.mp3'){
  const bar=make('div','sb-audio-bar'),play=btn('▶',toggle,'sb-audio-play'),seek=make('input','sb-audio-progress'),time=make('span','sb-audio-time','0:00 / –:––')
  seek.type='range';seek.min='0';seek.max='1';seek.step='0.1';seek.value='0';seek.disabled=true
  seek.setAttribute('aria-label','Audio playback position')
@@ -872,31 +872,31 @@ function audioBar(audio){
  for(const event of ['play','pause','ended','loadedmetadata','durationchange','timeupdate','emptied','error'])audio.addEventListener(event,update)
  const options=make('details','sb-audio-menu'),dots=make('summary','','⋮'),download=make('a','','Download audio')
  dots.setAttribute('aria-label','Audio options');download.target='_blank';download.rel='noopener noreferrer';download.download='';options.append(dots,download)
- options.addEventListener('toggle',()=>{if(options.open)download.href=safe(audio.currentSrc||audio.src)||'#'})
- download.onclick=e=>{options.open=false;if(window.xxDownloadMedia){e.preventDefault();window.xxDownloadMedia(audio.currentSrc||audio.src,'Song audio')}}
+ options.addEventListener('toggle',()=>{if(options.open){download.href=safe(audio.src||audio.currentSrc)||'#';download.download=filename()}})
+ download.onclick=e=>{options.open=false;if(window.xxDownloadMedia){e.preventDefault();window.xxDownloadMedia(audio.src||audio.currentSrc,'Song audio','audio/mpeg',filename())}}
  bar.append(play,seek,time,options);update();return bar
 }
 function sound(parent,s){
- const tracks=[],singers=new Map(),versions=[]
+ const tracks=[],singers=new Map(),versions=[],names=new Map();const id=String(s.id||'song').replace(/[^a-zA-Z0-9_-]/g,'_');const official=!s.externalURL&&songKind(s)==='official'
  function add(title,src){if(safe(src)&&!tracks.some(t=>t[0]===src))tracks.push([src,title])}
  for(let i=0;i<30;i++){
   const p='v'+String(i).padStart(2,'0'),src=s[p+'url'],label=s[p+'label'],version=s[p+'version']
-  if(safe(src))versions.push({src,label,version,names:s[p+'singers'],index:i})
+  if(safe(src))versions.push({src,label,version,names:s[p+'singers'],index:i,id:s[p+'id']||s[p+'versionId']||s[p+'vocalId']})
  }
  for(const v of versions){
   add([v.version,v.label].filter(Boolean).join(' · ')||'Track '+v.index,v.src)
-  const same=[...new Set(versions.filter(other=>other.names&&v.label&&fold(other.label)===fold(v.label)).map(other=>other.names))]
+  const label=String(v.label||v.version||'').toLowerCase();const asset=String(v.src).match(/(?:music_vocal|vocal|music)[_/-](?:[0-9]+[_/-])?([0-9]+)(?:[_/.?-]|$)/i);const versionId=v.id|| (asset&&asset[1]);const preview=/preview|short|_pre\b/i.test(label+' '+v.src);const fandom=/fandom|wiki|full/i.test(label+' '+v.src);const suffix=fandom?(preview?'fandom_pre':'fandom_full'):(preview?'track_pre':'track');names.set(v.src,id+'_'+suffix+(official&&versionId?'_'+String(versionId).replace(/[^a-zA-Z0-9_-]/g,'_'):'')+'.mp3');const same=[...new Set(versions.filter(other=>other.names&&v.label&&fold(other.label)===fold(v.label)).map(other=>other.names))]
   const related=v.names||(same.length===1?same[0]:'')
   if(related)singers.set(v.src,related)
  }
- add('Full audio',s.audioLink);add('Preview',s.audioPreLink)
+ add('Full audio',s.audioLink);add('Preview',s.audioPreLink);if(s.audioLink&&!names.has(s.audioLink))names.set(s.audioLink,id+'_track.mp3');if(s.audioPreLink)names.set(s.audioPreLink,id+'_track_pre.mp3')
  const icons=make('div','sb-vocalists')
  if(!tracks.length){singerRow(icons,vocalists(s));if(icons.childElementCount){const box=make('div','sb-block');box.append(icons);parent.append(box)}return null}
  const first=(safe(s.audioLink)&&tracks.find(t=>t[0]===s.audioLink)?.[0])||tracks.find(t=>singers.has(t[0])&&!/full|フル/i.test(t[1]))?.[0]||tracks.find(t=>!/full|フル/i.test(t[1]))?.[0]||tracks[0][0]
  const el=make('div','sb-block'),menu=select(make('select'),tracks,first),audio=make('audio')
  audio.hidden=true;audio.preload='none';audio.addEventListener('play',()=>window.xxPauseMusicForPreview?.());menu.setAttribute('aria-label','Audio version')
  menu.onchange=()=>{const resume=audio.currentTime,playing=!audio.paused;audio.src=menu.value;if(resume>0)audio.currentTime=resume;if(playing)audio.play().catch(()=>{});singerRow(icons,singers.get(menu.value)||(!singers.size?vocalists(s):''))};menu.onchange()
- el.append(menu,audio,audioBar(audio),icons);parent.append(el);return audio
+ el.append(menu,audio,audioBar(audio,()=>names.get(menu.value)||id+'_track.mp3'),icons);parent.append(el);return audio
 }
 function chartIconLink(box,label,url,download=false){
  if(!safe(url))return
