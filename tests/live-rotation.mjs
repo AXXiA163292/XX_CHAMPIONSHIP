@@ -36,7 +36,7 @@ test('grids cut at each tenth, with shuffled seats, full coverage and a final to
   assert.deepEqual([...rotate(session,1400).slots],grids[2])
  }
 })
-test('director and late viewer start from server time after decode and recover after suspension',async()=>{
+test('director and viewer start at zero after decode and recover after suspension',async()=>{
  for(const studio of [true,false]){
   let clock=studio?1000:22200,loads=0
   const starts=[],stops=[]
@@ -46,16 +46,16 @@ test('director and late viewer start from server time after decode and recover a
   const state={sceneStartedAt:1000,session:{stage:'upper',round:'F1',scene:'new-music',musicVolume:1},music:{previewUrl:'clip'}}
   const sync=vm.runInNewContext(program.slice(program.indexOf('let soundEnabled='),program.indexOf('function updateProgramAudio()'))+';syncPreviewBuffer',{
    state,studio,viewerStarted:true,programAudio:studio?context:null,programMix:{},previewContext:studio?null:context,id:{value:'id'},AbortController,liveClockOffset:100,Date:{now:()=>clock},
-   programAsset:()=>'/preview',updateProgramAudio:()=>sync(),fetch:async()=>{loads++;return {ok:true,arrayBuffer:async()=>new ArrayBuffer(8)}}
+   programSong:null,window:{AudioContext:true},programAsset:()=>'/preview',updateProgramAudio:()=>sync(),fetch:async()=>{loads++;return {ok:true,arrayBuffer:async()=>new ArrayBuffer(8)}}
   })
   sync();await new Promise(resolve=>setImmediate(resolve))
-  assert.deepEqual(starts,[(clock+100-1000)/1000])
+  assert.deepEqual(starts,[0])
   clock+=500;context.currentTime+=.5;sync();sync()
   assert.equal(starts.length,1)
   context.state='suspended';sync();clock+=1000;context.state='running';sync()
-  assert.equal(starts.at(-1),(clock+100-1000)/1000)
+  assert.equal(starts.at(-1),0)
   assert.equal(loads,1)
-  clock=37000;sync();assert.equal(stops.length,2)
+  state.session.scene='gameplay';sync();assert.equal(stops.length,2)
  }
 })
 
