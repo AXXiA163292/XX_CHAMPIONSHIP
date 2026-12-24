@@ -30,7 +30,7 @@ async function restoreLegacyLiveOptions(player){
 // Keep one browser-local URL per shared file for the lifetime of its players.
 // Keep successful downloads across renderer rotations, without sharing mutable replay settings.
 const liveDownloads=new Map()
-const liveDownloadLimit=128*1024*1024
+const liveDownloadLimit=192*1024*1024
 let liveDownloadBytes=0
 function liveDownload(key,url,persistent=false){
  let entry=liveDownloads.get(key)
@@ -60,6 +60,8 @@ function liveDownload(key,url,persistent=false){
  return entry.promise
 }
 const liveManifests=new Map()
+let liveRuntimePromise
+function loadLiveRuntime(){return liveRuntimePromise??=import('/watch-runtime/index.js').catch(error=>{liveRuntimePromise=null;throw error})}
 function loadLiveManifest(broadcastId,handle,round,force){
  const url='/api/live/state?id='+encodeURIComponent(broadcastId)+'&handle='+encodeURIComponent(handle)+'&round='+encodeURIComponent(round)+'&replay=manifest'
  if(force)liveManifests.delete(url)
@@ -67,7 +69,7 @@ function loadLiveManifest(broadcastId,handle,round,force){
  if(!pending){
   pending=fetch(url).then(async r=>{if(!r.ok){const body=await r.json().catch(()=>({}));throw Error(body.message||'Replay manifest HTTP '+r.status)}return r.json()}).catch(error=>{if(liveManifests.get(url)===pending)liveManifests.delete(url);throw error})
   liveManifests.set(url,pending)
-  if(liveManifests.size>120)liveManifests.delete(liveManifests.keys().next().value)
+  if(liveManifests.size>600)liveManifests.delete(liveManifests.keys().next().value)
  }
  return pending.then(files=>JSON.parse(JSON.stringify(files)))
 }
@@ -146,7 +148,7 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false,round='',standb
  try{
  release=await downloadSlot(entry.abort.signal)
  if(!release||entry.abort.signal.aborted)return
- const [runtime,files]=await Promise.all([import('/watch-runtime/index.js'),loadLiveManifest(broadcastId,handle,round,force)])
+ const [runtime,files]=await Promise.all([loadLiveRuntime(),loadLiveManifest(broadcastId,handle,round,force)])
  if(livePlayers.get(key)!==entry)return
  if(!files.replay?.data||!files.replay?.configuration)throw Error('Missing recorded gameplay data')
  // Live always mutes note sounds. Skip loading and decoding the effect bank.
