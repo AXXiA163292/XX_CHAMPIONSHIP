@@ -208,6 +208,26 @@ public class MainActivity extends Activity {
    }
   });
   if(state==null||web.restoreState(state)==null)web.loadUrl(HOME);else mediaPageTrusted=trustedPage();
+  receiveSharedPhotos(getIntent());
+ }
+ @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);receiveSharedPhotos(intent);}
+ private void receiveSharedPhotos(Intent intent){
+  if(intent==null||(!Intent.ACTION_SEND.equals(intent.getAction())&&!Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction())))return;
+  java.util.ArrayList<Uri> uris=new java.util.ArrayList<>();
+  if(Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction())){java.util.ArrayList<Uri> shared=intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);if(shared!=null)uris.addAll(shared);}else{Uri uri=intent.getParcelableExtra(Intent.EXTRA_STREAM);if(uri!=null)uris.add(uri);}
+  if(uris.isEmpty())return;
+  new Thread(()->{try{
+   org.json.JSONArray photos=new org.json.JSONArray();long total=0;
+   for(Uri uri:uris){if(!"content".equals(uri.getScheme()))continue;String mime=getContentResolver().getType(uri);if(mime==null||!mime.startsWith("image/"))continue;
+    try(java.io.InputStream in=getContentResolver().openInputStream(uri);java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){if(in==null)continue;byte[] buffer=new byte[65536];int n;while((n=in.read(buffer))!=-1){total+=n;if(total>32L*1024*1024)throw new java.io.IOException("Shared images exceed 32 MB");out.write(buffer,0,n);}org.json.JSONObject photo=new org.json.JSONObject();photo.put("mime",mime);photo.put("data",android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP));photos.put(photo);}
+   }
+   if(photos.length()>0)runOnUiThread(()->deliverSharedPhotos(photos.toString(),0));
+  }catch(Exception e){runOnUiThread(()->android.widget.Toast.makeText(this,"Could not import shared photos",android.widget.Toast.LENGTH_LONG).show());}}).start();
+ }
+ private void deliverSharedPhotos(String json,int attempt){
+  if(attempt>=60||isFinishing())return;
+  if(!trustedPage()){web.postDelayed(()->deliverSharedPhotos(json,attempt+1),500);return;}
+  web.evaluateJavascript("(()=>{const input=document.getElementById('personalPhotoFiles');if(!input||typeof input.onchange!=='function')return false;const dt=new DataTransfer();for(const p of "+json+"){const b=Uint8Array.from(atob(p.data),c=>c.charCodeAt(0));dt.items.add(new File([b],'Shared photo.'+p.mime.split('/')[1],{type:p.mime}));}input.files=dt.files;input.dispatchEvent(new Event('change'));return true;})()",result->{if(!"true".equals(result))web.postDelayed(()->deliverSharedPhotos(json,attempt+1),500);});
  }
  @Override protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);
