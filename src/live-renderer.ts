@@ -110,7 +110,7 @@ const liveAssets=new Map()
  // Share the chart asset download cache across tabs using content identities.
  const liveAssetFlights=new Map()
  async function sharedLiveAsset(key,url){
-  if(!navigator.locks?.request)return liveDownload('asset|'+key,url,true)
+  if(typeof navigator==='undefined'||!navigator.locks?.request)return liveDownload('asset|'+key,url,true)
   let pending=liveAssetFlights.get(key)
   if(!pending){
    pending=navigator.locks.request('xx-live-asset:'+key,()=>liveDownload('asset|'+key,url,true))
