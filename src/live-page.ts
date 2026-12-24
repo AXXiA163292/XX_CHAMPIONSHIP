@@ -133,7 +133,7 @@ function syncSourceHosts(s){
    for(const key of upcoming)wanted.add(key)
    for(const key of upcoming.slice(0,2))start.add(key)
   }
- }else{displayedGrid=null;rotationKey='';if(preload.includes(s.scene)){const owner=pool.find(x=>livePlayers.get(x.id)?.ownsMusic&&!livePlayers.get(x.id)?.error);if(owner){wanted.add(owner.id);start.add(owner.id)}}}
+ }else{displayedGrid=null;rotationKey='';if(preload.includes(s.scene)){const music=programMusicKey(state.session);if(music){wanted.add(music);start.add(music)}}}
  for(const [key,host] of sourceHosts)if(!wanted.has(key)){disposeLivePlayer(key);host.remove();sourceHosts.delete(key)}
  // Size hidden renderers to the output grid instead of drawing nine full-size previews.
  const count=Math.min(6,Math.max(s.slots.length,s.handles.filter(h=>!s.replayExcluded?.includes(h)).length))
