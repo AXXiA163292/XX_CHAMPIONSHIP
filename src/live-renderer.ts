@@ -107,6 +107,19 @@ function loadLiveManifest(broadcastId,handle,round,force){
  return pending.then(files=>JSON.parse(JSON.stringify(files)))
 }
 const liveAssets=new Map()
+ // Share the chart asset download cache across tabs using content identities.
+ const liveAssetFlights=new Map()
+ async function sharedLiveAsset(key,url){
+  if(!navigator.locks?.request)return liveDownload('asset|'+key,url,true)
+  let pending=liveAssetFlights.get(key)
+  if(!pending){
+   pending=navigator.locks.request('xx-live-asset:'+key,()=>liveDownload('asset|'+key,url,true))
+   liveAssetFlights.set(key,pending)
+   pending.finally(()=>{if(liveAssetFlights.get(key)===pending)liveAssetFlights.delete(key)}).catch(()=>{})
+  }
+  return pending
+ }
+
 async function shareLiveFiles(files,entry,scope){
  const identities=files.identities
  delete files.identities
@@ -124,7 +137,7 @@ async function shareLiveFiles(files,entry,scope){
     const controller=new AbortController()
     asset={refs:0,controller}
     liveAssets.set(key,asset)
-    asset.ready=liveDownload('asset|'+key,value,true).then(async blob=>{
+    asset.ready=sharedLiveAsset(key,value).then(async blob=>{
      if(asset.refs)asset.url=URL.createObjectURL(blob)
      return asset.url
     })
