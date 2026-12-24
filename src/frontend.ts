@@ -1763,7 +1763,7 @@ window.xxPhotoShareLimit=()=>personalAccount?(['163292','283420'].includes(Strin
  $('personalPhotoFiles').onchange=async function(appendShared){
  var files=Array.from(this.files||[]);this.value='';if(!files.length)return;if(!personalAccount){$('headerLogin').click();return;}
  var dialog=$('personalPhotoReview'),results=$('personalPhotoResults');if(appendShared!==true){results.replaceChildren();photoCoopIdentity='';}if(!dialog.open)dialog.showModal();
- for(var file of files){
+ for(const file of files){await (async function(file){
   var section=document.createElement('section'),heading=document.createElement('p'),image=document.createElement('img'),output=document.createElement('pre');
   heading.textContent=file.name;image.style.cssText='max-width:100%;max-height:240px;object-fit:contain';output.style.whiteSpace='pre-wrap';
   section.append(heading,image,output);results.append(section);
@@ -1815,7 +1815,7 @@ window.xxPhotoShareLimit=()=>personalAccount?(['163292','283420'].includes(Strin
   catch(error){autoStatus.textContent='Automatic import unavailable: '+String(error.message||error);}
  }
  proceed.onclick=async()=>{if(!viewer||personalAccount?.handle!==viewer){feedback.textContent='Account changed. Reopen import.';return;}if(source.value==='Unknown'){feedback.textContent='Select the gameplay source.';return;}if(source.value==='Co-op'){if(!username.value.trim()){feedback.textContent='Enter your Co-op username.';return;}if(!username.value.split(',').map(v=>v.trim().normalize('NFKC').toLowerCase()).filter(Boolean).some(v=>recognized.normalize('NFKC').toLowerCase().includes(v))){feedback.textContent='Username not recognized in this screenshot. Verify the player manually.';return;}if(!coopVerified.checked){feedback.textContent='Verify that the entered judgements belong to your player.';return;}}let song=available.find(x=>String(x.id)===matches.value);if(!song){feedback.textContent='Select a song first.';return;}if(labels.some(k=>inputs[k].value===''||!Number.isSafeInteger(Number(inputs[k].value))||Number(inputs[k].value)<0)){feedback.textContent='Complete all judgement fields.';return;}let values=Object.fromEntries(labels.map(k=>[k,inputs[k].value]));if($('personalScoreKind').value!==kind.value||personalScoreCatalogKind!==kind.value){$('personalScoreKind').value=kind.value;await loadPersonalScorePicker();}await window.xxGalleryAddScore(song,kind.value);if(!$('personalScoreDialog').open)return;var detectedDiff=diffMatches.length===1?diffMatches[0][0]:null;if(detectedDiff&&Array.from($('personalScoreDiff').options).some(o=>o.value===detectedDiff)){$('personalScoreDiff').value=detectedDiff;$('personalScoreDiff').onchange();}for(let k of labels)$('personalScore'+k).value=values[k];personalScoreAutoCombo=false;$('personalScoreDate').value=dateInput.value;$('personalScoreComment').value='Photo import | '+source.value;validatePersonalScoreInput('');$('personalScoreDiff').addEventListener('change',()=>{if(!$('personalScoreDialog').open)return;for(let k of labels)$('personalScore'+k).value=values[k];personalScoreAutoCombo=false;validatePersonalScoreInput('');},{once:true});};}finally{bitmap.close();}}catch(error){output.textContent='Recognition failed: '+String(error.message||error);}
- }
+ })(file);}
 };
 $('personalImportRanked').onclick=()=>runScoreImport('ranked');
 $('personalImportSonolus').onclick=()=>runScoreImport('sonolus');
