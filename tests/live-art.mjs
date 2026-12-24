@@ -5,15 +5,15 @@ import {test} from 'node:test'
 import {liveProgramOutputScript as script} from '../src/live-program-output.ts'
 import {liveArtCards} from '../src/live-art-cards.ts'
 const frontend=readFileSync(new URL('../src/frontend.ts',import.meta.url),'utf8')
-test('winner artwork appears after every standings page and stays long enough to read',()=>{
+test('phase standings retain eight seconds per page without separate winner scene',()=>{
  const presentation=runInNewContext(script.slice(script.indexOf('function phasePresentation'),script.indexOf('function drawStandingArt'))+';phasePresentation',{stageTitle:()=> 'Finals'})
  const players=Array.from({length:9},(_,i)=>({handle:String(i+1),pp:300-i}))
  const state={session:{stage:'upper'},phaseResults:[{label:'Final',players}]}
  assert.equal(presentation(state).pages.length,2)
- assert.equal(presentation(state).duration,26000)
+ assert.equal(presentation(state).duration,16000)
  assert.equal(presentation(state).winners[0].handle,'1')
  players[1].pp=300
- assert.equal(presentation(state).duration,36000)
+ assert.equal(presentation(state).duration,16000)
  state.session.stage='group'
  assert.equal(presentation(state).duration,16000)
 })
