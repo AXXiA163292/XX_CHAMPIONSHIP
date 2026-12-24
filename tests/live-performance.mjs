@@ -40,7 +40,7 @@ test('unsupported encoder preferences fall back without restarting media',async(
 test('late arrivals do not switch the music and a failed player can be replaced',()=>{
  const livePlayers=new Map()
  const available=()=>({files:{bgm:'same-song'},player:{},ownsMusic:true})
- const state={session:{sources:['a','b','c'].map(id=>({id,handle:id,kind:'replay'}))}}
+ const state={standings:[{handle:'b'}],session:{sources:['a','b','c'].map(id=>({id,handle:id,kind:'replay'}))}}
  const source=runInNewContext(program.slice(program.indexOf('let musicSource='),program.indexOf('function syncFallbackSong'))+';programMusicKey',{livePlayers,state})
  const s={scene:'gameplay',mode:'replay',slots:['a','b','c']}
  livePlayers.set('b',available())
