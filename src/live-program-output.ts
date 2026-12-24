@@ -36,10 +36,17 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  const motion=still?1:Math.min(1,Math.max(0,(elapsed-380)/740))
  const ease=1-(1-motion)**4
  if(!dotTile){
-  const tile=document.createElement('canvas');tile.width=tile.height=14
-  const g=tile.getContext('2d');g.fillStyle='#fff'
-  for(const a of [3.5,10.5]){g.beginPath();g.arc(a,a,2.8,0,Math.PI*2);g.fill()}
-  dotTile=ctx.createPattern(tile,'repeat')
+  const tile=document.createElement('canvas');tile.width=1280;tile.height=720
+  const g=tile.getContext('2d')
+  for(let y=0;y<720;y+=7)for(let x=0;x<1280;x+=14){
+   const px=x+(Math.round(y/7)%2)*7
+   const band=Math.max(Math.exp(-(((y-175)/82)**2)),Math.exp(-(((y-545)/82)**2)))
+   const radius=1.05+4.0*band
+   g.fillStyle='rgba(12,10,30,'+(.12+.19*band)+')'
+   g.beginPath();g.arc(px,y,radius,0,Math.PI*2);g.fill()
+   if(band<.7){g.fillStyle='rgba(255,255,255,'+(.16*(1-band))+')';g.beginPath();g.arc(px+7,y,1.1*(1-band),0,Math.PI*2);g.fill()}
+  }
+  dotTile=tile
  }
  if(!spotlight){ctx.save();ctx.fillStyle=palette;ctx.globalAlpha=.16;ctx.fillRect(0,0,1280,720);ctx.restore()}
  if(spotlight){
@@ -49,18 +56,19 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  ctx.fillStyle=halo;ctx.fillRect(0,0,1280,720)
  ctx.restore()
  }
- ctx.save();ctx.globalAlpha=.17;ctx.fillStyle=dotTile;ctx.fillRect(0,0,1280,720)
+ ctx.save()
  ctx.textBaseline='middle';ctx.textAlign='center';ctx.lineWidth=2
  ctx.font=spotlight?'1000 205px "Red Hat Display",Arial,sans-serif':'1000 193px "Red Hat Display",Arial,sans-serif'
- const darkText=!spotlight&&revealBrightness.has(jacket)&&revealBrightness.get(jacket)<125;ctx.fillStyle=ctx.strokeStyle=darkText?'#171019':'#fff'
+ const rgb=[1,3,5].map(i=>parseInt(palette.slice(i,i+2),16));const headingTint='rgb('+rgb.map(v=>Math.round(v*.48+255*.52)).join(',')+')';ctx.fillStyle=ctx.strokeStyle=spotlight?'#ffe9b0':headingTint
  for(let i=-2;i<=2;i++){
   const y=360+i*178
-  ctx.globalAlpha=darkText?(i===0?.23:.15):(i===0?.17:.11)
+  ctx.globalAlpha=spotlight?.16:(i===0?.38:.52)
   const width=spotlight?1240:1160
   if(Math.abs(i)===2)ctx.strokeText(heading,640,y,width)
   else ctx.fillText(heading,640,y,width)
  }
  ctx.restore()
+ ctx.drawImage(dotTile,0,0)
  ctx.save();ctx.translate(640,291+60*(1-ease));ctx.globalAlpha=ease
  ctx.scale(.78+.22*ease,.78+.22*ease)
  if(jacket)for(const i of [1,0]){
