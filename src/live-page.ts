@@ -101,12 +101,14 @@ function planGrid(s,step){
  return {...s,slots:shuffle(draw).map(x=>x.id)}
 }
 let rotationKey='';
+let rotationPrewarming=false;
+function rotationPrewarmDue(){const t=state.timeline;const position=t.positionMs+(t.playing?Math.max(0,Date.now()+liveClockOffset-t.anchorMs):0);const segment=Math.max(1,t.durationMs/10);return t.playing&&position<segment*9&&position%segment>=segment/2}
 function refreshRotation(){
  if(typeof studio!=='undefined'&&!studio&&!viewerStarted)return
  if(!state||state.session.scene!=='gameplay')return
  const s=rotatingSession(state.session,0,0,true)
  const key=s.slots.join('|')
- if(key!==rotationKey||displayedGrid?.pending)syncSourceHosts(s)
+ if(key!==rotationKey||displayedGrid?.pending||rotationPrewarming!==rotationPrewarmDue())syncSourceHosts(s)
 }
 function syncSourceHosts(s){
  s=branchSession(s)
@@ -129,7 +131,8 @@ function syncSourceHosts(s){
   for(const key of [...slots,...target])start.add(key)
   if(music)start.add(music)
   for(const key of start)wanted.add(key)
-  if(pool.length>6&&!pending){
+  rotationPrewarming=rotationPrewarmDue()
+  if(pool.length>6&&!pending&&rotationPrewarming){
    const upcoming=rotatingSession(state.session,0,1).slots.filter(key=>!start.has(key))
    for(const key of upcoming)wanted.add(key)
    for(const key of upcoming.slice(0,2))start.add(key)
@@ -542,7 +545,7 @@ function syncStudioPlayers(){
  // Warm the next grid on the same timeline before the compositor switches slots.
  const active=new Set([...s.slots,...rotatingSession(state.session,0,0,true).slots])
  if(musicKey)active.add(musicKey)
- if(state.timeline.playing&&s.sources.length>6){
+ if(rotationPrewarmDue()&&s.sources.length>6){
   for(const key of rotatingSession(state.session,0,1).slots.filter(key=>!active.has(key)).slice(0,2))active.add(key)
  }
  for(const source of state.session.sources){
