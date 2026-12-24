@@ -1762,8 +1762,10 @@ $('personalPhotoFiles').onchange=async function(){
   heading.textContent=file.name;image.style.cssText='max-width:100%;max-height:240px;object-fit:contain';output.style.whiteSpace='pre-wrap';
   section.append(heading,image,output);results.append(section);
   var url=URL.createObjectURL(file);image.onload=()=>URL.revokeObjectURL(image.src);image.onerror=()=>URL.revokeObjectURL(image.src);image.src=url;
-  if(typeof window.TextDetector!=='function'){output.textContent='On-device text detection is unavailable in this browser.';continue;}
-  try{var bitmap=await createImageBitmap(file);try{var detected=await new window.TextDetector().detect(bitmap);output.textContent=detected.map(item=>item.rawValue).join('\u005cn')||'No text detected';}finally{bitmap.close();}}catch(error){output.textContent='Recognition failed: '+String(error.message||error);}
+  output.textContent='Recognizing text locally…';
+  try{var bitmap=await createImageBitmap(file);try{var recognized='';if(typeof window.TextDetector==='function'){try{var detected=await new window.TextDetector().detect(bitmap);recognized=detected.map(item=>item.rawValue).join(String.fromCharCode(10));}catch(ignore){}}
+ if(!recognized){if(!window.Tesseract){await new Promise((resolve,reject)=>{var script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js';script.onload=resolve;script.onerror=()=>reject(Error('OCR library could not load'));document.head.appendChild(script);});}var worker=await window.Tesseract.createWorker('eng+jpn');try{var recognition=await worker.recognize(file);recognized=recognition.data.text;}finally{await worker.terminate();}}
+ output.textContent=recognized||'No text detected';}finally{bitmap.close();}}catch(error){output.textContent='Recognition failed: '+String(error.message||error);}
  }
 };
 $('personalImportRanked').onclick=()=>runScoreImport('ranked');
