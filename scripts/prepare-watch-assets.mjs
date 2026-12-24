@@ -17,3 +17,5 @@ if(true){
 }
 // Serve the converter alongside the existing runtime assets.
 if(existsSync('public/chart-converter'))cpSync('public/chart-converter',root+'/chart-converter',{recursive:true})
+
+cpSync('public/studio-audio',root+'/studio-audio',{recursive:true})
