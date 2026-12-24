@@ -32,11 +32,11 @@ settings.publicBestScores=false
 assert.deepEqual((await get(false)).favorites,['official:2'])
 const publicScores=await get(true);assert.equal(publicScores.cursor,null);assert.equal(publicScores.scores.length,1);const score=publicScores.scores[0];assert.deepEqual({chart:score.chart,title:score.title,pp:score.pp,difficulty:score.difficulty,publicHandle:score.publicHandle},{chart:'2',title:'Song',pp:200,difficulty:'MASTER',publicHandle:'123'});assert.equal(score.comment,undefined);assert.equal(score.uploadedReplay,undefined)
 
-assert.deepEqual(await profile(env,new URL('https://test/api/profile/123/live-card'),'123',false),{avatar:null,art:null})
+assert.deepEqual(await (await profile(env,new URL('https://test/api/profile/123/live-card'),'123',false)).json(),{avatar:null,art:null})
 items['profile.json'].customAvatar=true
 items['profile.json'].resultArt=1234
-assert.deepEqual(await profile(env,new URL('https://test/api/profile/123/live-card'),'123',false),{avatar:'/api/profile/123/avatar',art:'/api/profile/123/result-art?v=1234'})
+assert.deepEqual(await (await profile(env,new URL('https://test/api/profile/123/live-card'),'123',false)).json(),{avatar:'/api/profile/123/avatar',art:'/api/profile/123/result-art?v=1234'})
 items['profile.json'].resultArtCrop={x:.25,y:.1,size:.8}
-assert.deepEqual((await profile(env,new URL('https://test/api/profile/123/live-card'),'123',false)).artCrop,{x:.25,y:.1,size:.8})
+assert.deepEqual((await (await profile(env,new URL('https://test/api/profile/123/live-card'),'123',false)).json()).artCrop,{x:.25,y:.1,size:.8})
 items['scores/test.json'].chart='not-in-catalog'
 assert.equal((await get(true)).scores.length,0)
