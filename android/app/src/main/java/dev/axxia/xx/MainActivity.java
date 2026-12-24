@@ -190,10 +190,11 @@ public class MainActivity extends Activity {
     String mime="*/*";
     String[] types=params.getAcceptTypes();
     if(types!=null&&types.length==1&&types[0]!=null&&types[0].startsWith("image/"))mime=types[0];
-    Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    boolean multiple=params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE;
+    Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,multiple);
     try{startActivityForResult(intent,PICK_FILE);}catch(android.content.ActivityNotFoundException e){
      // Some Android devices ship only a GET_CONTENT provider.
-     try{startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),PICK_FILE);}
+     try{startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,multiple),PICK_FILE);}
      catch(Exception ignored){fileCallback=null;callback.onReceiveValue(null);}
     }catch(Exception e){fileCallback=null;callback.onReceiveValue(null);}
     return true;
@@ -246,9 +247,13 @@ public class MainActivity extends Activity {
   if(request==SAVE_ARCHIVE){archiveRequested=false;boolean ok=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null&&trustedLivePage()){try{synchronized(this){archiveOutput=getContentResolver().openOutputStream(data.getData(),"w");ok=archiveOutput!=null;}}catch(Exception ignored){}}web.evaluateJavascript("window.dispatchEvent(new Event('"+(ok?"xx-archive-ready":"xx-archive-cancelled")+"'))",null);return;}
   if(request!=PICK_FILE||fileCallback==null)return;
   ValueCallback<Uri[]> callback=fileCallback;fileCallback=null;
-  Uri uri=result==RESULT_OK&&data!=null?data.getData():null;
-  if(uri==null&&result==RESULT_OK&&data!=null&&data.getClipData()!=null&&data.getClipData().getItemCount()>0)uri=data.getClipData().getItemAt(0).getUri();
-  callback.onReceiveValue(uri!=null&&"content".equals(uri.getScheme())?new Uri[]{uri}:null);
+  java.util.LinkedHashSet<Uri> selected=new java.util.LinkedHashSet<>();
+  if(result==RESULT_OK&&data!=null){
+   android.content.ClipData clips=data.getClipData();
+   if(clips!=null)for(int i=0;i<clips.getItemCount();i++){Uri uri=clips.getItemAt(i).getUri();if(uri!=null&&"content".equals(uri.getScheme()))selected.add(uri);}
+   Uri uri=data.getData();if(uri!=null&&"content".equals(uri.getScheme()))selected.add(uri);
+  }
+  callback.onReceiveValue(selected.isEmpty()?null:selected.toArray(new Uri[0]));
  }
  private void applyBarColor(int color){
   root.setBackgroundColor(color);
