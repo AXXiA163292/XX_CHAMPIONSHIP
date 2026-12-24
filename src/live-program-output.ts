@@ -326,7 +326,7 @@ function resultPanel(ctx,r,x,y,w,h,rank,accent,base,reveal,peers){
  surface(ctx,x,y,w,h,'#77758f',16,'#ffffff25')
  ctx.save();roundRect(ctx,x,y,w,h,16);ctx.clip()
  surface(ctx,x+4,y+4,aw,ah,'#55536d',10)
- drawStandingArt(ctx,r.handle,x+4,y+4,aw,ah)
+ ctx.save();roundRect(ctx,x+4,y+4,aw,ah,10);ctx.clip();drawStandingArt(ctx,r.handle,x+4,y+4,aw,ah);ctx.restore()
  surface(ctx,x,top,w,42,'#20232f',0)
  if(r.unavailable){ptext(ctx,'Score unavailable',x+w/2,top+21,18,'#353953','center',w-16);ctx.restore();return}
  livePP(ctx,r,peers,x+w/2,top+21,Math.min(32,w*.16),'center',w-12,reveal,false)
@@ -555,6 +555,10 @@ function renderProgramFrame(){
   for(const handle of s.handles)livePortrait(handle,s.scene==='round-wait'||s.scene==='results')
  }
  if(s.scene==='gameplay'){
+  const t=state.timeline,now=Date.now()+liveClockOffset
+  if(t.playing&&t.positionMs+Math.max(0,now-t.anchorMs)>t.durationMs+3000||state.outroStartedAt!==undefined&&now>state.outroStartedAt+${LIVE_OUTRO_VISUAL_MS}+3000){
+   ctx.fillStyle=base;ctx.fillRect(0,0,w,h);ctx.fillStyle='#0009';ctx.fillRect(0,0,w,h);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='900 430px "FOT-Rodin ProN","FOT-Rodin Pro","Arial Black",sans-serif';ctx.fillStyle=accent;ctx.fillText('WAIT',w/2,h/2,w*.9);ctx.fillStyle='#ffffff88';ctx.fillText('WAIT',w/2,h/2,w*.9);return
+  }
   drawGameplay(ctx,s,base,accent)
   sceneCut(ctx,s,accent)
   return
@@ -594,7 +598,7 @@ function renderProgramFrame(){
 
   ptext(ctx,isResults?'Round results':'Standings',w/2,90,36,'#fff','center',1100,800);
   if(!isResults&&results.length&&elapsed<8000&&!calmMotion?.matches){
-   standingsIntro(ctx,shown,shown.map(r=>r.handle),elapsed,accent)
+   standingsIntro(ctx,shown.slice(0,8),shown.slice(0,8).map(r=>r.handle),elapsed,accent)
   }else{
   const columns=isResults?Math.max(1,shown.length):shown.length>6?2:1,rows=isResults?1:Math.min(6,Math.max(1,shown.length)),rh=isResults?522:Math.min(78,500/rows),rw=Math.min(isResults?272:w,(w-64)/columns)
   for(let i=0;i<shown.length;i++){const r=shown[i],x=(w-rw*columns)/2+(isResults?i:Math.floor(i/6))*rw,y=125+(isResults?0:i%6)*rh;
@@ -732,8 +736,8 @@ function programMusicKey(s){
  const full=state.session
  const sources=full.sources.filter(x=>x.kind==='replay'&&!full.replayExcluded?.includes(x.handle))
  const leader=(Array.isArray(state.standings)?state.standings:[]).find(row=>sources.some(x=>x.handle===row.handle))
- const preferred=sources.find(x=>x.handle===leader?.handle)||sources[0]
- if(!sources.some(x=>x.id===musicSource)||livePlayers.get(musicSource)?.error)musicSource=preferred?.id||null
+ const preferred=sources.find(x=>livePlayers.get(x.id)?.ownsMusic&&!livePlayers.get(x.id)?.error)||sources.find(x=>x.handle===leader?.handle)||sources[0]
+ if(!sources.some(x=>x.id===musicSource)||livePlayers.get(musicSource)?.error||(!livePlayers.get(musicSource)?.ownsMusic&&livePlayers.get(preferred?.id)?.ownsMusic))musicSource=preferred?.id||null
  if(livePlayers.get(musicSource)?.error)musicSource=sources.find(x=>!livePlayers.get(x.id)?.error)?.id||null
  return musicSource
 }
@@ -827,9 +831,9 @@ function updateProgramAudio(){
  if(!programAudio||!programMix||!state)return
  const s=typeof rotatingSession==='function'?rotatingSession(state.session):state.session,replayKey=programMusicKey(s)
  for(const key of programReplayInputs.keys())if(key!==replayKey)releaseReplayAudio(key)
- if(replayKey)routeReplayAudio(replayKey,livePlayers.get(replayKey).player)
+ if(replayKey&&livePlayers.get(replayKey)?.player)routeReplayAudio(replayKey,livePlayers.get(replayKey).player)
  const intro=s.scene==='new-music'
- const url=intro&&!buffered&&!previewComplete()&&state.music?.previewUrl?programAsset('preview'):replayKey&&!programReplayInputs.has(replayKey)?livePlayers.get(replayKey).files.bgm:''
+ const url=intro&&!buffered&&!previewComplete()&&state.music?.previewUrl?programAsset('preview'):replayKey&&!programReplayInputs.has(replayKey)?livePlayers.get(replayKey)?.files?.bgm:''
  const key=url?[id.value,s.stage,s.group,s.round,s.scene,intro?state.sceneStartedAt:'',url].join(':'):''
  if(key!==programSongKey){
   if(programSong){stopIntro(programSong);programSong.source.disconnect();programSong.gain.disconnect();programSong=null}
