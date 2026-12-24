@@ -553,7 +553,7 @@ function matchesClearStatus(status,grade){
 function chartDownloadMenu(title,options){
  const menu=make('dialog','panel sb-download-menu');menu.append(make('h3','','Download '+title))
  for(const [label,href,name,type] of options)menu.append(btn(label,()=>{menu.close();const absolute=new URL(href,location.href).href;if(window.XXNativeMedia?.download(absolute,name,type))return;const a=make('a');a.href=absolute;a.download=name;document.body.append(a);a.click();a.remove()},'sb-download-option'))
- const raw=options.find(o=>o[2].endsWith('.json.gz'));if(raw)for(const ext of ['sus','usc','pjsk','mmws','ccmmws','unchmmws','nsld','json'])menu.append(btn(ext.toUpperCase()+' (convert)',async()=>{menu.close();try{const musicId=ext==='pjsk'?prompt('PJSK music ID','0'):0;if(musicId===null)return;const converter=await import('/chart-converter/converter.mjs');await converter.downloadConverted(raw[1],raw[2],ext,{musicId:Number(musicId)})}catch(e){window.xxMediaNotice?.(String(e));}},'sb-download-option'))
+ const raw=options.find(o=>o[2].endsWith('.json.gz'));if(raw)for(const ext of ['sus','usc','pjsk','mmws','ccmmws','unchmmws','nsld','json'])menu.append(btn(title+' chart (.'+ext+')',async()=>{menu.close();try{const musicId=ext==='pjsk'?prompt('PJSK music ID','0'):0;if(musicId===null)return;const converter=await import('/chart-converter/converter.mjs');await converter.downloadConverted(raw[1],raw[2],ext,{musicId:Number(musicId)})}catch(e){window.xxMediaNotice?.(String(e));}},'sb-download-option'))
  menu.append(btn('Cancel',()=>menu.close(),'sb-download-option sb-download-cancel'));menu.addEventListener('close',()=>menu.remove());document.body.append(menu);menu.showModal()
 }
 const externalCache=new Map();let externalPreviewURL='';
