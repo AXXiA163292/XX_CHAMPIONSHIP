@@ -21,7 +21,7 @@ assert.equal(maxReads,1);assert.equal(catalogReads,2);assert.equal(indexBuilds,1
 version='v2';await scorePage({SONOLUS_ASSETS_BUCKET:assets},new URL('https://test/api/user/scores'),bucket,'personal/1/scores/',false)
 assert.equal(indexBuilds,2);assert.equal(catalogReads,4)
 const html=renderSitePage({base:'https://test',config:DEFAULT_SITE_CONFIG})
-const client=html.slice(html.indexOf('async function scorePageRequest('),html.indexOf('async function loadPersonalScores('))
+const script=[...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(x=>x[1]).find(x=>x.includes('async function scorePageRequest('));assert.ok(script);const client=script.slice(script.indexOf('async function scorePageRequest('),script.indexOf('async function loadPersonalScores(')>0?script.indexOf('async function loadPersonalScores('):undefined)
 let calls=0;const delays=[]
 const retry=new Function('api','setTimeout',client+';return scorePageRequest')(async path=>{assert.equal(path,'/scores?cursor=abc');if(++calls<3)throw Object.assign(Error('503'),{status:503});return {scores:[1],cursor:null}},(resolve,ms)=>{delays.push(ms);resolve()})
 assert.deepEqual(await retry('/scores?cursor=abc'),{scores:[1],cursor:null});assert.equal(calls,3);assert.deepEqual(delays,[750,1500])
