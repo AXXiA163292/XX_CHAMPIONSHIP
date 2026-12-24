@@ -693,10 +693,10 @@ let soundEnabled=true,localIntro=null,localIntroKey='',introBlocked=false;
 function stopIntro(entry){if(!entry)return;entry.audio.onloadedmetadata=null;entry.audio.pause();entry.audio.removeAttribute('src');entry.audio.load()}
 function releaseLocalIntro(){stopIntro(localIntro);localIntro=null;localIntroKey='';introBlocked=false}
 function previewComplete(){
- const duration=(typeof previewBuffer!=='undefined'?previewBuffer?.buffer?.duration:0)||localIntro?.audio?.duration;return state.session.scene!=='new-music'||introPosition()>=Math.max(25,Number.isFinite(duration)&&duration>0?duration:state.music?.previewUrl?Infinity:25)
+ const duration=(typeof previewBuffer!=='undefined'?previewBuffer?.buffer?.duration:0)||(typeof programSong!=='undefined'?programSong?.audio?.duration:0)||localIntro?.audio?.duration;return state.session.scene!=='new-music'||introPosition()>=Math.max(25,Number.isFinite(duration)&&duration>0?duration:state.music?.previewUrl?Infinity:25)
 }
 function previewFade(audio){const d=audio?.duration||35,t=introPosition();return t<=d?1:Math.max(0,1-(t-d)/Math.max(1,35-d))}
-function introPosition(){if(state?.session.scene==='new-music'&&state.music?.previewUrl){const voice=previewBuffer?.voice;if(voice)return Math.max(0,voice.context.currentTime-voice.origin);const entry=programSong||localIntro;return entry?.started?Math.max(entry.audio.currentTime,(performance.now()-entry.startedAt)/1000):0}return Math.max(0,(Date.now()+liveClockOffset-(state?.sceneStartedAt??Date.now()))/1000)}
+function introPosition(){if(state?.session.scene==='new-music'&&state.music?.previewUrl){const voice=typeof previewBuffer==='undefined'?null:previewBuffer?.voice;if(voice)return Math.max(0,voice.context.currentTime-voice.origin);const entry=(typeof programSong==='undefined'?null:programSong)||localIntro;return entry?.started?Math.max(entry.audio.currentTime,(performance.now()-entry.startedAt)/1000):0}return Math.max(0,(Date.now()+liveClockOffset-(state?.sceneStartedAt??Date.now()))/1000)}
 // Play each announcement once. Polling, volume updates and metadata events must not
 // restart the clip or repeatedly seek while the audio is buffering.
 function audioEnded(entry){return entry.audio.ended}
