@@ -50,7 +50,7 @@ class Audio{
  play(){plays++;this.paused=false;return Promise.resolve()}
  pause(){pauses++;this.paused=true} removeAttribute(){} load(){}
 }
-const context={Audio,studio:true,state:{session:{scene:'new-music',stage:'group',round:'G1',musicVolume:1},music:{previewUrl:'clip'},sceneStartedAt:Date.now()-400},id:{value:'test'},liveClockOffset:0,programStream:null,programAsset:()=>'/preview',program:{querySelectorAll:()=>[]}}
+const context={Audio,performance,studio:true,state:{session:{scene:'new-music',stage:'group',round:'G1',musicVolume:1},music:{previewUrl:'clip'},sceneStartedAt:Date.now()-400},id:{value:'test'},liveClockOffset:0,programStream:null,programAsset:()=>'/preview',program:{querySelectorAll:()=>[]}}
 const intro=runInNewContext(clip+'\n({updateLocalIntro,releaseLocalIntro,entry:()=>localIntro,mute:()=>{soundEnabled=false},unmute:()=>{soundEnabled=true}})',context)
 for(let i=0;i<50;i++)intro.updateLocalIntro()
 assert.equal(created,1);assert.equal(plays,1);assert.equal(seeks,0)
@@ -93,7 +93,7 @@ for(const [input,expected] of [['AP','ALL PERFECT'],['allPerfect','ALL PERFECT']
 assert.ok(html.includes('state.outroStartedAt')&&html.includes('replayOverlay(ctx,source'))
 console.log('Independent replay grade labels passed')
 
-const previewAudio={duration:27,paused:false,ended:false}
+const previewAudio={duration:27,currentTime:0,paused:false,ended:false}
 const previewState={session:{scene:'new-music'},sceneStartedAt:1000,music:{previewUrl:'test'}}
 let testTime=21000
 const previewReady=runInNewContext(liveProgramOutputScript.slice(liveProgramOutputScript.indexOf('function previewComplete'),liveProgramOutputScript.indexOf('function playIntroOnce'))+'\npreviewComplete',{state:previewState,Date:{now:()=>testTime},liveClockOffset:0,programStream:null,performance:{now:()=>testTime},localIntro:{audio:previewAudio,started:true,startedAt:1000}})
