@@ -1,5 +1,5 @@
 import {build} from 'esbuild'
-import {cpSync,mkdirSync,rmSync,writeFileSync} from 'node:fs'
+import {cpSync,mkdirSync,rmSync,writeFileSync,existsSync} from 'node:fs'
 const root='node_modules/.xx-watch-assets'
 rmSync(root,{recursive:true,force:true})
 mkdirSync(root,{recursive:true})
@@ -9,3 +9,6 @@ writeFileSync(root+'/_headers','/watch-runtime/*\n  Cache-Control: public, max-a
 // Bundle static ESM dependencies while preserving worker and dynamic asset paths.
 const entry=root+'/watch-runtime/index.js'
 await build({entryPoints:[entry],outfile:root+'/watch-runtime/index.bundle.js',bundle:true,format:'esm',platform:'browser',target:'es2022',minify:true,external:['*.wasm'],logLevel:'warning'})
+
+// Serve the converter alongside the existing runtime assets.
+if(existsSync('public/chart-converter'))cpSync('public/chart-converter',root+'/chart-converter',{recursive:true})
