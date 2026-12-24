@@ -1971,7 +1971,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     try{
                         const endpoint=name==='daily'?'/api/daily-usage':'/api/breakdown/'+name
                         const response=await monitor.fetch('https://monitor.internal'+endpoint,{headers:{Authorization:'Bearer '+env.MONITOR_ACCESS_KEY}})
-                        const payload=await response.json()
+                        const payload=await response.json() as {message?:string;error?:string}|null
                         return response.ok?payload:{error:payload?.message||payload?.error||'Monitor HTTP '+response.status}
                     }catch{return {error:'Monitor unavailable'}}
                 }))
