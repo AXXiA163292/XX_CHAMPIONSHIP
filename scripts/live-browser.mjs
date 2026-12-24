@@ -48,8 +48,8 @@ const state={session:createLiveSession({host:'1',handles:[],stage:'group',group:
 await ctx.route('**/*',r=>{
  const u=new URL(r.request().url())
  if(u.pathname==='/live')return r.fulfill({contentType:'text/html',body:livePage(u.searchParams.has('studio'))})
- if(u.pathname==='/watch-runtime/index.js')return r.fulfill({contentType:'text/javascript',body:previewModule})
- if(u.searchParams.get('replay')==='manifest')return r.fulfill({json:{replay:{configuration:'/test-options',data:'/test-replay'},bgm:'/test-track'}})
+ if(['/watch-runtime/index.js','/watch-runtime/index.bundle.js'].includes(u.pathname))return r.fulfill({contentType:'text/javascript',body:previewModule})
+ if(u.searchParams.get('replay')==='manifest'){const manifest={replay:{configuration:'/test-options',data:'/test-replay'},bgm:'/test-track'};return r.fulfill({json:u.searchParams.has('handles')?Object.fromEntries(u.searchParams.get('handles').split(',').map(h=>[h,manifest])):manifest})}
  if(u.pathname==='/test-options')return r.fulfill({json:{optionNames:[],options:[]}})
  if(u.pathname==='/test-replay')return r.fulfill({body:'mock'})
  if(u.pathname.startsWith('/api/'))return r.fulfill({json:{events:[],editions:[],state,serverTime:Date.now()}})
@@ -87,6 +87,7 @@ try{
  Object.assign(state.session,{handles,displayNames:Object.fromEntries(handles.map(h=>[h,'Player '+h])),sources,slots:sources.slice(0,6).map(x=>x.id),scene:'gameplay',automatic:false})
  Object.assign(state,{revision:2,durationKnown:true,sceneStartedAt:Date.now(),replays:Object.fromEntries(handles.map(h=>[h,{}]))})
  state.timeline={positionMs:12000,playing:true,durationMs:90000,anchorMs:Date.now()}
+ room.notifyRevision(state.revision,state)
  const ready=()=>{
   if(state?.session.scene!=='gameplay')return false
   const slots=rotatingSession(state.session).slots
