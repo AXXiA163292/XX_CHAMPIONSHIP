@@ -1786,7 +1786,10 @@ $('personalPhotoFiles').onchange=async function(){
  var autoStatus=document.createElement('p');section.append(autoStatus);
  var normalized=recognized.normalize('NFKC').toLowerCase();
  var titleMatches=available.filter(c=>{var t=String(c.displayTitle||'').normalize('NFKC').toLowerCase();return t.length>=3&&normalized.split(String.fromCharCode(10)).some(line=>line.trim()===t);});
- var diffMatches=Object.entries(personalScoreModes).filter(([key,name])=>normalized.split(String.fromCharCode(10)).some(line=>line.trim().toUpperCase()===name));
+ var diffMatches=Object.entries(personalScoreModes).filter(([key,name])=>normalized.split(String.fromCharCode(10)).some(line=>{var t=line.trim().toUpperCase();return t===name||t.startsWith(name+' ')&&/^[0-9]+$/.test(t.slice(name.length+1).trim());}));
+ var chartIdMatch=normalized.match(/#sekai-best-([0-9]+)-[0-9]+-(easy|normal|hard|expert|master|append)/i);
+ if(chartIdMatch&&kind.value==='official'){var byId=available.filter(c=>String(c.id)===chartIdMatch[1]);if(byId.length===1){titleMatches=byId;diffMatches=Object.entries(personalScoreModes).filter(([key,name])=>name.toLowerCase()===chartIdMatch[2]);}}
+ if(source.value==='Sonolus'&&inputs.Bad.value==='')inputs.Bad.value='0';
  if(titleMatches.length===1&&diffMatches.length===1&&dateInput.value&&source.value!=='Co-op'&&source.value!=='Unknown'&&labels.every(k=>inputs[k].value!==''&&Number.isSafeInteger(Number(inputs[k].value))&&Number(inputs[k].value)>=0)){
   var candidate=titleMatches[0],diff=diffMatches[0],judgements=Object.fromEntries(labels.map(k=>[k.toLowerCase(),Number(inputs[k].value)]));
   var noteTotal=labels.slice(0,5).reduce((sum,k)=>sum+judgements[k.toLowerCase()],0);
