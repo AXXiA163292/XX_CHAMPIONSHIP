@@ -28,10 +28,10 @@ jobs:
           cp android/app/src/main/res/drawable-nodpi/icon_w27.png android/app/src/main/res/drawable-nodpi/edition_icon.png
       - name: Restore persistent APK signing key
         env:
-          XX_ANDROID_KEYSTORE: ${{ secrets.XX_ANDROID_KEYSTORE }}
+          XX_ANDROID_KEYSTORE: ${{ secrets.APK_KEYSTORE }}
         run: |
           if [ -z "$XX_ANDROID_KEYSTORE" ]; then
-            echo "::error::Configure XX_ANDROID_KEYSTORE before publishing APK updates."
+            echo "::error::Configure APK_KEYSTORE before publishing APK updates."
             exit 1
           fi
           mkdir -p "$HOME/.android"
