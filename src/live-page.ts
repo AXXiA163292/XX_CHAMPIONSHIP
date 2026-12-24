@@ -127,9 +127,13 @@ function syncSourceHosts(s){
   wanted.clear();start.clear()
   for(const key of [...slots,...target])start.add(key)
   if(music)start.add(music)
-  if(pool.length>6&&!pending)for(const key of rotatingSession(state.session,0,1).slots)start.add(key)
   for(const key of start)wanted.add(key)
- }else{displayedGrid=null;rotationKey=''}
+  if(pool.length>6&&!pending){
+   const upcoming=rotatingSession(state.session,0,1).slots.filter(key=>!start.has(key))
+   for(const key of upcoming)wanted.add(key)
+   for(const key of upcoming.slice(0,2))start.add(key)
+  }
+ }else{displayedGrid=null;rotationKey='';if(preload.includes(s.scene)){const owner=pool.find(x=>livePlayers.get(x.id)?.ownsMusic&&!livePlayers.get(x.id)?.error);if(owner){wanted.add(owner.id);start.add(owner.id)}}}
  for(const [key,host] of sourceHosts)if(!wanted.has(key)){disposeLivePlayer(key);host.remove();sourceHosts.delete(key)}
  // Size hidden renderers to the output grid instead of drawing nine full-size previews.
  const count=Math.min(6,Math.max(s.slots.length,s.handles.filter(h=>!s.replayExcluded?.includes(h)).length))
@@ -506,7 +510,7 @@ function syncStudioPlayers(){
  const active=new Set([...s.slots,...rotatingSession(state.session,0,0,true).slots])
  if(musicKey)active.add(musicKey)
  if(state.timeline.playing&&s.sources.length>6){
-  for(const key of rotatingSession(state.session,0,1).slots)active.add(key)
+  for(const key of rotatingSession(state.session,0,1).slots.filter(key=>!active.has(key)).slice(0,2))active.add(key)
  }
  for(const source of state.session.sources){
   if(!active.has(source.id)){const e=livePlayers.get(source.id);if(e?.player){e.lastAnchor=undefined;e.player.bgmVolume=0;if(!e.player.paused)e.player.pause()}continue}
