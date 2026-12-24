@@ -142,6 +142,7 @@ export type ChampionshipEdition = {
         groups: Record<string, PhasePeriod>
         finals: FinalsPeriod
     }
+    spotlightSubmissions?: ChampionshipChart[]
     qualification: ChampionshipChartSets
     groupStage: ChampionshipChartSets
     finalsCharts: {
@@ -542,6 +543,7 @@ export function normalizeChampionshipEdition(value: unknown): ChampionshipEditio
             groups: groupPeriods,
             finals: finalsPeriod,
         },
+        spotlightSubmissions: cleanCharts(raw.spotlightSubmissions, 500, 2).filter(chart=>Boolean(chart.url)),
         qualification: cleanSets(raw.qualification, 6, 2),
         groupStage: cleanSets(raw.groupStage, 6, 0),
         finalsCharts: {
@@ -1061,6 +1063,7 @@ function editionSheetRows(edition:ChampionshipEdition):(string|number|boolean)[]
     for(const play of edition.rounds) rows.push(columns.map(key=>play[key]))
     rows.push([],['QUALIFICATION SCORES'],[...SECTION_HEADERS.scores])
     for(const participant of edition.participants)for(const score of participant.qualificationScores)rows.push([participant.handle,score.chartId,score.difficulty||'',score.noteCount??'',score.pp,score.great,score.good,score.miss,score.combo])
+    for(const chart of edition.spotlightSubmissions||[]) rows.push(['Spotlight Submission',...chartCells(chart)])
     return rows
 }
 
@@ -1109,6 +1112,7 @@ function readNewEditionSheet(code:string,rows:string[][]):ChampionshipEdition|nu
     const groupStage=chartSection('GROUP PHASE','sets')
     const finals=chartSection('FINALS','finals')
     const edition:any={
+        spotlightSubmissions:rows.filter(row=>row[0]==='Spotlight Submission').map((row,index)=>chartFromCells(row,1,index+1)).filter(Boolean),
         code,name:rows[0][0]||'',theme:overview[3]||'',active:!['false','0','no'].includes((overview[5]||'true').toLowerCase()),
         createdAt:overview[7]||'',updatedAt:overview[9]||'',qualificationStandard:cellNumber(overview[15]),entryStandard:cellNumber(overview[17]),
         periods:{
