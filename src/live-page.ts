@@ -509,7 +509,28 @@ async function command(command){
 function showCollection(){collection.hidden=!studio||!state||state.session.mode!=='replay';if(collection.hidden)return;const s=state.session,handles=s.handles;collection.replaceChildren(node('h3','Replays · '+handles.filter(h=>state.replays?.[h]).length+'/'+handles.length));for(const h of handles){const excluded=s.replayExcluded?.includes(h),row=node('div','');row.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:6px;margin:3px 0';row.append(node('span',playerName(h)+' · '+(excluded?'Skipped':state.replays?.[h]?'Collected':progress.get(h)?.status||'Waiting')));if(s.test&&s.scene!=='gameplay'&&!state.replays?.[h]){const skip=node('button',excluded?'Include':'Skip');skip.onclick=()=>command({type:'studio',action:{type:'test-exclude',handle:h,excluded:!excluded}});row.append(skip)}collection.append(row)}}
 // Give every player a first lookup during the intro. Missing entries retain their own backoff.
 function startScan(g){scanTimer=setInterval(()=>scan(g),750)}
-async function scan(g){if(scanBusy||commandBusy||g!==generation||!state||Object.keys(state.replays||{}).length>=50||state.session.mode!=='replay'||!['countdown','groups','delay-wait','song-pick','new-music','gameplay'].includes(state.session.scene)||Date.now()<state.session.startsAt)return;const h=state.session.handles.filter(h=>!state.session.replayExcluded?.includes(h)&&progress.get(h)?.status!=='disqualified'&&!state.replays?.[h]&&(progress.get(h)?.retryAt||0)<=Date.now()).sort((a,b)=>(progress.get(a)?.lastAttempt||0)-(progress.get(b)?.lastAttempt||0))[0];if(!h)return;scanBusy=true;const page=progress.get(h)?.page||0;progress.set(h,{status:'Searching',page,lastAttempt:Date.now()});showCollection();try{const result=await request('PUT',{handle:h,page});if(g!==generation)return;const p=result.progress;progress.set(h,{status:p.status,page:p.nextPage??0,lastAttempt:Date.now(),retryAt:Date.now()+(p.nextPage==null?15000:0)});if(!state)await refresh(generation);else if(result.state?.revision>state.revision)applyStudioState(result.state,generation,true)}catch(e){if(g===generation)progress.set(h,{status:e.message||'Retrying',page,lastAttempt:Date.now(),retryAt:Date.now()+15000})}finally{scanBusy=false;if(g===generation)showCollection()}}
+async function scan(g){
+ if(scanBusy||commandBusy||g!==generation||!state||Object.keys(state.replays||{}).length>=50||state.session.mode!=='replay'||!['countdown','groups','delay-wait','song-pick','new-music','gameplay'].includes(state.session.scene)||Date.now()<state.session.startsAt)return
+ const handles=state.session.handles.filter(h=>!state.session.replayExcluded?.includes(h)&&progress.get(h)?.status!=='disqualified'&&!state.replays?.[h]&&(progress.get(h)?.retryAt||0)<=Date.now()).sort((a,b)=>(progress.get(a)?.lastAttempt||0)-(progress.get(b)?.lastAttempt||0)).slice(0,Math.min(3,50-Object.keys(state.replays||{}).length))
+ if(!handles.length)return
+ const batch=handles.map(handle=>({handle,page:progress.get(handle)?.page||0}))
+ const round=state.session.stage+':'+state.session.group+':'+state.session.round
+ const current=()=>g===generation&&state&&round===state.session.stage+':'+state.session.group+':'+state.session.round
+ scanBusy=true
+ for(const item of batch)progress.set(item.handle,{status:'Searching',page:item.page,lastAttempt:Date.now()})
+ showCollection()
+ try{
+  const result=await request('PUT',{batch})
+  if(!current())return
+  for(const item of batch){
+   const found=result.results?.find(x=>x.handle===item.handle),p=found?.progress
+   if(!p||found.error){progress.set(item.handle,{status:found?.error||'Retrying',page:item.page,lastAttempt:Date.now(),retryAt:Date.now()+15000});continue}
+   progress.set(item.handle,{status:p.status,page:p.nextPage??0,lastAttempt:Date.now(),retryAt:Date.now()+(p.nextPage==null?15000:0)})
+  }
+  if(result.state?.revision>state.revision)applyStudioState(result.state,generation,true)
+ }catch(e){if(current())for(const item of batch)progress.set(item.handle,{status:e.message||'Retrying',page:item.page,lastAttempt:Date.now(),retryAt:Date.now()+15000})}
+ finally{scanBusy=false;if(current())showCollection()}
+}
 function syncStudioPlayers(){
  if(!state)return
  refreshRotation();const s=rotatingSession(state.session)
