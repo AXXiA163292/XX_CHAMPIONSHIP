@@ -494,7 +494,17 @@ function drawGameplay(ctx,s,base,accent){
   ctx.save()
   roundRect(ctx,x,y,rw,rh,12);ctx.clip()
   if(im?.width&&im.height&&!entry?.error)ctx.drawImage(im,x,y,rw,rh)
-  else ptext(ctx,source.id.startsWith('pending:')?'Replay not received':entry?.error?'Replay unavailable':'Loading replay…',x+rw/2,y+rh/2,20,'#cbd5e1','center',rw-10)
+  else if(entry?.error||source.id.startsWith('pending:'))ptext(ctx,source.id.startsWith('pending:')?'Replay not received':'Replay unavailable',x+rw/2,y+rh/2,20,'#cbd5e1','center',rw-10)
+  else{
+   ctx.fillStyle=base;ctx.fillRect(x,y,rw,rh)
+   ctx.fillStyle='rgba(0,0,0,.65)';ctx.fillRect(x,y,rw,rh)
+   ctx.textAlign='center';ctx.textBaseline='middle'
+   ctx.font='900 '+Math.floor(rh*.76)+'px "FOT-Rodin ProN","FOT-Rodin Pro","Arial Black","Red Hat Display",sans-serif'
+   ctx.fillStyle=accent
+   ctx.fillText('WAIT',x+rw/2,y+rh/2,rw*.90)
+   ctx.fillStyle='rgba(255,255,255,.55)'
+   ctx.fillText('WAIT',x+rw/2,y+rh/2,rw*.90)
+  }
   replayOverlay(ctx,source,x,y,rw,rh,accent)
   ctx.restore()
  }
