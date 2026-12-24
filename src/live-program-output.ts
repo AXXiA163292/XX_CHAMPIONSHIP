@@ -519,8 +519,8 @@ function standingsRoll(elapsed,slot){
  const tick=Math.floor((elapsed-500)/65)
  return String(((tick*3571+slot*2137+tick*slot*97)%100000))
 }
-function standingsIntro(ctx,players,handles,elapsed,accent){
- const lineup=players.slice();let seed=(state.sceneStartedAt??0)>>>0;for(let i=lineup.length-1;i>0;i--){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const j=seed%(i+1);[lineup[i],lineup[j]]=[lineup[j],lineup[i]]}if(lineup.length>1&&lineup.every((r,i)=>r.handle===players[i].handle))lineup.push(lineup.shift())
+function standingsIntro(ctx,players,handles,elapsed,accent,seedTime=0){
+ const lineup=players.slice();let seed=seedTime>>>0;for(let i=lineup.length-1;i>0;i--){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const j=seed%(i+1);[lineup[i],lineup[j]]=[lineup[j],lineup[i]]}if(lineup.length>1&&lineup.every((r,i)=>r.handle===players[i].handle))lineup.push(lineup.shift())
  const cols=lineup.length<=4?lineup.length:Math.ceil(Math.sqrt(lineup.length*1.6)),rows=Math.ceil(lineup.length/cols)
  const width=Math.min(480,1216/cols),height=516/rows
  const pulse=Math.max(0,1-Math.abs(elapsed-5000)/210)
@@ -600,7 +600,7 @@ function renderProgramFrame(){
 
   ptext(ctx,isResults?'Round results':'Standings',w/2,90,36,'#fff','center',1100,800);
   if(!isResults&&results.length&&elapsed<8000&&!calmMotion?.matches){
-   standingsIntro(ctx,shown.slice(0,8),shown.slice(0,8).map(r=>r.handle),elapsed,accent)
+   standingsIntro(ctx,shown.slice(0,8),shown.slice(0,8).map(r=>r.handle),elapsed,accent,state.sceneStartedAt??0)
   }else if(winnerTime&&elapsed>=8000&&elapsed<8000+winnerTime){
    const winner=scores[0],art=livePortrait(winner.handle,true)
    if(art)fitImage(ctx,art,0,0,w,h,false)
