@@ -1991,7 +1991,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         if(path==='/api/studio/youtube'){
             const actor=await discordWebsiteSession(req,env)
             if(actor?.handle!=='163292')return message(403,'YouTube import is restricted to 163292.')
-            if(req.method==='GET')return json({enabled:Boolean(env.SAMPLECUT_KEY)})
+            if(req.method==='GET')return json({enabled:Boolean(env.SAMPLECUT_KEY?.trim())})
             if(req.method!=='POST')return message(405,'Method not allowed.')
             if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
             if(!env.SAMPLECUT_KEY)return message(503,'Samplecut key is not configured.')
@@ -2004,13 +2004,13 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const id=video.hostname==='youtu.be'?video.pathname.split('/')[1]:video.pathname==='/watch'?video.searchParams.get('v'):/^\/(shorts|live|embed)\//.test(video.pathname)?video.pathname.split('/')[2]:null
             if(!id||! /^[A-Za-z0-9_-]{11}$/.test(id))return message(400,'Invalid YouTube video ID.')
             try{
-                const upstream=await fetch('https://api.samplecut.app/v1/downloads',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+env.SAMPLECUT_KEY,'Content-Type':'application/json','X-Client-Name':'XX Studio'},body:JSON.stringify({url:'https://www.youtube.com/watch?v='+id,format:'mp3',response:'file'}),signal:AbortSignal.timeout(210000)})
+                const upstream=await fetch('https://api.samplecut.app/v1/downloads',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+env.SAMPLECUT_KEY.trim(),'Content-Type':'application/json','X-Client-Name':'XX Studio'},body:JSON.stringify({url:'https://www.youtube.com/watch?v='+id,format:'mp3',response:'file'}),signal:AbortSignal.timeout(210000)})
                 if(!upstream.ok){const data=await upstream.json().catch(()=>null) as {error?:{message?:string;code?:string;retryable?:boolean}}|null;return json({message:data?.error?.message||'Audio extraction failed.',code:data?.error?.code,retryable:data?.error?.retryable,retryAfter:upstream.headers.get('Retry-After')},upstream.status)}
                 if(!upstream.headers.get('Content-Type')?.toLowerCase().startsWith('audio/mpeg')||!upstream.body)return message(502,'Samplecut did not return MP3 audio.')
                 const headers=new Headers({'Content-Type':'audio/mpeg','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
                 for(const name of ['Content-Disposition','X-Samplecut-Title','X-Imports-Remaining']){const value=upstream.headers.get(name);if(value)headers.set(name,value)}
                 return new Response(upstream.body,{headers})
-            }catch{return message(502,'Samplecut unavailable or timed out.')}
+             }catch(error){const detail=error instanceof Error?error.name+': '+error.message:'Unknown network error';console.error('Studio Samplecut connection failed',detail);return message(502,'Samplecut connection failed: '+detail.replace(/sc_[A-Za-z0-9_-]+/g,'[redacted]').slice(0,240))}
         }
         if(path==='/api/media/download'&&['GET','HEAD'].includes(req.method))return mediaDownload(url,req.method)
         if(path==='/admin/score-import'&&req.method==='GET'){
