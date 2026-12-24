@@ -1860,10 +1860,10 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
         return new Response(JSON.stringify({ok:true}),{headers})
     }
     if(path==='/auth/discord/login'&&req.method==='GET'){
-        if(!env.DISCORD_CLIENT_ID||!env.DISCORD_CLIENT_SECRET||!env.DISCORD_GUILD_ID)return message(503,'Discord authentication unavailable: missing Worker configuration.')
+        if(!env.DISCORD_CLIENT_ID||!env.DISCORD_CLIENT_SECRET)return message(503,'Discord authentication unavailable: missing Worker configuration.')
         const state=crypto.randomUUID()+crypto.randomUUID()
         const signed=await signToken(env.SESSION_SECRET,{kind:'discord-state',state,exp:Date.now()+600000})
-        const params=new URLSearchParams({client_id:env.DISCORD_CLIENT_ID,response_type:'code',redirect_uri:callback,scope:'identify guilds.members.read',state})
+        const params=new URLSearchParams({client_id:env.DISCORD_CLIENT_ID,response_type:'code',redirect_uri:callback,scope:'identify',state})
         return redirect('https://discord.com/oauth2/authorize?'+params,[discordSetCookie('xx_discord_state',signed,600)])
     }
     if(path==='/auth/discord/callback'&&req.method==='GET'){
@@ -1881,11 +1881,6 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
         if(!identity.ok)return fail('failed')
         const profile=await identity.json() as {id?:string;avatar?:string;username?:string}
         if(!profile.id)return fail('failed')
-        if(!env.DISCORD_GUILD_ID)return fail('configuration')
-        {
-            const member=await fetch('https://discord.com/api/v10/users/@me/guilds/'+encodeURIComponent(env.DISCORD_GUILD_ID)+'/member',{headers:{Authorization:'Bearer '+tokens.access_token}})
-            if(!member.ok)return fail(member.status===404?'unregistered':'failed')
-        }
         const existing=(await readUserDirectory(env)).users.find(u=>u.discordId===profile.id)
         if(!existing){
             const pending=await signToken(env.SESSION_SECRET,{kind:'discord-registration',id:profile.id,name:profile.username||'',exp:Date.now()+600000})
