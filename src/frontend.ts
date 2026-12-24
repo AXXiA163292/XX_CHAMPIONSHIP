@@ -170,7 +170,7 @@ padding:0 12px;border:0;border-radius:5px;font-size:11px;font-weight:800;cursor:
 .brand-link-icon.sonolus img{width:100%;height:100%;object-fit:cover}
 .join-actions .brand-link-icon{width:46px;height:46px;min-width:46px;min-height:46px;flex-basis:46px;border-radius:14px}
 .join-actions .brand-link-icon.discord img{width:29px;height:29px}
-.hero{width:100%;margin:0;overflow:hidden;border-bottom:1px solid var(--line);background:var(--surface2)}
+.xx-studio-page .hero{display:none!important}.hero{width:100%;margin:0;overflow:hidden;border-bottom:1px solid var(--line);background:var(--surface2)}
 .hero-banner{width:100%;aspect-ratio:16/5;max-height:320px;overflow:hidden;background:var(--surface2)}
 .hero-banner img{display:block;width:100%;height:100%;object-fit:cover;object-position:42% center}
 main{min-height:65vh}
@@ -861,6 +861,7 @@ window.addEventListener('xx-route',()=>{if(currentPage)pageHashes[currentPage]=l
 function pushPageRoute(hash){if(location.hash!==hash){history.pushState({},'',hash);window.dispatchEvent(new Event('xx-route'));}}
 ${shellScript}
 function setPage(page,fromHistory=false){
+ document.body.classList.toggle('xx-studio-page',page==='studio');
 if(page==='music')page='favorites';
 if(!['home','news','scores','favorites','championship','songs','data','users','ranked','studio','settings'].includes(page))page='home';
 if(currentPage===page){if(fromHistory){if(page==='favorites'&&location.hash==='#favorites')history.replaceState(history.state||{},'','#music');pageHashes[page]=location.hash;applySubroute(page);window.dispatchEvent(new CustomEvent('xx-page',{detail:page}));}return;}
