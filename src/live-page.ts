@@ -135,7 +135,17 @@ function syncSourceHosts(s){
    for(const key of upcoming.slice(0,2))start.add(key)
   }
  }else{displayedGrid=null;rotationKey='';if(preload.includes(s.scene)){const music=programMusicKey(state.session);if(music){wanted.add(music);start.add(music)}}}
- for(const [key,host] of sourceHosts)if(!wanted.has(key)){disposeLivePlayer(key);host.remove();sourceHosts.delete(key)}
+ // Retain at most two recently used, paused renderers for quick stage returns.
+ const parked=[]
+ for(const [key,host] of sourceHosts)if(!wanted.has(key)){
+  const e=livePlayers.get(key)
+  if(s.scene==='gameplay'&&e?.player&&!e.error&&!e.ownsMusic&&state.session.sources.some(x=>x.id===key)){
+   e.parkedAt??=performance.now();e.player.bgmVolume=0;e.player.pause();e.lastAnchor=undefined;parked.push([key,host,e.parkedAt])
+  }else{disposeLivePlayer(key);host.remove();sourceHosts.delete(key)}
+ }
+ parked.sort((a,b)=>b[2]-a[2])
+ for(const [key,host] of parked.slice(2)){disposeLivePlayer(key);host.remove();sourceHosts.delete(key)}
+ for(const key of wanted){const e=livePlayers.get(key);if(e)e.parkedAt=undefined}
  // Size hidden renderers to the output grid instead of drawing nine full-size previews.
  const count=Math.min(6,Math.max(s.slots.length,s.handles.filter(h=>!s.replayExcluded?.includes(h)).length))
  const width=programCanvas.height===1080?(count>4?384:count>2?576:count>1?864:1248):programCanvas.height>720?(count>4?352:count>2?528:800):(count>4?288:count>2?448:640)
