@@ -2036,7 +2036,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         if (path.startsWith('/watch-runtime/') && ['GET','HEAD'].includes(req.method)) {
             if(!env.WATCH_ASSETS)return new Response('Watch runtime unavailable',{status:503})
             const asset=new URL(req.url)
-            asset.pathname=path.slice('/watch-runtime'.length)
+            asset.pathname=path
             const response=await env.WATCH_ASSETS.fetch(new Request(asset,req))
             if(!response.ok)return response
             const headers=new Headers(response.headers)
