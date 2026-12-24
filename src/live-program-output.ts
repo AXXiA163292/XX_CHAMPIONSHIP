@@ -717,7 +717,7 @@ function playIntroOnce(entry,onBlocked){
  const delta=target-audio.currentTime
  if(!audio.seeking&&Math.abs(delta)>(audio.paused ? .08 : .35)){try{audio.currentTime=target}catch{}}
  audio.playbackRate=Math.abs(delta)>.05&&Math.abs(delta)<=.35?1+Math.max(-.03,Math.min(.03,delta/3)):1
- if(audio.paused&&!entry.starting){entry.starting=true;audio.play().then(()=>{entry.started=true;entry.startedAt=performance.now()}).catch(()=>onBlocked?.()).finally(()=>{entry.starting=false})}
+ if(audio.paused&&!entry.starting){entry.starting=true;audio.play().then(()=>{entry.started=true;entry.startedAt=performance.now();entry.starting=false},()=>{entry.starting=false;onBlocked?.()})}
 }
 function updateLocalIntro(){
  if(!studio&&typeof viewerStarted!=='undefined'&&!viewerStarted)return;
