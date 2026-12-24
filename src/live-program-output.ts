@@ -594,7 +594,7 @@ function renderProgramFrame(){
   const isResults=s.scene!=='standings',allRows=(isResults?state.results:state.standings)||[]
   const scores=allRows
   const missing=(s.sources||[]).filter(src=>src.kind==='replay'&&!scores.some(r=>r.handle===src.handle)&&!s.replayExcluded?.includes(src.handle)).map(src=>({handle:src.handle,unavailable:true}))
-  const results=isResults?scores.concat(missing):scores,pageSize=isResults?6:8,elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())),winnerTime=!isResults&&s.stage!=='group'&&Number(s.round.slice(1))===state.roundCount&&scores.length?10000:0,boardAge=Math.max(0,elapsed-8000-winnerTime),page=isResults?Math.min(Math.floor(elapsed/${RESULT_PAGE_MS}),Math.max(0,Math.ceil(results.length/pageSize)-1)):Math.min(Math.floor(boardAge/8000),Math.max(0,Math.ceil(results.length/pageSize)-1)),shown=results.slice(page*pageSize,(page+1)*pageSize);
+  const results=isResults?scores.concat(missing):scores,pageSize=isResults?6:12,elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())),winnerTime=!isResults&&s.stage!=='group'&&Number(s.round.slice(1))===state.roundCount&&scores.length?10000:0,boardAge=Math.max(0,elapsed-8000-winnerTime),page=isResults?Math.min(Math.floor(elapsed/${RESULT_PAGE_MS}),Math.max(0,Math.ceil(results.length/pageSize)-1)):Math.min(Math.floor(boardAge/8000),Math.max(0,Math.ceil(results.length/pageSize)-1)),shown=results.slice(page*pageSize,(page+1)*pageSize);
 
   ptext(ctx,isResults?'Round results':'Standings',w/2,90,36,'#fff','center',1100,800);
   if(!isResults&&results.length&&elapsed<8000&&!calmMotion?.matches){
@@ -700,7 +700,7 @@ let soundEnabled=true,localIntro=null,localIntroKey='',introBlocked=false;
 function stopIntro(entry){if(!entry)return;entry.audio.onloadedmetadata=null;entry.audio.pause();entry.audio.removeAttribute('src');entry.audio.load()}
 function releaseLocalIntro(){stopIntro(localIntro);localIntro=null;localIntroKey='';introBlocked=false}
 function previewComplete(){
- const duration=(typeof previewBuffer!=='undefined'?previewBuffer?.buffer?.duration:0)||(typeof programSong!=='undefined'?programSong?.audio?.duration:0)||localIntro?.audio?.duration;return state.session.scene!=='new-music'||introPosition()>=Math.max(35,Number.isFinite(duration)&&duration>0?duration:state.music?.previewUrl?Infinity:35)
+ const duration=(typeof previewBuffer!=='undefined'?previewBuffer?.buffer?.duration:0)||(typeof programSong!=='undefined'?programSong?.audio?.duration:0)||localIntro?.audio?.duration;return state.session.scene!=='new-music'||introPosition()>=Math.max(25,Number.isFinite(duration)&&duration>0?duration:state.music?.previewUrl?Infinity:25)
 }
 function previewFade(audio){const d=audio?.duration||35,t=introPosition();return t<=d?1:Math.max(0,1-(t-d)/Math.max(1,35-d))}
 function introPosition(){if(state?.session.scene==='new-music'&&state.music?.previewUrl){const voice=typeof previewBuffer==='undefined'?null:previewBuffer?.voice;if(voice)return Math.max(0,voice.context.currentTime-voice.origin);const entry=(typeof programSong==='undefined'?null:programSong)||localIntro;return entry?.started?Math.max(entry.audio.currentTime,(performance.now()-entry.startedAt)/1000):0}return Math.max(0,(Date.now()+liveClockOffset-(state?.sceneStartedAt??Date.now()))/1000)}
