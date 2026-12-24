@@ -546,6 +546,7 @@ function standingsIntro(ctx,players,handles,elapsed,accent){
 function renderProgramFrame(){
  if(!programCtx||!state)return;const ctx=programCtx,w=1280,h=720,s=state.session,scale=programCanvas.width/w;ctx.setTransform(scale,0,0,scale,0,0);
  updateJacket()
+ if(s.scene==='new-music'&&state.music?.previewUrl&&!previewBuffer?.voice&&!localIntro?.started&&!programSong?.started)return
  if(s.scene==='new-music'&&programJacketKey&&!programJacket&&performance.now()<jacketDeadline)return
  beginScene(s)
  const colors={U:['#30213e','#b9a2f5'],W:['#22374e','#a9ccf8'],P:['#2b432d','#b3dfa4'],S:['#4d3728','#ffd09d'],F:['#4d3025','#e7a18e']};const resultScene=['results','round-wait','standings','phase-results'].includes(s.scene);const [base,accent]=resultScene?['#49465f','#a34e79']:(colors[s.edition[0]]||['#382b35','#d69ab9']);
@@ -577,7 +578,7 @@ function renderProgramFrame(){
   if(t<1){const shift=Math.sin(elapsed/90)*(1-t)*28;ctx.save();ctx.translate(w/2,378);ctx.rotate(shift*Math.PI/180);ctx.strokeStyle=palette[active];ctx.lineWidth=7;roundRect(ctx,-95,-95,190,190,24);ctx.stroke();ptext(ctx,'?',0,0,110,palette[active],'center');ctx.restore();ptext(ctx,'SELECTING '+seasons[round],w/2,540,32,'#fff','center')}
   else{surface(ctx,290,240,700,400,'#292037',24,'#ffffff22');try{imageCard(ctx,programJacket,530,250,220,220,14)}catch{}ptext(ctx,state.music?.title||'Selected song',w/2,510,40,'#fff','center',650);ptext(ctx,(state.music?.difficulty||'')+' Lvl.'+(state.music?.rating??''),w/2,560,26,accent,'center');ptext(ctx,chartCredit(state.music?.author),w/2,602,21,'#e1d7ec','center',650)}
  }else if(s.scene==='new-music'){
-  const elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now()));
+  const elapsed=introPosition()*1000;
   if(elapsed>=15000){
    championshipSky(ctx,base,accent);liveHeader(ctx,s,base,accent)
    drawLineup(ctx,s,base,accent)
@@ -588,7 +589,7 @@ function renderProgramFrame(){
    return
   }
   jacketBackdrop(ctx,programJacket,w,h,base);
-  musicReveal(ctx,elapsed,state.music,programJacket,true);sceneCut(ctx,s,accent)
+  musicReveal(ctx,elapsed,state.music,programJacket,false);sceneCut(ctx,s,accent)
   return;
  }else if(['results','round-wait','standings'].includes(s.scene)){
   const isResults=s.scene!=='standings',allRows=(isResults?state.results:state.standings)||[]
@@ -692,21 +693,21 @@ let soundEnabled=true,localIntro=null,localIntroKey='',introBlocked=false;
 function stopIntro(entry){if(!entry)return;entry.audio.onloadedmetadata=null;entry.audio.pause();entry.audio.removeAttribute('src');entry.audio.load()}
 function releaseLocalIntro(){stopIntro(localIntro);localIntro=null;localIntroKey='';introBlocked=false}
 function previewComplete(){
- const duration=(typeof previewBuffer!=='undefined'?previewBuffer?.buffer?.duration:0)||localIntro?.audio?.duration;return state.session.scene!=='new-music'||introPosition()>=35
+ const duration=(typeof previewBuffer!=='undefined'?previewBuffer?.buffer?.duration:0)||localIntro?.audio?.duration;return state.session.scene!=='new-music'||introPosition()>=Math.max(15,Number.isFinite(duration)&&duration>0?duration:state.music?.previewUrl?Infinity:15)
 }
 function previewFade(audio){const d=audio?.duration||35,t=introPosition();return t<=d?1:Math.max(0,1-(t-d)/Math.max(1,35-d))}
-function introPosition(){return Math.max(0,(Date.now()+liveClockOffset-(state?.sceneStartedAt??Date.now()))/1000)}
+function introPosition(){if(state?.session.scene==='new-music'&&state.music?.previewUrl){const voice=previewBuffer?.voice;if(voice)return Math.max(0,voice.context.currentTime-voice.origin);const entry=programSong||localIntro;return entry?.started?entry.audio.currentTime:0}return Math.max(0,(Date.now()+liveClockOffset-(state?.sceneStartedAt??Date.now()))/1000)}
 // Play each announcement once. Polling, volume updates and metadata events must not
 // restart the clip or repeatedly seek while the audio is buffering.
 function playIntroOnce(entry,onBlocked){
  if(entry.finished)return
  const audio=entry.audio,target=introPosition()
- if(audio.readyState<1)return
+ if(audio.readyState<3)return
  if(Number.isFinite(audio.duration)&&target>=audio.duration){entry.finished=true;audio.pause();return}
  const delta=target-audio.currentTime
  if(!audio.seeking&&Math.abs(delta)>(audio.paused ? .08 : .35)){try{audio.currentTime=target}catch{}}
  audio.playbackRate=Math.abs(delta)>.05&&Math.abs(delta)<=.35?1+Math.max(-.03,Math.min(.03,delta/3)):1
- if(audio.paused&&!entry.starting){entry.starting=true;audio.play().catch(()=>onBlocked?.()).finally(()=>{entry.starting=false})}
+ if(audio.paused&&!entry.starting){entry.starting=true;audio.play().then(()=>{entry.started=true}).catch(()=>onBlocked?.()).finally(()=>{entry.starting=false})}
 }
 function updateLocalIntro(){
  if(!studio&&typeof viewerStarted!=='undefined'&&!viewerStarted)return;
@@ -798,13 +799,13 @@ function preparePreviewBuffer(context){
 }
 function syncPreviewBuffer(){
  const s=state?.session
- if(!s||s.scene!=='new-music'||!state.music?.previewUrl||previewComplete()){
+ if(!s||s.scene!=='new-music'||!state.music?.previewUrl){
   stopPreviewVoice()
   if(!s||s.scene==='gameplay')resetPreviewBuffer()
   return false
  }
  if(!studio&&!viewerStarted)return true
- const context=programAudio||previewContext
+ const context=programAudio||(window.AudioContext?(previewContext??=new AudioContext()):null)
  if(!context?.decodeAudioData)return false
  const clip=preparePreviewBuffer(context)
  if(clip.failed)return false
@@ -813,13 +814,13 @@ function syncPreviewBuffer(){
  if(!end){stopPreviewVoice();return true}
  const output=programAudio?programMix:context.destination
  const voice=clip.voice
- if(voice&&(voice.output!==output||voice.scene!==state.sceneStartedAt||Math.abs(now-voice.origin-offset)>.12))stopPreviewVoice()
+ if(voice&&(voice.output!==output||voice.scene!==state.sceneStartedAt))stopPreviewVoice()
  if(!clip.voice){
   const source=context.createBufferSource(),gain=context.createGain()
-  source.buffer=clip.buffer;source.loop=true
+  source.buffer=clip.buffer;source.loop=false
   source.connect(gain);gain.connect(output)
-  clip.voice={source,gain,output,origin:now-offset,scene:state.sceneStartedAt}
-  source.start(now,offset%end)
+  source.start(now,Math.min(offset,end))
+  clip.voice={source,gain,output,context,origin:now-offset,scene:state.sceneStartedAt}
  }
  clip.voice.gain.gain.value=(programAudio||soundEnabled?s.musicVolume:0)*previewFade(clip.buffer)
  return true
