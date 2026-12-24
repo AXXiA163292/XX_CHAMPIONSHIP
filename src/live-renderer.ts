@@ -59,6 +59,18 @@ function liveDownload(key,url,persistent=false){
  liveDownloads.set(key,entry)
  return entry.promise
 }
+const liveManifests=new Map()
+function loadLiveManifest(broadcastId,handle,round,force){
+ const url='/api/live/state?id='+encodeURIComponent(broadcastId)+'&handle='+encodeURIComponent(handle)+'&round='+encodeURIComponent(round)+'&replay=manifest'
+ if(force)liveManifests.delete(url)
+ let pending=liveManifests.get(url)
+ if(!pending){
+  pending=fetch(url).then(async r=>{if(!r.ok){const body=await r.json().catch(()=>({}));throw Error(body.message||'Replay manifest HTTP '+r.status)}return r.json()}).catch(error=>{if(liveManifests.get(url)===pending)liveManifests.delete(url);throw error})
+  liveManifests.set(url,pending)
+  if(liveManifests.size>120)liveManifests.delete(liveManifests.keys().next().value)
+ }
+ return pending.then(files=>JSON.parse(JSON.stringify(files)))
+}
 const liveAssets=new Map()
 async function shareLiveFiles(files,entry,scope){
  const identities=files.identities
@@ -134,7 +146,7 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false,round='',standb
  try{
  release=await downloadSlot(entry.abort.signal)
  if(!release||entry.abort.signal.aborted)return
- const [runtime,files]=await Promise.all([import('/watch-runtime/index.js'),fetch('/api/live/state?id='+encodeURIComponent(broadcastId)+'&handle='+encodeURIComponent(handle)+'&round='+encodeURIComponent(round)+'&replay=manifest',{signal:entry.abort.signal}).then(async r=>{if(!r.ok){const body=await r.json().catch(()=>({}));throw Error(body.message||'Replay manifest HTTP '+r.status)}return r.json()})])
+ const [runtime,files]=await Promise.all([import('/watch-runtime/index.js'),loadLiveManifest(broadcastId,handle,round,force)])
  if(livePlayers.get(key)!==entry)return
  if(!files.replay?.data||!files.replay?.configuration)throw Error('Missing recorded gameplay data')
  // Live always mutes note sounds. Skip loading and decoding the effect bank.
