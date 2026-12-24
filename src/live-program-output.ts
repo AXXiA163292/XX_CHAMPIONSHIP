@@ -719,12 +719,12 @@ function programMusicKey(s){
   musicSource=null
   return null
  }
- const available=k=>{
-  const e=livePlayers.get(k)
-  return e?.player&&!e.error&&e.files?.bgm
- }
- const retained=s.sources?.some(x=>x.id===musicSource&&!s.replayExcluded?.includes(x.handle))??s.slots.includes(musicSource)
- if(!retained||!available(musicSource))musicSource=s.slots.find(available)||null
+ const full=state.session
+ const sources=full.sources.filter(x=>x.kind==='replay'&&!full.replayExcluded?.includes(x.handle))
+ const leader=(Array.isArray(state.standings)?state.standings:[]).find(row=>sources.some(x=>x.handle===row.handle))
+ const preferred=sources.find(x=>x.handle===leader?.handle)||sources[0]
+ if(!sources.some(x=>x.id===musicSource)||livePlayers.get(musicSource)?.error)musicSource=preferred?.id||null
+ if(livePlayers.get(musicSource)?.error)musicSource=sources.find(x=>!livePlayers.get(x.id)?.error)?.id||null
  return musicSource
 }
 function syncFallbackSong(entry,t,now){
