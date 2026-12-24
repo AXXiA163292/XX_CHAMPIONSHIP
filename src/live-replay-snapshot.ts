@@ -65,6 +65,20 @@ export async function serveLiveReplay(bucket:R2Bucket|undefined,key:string|undef
   })))
   return Response.json({...watchSource(files,url,'replay'),identities,replay:{data:src('replayData'),configuration:src('replayConfiguration')}},{headers:{'Cache-Control':'private, no-store'}})
  }
+ if(field==='replayBundle'){
+  const read=async(name:'replayData'|'replayConfiguration',limit:number)=>{
+   const saved=bucket&&key?await bucket.get(key+(name==='replayData'?'/data':'/configuration')).catch(()=>null):null
+   const raw=files![name]
+   const body=saved?.body??(raw?(await chartFetch(new URL(raw)))?.body:null)
+   if(!body)throw Error('Replay resource unavailable')
+   return limitedBytes(body,limit)
+  }
+  try{
+   const [configuration,data]=await Promise.all([read('replayConfiguration',4*1024*1024),read('replayData',16*1024*1024)])
+   const prefix=new Uint8Array(4);new DataView(prefix.buffer).setUint32(0,configuration.byteLength)
+   return new Response(new Blob([prefix,configuration,data]),{headers})
+  }catch{return new Response(null,{status:502})}
+ }
  if(field==='replayData'||field==='replayConfiguration'){
   const saved=bucket&&key?await bucket.get(key+(field==='replayData'?'/data':'/configuration')).catch(()=>null):null
   if(saved)return new Response(saved.body,{headers})
