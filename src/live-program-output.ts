@@ -728,17 +728,16 @@ function toggleReplaySound(){
 }
 // Only the music source is audible. A late-loading replay must not take it over.
 let musicSource=null
+let musicRound=''
 function programMusicKey(s){
- if(s.scene!=='gameplay'||s.mode!=='replay'||state.outroStartedAt!==undefined){
-  musicSource=null
-  return null
- }
  const full=state.session
+ const round=[full.edition,full.stage,full.group,full.round].join(':')
+ if(round!==musicRound){musicRound=round;musicSource=null}
+ if(!['countdown','groups','delay-wait','song-pick','new-music','gameplay'].includes(s.scene)||s.mode!=='replay'){musicSource=null;return null}
  const sources=full.sources.filter(x=>x.kind==='replay'&&!full.replayExcluded?.includes(x.handle))
  const leader=(Array.isArray(state.standings)?state.standings:[]).find(row=>sources.some(x=>x.handle===row.handle))
- const preferred=sources.find(x=>livePlayers.get(x.id)?.ownsMusic&&!livePlayers.get(x.id)?.error)||sources.find(x=>x.handle===leader?.handle)||sources[0]
- if(!sources.some(x=>x.id===musicSource)||livePlayers.get(musicSource)?.error||(!livePlayers.get(musicSource)?.ownsMusic&&livePlayers.get(preferred?.id)?.ownsMusic))musicSource=preferred?.id||null
- if(livePlayers.get(musicSource)?.error)musicSource=sources.find(x=>!livePlayers.get(x.id)?.error)?.id||null
+ const preferred=sources.find(x=>x.handle===leader?.handle)||sources[0]
+ if(!sources.some(x=>x.id===musicSource)||livePlayers.get(musicSource)?.error)musicSource=(!livePlayers.get(preferred?.id)?.error?preferred:sources.find(x=>!livePlayers.get(x.id)?.error))?.id||null
  return musicSource
 }
 function syncFallbackSong(entry,t,now){
