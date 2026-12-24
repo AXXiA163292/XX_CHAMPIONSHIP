@@ -1018,7 +1018,9 @@ function renderSong(parent,s,row,initial){
   const heading=make('div','sb-chart-heading'),links=make('div','sb-chart-links')
   heading.append(chip(make('span','sb-chart-difficulty',names[d]+' Lvl.'+level(s,d)),d))
   if(yes(val('StaffPick')))heading.append(make('b','','★ Staff Pick'))
-  chartIconLink(links,custom?'Open chart page':'Open Sonolus',custom?val('LevelLink'):sonolusSource()==='sekai'?val('LevelLink')||val('LevelLinkSbuga'):val('LevelLinkSbuga')||val('LevelLink'))
+  const levelLink=custom?val('LevelLink'):sonolusSource()==='sekai'?val('LevelLink')||val('LevelLinkSbuga'):val('LevelLinkSbuga')||val('LevelLink')
+  if(safe(levelLink)){const copy=make('button','sb-chart-link');copy.type='button';copy.title='Copy Sonolus level link';copy.setAttribute('aria-label',copy.title);copy.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 3H4a2 2 0 0 0-2 2v12h2V5h4zm3 3h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/></svg>';copy.onclick=async()=>{try{const raw=String(levelLink);const href=raw.startsWith('https://open.sonolus.com/')?raw:'https://open.sonolus.com/'+raw.replace(/^sonolus:/i,'https:');const ok=window.xxCopyText?await window.xxCopyText(href):await navigator.clipboard.writeText(href).then(()=>true);window.xxMediaNotice?.(ok?'Sonolus level link copied':'Could not copy link')}catch{window.xxMediaNotice?.('Could not copy link')}};links.append(copy)}
+  chartIconLink(links,custom?'Open chart page':'Open Sonolus',levelLink)
   if(s.externalURL){links.append(externalDownload(s,d,''))}else if(val('LevelLink')||val('LevelLinkSbuga')){
    const download=new URL(url(row,s.id),location.href);download.searchParams.set('chart',d);download.searchParams.set('downloadChart','1');download.searchParams.set('server',sonolusSource())
    const filename=names[d].toLowerCase()+'.json.gz'
