@@ -1765,7 +1765,11 @@ $('personalPhotoFiles').onchange=async function(){
   output.textContent='Recognizing text locally…';
   try{var bitmap=await createImageBitmap(file);try{var recognized='';if(typeof window.TextDetector==='function'){try{var detected=await new window.TextDetector().detect(bitmap);recognized=detected.map(item=>item.rawValue).join(String.fromCharCode(10));}catch(ignore){}}
  if(!recognized){if(!window.Tesseract){await new Promise((resolve,reject)=>{var script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js';script.onload=resolve;script.onerror=()=>reject(Error('OCR library could not load'));document.head.appendChild(script);});}var worker=await window.Tesseract.createWorker('eng+jpn');try{var recognition=await worker.recognize(file);recognized=recognition.data.text;}finally{await worker.terminate();}}
- output.textContent=recognized||'No text detected';}finally{bitmap.close();}}catch(error){output.textContent='Recognition failed: '+String(error.message||error);}
+ output.textContent=recognized||'No text detected';
+ var fields=document.createElement('div');fields.className='personal-score-input-grid';
+ var inputs={};var labels=['Perfect','Great','Good','Bad','Miss','Combo'];
+ for(let label of labels){let wrapper=document.createElement('label'),input=document.createElement('input');wrapper.textContent=label;input.type='number';input.min='0';input.step='1';var pattern=new RegExp('(?:^|[^A-Za-z])'+label+'[ :：'+String.fromCharCode(92)+'n'+String.fromCharCode(92)+'r]+([0-9]+)','i');var match=recognized.match(pattern);input.value=match?match[1]:'';wrapper.append(input);fields.append(wrapper);inputs[label]=input;}
+ var total=document.createElement('p');var refresh=()=>{var values=labels.slice(0,5).map(k=>inputs[k].value);total.textContent=values.some(v=>v===''||!Number.isSafeInteger(Number(v))||Number(v)<0)?'Incomplete judgements': 'Detected note count: '+values.reduce((n,v)=>n+Number(v),0);};Object.values(inputs).forEach(input=>input.oninput=refresh);refresh();section.append(fields,total);}finally{bitmap.close();}}catch(error){output.textContent='Recognition failed: '+String(error.message||error);}
  }
 };
 $('personalImportRanked').onclick=()=>runScoreImport('ranked');
