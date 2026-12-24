@@ -63,7 +63,11 @@ function observePressure(entry,reason){
 let stopTransport=null,replacedShow='',stateSocketSeen=0
 function stateSocketMessage(msg){
  stateSocketSeen=Date.now()
- if(msg.iceServers||Number.isFinite(msg.stateRevision)&&(!state||msg.stateRevision>state.revision))queueLiveRefresh()
+ if(msg.state?.session&&state&&msg.state.revision>state.revision){
+ const next=msg.state;const changed=next.session.round!==state.session.round||next.session.stage!==state.session.stage||next.session.group!==state.session.group;
+ if(!changed){next.originalStartAt=state.originalStartAt;next.originalEndAt=state.originalEndAt;next.replayStartAt=state.replayStartAt;applyStudioState(next,generation);return}
+ }
+ if(msg.iceServers||Number.isFinite(msg.stateRevision)&&(!state||msg.stateRevision>state.revision||msg.stateRevision<0))queueLiveRefresh()
 }
 function startLocalPresence(){
  if(stopTransport)return
