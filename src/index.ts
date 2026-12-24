@@ -2044,7 +2044,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(asset.pathname.endsWith('.js'))headers.set('Content-Type','text/javascript; charset=utf-8')
             headers.set('X-Content-Type-Options','nosniff')
             // Runtime filenames are stable across releases; allow revalidation rather than immutable caching.
-            if(/\.(js|wasm)$/.test(asset.pathname))headers.set('Cache-Control','public, max-age=3600, must-revalidate')
+            if(/\.(js|wasm)$/.test(asset.pathname))headers.set('Cache-Control',url.searchParams.has('v')?'public, max-age=31536000, immutable':'public, max-age=86400, stale-while-revalidate=604800')
             return new Response(response.body,{status:response.status,headers})
         }
         if(path==='/api/ranked/additions'&&req.method==='GET'){
