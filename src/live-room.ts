@@ -29,7 +29,7 @@ export class LiveRoom {
         try { socket?.close(1000,'Disconnected') } catch {}
     }
     notifyRevision(revision:number,state?:unknown){
-        for(const id of this.members.keys())this.send(id,{stateRevision:revision,state,serverTime:Date.now()})
+        for(const id of this.members.keys())this.send(id,{stateRevision:revision,serverTime:Date.now()})
     }
     report(){ this.send(this.publisher,{count:this.count()}) }
     drop(id:string){
