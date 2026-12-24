@@ -1754,9 +1754,15 @@ async function runScoreImport(source){
 }
 $('personalImportPhotos').onclick=()=>$('personalPhotoFiles').click();
 $('personalPhotoClose').onclick=()=>$('personalPhotoReview').close();
-$('personalPhotoFiles').onchange=async function(){
+window.xxPhotoShareLimit=()=>personalAccount?(['163292','283420'].includes(String(personalAccount.handle))?524288000:33554432):0;
+ var sharedPhotoParts=[],sharedPhotoMime='',sharedPhotoOwner='';
+ window.xxPhotoShareBegin=mime=>{if(!personalAccount||!String(mime).startsWith('image/'))return false;sharedPhotoParts=[];sharedPhotoMime=mime;sharedPhotoOwner=String(personalAccount.handle);return true;};
+ window.xxPhotoShareChunk=chunk=>{if(!sharedPhotoMime||String(personalAccount?.handle)!==sharedPhotoOwner)return false;sharedPhotoParts.push(Uint8Array.from(atob(chunk),c=>c.charCodeAt(0)));return true;};
+ window.xxPhotoShareEnd=()=>{if(!sharedPhotoMime||String(personalAccount?.handle)!==sharedPhotoOwner)return false;var file=new File(sharedPhotoParts,'Shared photo.'+sharedPhotoMime.split('/')[1],{type:sharedPhotoMime});sharedPhotoParts=[];sharedPhotoMime='';var input=$('personalPhotoFiles');var dt=new DataTransfer();dt.items.add(file);input.files=dt.files;sharedPhotoQueue=sharedPhotoQueue.then(()=>input.onchange.call({files:[file],value:''},true));return true;};
+ var sharedPhotoQueue=Promise.resolve();
+ $('personalPhotoFiles').onchange=async function(appendShared){
  var files=Array.from(this.files||[]);this.value='';if(!files.length)return;if(!personalAccount){$('headerLogin').click();return;}
- var dialog=$('personalPhotoReview'),results=$('personalPhotoResults');results.replaceChildren();if(!dialog.open)dialog.showModal();
+ var dialog=$('personalPhotoReview'),results=$('personalPhotoResults');if(appendShared!==true)results.replaceChildren();if(!dialog.open)dialog.showModal();
  for(var file of files){
   var section=document.createElement('section'),heading=document.createElement('p'),image=document.createElement('img'),output=document.createElement('pre');
   heading.textContent=file.name;image.style.cssText='max-width:100%;max-height:240px;object-fit:contain';output.style.whiteSpace='pre-wrap';
