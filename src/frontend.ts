@@ -1761,6 +1761,11 @@ $('personalPhotoFiles').onchange=async function(){
   var section=document.createElement('section'),heading=document.createElement('p'),image=document.createElement('img'),output=document.createElement('pre');
   heading.textContent=file.name;image.style.cssText='max-width:100%;max-height:240px;object-fit:contain';output.style.whiteSpace='pre-wrap';
   section.append(heading,image,output);results.append(section);
+ var dateLabel=document.createElement('label'),dateInput=document.createElement('input'),dateStatus=document.createElement('small');dateLabel.textContent='Capture date';dateInput.type='datetime-local';dateLabel.append(dateInput,dateStatus);section.append(dateLabel);
+ try{if(!window.exifr){await new Promise((resolve,reject)=>{var script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/full.umd.js';script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});}
+ var metadata=await window.exifr.parse(file,{tiff:true,exif:true,xmp:true});var captured=metadata?.DateTimeOriginal||metadata?.CreateDate;
+ if(captured instanceof Date&&Number.isFinite(captured.getTime())){var local=new Date(captured.getTime()-captured.getTimezoneOffset()*60000);dateInput.value=local.toISOString().slice(0,19);dateStatus.textContent='Original photo metadata';}else dateStatus.textContent='No capture date found. Enter the original date if known.';
+ }catch(ignore){dateStatus.textContent='Capture metadata unavailable. Enter the original date if known.';}
   var url=URL.createObjectURL(file);image.onload=()=>URL.revokeObjectURL(image.src);image.onerror=()=>URL.revokeObjectURL(image.src);image.src=url;
   output.textContent='Recognizing text locally…';
   try{var bitmap=await createImageBitmap(file);try{var recognized='';if(typeof window.TextDetector==='function'){try{var detected=await new window.TextDetector().detect(bitmap);recognized=detected.map(item=>item.rawValue).join(String.fromCharCode(10));}catch(ignore){}}
