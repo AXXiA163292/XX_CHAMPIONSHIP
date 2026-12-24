@@ -2529,7 +2529,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                             if(link&&await spotlightLeaderboardMember(link,user.handle)){weight=2;break}
                         }
                     }
-                    choices.push({id:chart.id,points:[10,5,3][i],weight})
+                    choices.push({id:chart.id,points:[15,9,3][i],weight})
                 }
                 return Response.json({open,choices:await writer.spotlightBallot(code,voter,choices,admin)},{headers})
             }catch{return message(503,'Leaderboard verification unavailable. Try again later.')}
