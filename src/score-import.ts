@@ -368,3 +368,17 @@ export async function scanLiveLeaderboard(chart:{id:string;url:string;title?:str
     }
     return {unsupported:false,nextPage:startPage+4,replay:null}
 }
+
+// Verify leaderboard membership without downloading replay payloads.
+export async function spotlightLeaderboardMember(link:string,handle:string):Promise<boolean>{
+ const endpoint=unchLevelEndpoint(link);if(!endpoint)return false;
+ for(let page=0;page<100;page++){
+  const url=new URL(endpoint.href+'/leaderboards/arcade_score_speed/records/list');url.searchParams.set('page',String(page));
+  const response=await chartFetch(url);if(!response)throw Error('Leaderboard unavailable');
+  const data=await response.json<{pageCount:number;records:Record<string,unknown>[]}>();
+  if(!Array.isArray(data.records)||!Number.isSafeInteger(data.pageCount))throw Error('Invalid leaderboard');
+  if(data.records.some(r=>String((r.playerUser as Record<string,unknown>|undefined)?.handle??'')===handle))return true;
+  if(page+1>=data.pageCount||!data.records.length)return false;
+ }
+ throw Error('Leaderboard verification limit reached');
+}
