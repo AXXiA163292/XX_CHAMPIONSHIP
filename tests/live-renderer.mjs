@@ -33,7 +33,7 @@ const config={optionNames:['Note Perspective','#NOTE_SPEED','Note Margin','#MIRR
 const bytes=gzipSync(JSON.stringify(config)),requests=[]
 const profile=runInNewContext(liveRendererScript+'\n({prepareLiveReplaySettings,restoreLegacyLiveOptions,recordedLiveOptions})',{fetch:async(url)=>{requests.push(url);return new Response(bytes)},Uint8Array,Response,Blob,DecompressionStream,TextDecoder})
 const files={replay:{configuration:'/config'}}
-assert.equal(await profile.prepareLiveReplaySettings(files),true)
+assert.equal(await profile.prepareLiveReplaySettings(files,new AbortController().signal),true)
 assert.equal(requests.length,1);assert.deepEqual(Buffer.from(files.replay.configuration),bytes)
 for(const [name,value] of Object.entries({'#NOTE_SPEED':11.11,'Note Margin':.08,'Late/Fast/Flick':1,'#HIDDEN':.25,'#SIMLINE':0,'#MIRROR':0,'Skill Effect':0}))assert.equal(files.runtime.options[name],value,name)
 const changes=[]
