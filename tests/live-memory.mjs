@@ -18,7 +18,7 @@ for(const height of [720,900,1080])for(const count of [7,10,35,48,49,50]){
  })
  api.syncSourceHosts(session)
  assert.ok(livePlayers.size>=6&&livePlayers.size<=7)
- for(const e of livePlayers.values())e.player=true
+ for(const e of livePlayers.values())e.player={pause(){},bgmVolume:0}
  state.results.forEach((r,i)=>r.pp=i)
  session.scene='gameplay'
  const seen=new Set()
@@ -26,14 +26,14 @@ for(const height of [720,900,1080])for(const count of [7,10,35,48,49,50]){
   state.timeline.positionMs=step*10000
   for(let tick=0;tick<14;tick++){
    api.refreshRotation()
-   const active=[...livePlayers.values()].filter(e=>e.activated)
+   const active=[...livePlayers.values()].filter(e=>e.activated&&e.parkedAt===undefined)
    assert.ok(active.length<=13,active.length)
    const slots=api.rotatingSession(session).slots
    assert.equal(new Set(slots).size,6)
-   assert.deepEqual(slots,api.rotatingSession(session,0,0,true).slots)
+   // A previous grid remains visible until the target is ready.
    assert.ok(slots.every(k=>livePlayers.get(k)?.activated))
    if(tick>0)assert.ok(slots.every(k=>livePlayers.get(k)?.player))
-   for(const e of active){e.player=true;e.lastAnchor=0}
+   for(const e of active){e.player={pause(){},bgmVolume:0};e.lastAnchor=0}
   }
   const slots=api.rotatingSession(session).slots
   assert.deepEqual(slots,api.rotatingSession(session,0,0,true).slots)
