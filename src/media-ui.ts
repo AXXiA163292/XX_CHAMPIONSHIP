@@ -34,18 +34,18 @@ async function saveMediaBlob(blob,name){
  mediaNotice('Download saved');return true
 }
 window.xxSaveMediaBlob=saveMediaBlob
-async function downloadMedia(value,alt='',type=''){
+async function downloadMedia(value,alt='',type='',filename=''){
  const url=downloadableURL(value);if(!url)return
- const name=mediaFilename(url,alt,type)
+ const name=filename||mediaFilename(url,alt,type)
  try{
   if(url.protocol==='https:'&&window.XXNativeMedia?.download(url.href,name,type)){mediaNotice('Download started');return}
-  if(url.protocol==='blob:'||url.protocol==='data:'){if(window.XXNativeMedia?.beginBlob){const blob=await (await fetch(url.href)).blob();await saveMediaBlob(blob,mediaFilename(url,alt,blob.type||type));return}downloadLink(url.href,name);return}
+  if(url.protocol==='blob:'||url.protocol==='data:'){if(window.XXNativeMedia?.beginBlob){const blob=await (await fetch(url.href)).blob();await saveMediaBlob(blob,filename||mediaFilename(url,alt,blob.type||type));return}downloadLink(url.href,name);return}
   if(url.origin===location.origin){downloadLink(url.href,name);mediaNotice('Download started');return}
   try{
    const response=await fetch(url.href,{credentials:'omit'})
    if(!response.ok)throw Error('Media unavailable')
    const blob=await response.blob(),object=URL.createObjectURL(blob)
-   downloadLink(object,mediaFilename(url,alt,blob.type||type));setTimeout(()=>URL.revokeObjectURL(object),60000);mediaNotice('Download started');return
+   downloadLink(object,filename||mediaFilename(url,alt,blob.type||type));setTimeout(()=>URL.revokeObjectURL(object),60000);mediaNotice('Download started');return
   }catch{}
   const proxy='/api/media/download?url='+encodeURIComponent(url.href)+'&name='+encodeURIComponent(name)
   const response=await fetch(proxy,{method:'HEAD'})
