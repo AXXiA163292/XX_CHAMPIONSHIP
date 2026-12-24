@@ -63,4 +63,4 @@ console.log('Separate six/four-round test pools, private test viewers, skip cont
 
 assert.equal(defaultLiveTestPools.group.length,6);assert.equal(defaultLiveTestPools.finals.length,4);for(const url of [...defaultLiveTestPools.group,...defaultLiveTestPools.finals])assert.ok(html.includes('value="'+url+'"'));
 
-const {delayedReplayStart}=await import('../src/live-championship.ts');const ended=[{endedAtUTC:new Date(start+120000).toISOString()}];assert.equal(delayedReplayStart(ended,120000),start+180000);assert.equal(delayedReplayStart(ended,240000),start+120000);
+const {delayedReplayStart}=await import('../src/live-championship.ts');const ended=[{endedAtUTC:new Date(start+120000).toISOString()}];assert.equal(delayedReplayStart(ended,120000),start+900000);assert.equal(delayedReplayStart(ended,240000),start+780000);assert.equal(delayedReplayStart(ended,960000),start+120000);
