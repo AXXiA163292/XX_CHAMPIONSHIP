@@ -2361,7 +2361,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                             try{
                                 let capture:ReplayCapture|undefined
                                 const progress=await collectRoundReplay(initial.session,chart,item.handle,item.page??0,record=>{capture=record})
-                                return {handle:item.handle,progress,snapshot:progress.replay?collectLiveReplay(progress.replay,capture):undefined}
+                                return {handle:item.handle,progress,snapshot:progress.replay?collectLiveReplay(progress.replay,capture):undefined,error:undefined as string|undefined}
                             }catch{return {handle:item.handle,error:'Replay collection failed. Refresh and retry.'}}
                         }))
                         for(const result of results){
