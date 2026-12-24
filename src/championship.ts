@@ -669,6 +669,27 @@ export class Championship extends DurableObject<Env> {
         return result
     }
 
+    async spotlightBallot(code:string, voter:string, ballot?:{id:string;points:number;weight:number}[], admin=false){
+        return this.serialize(async()=>{
+            const key='spotlight-ballots:'+code
+            const ballots=await this.state.storage.get<Record<string,{admin:boolean;choices:{id:string;points:number;weight:number}[]}>>(key)||{}
+            if(ballot){ballots[voter]={admin,choices:ballot};await this.state.storage.put(key,ballots)}
+            return ballots[voter]?.choices||[]
+        })
+    }
+
+    async spotlightTotals(code:string){
+        const ballots=await this.state.storage.get<Record<string,{admin:boolean;choices:{id:string;points:number;weight:number}[]}>>('spotlight-ballots:'+code)||{}
+        const admin=new Map<string,number>(),community=new Map<string,number>()
+        for(const ballot of Object.values(ballots))for(const choice of ballot.choices){
+            const target=ballot.admin?admin:community
+            target.set(choice.id,(target.get(choice.id)||0)+choice.points*choice.weight)
+        }
+        const sum=(m:Map<string,number>)=>Array.from(m.values()).reduce((a,b)=>a+b,0)
+        const a=sum(admin),c=sum(community)
+        return Array.from(new Set([...admin.keys(),...community.keys()])).map(id=>({id,score:(a?39*(admin.get(id)||0)/a:0)+(c?61*(community.get(id)||0)/c:0)})).sort((a,b)=>b.score-a.score)
+    }
+
     // Dedicated named instance of the existing Championship Durable Object.
     async directoryRead(): Promise<userDirectory.UserDirectoryStore> {
         return this.serialize(() => this.directoryLoad())
