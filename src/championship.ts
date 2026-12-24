@@ -731,15 +731,48 @@ export class Championship extends DurableObject<Env> {
     async liveReadUltimatePick(round:string) {
         return this.state.storage.get<ChampionshipChart>('ultimate-pick:'+round)
     }
+    // Only test broadcast state is eligible for expiry. Reads never extend its lifetime.
+    private async expireTestBroadcast():Promise<boolean> {
+        const storage=this.state.storage
+        const state=await storage.get<BroadcastState>('broadcast')
+        if(!state?.session.test)return false
+        const expiry=await storage.get<number>('test-live-expiry') ??
+            Math.max(state.sceneStartedAt??0,state.timeline.anchorMs??0)+7200000
+        if(Date.now()>=expiry){
+            await storage.delete(['broadcast','test-live-expiry'])
+            await storage.deleteAlarm()
+            this.liveRoom?.notifyRevision(-1)
+            return true
+        }
+        if(await storage.getAlarm()!==expiry)await storage.setAlarm(expiry)
+        return false
+    }
+    private async touchTestBroadcast(state:BroadcastState){
+        if(!state.session.test)return
+        const expiry=Date.now()+7200000
+        await this.state.storage.put('test-live-expiry',expiry)
+        await this.state.storage.setAlarm(expiry)
+    }
+    async alarm(){
+        await this.serialize(()=>this.expireTestBroadcast())
+    }
     async liveInitialize(state:BroadcastState,actor:string) {
-        const next=await initializeBroadcast(this.state.storage,state,actor)
-        this.liveRoom?.notifyRevision(next.revision)
-        return next
+        return this.serialize(async()=>{
+            await this.expireTestBroadcast()
+            const next=await initializeBroadcast(this.state.storage,state,actor)
+            await this.touchTestBroadcast(next)
+            this.liveRoom?.notifyRevision(next.revision)
+            return next
+        })
     }
     async livePersistReplay(actor:string,revision:number,replay:RoundReplay) {
-        const next=await persistRoundReplay(this.state.storage,actor,revision,replay)
-        this.liveRoom?.notifyRevision(next.revision)
-        return next
+        return this.serialize(async()=>{
+            if(await this.expireTestBroadcast())throw Error('Test broadcast expired')
+            const next=await persistRoundReplay(this.state.storage,actor,revision,replay)
+            await this.touchTestBroadcast(next)
+            this.liveRoom?.notifyRevision(next.revision)
+            return next
+        })
     }
     private liveRoom?:LiveRoom
     async fetch(request:Request){
@@ -752,12 +785,19 @@ export class Championship extends DurableObject<Env> {
         return new Response(null,{status:101,webSocket:client})
     }
     async liveRead(actor?:string) {
-        return readBroadcast(this.state.storage,actor)
+        return this.serialize(async()=>{
+            if(await this.expireTestBroadcast())return null
+            return readBroadcast(this.state.storage,actor)
+        })
     }
     async liveChange(actor:string,revision:number,command:BroadcastCommand) {
-        const next=await changeBroadcast(this.state.storage,actor,revision,command,Date.now())
-        this.liveRoom?.notifyRevision(next.revision)
-        return next
+        return this.serialize(async()=>{
+            if(await this.expireTestBroadcast())throw Error('Test broadcast expired')
+            const next=await changeBroadcast(this.state.storage,actor,revision,command,Date.now())
+            await this.touchTestBroadcast(next)
+            this.liveRoom?.notifyRevision(next.revision)
+            return next
+        })
     }
 
     async resultsRevision(): Promise<string> {
