@@ -28,14 +28,14 @@ const incomplete=initialBroadcast({...session,public:true,scene:'new-music'},180
 const m=new Map(),storage2={get:async k=>m.get(k),put:async(k,v)=>m.set(k,v),transaction:async f=>f(storage2)}
 let late=await initializeBroadcast(storage2,{...incomplete,durationKnown:true,durationEstimated:true},host)
 await assert.rejects(changeBroadcast(storage2,host,late.revision,{type:'advance'},15000))
-await assert.rejects(changeBroadcast(storage2,host,late.revision,{type:'advance',allowIncomplete:true},34999))
-late=await changeBroadcast(storage2,host,late.revision,{type:'advance',allowIncomplete:true},35000)
+await assert.rejects(changeBroadcast(storage2,host,late.revision,{type:'advance',allowIncomplete:true},24999))
+late=await changeBroadcast(storage2,host,late.revision,{type:'advance',allowIncomplete:true},25000)
 assert.equal(late.session.scene,'gameplay')
-assert.equal(late.timeline.anchorMs,35000);assert.equal(late.timeline.positionMs,-LIVE_REPLAY_PREROLL_MS)
+assert.equal(late.timeline.anchorMs,25000);assert.equal(late.timeline.positionMs,-LIVE_REPLAY_PREROLL_MS)
 late=await persistRoundReplay(storage2,host,late.revision,{handle:'1',score:{pp:100,grade:'allPerfect'}})
 assert.deepEqual(late.session.slots,['replay:1'])
 late=await changeBroadcast(storage2,host,late.revision,{type:'duration',durationMs:120000,estimated:false},40000)
-assert.equal(late.timeline.anchorMs,35000);assert.equal(late.timeline.durationMs,120000)
+assert.equal(late.timeline.anchorMs,25000);assert.equal(late.timeline.durationMs,120000)
 assert.ok(html.includes('data-show-delay'));assert.ok(html.includes('Replay not received'))
 
 // Announcement playback is a one-shot even during repeated polls, and muting
@@ -45,7 +45,7 @@ const {runInNewContext}=await import('node:vm')
 const clip=liveProgramOutputScript.slice(liveProgramOutputScript.indexOf('let soundEnabled='),liveProgramOutputScript.indexOf('function updateProgramAudio()'))
 let created=0,plays=0,seeks=0,pauses=0
 class Audio{
- constructor(){created++;this.readyState=1;this.duration=2;this.paused=true;this.time=0}
+ constructor(){created++;this.readyState=3;this.duration=2;this.paused=true;this.time=0}
  get currentTime(){return this.time} set currentTime(t){seeks++;this.time=t}
  play(){plays++;this.paused=false;return Promise.resolve()}
  pause(){pauses++;this.paused=true} removeAttribute(){} load(){}
@@ -53,7 +53,7 @@ class Audio{
 const context={Audio,studio:true,state:{session:{scene:'new-music',stage:'group',round:'G1',musicVolume:1},music:{previewUrl:'clip'},sceneStartedAt:Date.now()-400},id:{value:'test'},liveClockOffset:0,programStream:null,programAsset:()=>'/preview',program:{querySelectorAll:()=>[]}}
 const intro=runInNewContext(clip+'\n({updateLocalIntro,releaseLocalIntro,entry:()=>localIntro,mute:()=>{soundEnabled=false},unmute:()=>{soundEnabled=true}})',context)
 for(let i=0;i<50;i++)intro.updateLocalIntro()
-assert.equal(created,1);assert.equal(plays,1);assert.equal(seeks,1)
+assert.equal(created,1);assert.equal(plays,1);assert.equal(seeks,0)
 intro.entry().audio.paused=true
 await Promise.resolve();await Promise.resolve()
 intro.updateLocalIntro();assert.equal(plays,2)
@@ -96,7 +96,7 @@ console.log('Independent replay grade labels passed')
 const previewAudio={duration:27,paused:false,ended:false}
 const previewState={session:{scene:'new-music'},sceneStartedAt:1000,music:{previewUrl:'test'}}
 let testTime=21000
-const previewReady=runInNewContext(liveProgramOutputScript.slice(liveProgramOutputScript.indexOf('function previewComplete'),liveProgramOutputScript.indexOf('function playIntroOnce'))+'\npreviewComplete',{state:previewState,Date:{now:()=>testTime},liveClockOffset:0,programStream:null,localIntro:{audio:previewAudio}})
+const previewReady=runInNewContext(liveProgramOutputScript.slice(liveProgramOutputScript.indexOf('function previewComplete'),liveProgramOutputScript.indexOf('function playIntroOnce'))+'\npreviewComplete',{state:previewState,Date:{now:()=>testTime},liveClockOffset:0,programStream:null,performance:{now:()=>testTime},localIntro:{audio:previewAudio,started:true,startedAt:1000}})
 assert.equal(previewReady(),false)
 previewAudio.ended=true
 assert.equal(previewReady(),false)
