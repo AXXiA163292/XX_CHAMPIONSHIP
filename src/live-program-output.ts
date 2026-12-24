@@ -193,7 +193,7 @@ function unlockPreview(){
 document.addEventListener('pointerdown',()=>{if(studio||viewerStarted)unlockPreview()})
 let cutKey='',cutStart=0,previousFrame=null,gameplaySquareCut=false
 function beginScene(s){
- const key=id.value+'/'+s.scene+'/'+state.sceneStartedAt+(s.scene==='new-music'&&introPosition()>=15?'/round-status':'')
+ const key=id.value+'/'+s.scene+'/'+state.sceneStartedAt+(s.scene==='new-music'&&introPosition()>=10?'/round-status':'')
  if(key===cutKey)return
  previousFrame=null
  if(cutKey&&!calmMotion?.matches){
@@ -259,7 +259,7 @@ function liveHeader(ctx,s,base,accent){
 }
 function drawLineup(ctx,s,base,accent){
  const handles=s.handles.filter(h=>!s.replayExcluded?.includes(h))
- const page=Math.floor(Math.max(0,Date.now()+liveClockOffset-state.sceneStartedAt-(s.scene==='new-music'?15000:0))/5000)%Math.max(1,Math.ceil(handles.length/9))
+ const page=Math.floor(Math.max(0,Date.now()+liveClockOffset-state.sceneStartedAt-(s.scene==='new-music'?10000:0))/5000)%Math.max(1,Math.ceil(handles.length/9))
  const players=handles.slice(page*9,page*9+9)
  ptext(ctx,stageTitle(s),640,134,44,base,'center',1000,900)
  const cols=Math.min(3,players.length)
@@ -579,7 +579,7 @@ function renderProgramFrame(){
   else{surface(ctx,290,240,700,400,'#292037',24,'#ffffff22');try{imageCard(ctx,programJacket,530,250,220,220,14)}catch{}ptext(ctx,state.music?.title||'Selected song',w/2,510,40,'#fff','center',650);ptext(ctx,(state.music?.difficulty||'')+' Lvl.'+(state.music?.rating??''),w/2,560,26,accent,'center');ptext(ctx,chartCredit(state.music?.author),w/2,602,21,'#e1d7ec','center',650)}
  }else if(s.scene==='new-music'){
   const elapsed=introPosition()*1000;
-  if(elapsed>=15000){
+  if(elapsed>=10000){
    championshipSky(ctx,base,accent);liveHeader(ctx,s,base,accent)
    drawLineup(ctx,s,base,accent)
    surface(ctx,160,579,960,88,base,22)
@@ -693,21 +693,22 @@ let soundEnabled=true,localIntro=null,localIntroKey='',introBlocked=false;
 function stopIntro(entry){if(!entry)return;entry.audio.onloadedmetadata=null;entry.audio.pause();entry.audio.removeAttribute('src');entry.audio.load()}
 function releaseLocalIntro(){stopIntro(localIntro);localIntro=null;localIntroKey='';introBlocked=false}
 function previewComplete(){
- const duration=(typeof previewBuffer!=='undefined'?previewBuffer?.buffer?.duration:0)||localIntro?.audio?.duration;return state.session.scene!=='new-music'||introPosition()>=Math.max(15,Number.isFinite(duration)&&duration>0?duration:state.music?.previewUrl?Infinity:15)
+ const duration=(typeof previewBuffer!=='undefined'?previewBuffer?.buffer?.duration:0)||localIntro?.audio?.duration;return state.session.scene!=='new-music'||introPosition()>=Math.max(25,Number.isFinite(duration)&&duration>0?duration:state.music?.previewUrl?Infinity:25)
 }
 function previewFade(audio){const d=audio?.duration||35,t=introPosition();return t<=d?1:Math.max(0,1-(t-d)/Math.max(1,35-d))}
-function introPosition(){if(state?.session.scene==='new-music'&&state.music?.previewUrl){const voice=previewBuffer?.voice;if(voice)return Math.max(0,voice.context.currentTime-voice.origin);const entry=programSong||localIntro;return entry?.started?entry.audio.currentTime:0}return Math.max(0,(Date.now()+liveClockOffset-(state?.sceneStartedAt??Date.now()))/1000)}
+function introPosition(){if(state?.session.scene==='new-music'&&state.music?.previewUrl){const voice=previewBuffer?.voice;if(voice)return Math.max(0,voice.context.currentTime-voice.origin);const entry=programSong||localIntro;return entry?.started?Math.max(entry.audio.currentTime,(performance.now()-entry.startedAt)/1000):0}return Math.max(0,(Date.now()+liveClockOffset-(state?.sceneStartedAt??Date.now()))/1000)}
 // Play each announcement once. Polling, volume updates and metadata events must not
 // restart the clip or repeatedly seek while the audio is buffering.
+function audioEnded(entry){return entry.audio.ended}
 function playIntroOnce(entry,onBlocked){
- if(entry.finished)return
+ if(entry.finished||entry.started&&audioEnded(entry))return
  const audio=entry.audio,target=introPosition()
  if(audio.readyState<3)return
  if(Number.isFinite(audio.duration)&&target>=audio.duration){entry.finished=true;audio.pause();return}
  const delta=target-audio.currentTime
  if(!audio.seeking&&Math.abs(delta)>(audio.paused ? .08 : .35)){try{audio.currentTime=target}catch{}}
  audio.playbackRate=Math.abs(delta)>.05&&Math.abs(delta)<=.35?1+Math.max(-.03,Math.min(.03,delta/3)):1
- if(audio.paused&&!entry.starting){entry.starting=true;audio.play().then(()=>{entry.started=true}).catch(()=>onBlocked?.()).finally(()=>{entry.starting=false})}
+ if(audio.paused&&!entry.starting){entry.starting=true;audio.play().then(()=>{entry.started=true;entry.startedAt=performance.now()}).catch(()=>onBlocked?.()).finally(()=>{entry.starting=false})}
 }
 function updateLocalIntro(){
  if(!studio&&typeof viewerStarted!=='undefined'&&!viewerStarted)return;
