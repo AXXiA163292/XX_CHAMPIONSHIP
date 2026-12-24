@@ -133,7 +133,7 @@ function liveQueue(limit){
 const downloadSlot=liveQueue(4),rendererSlot=liveQueue(2)
 function mountLiveReplay(key,host,broadcastId,handle,force=false,round='',standby=false){
  const existing=livePlayers.get(key)
- if(existing&&existing.host===host&&!force){if(!standby)existing.enable();return}
+ if(existing&&existing.host===host&&!force&&(! (key===programMusicKey(state.session))||existing.ownsMusic||!existing.player)){if(!standby)existing.enable();return}
  disposeLivePlayer(key)
  const entry={host,abort:new AbortController(),player:null,busy:false,status:'Downloading replay'}
  const enabled=new Promise(resolve=>{entry.enable=()=>{entry.activated=true;resolve()}})
@@ -170,7 +170,7 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false,round='',standb
  if(livePlayers.get(key)!==entry)return
  // Only the music source needs decoded PCM. All other players follow the timeline.
  if(files.bgm){
-  if([...livePlayers.values()].some(e=>e.ownsMusic&&!e.error))delete files.bgm
+  if(key!==programMusicKey(state.session))delete files.bgm
   else entry.ownsMusic=true
  }
  player=await runtime.mountWatchPreview(host,files,{controls:false,settings:false,bgmVolume:0,sfxVolume:0,maxPixelRatio:1,antialias:false,locale:'en',tapIndicators:liveTapIndicators,overrideReplayOptions:true,rememberReplayOverride:false})
