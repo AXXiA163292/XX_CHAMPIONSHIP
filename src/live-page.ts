@@ -38,7 +38,7 @@ function playerName(handle){return state?.session.displayNames?.[handle]||handle
 const sourceLayer=node('div',''),sourceHosts=new Map(),openDetails=new Set();
 sourceLayer.className='live-source-layer';sourceLayer.setAttribute('aria-hidden','true');document.body.append(sourceLayer);
 function rotationPool(s){return s.sources.filter(x=>x.kind==='replay'&&!s.replayExcluded?.includes(x.handle)).slice(0,50)}
-let branchChoice=null,branchMenu=false,choosingUser=false
+let branchChoice=null,branchMenu=false,choosingUser=false,focusDraft=[]
 function branchRoster(s){
  return [...new Set([...s.handles,...rotationPool(s).map(x=>x.handle)])].filter(h=>!s.replayExcluded?.includes(h)).sort((a,b)=>Number(a)-Number(b))
 }
@@ -55,8 +55,8 @@ function branchSession(s){
  if(!branchChoice||s.branchView)return s
  const cached=viewCache.get(s)
  if(cached?.choice===branchChoice)return cached.session
- const handles=branchChoice.user?[branchChoice.user]:branchGroups(branchRoster(s))[branchChoice.index]||[]
- const sources=rotationPool(s).filter(x=>handles.includes(x.handle))
+ const handles=branchChoice.users?branchChoice.users.filter(h=>branchRoster(s).includes(h)):branchChoice.user?[branchChoice.user]:branchGroups(branchRoster(s))[branchChoice.index]||[]
+ const sources=handles.flatMap(h=>rotationPool(s).filter(x=>x.handle===h))
  const session={...s,branchView:true,handles,sources,slots:sources.map(x=>x.id)}
  viewCache.set(s,{choice:branchChoice,session})
  return session
@@ -77,6 +77,7 @@ function rotatingSession(s,aheadMs=0,steps=0,raw=false){
  return {...target,slots:displayedGrid.slots}
 }
 function planGrid(s,step){
+ if(s.branchView)return {...s,slots:s.slots.slice()}
  const pool=rotationPool(s).sort((a,b)=>Number(a.handle)-Number(b.handle))
  // The same round seed gives every viewer the same draw without a pinned seat.
  let seed=Array.from([s.edition,s.stage,s.group,s.round].join(':')).reduce((a,c)=>(Math.imul(a,31)+c.charCodeAt(0))>>>0,0)
@@ -357,14 +358,15 @@ function showBranches(p,s){
  if(choosingUser){
   list.classList.add('focus-grid')
   card(menu,'‹ Back',[],()=>{choosingUser=false;render(state.session)})
-  for(const h of handles)card(list,'',[h],()=>choose({user:h}))
+  for(const h of handles){const n=focusDraft.indexOf(h);const b=card(list,n>=0?String(n+1):'',[h],()=>{const i=focusDraft.indexOf(h);if(i>=0)focusDraft.splice(i,1);else if(focusDraft.length<6)focusDraft.push(h);render(state.session)});b.setAttribute('aria-pressed',String(n>=0));if(n>=0)b.classList.add('primary');b.disabled=n<0&&focusDraft.length>=6}
   menu.append(list)
+  const done=card(menu,'Done ('+focusDraft.length+'/6)',[],()=>choose({users:focusDraft.slice()}));done.disabled=!focusDraft.length
  }else{
   const main=card(menu,'Main Stage',[],()=>choose(null));main.className='primary'
 
   branchGroups(handles).forEach((group,i)=>card(list,'Stage '+(i+1),group,()=>choose({index:i})))
   menu.append(list)
-  card(menu,'Focus Stage',[],()=>{choosingUser=true;render(state.session)})
+  card(menu,'Focus Stage',[],()=>{focusDraft=(branchChoice?.users|| (branchChoice?.user?[branchChoice.user]:[])).slice();choosingUser=true;render(state.session)})
  }
  p.append(menu)
 }
@@ -539,7 +541,7 @@ let advancing=false,nextAdvanceAt=0;if(studio)setInterval(async()=>{
   else if(s.scene==='delay-wait'&&!state.announcementComplete&&announceReady)action=s.stage==='ultimate'?{type:'ultimate-pick'}:{type:'studio',action:{type:'scene',scene:'new-music'}};
   else if(s.scene==='song-pick'&&elapsed>=5000)action={type:'studio',action:{type:'scene',scene:'new-music'}};
   else if(s.scene==='new-music'&&previewComplete()&&!(state.durationKnown&&(ready||showDue)&&(!state.replayStartAt||now>=state.replayStartAt)))action={type:'studio',action:{type:'scene',scene:'delay-wait'}};
-  else if((s.scene==='standings'&&elapsed>=Math.max(18000,8000+8000*Math.ceil((state.standings||[]).length/12))||s.scene==='intermission')&&state.roundComplete&&!state.phaseComplete){
+  else if((s.scene==='standings'&&elapsed>=Math.max(18000,8000+8000*Math.ceil((state.standings||[]).length/8))||s.scene==='intermission')&&state.roundComplete&&!state.phaseComplete){
    if(Number(s.round.slice(1))<state.roundCount)action={type:'next-round'};
    else action={type:'studio',action:{type:'scene',scene:'phase-results'}};
   }else if((s.scene==='phase-results'&&elapsed>=phasePresentation(state).duration||s.scene==='intermission')&&state.phaseComplete){
