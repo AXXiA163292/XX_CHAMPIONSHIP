@@ -873,11 +873,11 @@ function audioBar(audio,filename=()=> 'track.mp3'){
  const options=make('details','sb-audio-menu'),dots=make('summary','','⋮'),download=make('a','','Download audio')
  dots.setAttribute('aria-label','Audio options');download.target='_blank';download.rel='noopener noreferrer';download.download='';options.append(dots,download)
  options.addEventListener('toggle',()=>{if(options.open){download.href=safe(audio.src||audio.currentSrc)||'#';download.download=filename()}})
- download.onclick=e=>{options.open=false;if(window.xxDownloadMedia){e.preventDefault();window.xxDownloadMedia(audio.src||audio.currentSrc,'Song audio','audio/mpeg',filename())}}
+ download.onclick=e=>{options.open=false;if(window.xxDownloadMedia){e.preventDefault();window.xxDownloadMedia(audio.src||audio.currentSrc,filename(),'audio/mpeg',filename())}}
  bar.append(play,seek,time,options);update();return bar
 }
 function sound(parent,s){
- const tracks=[],singers=new Map(),versions=[],names=new Map();const id=String(s.id||'song').replace(/[^a-zA-Z0-9_-]/g,'_');const official=!s.externalURL&&songKind(s)==='official'
+ const tracks=[],singers=new Map(),versions=[],names=new Map();const numericId=[s.externalMeta?.matched?s.externalMeta.id:null,s.id,s.songId].find(x=>/^\d+$/.test(String(x??'')));const unch=[s.externalURL,s.id,s.hrLevelLink,s.exLevelLink,s.msLevelLink,s.apLevelLink].map(x=>String(x||'').match(/UnCh-([a-zA-Z0-9-]+)/i)?.[1]).find(Boolean);const id=String(numericId??unch??s.id??'song').replace(/[^a-zA-Z0-9_-]/g,'_');const official=!s.externalURL&&songKind(s)==='official'
  function add(title,src){if(safe(src)&&!tracks.some(t=>t[0]===src))tracks.push([src,title])}
  for(let i=0;i<30;i++){
   const p='v'+String(i).padStart(2,'0'),src=s[p+'url'],label=s[p+'label'],version=s[p+'version']
@@ -894,8 +894,8 @@ function sound(parent,s){
  if(!tracks.length){singerRow(icons,vocalists(s));if(icons.childElementCount){const box=make('div','sb-block');box.append(icons);parent.append(box)}return null}
  const first=(safe(s.audioLink)&&tracks.find(t=>t[0]===s.audioLink)?.[0])||tracks.find(t=>singers.has(t[0])&&!/full|フル/i.test(t[1]))?.[0]||tracks.find(t=>!/full|フル/i.test(t[1]))?.[0]||tracks[0][0]
  const el=make('div','sb-block'),menu=select(make('select'),tracks,first),audio=make('audio')
- audio.hidden=true;audio.preload='none';audio.addEventListener('play',()=>window.xxPauseMusicForPreview?.());menu.setAttribute('aria-label','Audio version')
- menu.onchange=()=>{const resume=audio.currentTime,playing=!audio.paused;audio.src=menu.value;if(resume>0)audio.currentTime=resume;if(playing)audio.play().catch(()=>{});singerRow(icons,singers.get(menu.value)||(!singers.size?vocalists(s):''))};menu.onchange()
+ audio.hidden=true;audio.preload='none';audio.dataset.downloadName=id+'_track.mp3';audio.addEventListener('play',()=>window.xxPauseMusicForPreview?.());menu.setAttribute('aria-label','Audio version')
+ menu.onchange=()=>{const resume=audio.currentTime,playing=!audio.paused;audio.src=menu.value;audio.dataset.downloadName=names.get(menu.value)||id+'_track.mp3';if(resume>0)audio.currentTime=resume;if(playing)audio.play().catch(()=>{});singerRow(icons,singers.get(menu.value)||(!singers.size?vocalists(s):''))};menu.onchange()
  el.append(menu,audio,audioBar(audio,()=>names.get(menu.value)||id+'_track.mp3'),icons);parent.append(el);return audio
 }
 function chartIconLink(box,label,url,download=false){
