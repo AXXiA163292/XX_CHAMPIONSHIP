@@ -12,7 +12,7 @@ import { readRatingComparison, listRatingComparisonUsers, communityRatingPage } 
 import { recoverFavoriteRanks } from './favorite-ranking.ts'
 import { importScpScores } from './scp-run.ts'
 import { personalScoreJudgements } from './personal-score.ts'
-import { bestRankedImports, saveImportedScore, scanUnchScore, testLeaderboardPlayers, type ReplayCapture, importDifficulties, normalizedLink, retainPersonalBest } from './score-import.ts'
+import { spotlightLeaderboardMember, bestRankedImports, saveImportedScore, scanUnchScore, testLeaderboardPlayers, type ReplayCapture, importDifficulties, normalizedLink, retainPersonalBest } from './score-import.ts'
 import { chartFetch, snapshot, songRoute, storeCatalog, previewJobs, storePreview, replayRoute, replayEndpoint, uploadedReplayRoute } from './songs.ts'
 import {
     SERVER_TITLE,
@@ -2499,6 +2499,42 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             return message(405,'Method not allowed.')
         }
 
+        if(path==='/api/championship/spotlight-vote'){
+            const user=await discordWebsiteSession(req,env)
+            if(!user)return message(401,'Sign in to vote.')
+            const admin=user.handle===TOURNAMENT_HOST_HANDLE
+            const code=url.searchParams.get('edition')||''
+            const edition=(await readChampionshipStore(env)).editions.find(e=>e.code===code&&e.active)
+            if(!edition)return message(404,'Edition not found.')
+            const writer=env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('spotlight-voting'))
+            const end=Date.parse(edition.periods.spotlight.endsAt)
+            const open=admin||(Number.isFinite(end)&&Date.now()>=end)
+            const voter=String(user.discordId||user.handle)
+            const headers={'Cache-Control':'private, no-store'}
+            if(req.method==='GET')return Response.json({open,choices:await writer.spotlightBallot(code,voter)}, {headers})
+            if(req.method!=='POST'||req.headers.get('Origin')!==url.origin)return message(403,'Invalid voting request.')
+            if(!open)return message(403,'Voting has not opened.')
+            let body:any;try{body=await req.json()}catch{return message(400,'Invalid ballot.')}
+            const ids=body?.ids
+            if(!Array.isArray(ids)||ids.length!==3||new Set(ids).size!==3||ids.some(id=>typeof id!=='string'))return message(400,'Choose three distinct submissions.')
+            const charts=ids.map(id=>(edition.spotlightSubmissions||[]).find(c=>c.id===id))
+            if(charts.some(c=>!c))return message(400,'Unknown submission.')
+            try{
+                const choices:{id:string;points:number;weight:number}[]=[]
+                for(let i=0;i<3;i++){
+                    const chart=charts[i]!
+                    let weight=1
+                    if(!admin&&user.discordId&&user.handle!==user.discordId){
+                        for(const link of new Set([chart.url,...(chart.alternateUrls||[]),...(chart.alternateCharts||[]).map(c=>c.url)])){
+                            if(link&&await spotlightLeaderboardMember(link,user.handle)){weight=2;break}
+                        }
+                    }
+                    choices.push({id:chart.id,points:[10,5,3][i],weight})
+                }
+                return Response.json({open,choices:await writer.spotlightBallot(code,voter,choices,admin)},{headers})
+            }catch{return message(503,'Leaderboard verification unavailable. Try again later.')}
+        }
+
         if (path === '/api/championship/revision' && req.method === 'GET') {
             const writer = env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('main'))
             return json({revision:await writer.resultsRevision()})
@@ -2599,6 +2635,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 const resolveSet = async (set: any[]) => Promise.all((set || []).map(chart =>
                     chart.url ? resolveChampionshipChartMetadata(chart) : chart,
                 ))
+                publicEdition.spotlightSubmissions = await resolveSet(edition.spotlightSubmissions||[])
                 if (publicEdition.qualification) {
                     publicEdition.qualification = {
                         ...publicEdition.qualification,
