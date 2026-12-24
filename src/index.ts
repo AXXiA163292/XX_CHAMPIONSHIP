@@ -1421,7 +1421,7 @@ async function publicProfile(env:WorkerEnv,url:URL,handle:string,scores:boolean)
     if(url.pathname.endsWith('/live-card')){
         const account=await readPersonalAccount(env,handle)
         const base='/api/profile/'+handle
-        return json({avatar:account.customAvatar?base+'/avatar':account.discordAvatar||null,art:account.resultArt?base+'/result-art?v='+account.resultArt:null,...(account.resultArtCrop?{artCrop:account.resultArtCrop}:{})})
+        return Response.json({avatar:account.customAvatar?base+'/avatar':account.discordAvatar||null,art:account.resultArt?base+'/result-art?v='+account.resultArt:null,...(account.resultArtCrop?{artCrop:account.resultArtCrop}:{})},{headers:{'Cache-Control':'private, max-age=900'}})
     }
     if(url.pathname.endsWith('/result-art')){
         const object=await bucket.get('personal/'+handle+'/result-art.png')
