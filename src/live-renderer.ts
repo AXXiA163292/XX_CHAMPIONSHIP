@@ -60,6 +60,38 @@ function liveDownload(key,url,persistent=false){
  return entry.promise
 }
 const liveManifests=new Map()
+const manifestBatches=new Map()
+function requestLiveManifest(url,broadcastId,handle,round){
+ const key=JSON.stringify([broadcastId,round])
+ return new Promise((resolve,reject)=>{
+  let batch=manifestBatches.get(key)
+  if(!batch){
+   batch=[];manifestBatches.set(key,batch)
+   setTimeout(async()=>{
+    manifestBatches.delete(key)
+    for(let i=0;i<batch.length;i+=12){
+     const items=batch.slice(i,i+12)
+     try{
+      const endpoint=new URL(items[0].url,location.origin)
+      endpoint.searchParams.delete('handle')
+      endpoint.searchParams.set('handles',items.map(x=>x.handle).join(','))
+      const response=await fetch(endpoint)
+      if(!response.ok)throw Error('Batch unavailable')
+      const data=await response.json()
+      await Promise.all(items.map(async item=>{
+       if(data[item.handle]?.replay){item.resolve(data[item.handle]);return}
+       try{const r=await fetch(item.url);if(!r.ok)throw Error('Replay manifest HTTP '+r.status);item.resolve(await r.json())}catch(e){item.reject(e)}
+      }))
+     }catch{
+      await Promise.all(items.map(async item=>{try{const r=await fetch(item.url);if(!r.ok)throw Error('Replay manifest HTTP '+r.status);item.resolve(await r.json())}catch(e){item.reject(e)}}))
+     }
+    }
+   },20)
+  }
+  batch.push({url,handle,resolve,reject})
+ })
+}
+
 let liveRuntimePromise
 function loadLiveRuntime(){return liveRuntimePromise??=import('/watch-runtime/index.bundle.js').catch(()=>import('/watch-runtime/index.js')).catch(error=>{liveRuntimePromise=null;throw error})}
 function loadLiveManifest(broadcastId,handle,round,force){
@@ -67,7 +99,7 @@ function loadLiveManifest(broadcastId,handle,round,force){
  if(force)liveManifests.delete(url)
  let pending=liveManifests.get(url)
  if(!pending){
-  pending=fetch(url).then(async r=>{if(!r.ok){const body=await r.json().catch(()=>({}));throw Error(body.message||'Replay manifest HTTP '+r.status)}return r.json()}).catch(error=>{if(liveManifests.get(url)===pending)liveManifests.delete(url);throw error})
+  pending=requestLiveManifest(url,broadcastId,handle,round).catch(error=>{if(liveManifests.get(url)===pending)liveManifests.delete(url);throw error})
   liveManifests.set(url,pending)
   if(liveManifests.size>600)liveManifests.delete(liveManifests.keys().next().value)
  }
