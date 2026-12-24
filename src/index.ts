@@ -2303,7 +2303,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     }
                     const timing=!state.session.test&&!state.session.recordingOnly&&state.roundChart?await env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('main')).liveReadRoundTiming(state.session.edition,state.session.stage==='group'?state.session.group??'':state.session.stage,state.roundChart.id).catch(()=>undefined):undefined
                     const originalStartAt=timing?.startedAt
-                    const schedule={originalStartAt,originalEndAt:timing?.endedAt,replayStartAt:originalStartAt?originalStartAt+90000:state.replayStartAt}
+                    const schedule={originalStartAt,originalEndAt:timing?.endedAt,replayStartAt:originalStartAt?originalStartAt+900000:state.replayStartAt}
                     // Studio only needs clock and schedule updates between revisions.
                     if(url.searchParams.get('after')===String(state.revision))return json({state:{revision:state.revision,...schedule},serverTime:Date.now()})
                     return json({state:{...state,...schedule,session:{...state.session,viewerEligible:state.session.test||state.session.handles.includes(actor)},standings:broadcastStandings(state),music:broadcastMusic(state),results:broadcastResults(state)},serverTime:Date.now()})
@@ -2432,14 +2432,14 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                             }
                         }
                         const timing=!s.test&&!s.recordingOnly?await env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('main')).liveReadRoundTiming(next.session.edition,next.session.stage==='group'?next.session.group??'':next.session.stage,roundChart.id).catch(()=>undefined):undefined
-                        b.command.next={...initialBroadcast({...next.session,public:s.public,recordingOnly:s.recordingOnly},3600000,Date.now()),durationKnown:false,replayStartAt:timing?timing.startedAt+90000:undefined,roundChart,roundEndsAt:next.endsAt,roundCount:next.roundCount}
+                        b.command.next={...initialBroadcast({...next.session,public:s.public,recordingOnly:s.recordingOnly},3600000,Date.now()),durationKnown:false,replayStartAt:timing?timing.startedAt+900000:undefined,roundChart,roundEndsAt:next.endsAt,roundCount:next.roundCount}
                     }
                     if(b.command.type==='duration'){
                         delete b.command.replayStartAt
                         const current=await stub.liveRead(actor) as unknown as BroadcastState|null
                         if(current&&!current.session.test&&!current.session.recordingOnly&&current.roundChart?.url){
                             const timing=await env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('main')).liveReadRoundTiming(current.session.edition,current.session.stage==='group'?current.session.group??'':current.session.stage,current.roundChart.id).catch(()=>undefined)
-                            if(timing)b.command.replayStartAt=timing.startedAt+90000
+                            if(timing)b.command.replayStartAt=timing.startedAt+900000
                             else{
                                 const edition=(await readChampionshipStore(env)).editions.find(e=>e.code===current.session.edition)
                                 const rows=edition?officialRoundPlays(edition,current.session,current.roundChart):[]
@@ -2461,7 +2461,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                             const scene=b.command.type==='studio'&&b.command.action.type==='scene'?b.command.action.scene:undefined
                             const groupReveal=current.session.mode==='replay'&&(b.command.type==='advance'?['new-music','delay-wait'].includes(current.session.scene):scene==='gameplay')
                             const timing=await env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('main')).liveReadRoundTiming(current.session.edition,current.session.stage==='group'?current.session.group??'':current.session.stage,current.roundChart.id).catch(()=>undefined)
-                            const earliest=timing?timing.startedAt+90000:current.replayStartAt||delayedReplayStart(rows,current.timeline.durationMs)
+                            const earliest=timing?timing.startedAt+900000:current.replayStartAt||delayedReplayStart(rows,current.timeline.durationMs)
                             const allowIncomplete=!current.session.recordingOnly&&!!earliest&&Date.now()+3000>=earliest
                             if(groupReveal&&!current.session.recordingOnly&&!allowIncomplete)return message(409,'Delayed replay has not reached its scheduled time.')
                             if(allowIncomplete&&groupReveal){if(b.command.type==='studio'&&b.command.action.type==='scene')b.command.action.allowIncomplete=true;else if(b.command.type==='advance')b.command.allowIncomplete=true}
