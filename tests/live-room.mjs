@@ -10,7 +10,7 @@ function join(room,identity,studio=false,resume=''){
  room.connect(socket,identity,studio,[],resume)
  return {messages,send:data=>socket.dispatchEvent(new MessageEvent('message',{data:JSON.stringify(data)})),close:socket.close}
 }
-test('count playback, deduplicate tabs, ignore Studio and expire at 15 seconds',t=>{
+test('count playback, deduplicate tabs, ignore Studio and expire at 90 seconds',t=>{
  t.mock.timers.enable({apis:['Date','setInterval'],now:100})
  const room=new LiveRoom()
  const host=join(room,'director',true),a=join(room,'web'),b=join(room,'web'),c=join(room,'app')
@@ -19,7 +19,7 @@ test('count playback, deduplicate tabs, ignore Studio and expire at 15 seconds',
  assert.equal(host.messages.at(-1).count,2)
  a.close()
  assert.equal(room.count(),2)
- t.mock.timers.tick(10000)
+ t.mock.timers.tick(85000)
  for(const client of [host,b])client.send({ping:true,playing:true})
  t.mock.timers.tick(4999)
  assert.equal(room.count(),2)
@@ -78,7 +78,7 @@ test('a brief control outage preserves media routes and reconciles joins and lea
  returning.send({retry:true})
  assert.equal(back.messages.at(-1).join,peer)
  assert.equal(returning.messages.some(m=>m.waiting),false)
- t.mock.timers.tick(15000)
+ t.mock.timers.tick(90000)
  assert.equal(room.members.size,0)
 })
 test('tokens cannot resume another identity, role or replaced publisher',t=>{
