@@ -2257,8 +2257,20 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(req.method==='GET'&&url.searchParams.has('replay')){
                 const state=await stub.liveRead(actor) as unknown as BroadcastState|null
                 const handle=url.searchParams.get('handle')||''
-                if(!state||!(actor===state.session.host?['countdown','groups','delay-wait','song-pick','gameplay','new-music']:['new-music','gameplay',...(state.announcementComplete?['delay-wait']:[])]).includes(state.session.scene)||state.session.mode!=='replay'||!state.session.sources.filter(source=>source.kind==='replay'&&!state.session.replayExcluded?.includes(source.handle)).slice(0,50).some(source=>source.handle===handle&&source.id==='replay:'+handle))return message(404,'Replay unavailable.')
+                if(!state||!(actor===state.session.host?['countdown','groups','delay-wait','song-pick','gameplay','new-music']:['new-music','gameplay',...(state.announcementComplete?['delay-wait']:[])]).includes(state.session.scene)||state.session.mode!=='replay')return message(404,'Replay unavailable.')
                 if(url.searchParams.get('round')!==state.session.stage+':'+state.session.round)return message(404,'Round changed.')
+                const allowed=state.session.sources.filter(source=>source.kind==='replay'&&!state.session.replayExcluded?.includes(source.handle)).slice(0,50)
+                if(url.searchParams.get('replay')==='manifest'&&url.searchParams.has('handles')){
+                    const handles=[...new Set((url.searchParams.get('handles')||'').split(','))].slice(0,12)
+                    const entries=await Promise.all(handles.map(async h=>{
+                        const replay=state.replays?.[h]
+                        if(!allowed.some(source=>source.handle===h&&source.id==='replay:'+h)||!replay?.score.replayUrl)return [h,null]
+                        const item=new URL(url);item.searchParams.delete('handles');item.searchParams.set('handle',h)
+                        try{const response=await serveLiveReplay(env.COMMUNITY_BUCKET,replay.snapshotKey,item,replay.files,replay.score.replayUrl);return [h,response.ok?await response.json():null]}catch{return [h,null]}
+                    }))
+                    return Response.json(Object.fromEntries(entries),{headers:{'Cache-Control':'private, no-store'}})
+                }
+                if(!allowed.some(source=>source.handle===handle&&source.id==='replay:'+handle))return message(404,'Replay unavailable.')
                 const replay=state.replays?.[handle]
                 if(!replay?.score.replayUrl)return message(404,'Replay unavailable.')
                 return serveLiveReplay(env.COMMUNITY_BUCKET,replay.snapshotKey,url,replay.files,replay.score.replayUrl)
