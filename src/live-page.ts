@@ -424,7 +424,7 @@ function sampleLiveClock(server,sent,received){
 async function request(method='GET',body){const sent=Date.now();const response=await fetch('/api/live/state?id='+encodeURIComponent(id.value)+(method==='GET'&&state?'&after='+state.revision:''),{method,cache:'no-store',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});if(!response.ok){const error=await response.json().catch(()=>({}));throw Object.assign(Error(error.message||('Live unavailable ('+response.status+')')),{httpStatus:response.status})}const result=await response.json();if(method==='GET')sampleLiveClock(result.serverTime,sent,Date.now());return method==='PUT'?result:result.state}
 function applyStudioState(next,g,fromCommand=false){
  if(g!==generation||!next||state&&next.revision<state.revision)return
- if(state&&next.revision===state.revision){
+ if(state&&next.revision===state.revision&&(!next.session||next.music===undefined&&next.results===undefined&&next.standings===undefined)){
   if(!fromCommand){
    state.originalStartAt=next.originalStartAt
    state.originalEndAt=next.originalEndAt
@@ -501,7 +501,7 @@ async function command(command){
  for(const e of livePlayers.values())if(e.player?.audio?.context?.state==='suspended')void e.player.audio.context.resume().catch(()=>{})
  try{
   const next=await request('PATCH',{revision:state.revision,command})
-  applyStudioState(next,g,true)
+  await refresh(g)
  }catch(e){
   if(g===generation){status.textContent=e.message;if(e.httpStatus===409)await refresh(g)}
  }finally{commandBusy=false}
@@ -527,7 +527,7 @@ async function scan(g){
    if(!p||found.error){progress.set(item.handle,{status:found?.error||'Retrying',page:item.page,lastAttempt:Date.now(),retryAt:Date.now()+15000});continue}
    progress.set(item.handle,{status:p.status,page:p.nextPage??0,lastAttempt:Date.now(),retryAt:Date.now()+(p.nextPage==null?15000:0)})
   }
-  if(result.state?.revision>state.revision)applyStudioState(result.state,generation,true)
+  if(result.state?.revision>state.revision)await refresh(generation)
  }catch(e){if(current())for(const item of batch)progress.set(item.handle,{status:e.message||'Retrying',page:item.page,lastAttempt:Date.now(),retryAt:Date.now()+15000})}
  finally{scanBusy=false;if(current())showCollection()}
 }
