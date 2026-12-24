@@ -117,33 +117,24 @@ function syncSourceHosts(s){
  const start=new Set(wanted)
  if(s.scene==='gameplay'){
   const target=rotatingSession(state.session,0,0,true).slots
-  const previous=displayedGrid?.slots||[...sourceHosts.keys()].slice(0,6)
-  const music=programMusicKey({...s,slots:previous.length?previous:target})
-  // The compositor retains the outgoing frame. Commit one complete grid and
-  // free all outgoing engines together so replacements can start in parallel.
-  const slots=target
+  const previous=displayedGrid?.slots||target
+  const music=programMusicKey(state.session)
+  const ready=key=>{const e=livePlayers.get(key);return !!(e?.error||e?.player&&e.lastAnchor!==undefined&&!e.busy)}
+  const pending=target.some(key=>!ready(key))
+  const slots=pending?previous:target
   rotationKey=target.join('|')
-  displayedGrid={slots,target:rotationKey,pending:slots.some(k=>{
-   const e=livePlayers.get(k)
-   return !e?.error&&(!e?.player||e.lastAnchor===undefined||e.busy)
-  })}
+  displayedGrid={slots,target:rotationKey,pending}
   wanted.clear();start.clear()
-  for(const key of slots)start.add(key)
+  for(const key of [...slots,...target])start.add(key)
   if(music)start.add(music)
+  if(pool.length>6&&!pending)for(const key of rotatingSession(state.session,0,1).slots)start.add(key)
   for(const key of start)wanted.add(key)
-  for(const key of target)wanted.add(key)
-  if(pool.length>6&&!displayedGrid.pending){
-   for(const key of rotatingSession(state.session,0,1).slots)wanted.add(key)
-  }
-  // Two spare engines for handover. Other upcoming replays only fetch bytes.
-  for(const key of wanted)if(livePlayers.get(key)?.activated)start.add(key)
-  for(const key of wanted)if(start.size<8&&!livePlayers.get(key)?.error)start.add(key)
  }else{displayedGrid=null;rotationKey=''}
  for(const [key,host] of sourceHosts)if(!wanted.has(key)){disposeLivePlayer(key);host.remove();sourceHosts.delete(key)}
  // Size hidden renderers to the output grid instead of drawing nine full-size previews.
  const count=Math.min(6,Math.max(s.slots.length,s.handles.filter(h=>!s.replayExcluded?.includes(h)).length))
  const width=programCanvas.height===1080?(count>4?384:count>2?576:count>1?864:1248):programCanvas.height>720?(count>4?352:count>2?528:800):(count>4?288:count>2?448:640)
- for(const key of wanted){const source=s.sources.find(x=>x.id===key);if(!source)continue;let host=sourceHosts.get(key);if(!host){host=node('div','');host.dataset.replayKey=key;sourceLayer.append(host);sourceHosts.set(key,host)}
+ for(const key of wanted){const source=state.session.sources.find(x=>x.id===key);if(!source)continue;let host=sourceHosts.get(key);if(!host){host=node('div','');host.dataset.replayKey=key;sourceLayer.append(host);sourceHosts.set(key,host)}
  if(host.style.width!==width+'px'){
   host.style.width=width+'px';host.style.height=width*9/16+'px'
  }
@@ -510,15 +501,14 @@ function syncStudioPlayers(){
   for(const e of livePlayers.values())if(e.player&&!e.player.paused)e.player.pause()
   return
  }
- const musicKey=programMusicKey(s)
+ const musicKey=programMusicKey(state.session)
  // Warm the next grid on the same timeline before the compositor switches slots.
- const active=new Set(s.slots)
+ const active=new Set([...s.slots,...rotatingSession(state.session,0,0,true).slots])
  if(musicKey)active.add(musicKey)
  if(state.timeline.playing&&s.sources.length>6){
-  const lead=3000
-  for(const key of rotatingSession(state.session,lead).slots)active.add(key)
+  for(const key of rotatingSession(state.session,0,1).slots)active.add(key)
  }
- for(const source of s.sources){
+ for(const source of state.session.sources){
   if(!active.has(source.id)){const e=livePlayers.get(source.id);if(e?.player){e.lastAnchor=undefined;e.player.bgmVolume=0;if(!e.player.paused)e.player.pause()}continue}
   const audible=(studio||viewerStarted)&&source.id===musicKey&&(!programStream||programReplayInputs.has(source.id))
   void syncLiveReplay(source.id,state.timeline,source,audible?s.musicVolume:0)
@@ -567,7 +557,7 @@ function pollDelay(){
  return 1000
 }
 function startPoll(g){clearTimeout(timer);const poll=async()=>{if(g!==generation)return;if(!state||!stateSocketSeen||Date.now()-stateSocketSeen>=65000)await refresh(g);if(g===generation)timer=setTimeout(poll,pollDelay())};timer=setTimeout(poll,750)}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&id.value)refresh(generation)});function openBroadcast(){releaseLocalIntro();if(programRecording){status.textContent='Stop recording before switching shows.';return}resetPreviewBuffer();rotationKey='';stopTransport?.();for(const key of livePlayers.keys())disposeLivePlayer(key);clearInterval(timer);clearInterval(scanTimer);progress.clear();for(const host of sourceHosts.values())host.remove();sourceHosts.clear();collection.hidden=true;generation++;state=null;viewerStarted=false;branchMenu=false;choosingUser=false;branchChoice=null;displayedGrid=null;program.replaceChildren();if(!id.value)return;document.body.classList.add('broadcast-open');document.getElementById('backLive').hidden=false;history.replaceState(null,'','/live?'+(studio?'studio=1&':'watch=1&')+'id='+encodeURIComponent(id.value));status.textContent='Loading synchronized broadcast…';const g=generation;refresh(g);startPoll(g);if(studio)startScan(g)}document.getElementById('open').onclick=openBroadcast;
+function recoverLive(){if(document.hidden||!id.value)return;stopTransport?.();stateSocketSeen=0;void refresh(generation).finally(()=>{if(state&&!stopTransport)startLocalPresence();syncStudioPlayers();updateProgramAudio()})}document.addEventListener('visibilitychange',()=>{if(!document.hidden)recoverLive()});window.addEventListener('online',recoverLive);window.addEventListener('pageshow',e=>{if(e.persisted)recoverLive()});function openBroadcast(){releaseLocalIntro();if(programRecording){status.textContent='Stop recording before switching shows.';return}resetPreviewBuffer();rotationKey='';stopTransport?.();for(const key of livePlayers.keys())disposeLivePlayer(key);clearInterval(timer);clearInterval(scanTimer);progress.clear();for(const host of sourceHosts.values())host.remove();sourceHosts.clear();collection.hidden=true;generation++;state=null;viewerStarted=false;branchMenu=false;choosingUser=false;branchChoice=null;displayedGrid=null;program.replaceChildren();if(!id.value)return;document.body.classList.add('broadcast-open');document.getElementById('backLive').hidden=false;history.replaceState(null,'','/live?'+(studio?'studio=1&':'watch=1&')+'id='+encodeURIComponent(id.value));status.textContent='Loading synchronized broadcast…';const g=generation;refresh(g);startPoll(g);if(studio)startScan(g)}document.getElementById('open').onclick=openBroadcast;
 if(studio){document.getElementById('create').hidden=!!id.value;const testMode=document.getElementById('testMode');document.getElementById('clearPools').onclick=()=>{
  for(const field of document.querySelectorAll('.test-pools input[type=url]'))field.value=''
  document.querySelector('.test-pools section:not([hidden]) input')?.focus()
