@@ -272,7 +272,7 @@ function drawLineup(ctx,s,base,accent){
  })
 }
 const cardImages=new Map()
-let cardShow='',defaultPortrait
+let defaultPortrait
 function portraitImage(url){
  const image=new Image()
  image.crossOrigin='anonymous';image.decoding='async';image.fetchPriority='low'
@@ -286,8 +286,10 @@ function livePortrait(handle,art=false){
  const key=String(handle||'')
  if(!/^[0-9]{1,24}$/.test(key))return art?null:loadedPortrait(defaultPortrait)
  let entry=cardImages.get(key)
+ if(entry&&Date.now()-entry.loadedAt>900000){cardImages.delete(key);entry=null}
  if(!entry){
-  entry={};cardImages.set(key,entry)
+  entry={loadedAt:Date.now()};cardImages.set(key,entry)
+  if(cardImages.size>300)cardImages.delete(cardImages.keys().next().value)
   fetch('/api/profile/'+key+'/live-card',{priority:'high'}).then(r=>r.ok?r.json():{}).then(info=>{
    if(cardImages.get(key)!==entry)return
    if(info.avatar){
@@ -295,7 +297,7 @@ function livePortrait(handle,art=false){
     entry.avatar.addEventListener?.('load',()=>{for(const img of document.querySelectorAll('.branch-member img'))if(img.dataset.handle===key)img.src=entry.avatar.src})
    }
    entry.artUrl=info.art;entry.artCrop=info.artCrop;if(entry.artUrl)entry.art=portraitImage(entry.artUrl)
-  }).catch(()=>{})
+  }).catch(()=>{if(cardImages.get(key)===entry)entry.loadedAt=Date.now()-870000})
  }
  if(art&&entry.artUrl&&!entry.art)entry.art=portraitImage(entry.artUrl)
  return art?loadedPortrait(entry.art):loadedPortrait(entry.avatar)||loadedPortrait(defaultPortrait)
@@ -549,7 +551,7 @@ function renderProgramFrame(){
  if(s.scene==='new-music'&&programJacketKey&&!programJacket&&performance.now()<jacketDeadline)return
  beginScene(s)
  const colors={U:['#30213e','#b9a2f5'],W:['#22374e','#a9ccf8'],P:['#2b432d','#b3dfa4'],S:['#4d3728','#ffd09d'],F:['#4d3025','#e7a18e']};const resultScene=['results','round-wait','standings','phase-results'].includes(s.scene);const [base,accent]=resultScene?['#49465f','#a34e79']:(colors[s.edition[0]]||['#382b35','#d69ab9']);
- if(cardShow!==id.value){cardImages.clear();cardShow=id.value}
+ 
  if(state.session!==livePortrait.session){
   livePortrait.session=state.session
   for(const handle of s.handles)livePortrait(handle,s.scene==='round-wait'||s.scene==='results')
