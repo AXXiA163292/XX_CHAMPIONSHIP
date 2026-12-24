@@ -1,7 +1,7 @@
 const formats={sus:'sus',usc:'usc',mmws:'mmws',ccmmws:'ccmmws',unchmmws:'unchmmws',nsld:'next_sekai',json:'next_sekai','json.gz':'next_sekai'};
 export const extensions=Object.keys(formats);
 let pending;
-function engine(){return pending??=(import('./rg.mjs').then(m=>m.default()).catch(e=>{pending=null;throw e}));}
+function engine(){return pending??=(import('./rg.mjs?v=heap2').then(m=>m.default({locateFile:(name)=>new URL(name+'?v=heap2',import.meta.url).href})).catch(e=>{pending=null;throw e}));}
 export async function convert(bytes,target,{source='auto',musicId=0}={}){
  const m=await engine(),alloc=[],owned=[];let score=0;
  const mem=n=>{const p=m._malloc(Math.max(n,1));if(!p)throw Error('Out of memory');alloc.push(p);return p};
@@ -9,7 +9,7 @@ export async function convert(bytes,target,{source='auto',musicId=0}={}){
  const check=n=>{if(n)throw Error(m.UTF8ToString(m._rg_last_error())||'Conversion failed')};
  const ptr=p=>m.getValue(p,'i32')>>>0;
  try{
-  bytes=new Uint8Array(bytes);const data=mem(bytes.length);m.HEAPU8.set(bytes,data);
+  bytes=new Uint8Array(bytes);const data=mem(bytes.length);if(!m.HEAPU8)throw Error('Converter memory export missing; updated WebAssembly required');m.HEAPU8.set(bytes,data);
   const out=mem(4),size=mem(4);
   let format=formats[source];
   if(source==='auto'){check(m._rg_detect(data,bytes.length,0,out));const p=ptr(out);owned.push(p);format=JSON.parse(m.UTF8ToString(p)).find(f=>Object.values(formats).includes(f));}
