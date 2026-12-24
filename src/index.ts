@@ -2252,7 +2252,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 const field=url.searchParams.get('music')
                 const raw=field==='jacket'?state.roundChart.jacketUrl:field==='preview'?state.roundChart.previewUrl:undefined
                 if(!raw)return message(404,'Music unavailable.')
-                try{const response=await chartFetch(new URL(raw));if(!response?.body)return message(404,'Music unavailable.');return new Response(response.body,{headers:{'Content-Type':response.headers.get('Content-Type')||'application/octet-stream','Cache-Control':'private, no-store'}})}catch{return message(404,'Music unavailable.')}
+                try{const response=await chartFetch(new URL(raw));if(!response?.body)return message(404,'Music unavailable.');return new Response(response.body,{headers:{'Content-Type':response.headers.get('Content-Type')||'application/octet-stream','Cache-Control':'private, max-age=300'}})}catch{return message(404,'Music unavailable.')}
             }
             if(req.method==='GET'&&url.searchParams.has('replay')){
                 const state=await stub.liveRead(actor) as unknown as BroadcastState|null
