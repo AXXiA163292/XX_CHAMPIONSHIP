@@ -1,0 +1,3 @@
+import Essentia from 'https://cdn.jsdelivr.net/npm/essentia.js@0.1.3/dist/essentia.js-core.es.js';
+import {EssentiaWASM} from 'https://cdn.jsdelivr.net/npm/essentia.js@0.1.3/dist/essentia-wasm.es.js';
+self.onmessage=({data})=>{let input,result;try{const e=new Essentia(EssentiaWASM);input=e.arrayToVector(new Float32Array(data));result=e.RhythmExtractor2013(input,240,'multifeature',40);const ticks=Array.from(e.vectorToArray(result.ticks));self.postMessage({bpm:result.bpm,ticks,confidence:result.confidence})}catch(error){self.postMessage({error:String(error)})}finally{input?.delete();for(const v of Object.values(result||{}))if(typeof v?.delete==='function')v.delete()}};
