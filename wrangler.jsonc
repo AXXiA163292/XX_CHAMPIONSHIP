@@ -6,6 +6,7 @@
     "DISCORD_GUILD_ID": "1434551827017371720"
   },
   "main": "src/index.ts",
+  "build": {"command": "node scripts/prepare-watch-assets.mjs"},
   "compatibility_date": "2026-01-01",
   "compatibility_flags": [
     "nodejs_compat"
@@ -92,8 +93,8 @@
     }
   ],
   "assets": {
-    "directory": "./node_modules/@untitledcharts/sonolus-next-rush-preview/dist",
+    "directory": "./node_modules/.xx-watch-assets",
     "binding": "WATCH_ASSETS",
-    "run_worker_first": true
+    "run_worker_first": ["/*", "!/watch-runtime/*"]
   }
 }
