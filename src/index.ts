@@ -2004,7 +2004,8 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const id=video.hostname==='youtu.be'?video.pathname.split('/')[1]:video.pathname==='/watch'?video.searchParams.get('v'):/^\/(shorts|live|embed)\//.test(video.pathname)?video.pathname.split('/')[2]:null
             if(!id||! /^[A-Za-z0-9_-]{11}$/.test(id))return message(400,'Invalid YouTube video ID.')
             try{
-                const upstream=await fetch('https://api.samplecut.app/v1/downloads',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+env.SAMPLECUT_KEY.trim(),'Content-Type':'application/json','X-Client-Name':'XX Studio'},body:JSON.stringify({url:'https://www.youtube.com/watch?v='+id,format:'mp3',response:'file'}),signal:AbortSignal.timeout(210000)})
+                const upstream=await fetch('https://api.samplecut.app/v1/downloads',{method:'POST',redirect:'manual',headers:{Authorization:'Bearer '+env.SAMPLECUT_KEY.trim(),'Content-Type':'application/json','X-Client-Name':'XX Studio'},body:JSON.stringify({url:'https://www.youtube.com/watch?v='+id,format:'mp3',response:'file'}),signal:AbortSignal.timeout(210000)})
+                if(upstream.status>=300&&upstream.status<400)return message(502,'Samplecut returned an unexpected redirect.');
                 if(!upstream.ok){const data=await upstream.json().catch(()=>null) as {error?:{message?:string;code?:string;retryable?:boolean}}|null;return json({message:data?.error?.message||'Audio extraction failed.',code:data?.error?.code,retryable:data?.error?.retryable,retryAfter:upstream.headers.get('Retry-After')},upstream.status)}
                 if(!upstream.headers.get('Content-Type')?.toLowerCase().startsWith('audio/mpeg')||!upstream.body)return message(502,'Samplecut did not return MP3 audio.')
                 const headers=new Headers({'Content-Type':'audio/mpeg','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
