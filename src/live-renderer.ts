@@ -10,9 +10,10 @@ function recordedLiveOptions(configuration){
  const recorded={};for(const name of livePreservedOptions){const index=configuration.optionNames.indexOf(name);if(index>=0)recorded[name]=configuration.options[index]}
  return preservedLiveOptions(recorded)
 }
-async function prepareLiveReplaySettings(files,signal){
+async function prepareLiveReplaySettings(files,signal,bundled){
+
  // Pass the fetched bytes to the watch runtime, avoiding a second configuration request.
- const blob=await liveDownload('replay-config|'+files.replay.configuration,files.replay.configuration)
+ const blob=bundled?.configuration??await liveDownload('replay-config|'+files.replay.configuration,files.replay.configuration)
  if(signal.aborted)throw new DOMException('Aborted','AbortError')
  const bytes=new Uint8Array(await blob.arrayBuffer());files.replay.configuration=bytes
  let recorded=null
@@ -187,10 +188,21 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false,round='',standb
  delete files.effect
  entry.status='Preparing player'
  host.replaceChildren()
+ const bundle=await (async()=>{
+  if(typeof files.replay.data!=='string'||!files.replay.data.startsWith('/api/live/'))return null
+  try{
+   const u=new URL(files.replay.data,location.origin);u.searchParams.set('replay','replayBundle')
+   const blob=await liveDownload('replay-bundle|'+u.href,u.href)
+   if(blob.size<5)return null
+   const size=new DataView(await blob.slice(0,4).arrayBuffer()).getUint32(0)
+   if(!size||size>4*1024*1024||4+size>=blob.size)return null
+   return {configuration:blob.slice(4,4+size),data:blob.slice(4+size)}
+  }catch{return null}
+ })()
  const [named]=await Promise.all([
-  prepareLiveReplaySettings(files,entry.abort.signal),
+  prepareLiveReplaySettings(files,entry.abort.signal,bundle),
   shareLiveFiles(files,entry,broadcastId+'|'+round),
-  liveDownload('replay-data|'+files.replay.data,files.replay.data).then(async blob=>{
+  (bundle?Promise.resolve(bundle.data):liveDownload('replay-data|'+files.replay.data,files.replay.data)).then(async blob=>{
    files.replay.data=new Uint8Array(await blob.arrayBuffer())
   })
  ])
