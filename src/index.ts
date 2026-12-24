@@ -2351,7 +2351,29 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(req.method==='PUT'){
                 if(actor!==TOURNAMENT_HOST_HANDLE)return message(403,'Host only.')
                 try{
-                    const b=await req.json<{handle:string;page?:number}>()
+                    const b=await req.json<{handle:string;page?:number;batch?:{handle:string;page?:number}[]}>()
+                    if(Array.isArray(b.batch)){
+                        const initial=await stub.liveRead(actor) as unknown as BroadcastState|null
+                        if(!initial||!initial.roundChart?.url||initial.roundEndsAt===undefined||initial.session.mode!=='replay'||!['countdown','groups','delay-wait','song-pick','new-music','gameplay'].includes(initial.session.scene))return message(400,'Replay collection unavailable.')
+                        const chart=initial.roundChart
+                        const items=b.batch.filter(x=>initial.session.handles.includes(x.handle)&&!initial.session.replayExcluded?.includes(x.handle)).slice(0,3)
+                        const results=await Promise.all(items.map(async item=>{
+                            try{
+                                let capture:ReplayCapture|undefined
+                                const progress=await collectRoundReplay(initial.session,chart,item.handle,item.page??0,record=>{capture=record})
+                                return {handle:item.handle,progress,snapshot:progress.replay?collectLiveReplay(progress.replay,capture):undefined}
+                            }catch{return {handle:item.handle,error:'Replay collection failed. Refresh and retry.'}}
+                        }))
+                        for(const result of results){
+                            if(!result.snapshot)continue
+                            try{
+                                const latest=await stub.liveRead(actor) as unknown as BroadcastState|null
+                                if(!latest||latest.session.stage!==initial.session.stage||latest.session.group!==initial.session.group||latest.session.round!==initial.session.round||latest.roundChart?.url!==chart.url)throw Error('Round changed')
+                                await stub.livePersistReplay(actor,latest.revision,result.snapshot)
+                            }catch{result.error='Replay collection failed. Refresh and retry.'}
+                        }
+                        return json({results:results.map(({snapshot,...result})=>result),state:await stub.liveRead(actor),serverTime:Date.now()})
+                    }
                     const state=await stub.liveRead(actor) as unknown as BroadcastState|null
                     if(!state||!state.roundChart||state.roundEndsAt===undefined||state.session.mode!=='replay'||!state.session.handles.includes(b.handle)||!['countdown','groups','delay-wait','song-pick','new-music','gameplay'].includes(state.session.scene))return message(400,'Replay collection unavailable.')
                     const chart=state.roundChart
