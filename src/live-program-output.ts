@@ -499,7 +499,7 @@ function drawGameplay(ctx,s,base,accent){
    ctx.fillStyle=base;ctx.fillRect(x,y,rw,rh)
    ctx.fillStyle='rgba(0,0,0,.65)';ctx.fillRect(x,y,rw,rh)
    ctx.textAlign='center';ctx.textBaseline='middle'
-   ctx.font='900 '+Math.floor(rh*.76)+'px "FOT-Rodin ProN","FOT-Rodin Pro","Arial Black","Red Hat Display",sans-serif'
+   ctx.font='900 '+Math.floor(rh*.684)+'px "FOT-Rodin ProN","FOT-Rodin Pro","Arial Black","Red Hat Display",sans-serif'
    ctx.fillStyle=accent
    ctx.fillText('WAIT',x+rw/2,y+rh/2,rw*.90)
    ctx.fillStyle='rgba(255,255,255,.55)'
@@ -518,8 +518,7 @@ function standingsRoll(elapsed,slot){
  return String(((tick*3571+slot*2137+tick*slot*97)%100000))
 }
 function standingsIntro(ctx,players,handles,elapsed,accent){
- const order=new Map(handles.map((h,i)=>[h,i]))
- const lineup=players.slice().sort((a,b)=>(order.get(a.handle)??Infinity)-(order.get(b.handle)??Infinity)||String(a.handle).localeCompare(String(b.handle)))
+ const lineup=players.slice();let seed=(state.sceneStartedAt??0)>>>0;for(let i=lineup.length-1;i>0;i--){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const j=seed%(i+1);[lineup[i],lineup[j]]=[lineup[j],lineup[i]]}if(lineup.length>1&&lineup.every((r,i)=>r.handle===players[i].handle))lineup.push(lineup.shift())
  const cols=lineup.length<=4?lineup.length:Math.ceil(Math.sqrt(lineup.length*1.6)),rows=Math.ceil(lineup.length/cols)
  const width=Math.min(480,1216/cols),height=516/rows
  const pulse=Math.max(0,1-Math.abs(elapsed-5000)/210)
@@ -558,7 +557,7 @@ function renderProgramFrame(){
  if(s.scene==='gameplay'){
   const t=state.timeline,now=Date.now()+liveClockOffset
   if(t.playing&&t.positionMs+Math.max(0,now-t.anchorMs)>t.durationMs+3000||state.outroStartedAt!==undefined&&now>state.outroStartedAt+${LIVE_OUTRO_VISUAL_MS}+3000){
-   ctx.fillStyle=base;ctx.fillRect(0,0,w,h);ctx.fillStyle='#0009';ctx.fillRect(0,0,w,h);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='900 430px "FOT-Rodin ProN","FOT-Rodin Pro","Arial Black",sans-serif';ctx.fillStyle=accent;ctx.fillText('WAIT',w/2,h/2,w*.9);ctx.fillStyle='#ffffff88';ctx.fillText('WAIT',w/2,h/2,w*.9);return
+   ctx.fillStyle=base;ctx.fillRect(0,0,w,h);ctx.fillStyle='#0009';ctx.fillRect(0,0,w,h);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='900 387px "FOT-Rodin ProN","FOT-Rodin Pro","Arial Black",sans-serif';ctx.fillStyle=accent;ctx.fillText('WAIT',w/2,h/2,w*.9);ctx.fillStyle='#ffffff88';ctx.fillText('WAIT',w/2,h/2,w*.9);return
   }
   drawGameplay(ctx,s,base,accent)
   sceneCut(ctx,s,accent)
@@ -595,13 +594,13 @@ function renderProgramFrame(){
   const isResults=s.scene!=='standings',allRows=(isResults?state.results:state.standings)||[]
   const scores=allRows
   const missing=(s.sources||[]).filter(src=>src.kind==='replay'&&!scores.some(r=>r.handle===src.handle)&&!s.replayExcluded?.includes(src.handle)).map(src=>({handle:src.handle,unavailable:true}))
-  const results=isResults?scores.concat(missing):scores,pageSize=isResults?6:12,elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())),boardAge=Math.max(0,elapsed-8000),page=isResults?Math.min(Math.floor(elapsed/${RESULT_PAGE_MS}),Math.max(0,Math.ceil(results.length/pageSize)-1)):Math.min(Math.floor(boardAge/8000),Math.max(0,Math.ceil(results.length/pageSize)-1)),shown=results.slice(page*pageSize,(page+1)*pageSize);
+  const results=isResults?scores.concat(missing):scores,pageSize=isResults?6:8,elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())),boardAge=Math.max(0,elapsed-8000),page=isResults?Math.min(Math.floor(elapsed/${RESULT_PAGE_MS}),Math.max(0,Math.ceil(results.length/pageSize)-1)):Math.min(Math.floor(boardAge/8000),Math.max(0,Math.ceil(results.length/pageSize)-1)),shown=results.slice(page*pageSize,(page+1)*pageSize);
 
   ptext(ctx,isResults?'Round results':'Standings',w/2,90,36,'#fff','center',1100,800);
   if(!isResults&&results.length&&elapsed<8000&&!calmMotion?.matches){
    standingsIntro(ctx,shown.slice(0,8),shown.slice(0,8).map(r=>r.handle),elapsed,accent)
   }else{
-  const columns=isResults?Math.max(1,shown.length):shown.length>6?2:1,rows=isResults?1:Math.min(6,Math.max(1,shown.length)),rh=isResults?522:Math.min(78,500/rows),rw=Math.min(isResults?272:w,(w-64)/columns)
+  const columns=isResults?Math.max(1,shown.length):shown.length>6?2:1,rows=isResults?1:Math.min(6,Math.max(1,shown.length)),rh=isResults?522:Math.min(78,500/rows),rw=Math.min(isResults?(w-64)/6:w,(w-64)/columns)
   for(let i=0;i<shown.length;i++){const r=shown[i],x=(w-rw*columns)/2+(isResults?i:Math.floor(i/6))*rw,y=125+(isResults?0:i%6)*rh;
    const reveal=calmMotion?.matches?1:1-Math.pow(1-Math.max(0,Math.min(1,((isResults?(elapsed-page*${RESULT_PAGE_MS}):(boardAge-page*8000))-i*75)/520)),3)
    ctx.save();ctx.globalAlpha=reveal;ctx.translate(0,26*(1-reveal))
@@ -693,7 +692,7 @@ let soundEnabled=true,localIntro=null,localIntroKey='',introBlocked=false;
 function stopIntro(entry){if(!entry)return;entry.audio.onloadedmetadata=null;entry.audio.pause();entry.audio.removeAttribute('src');entry.audio.load()}
 function releaseLocalIntro(){stopIntro(localIntro);localIntro=null;localIntroKey='';introBlocked=false}
 function previewComplete(){
- const duration=(typeof previewBuffer!=='undefined'?previewBuffer?.buffer?.duration:0)||(typeof programSong!=='undefined'?programSong?.audio?.duration:0)||localIntro?.audio?.duration;return state.session.scene!=='new-music'||introPosition()>=Math.max(25,Number.isFinite(duration)&&duration>0?duration:state.music?.previewUrl?Infinity:25)
+ const duration=(typeof previewBuffer!=='undefined'?previewBuffer?.buffer?.duration:0)||(typeof programSong!=='undefined'?programSong?.audio?.duration:0)||localIntro?.audio?.duration;return state.session.scene!=='new-music'||introPosition()>=Math.max(35,Number.isFinite(duration)&&duration>0?duration:state.music?.previewUrl?Infinity:35)
 }
 function previewFade(audio){const d=audio?.duration||35,t=introPosition();return t<=d?1:Math.max(0,1-(t-d)/Math.max(1,35-d))}
 function introPosition(){if(state?.session.scene==='new-music'&&state.music?.previewUrl){const voice=typeof previewBuffer==='undefined'?null:previewBuffer?.voice;if(voice)return Math.max(0,voice.context.currentTime-voice.origin);const entry=(typeof programSong==='undefined'?null:programSong)||localIntro;return entry?.started?Math.max(entry.audio.currentTime,(performance.now()-entry.startedAt)/1000):0}return Math.max(0,(Date.now()+liveClockOffset-(state?.sceneStartedAt??Date.now()))/1000)}
