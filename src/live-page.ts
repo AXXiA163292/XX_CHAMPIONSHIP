@@ -140,7 +140,7 @@ function syncSourceHosts(s){
  for(const [key,host] of sourceHosts)if(!wanted.has(key)){
   const e=livePlayers.get(key)
   if(s.scene==='gameplay'&&e?.player&&!e.error&&!e.ownsMusic&&state.session.sources.some(x=>x.id===key)){
-   e.parkedAt??=performance.now();e.player.bgmVolume=0;e.player.pause();e.lastAnchor=undefined;parked.push([key,host,e.parkedAt])
+   e.parkedAt??=Date.now();e.player.bgmVolume=0;e.player.pause();e.lastAnchor=undefined;parked.push([key,host,e.parkedAt])
   }else{disposeLivePlayer(key);host.remove();sourceHosts.delete(key)}
  }
  parked.sort((a,b)=>b[2]-a[2])
