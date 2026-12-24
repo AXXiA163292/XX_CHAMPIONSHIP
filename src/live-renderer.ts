@@ -61,7 +61,7 @@ function liveDownload(key,url,persistent=false){
 }
 const liveManifests=new Map()
 let liveRuntimePromise
-function loadLiveRuntime(){return liveRuntimePromise??=import('/watch-runtime/index.js').catch(error=>{liveRuntimePromise=null;throw error})}
+function loadLiveRuntime(){return liveRuntimePromise??=import('/watch-runtime/index.bundle.js').catch(()=>import('/watch-runtime/index.js')).catch(error=>{liveRuntimePromise=null;throw error})}
 function loadLiveManifest(broadcastId,handle,round,force){
  const url='/api/live/state?id='+encodeURIComponent(broadcastId)+'&handle='+encodeURIComponent(handle)+'&round='+encodeURIComponent(round)+'&replay=manifest'
  if(force)liveManifests.delete(url)
