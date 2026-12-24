@@ -132,5 +132,5 @@ export function liveStandings(edition:ChampionshipEdition,handles:string[],group
 // then aim for three minutes from the original gameplay start.
 export function delayedReplayStart(rows:Pick<ChampionshipPlay,'endedAtUTC'>[],durationMs:number){
  const completed=rows.map(r=>Date.parse(r.endedAtUTC)).filter(Number.isFinite)
- return completed.length?Math.max(...completed)+Math.max(0,180000-durationMs):0
+ return completed.length?Math.max(...completed)+Math.max(0,90000-durationMs):0
 }
