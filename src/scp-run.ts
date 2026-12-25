@@ -38,39 +38,41 @@ export async function importScpScores(bytes:Uint8Array,unlimited:boolean,officia
         await report()
     }
     const batchSize=bytes.length>=64*1024*1024?2:4
-    for(const [index,replay] of archive.items.entries()){
+    const parseReplay=async(replay:any,index:number):Promise<{score:Score;index:number;label:string}|undefined>=>{
         const label=String(replay?.title||replay?.name||'Replay '+(index+1))
         try{
             const structured=replay?.authorUser?.handle
             const legacy=typeof replay?.author==='string'?/#(\d+)$/.exec(replay.author)?.[1]:undefined
             const owner=structured==null||structured===''?legacy:String(structured)
-            if((owner!==undefined&&!allowedHandles.has(owner))||(legacy!==undefined&&!allowedHandles.has(legacy))){reject(index,label,'Replay author handle does not match signed-in account');continue}
+            if((owner!==undefined&&!allowedHandles.has(owner))||(legacy!==undefined&&!allowedHandles.has(legacy))){reject(index,label,'Replay author handle does not match signed-in account');return}
             const source=String(replay?.level?.source||''),name=String(replay?.level?.name||'')
             if(!['https://untitledcharts.com','https://sekairush.com','https://sonolus.sbuga.com','https://sonolus.sekai.best'].some(host=>source.replace(/\/(?:sonolus\/?)?$/,'')===host)){
-                reject(index,label,'Unsupported replay server: '+(source||'missing source'));continue
+                reject(index,label,'Unsupported replay server: '+(source||'missing source'));return
             }
-            if(!matchReplay(source,name)){reject(index,label,'Chart unavailable, unsupported or not ranked eligible: '+name);continue}
+            if(!matchReplay(source,name)){reject(index,label,'Chart unavailable, unsupported or not ranked eligible: '+name);return}
             const [configuration,data]=await Promise.all([archive.configuration(replay),archive.data(replay)])
-            if(!isDefaultScpSpeed(configuration?.optionNames,configuration?.options,replay.level)){reject(index,label,'Playback speed must be 1.00x');continue}
+            if(!isDefaultScpSpeed(configuration?.optionNames,configuration?.options,replay.level)){reject(index,label,'Playback speed must be 1.00x');return}
             const r=data?.result,nc=Number(r?.totalCount)
             if(!r||!Number.isSafeInteger(nc)||nc<1||nc>100000||![r.perfect,r.great,r.good,r.miss,r.combo].every(n=>Number.isSafeInteger(n)&&n>=0)||r.perfect+r.great+r.good+r.miss!==nc||r.combo>nc){
                 const judged=Number(r?.perfect)+Number(r?.great)+Number(r?.good)+Number(r?.miss)
-                reject(index,label,r&&judged<nc?'Incomplete attempt ('+judged+'/'+nc+' judged notes)':'Invalid judgement counts');continue
+                reject(index,label,r&&judged<nc?'Incomplete attempt ('+judged+'/'+nc+' judged notes)':'Invalid judgement counts');return
             }
             const match=matchReplay(source,name,nc)
-            if(!match){reject(index,label,'Chart note count mismatch ('+nc+' replay notes)');continue}
+            if(!match){reject(index,label,'Chart note count mismatch ('+nc+' replay notes)');return}
             const {song,d,kind,link}=match,difficulty=importDifficulties[d],rating=chartRating(song,d),timestamp=Number(data.saveTime??data.startTime),playedAt=timestamp<1e12?timestamp*1000:timestamp
-            if(!Number.isFinite(rating)||rating<=0||rating>60){reject(index,label,'Invalid chart rating: '+rating);continue}
-            if(!Number.isFinite(playedAt)||playedAt<Date.UTC(2000,0,1)||playedAt>Date.now()+60000){reject(index,label,'Invalid replay timestamp');continue}
+            if(!Number.isFinite(rating)||rating<=0||rating>60){reject(index,label,'Invalid chart rating: '+rating);return}
+            if(!Number.isFinite(playedAt)||playedAt<Date.UTC(2000,0,1)||playedAt>Date.now()+60000){reject(index,label,'Invalid replay timestamp');return}
             const result=personalScoreJudgements({rating,noteCount:nc,difficulty},{perfect:r.perfect,great:r.great,good:r.good,bad:0,miss:r.miss,combo:r.combo})
-            if(!result){reject(index,label,'Invalid score judgements or combo');continue}
+            if(!result){reject(index,label,'Invalid score judgements or combo');return}
             const score={chart:(kind==='custom'?'custom:':'')+String(song.id),kind,chartUrl:link,difficulty,title:String(song.displayTitle||''),jacketUrl:String(song.jacketUrl||''),level:Number(song[d+'PlayLevel']),rating,noteCount:nc,perfect:r.perfect,great:r.great,good:r.good,bad:0,miss:r.miss,combo:r.combo,pp:result.pp,playedAt,speed:1,source:'scp',comment:'',uploadedReplay:{data,configuration}}
-            pending.push({score,index,label})
+            return {score,index,label}
         }catch(error){reject(index,label,'Invalid replay resource: '+(error instanceof Error?error.message:'Unknown error'))}
-        finally{
-            if(pending.length>=batchSize)await flush()
-            else if((index+1)%10===0){await flush();if(!pending.length)await report()}
-        }
+    }
+    for(let offset=0;offset<archive.items.length;offset+=batchSize){
+        const parsed=await Promise.all(archive.items.slice(offset,offset+batchSize).map((replay,i)=>parseReplay(replay,offset+i)))
+        for(const entry of parsed)if(entry)pending.push(entry)
+        if(pending.length)await flush()
+        else await report()
     }
     await flush()
     await report()
