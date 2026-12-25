@@ -6,16 +6,41 @@ async function openScpBatches(file){
  let end=tail.byteLength-22;
  while(end>=0&&(tail.getUint32(end,true)!==0x06054b50||end+22+tail.getUint16(end+20,true)!==tail.byteLength))end--;
  if(end<0||tail.getUint16(end+4,true)||tail.getUint16(end+6,true))throw Error('Invalid SCP archive.');
- const start=tail.getUint32(end+16,true),length=tail.getUint32(end+12,true);
+ const u64=(v,p)=>{const n=v.getBigUint64(p,true);if(n>BigInt(Number.MAX_SAFE_INTEGER))throw Error('SCP offset too large.');return Number(n);};
+ let start=tail.getUint32(end+16,true),length=tail.getUint32(end+12,true),count=tail.getUint16(end+10,true);
+ if(start===0xffffffff||length===0xffffffff||count===65535){
+  const pos=file.size-tail.byteLength+end-20;
+  if(pos<0)throw Error('Missing ZIP64 locator.');
+  const loc=new DataView(await file.slice(pos,pos+20).arrayBuffer());
+  if(loc.getUint32(0,true)!==0x07064b50||loc.getUint32(4,true)||loc.getUint32(16,true)!==1)throw Error('Invalid ZIP64 locator.');
+  const z=u64(loc,8);
+  if(z+56>pos)throw Error('Invalid ZIP64 directory.');
+  const h=new DataView(await file.slice(z,z+56).arrayBuffer());
+  if(h.getUint32(0,true)!==0x06064b50||h.getUint32(16,true)||h.getUint32(20,true))throw Error('Invalid ZIP64 directory.');
+  count=u64(h,32);length=u64(h,40);start=u64(h,48);
+  if(u64(h,24)!==count||start+length>z)throw Error('Invalid ZIP64 directory size.');
+ }
  if(start+length>file.size-22||length>32*MiB)throw Error('Invalid SCP directory.');
  const dir=new DataView(await file.slice(start,start+length).arrayBuffer()),entries=new Map(),decode=new TextDecoder();
- for(let i=0,p=0;i<tail.getUint16(end+10,true);i++){
+ for(let i=0,p=0;i<count;i++){
   if(p+46>length||dir.getUint32(p,true)!==0x02014b50||dir.getUint16(p+8,true)&1)throw Error('Invalid SCP entry.');
   const n=dir.getUint16(p+28,true),next=p+46+n+dir.getUint16(p+30,true)+dir.getUint16(p+32,true);
   if(next>length)throw Error('Truncated SCP directory.');
   const name=decode.decode(new Uint8Array(dir.buffer,p+46,n));
   if(entries.has(name))throw Error('Duplicate SCP entry.');
-  entries.set(name,{pos:dir.getUint32(p+42,true),size:dir.getUint32(p+20,true),raw:dir.getUint32(p+24,true),method:dir.getUint16(p+10,true),header:dir.buffer.slice(p,next)});
+  let pos=dir.getUint32(p+42,true),size=dir.getUint32(p+20,true),raw=dir.getUint32(p+24,true);
+  if(pos===0xffffffff||size===0xffffffff||raw===0xffffffff){
+   let q=p+46+n;const limit=q+dir.getUint16(p+30,true);
+   while(q+4<=limit){
+    const tag=dir.getUint16(q,true),len=dir.getUint16(q+2,true);q+=4;
+    if(q+len>limit)throw Error('Invalid ZIP64 extra field.');
+    if(tag===1){let v=q;const read=()=>{if(v+8>q+len)throw Error('Truncated ZIP64 entry.');const x=u64(dir,v);v+=8;return x;};
+     if(raw===0xffffffff)raw=read();if(size===0xffffffff)size=read();if(pos===0xffffffff)pos=read();break;
+    }q+=len;
+   }
+   if(pos===0xffffffff||size===0xffffffff||raw===0xffffffff)throw Error('Missing ZIP64 sizes.');
+  }
+  entries.set(name,{pos,size,raw,method:dir.getUint16(p+10,true),header:dir.buffer.slice(p,next)});
   p=next;
  }
  const listName='sonolus/replays/list',list=entries.get(listName);
@@ -76,12 +101,18 @@ async function openScpBatches(file){
   let included=0;
   for(const [i,entry] of resources.entries()){
    if(offsets[i]===null)continue;
-   const h=new DataView(entry.header.slice(0)),stop=offsets[i]+entry.size;
-   // Preserve optional ZIP data descriptors. A corrupt resource is omitted, so only its replay is rejected.
-   let descriptor=0;
-   if(h.getUint16(8,true)&8){if(stop+12>start)continue;descriptor=(new DataView(await file.slice(stop,stop+4).arrayBuffer())).getUint32(0,true)===0x08074b50?16:12;if(stop+descriptor>start)continue;}
-   h.setUint32(42,pos,true);directory.push(h);included++;
-   parts.push(file.slice(entry.pos,stop+descriptor));pos+=stop+descriptor-entry.pos;
+   const original=new DataView(entry.header),n=original.getUint16(28,true);
+   const filename=new Uint8Array(entry.header,46,n);
+   const h=new DataView(new ArrayBuffer(46)),localHeader=new DataView(new ArrayBuffer(30));
+   new Uint8Array(h.buffer).set(new Uint8Array(entry.header,0,46));
+   h.setUint16(8,h.getUint16(8,true)&~8,true);
+   h.setUint32(20,entry.size,true);h.setUint32(24,entry.raw,true);
+   h.setUint16(30,0,true);h.setUint16(32,0,true);h.setUint32(42,pos,true);
+   localHeader.setUint32(0,0x04034b50,true);
+   new Uint8Array(localHeader.buffer,4,26).set(new Uint8Array(h.buffer,6,26));
+   directory.push(h,filename);included++;
+   parts.push(localHeader,filename,file.slice(offsets[i],offsets[i]+entry.size));
+   pos+=30+n+entry.size;
   }
   const footer=new DataView(new ArrayBuffer(22)),index=new Blob(directory);
   footer.setUint32(0,0x06054b50,true);footer.setUint16(8,included+1,true);footer.setUint16(10,included+1,true);
