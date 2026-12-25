@@ -61,13 +61,40 @@ export async function openScp(bytes:Uint8Array,unlimited=false){
     let end=bytes.length-22
     while(end>=Math.max(0,bytes.length-65557)&&(u32(end)!==0x06054b50||end+22+u16(end+20)!==bytes.length))end--
     if(end<Math.max(0,bytes.length-65557)||u32(end)!==0x06054b50||u16(end+4)||u16(end+6))throw Error('Invalid SCP archive')
-    const count=u16(end+10),entries=new Map<string,{offset:number;size:number;method:number;raw:number}>()
-    let p=u32(end+16)
+    const u64=(p:number)=>{const v=view.getBigUint64(p,true);if(v>BigInt(Number.MAX_SAFE_INTEGER))throw Error('SCP offset too large');return Number(v)}
+    let count=u16(end+10),p=u32(end+16),directoryEnd=end
+    if(count===65535||p===0xffffffff||u32(end+12)===0xffffffff){
+        const locator=end-20
+        if(locator<0||u32(locator)!==0x07064b50||u32(locator+4)!==0||u32(locator+16)!==1)throw Error('Invalid ZIP64 locator')
+        const z=u64(locator+8)
+        if(z+56>locator||u32(z)!==0x06064b50||u32(z+16)||u32(z+20))throw Error('Invalid ZIP64 directory')
+        count=u64(z+32);p=u64(z+48);directoryEnd=z
+        if(u64(z+24)!==count||p+u64(z+40)>z)throw Error('Invalid ZIP64 directory size')
+    }
+    if(p>directoryEnd||count>Math.floor((directoryEnd-p)/46))throw Error('Invalid SCP directory size')
+    const entries=new Map<string,{offset:number;size:number;method:number;raw:number}>()
     for(let i=0;i<count;i++){
-        if(p+46>end||u32(p)!==0x02014b50)throw Error('Invalid SCP directory')
-        const n=u16(p+28),extra=u16(p+30),comment=u16(p+32),name=new TextDecoder().decode(bytes.subarray(p+46,p+46+n)),offset=u32(p+42)
-        if(p+46+n+extra+comment>end||entries.has(name)||u16(p+8)&1)throw Error('Unsupported SCP entry')
-        entries.set(name,{offset,size:u32(p+20),raw:u32(p+24),method:u16(p+10)})
+        if(p+46>directoryEnd||u32(p)!==0x02014b50)throw Error('Invalid SCP directory')
+        const n=u16(p+28),extra=u16(p+30),comment=u16(p+32),name=new TextDecoder().decode(bytes.subarray(p+46,p+46+n))
+        if(p+46+n+extra+comment>directoryEnd||entries.has(name)||u16(p+8)&1)throw Error('Unsupported SCP entry')
+        let offset=u32(p+42),size=u32(p+20),raw=u32(p+24)
+        if(offset===0xffffffff||size===0xffffffff||raw===0xffffffff){
+            let q=p+46+n;const limit=q+extra
+            while(q+4<=limit){
+                const tag=u16(q),len=u16(q+2);q+=4
+                if(q+len>limit)throw Error('Invalid ZIP64 extra field')
+                if(tag===1){
+                    let v=q;const next=()=>{if(v+8>q+len)throw Error('Truncated ZIP64 extra field');const x=u64(v);v+=8;return x}
+                    if(raw===0xffffffff)raw=next()
+                    if(size===0xffffffff)size=next()
+                    if(offset===0xffffffff)offset=next()
+                    break
+                }
+                q+=len
+            }
+            if(offset===0xffffffff||size===0xffffffff||raw===0xffffffff)throw Error('Missing ZIP64 entry sizes')
+        }
+        entries.set(name,{offset,size,raw,method:u16(p+10)})
         p+=46+n+extra+comment
     }
     async function read(name:string){
