@@ -79,6 +79,7 @@ export type ChampionshipChartAlternate = {
 }
 
 export type ChampionshipChart = {
+    submissionType?: 'spotlight' | 'custom'
     id: string
     url: string
     title: string
@@ -246,6 +247,7 @@ const cleanChart = (
 
     return {
         id: cleanText(raw.id, 48) || `chart-${index + 1}`,
+        ...(raw.submissionType==='custom'||raw.submissionType==='spotlight'?{submissionType:raw.submissionType}:{}),
         url,
         title,
         jacketUrl: cleanText(raw.jacketUrl, 1000),
@@ -687,7 +689,7 @@ export class Championship extends DurableObject<Env> {
         }
         const sum=(m:Map<string,number>)=>Array.from(m.values()).reduce((a,b)=>a+b,0)
         const a=sum(admin),c=sum(community)
-        return Array.from(new Set([...admin.keys(),...community.keys()])).map(id=>({id,score:(a?39*(admin.get(id)||0)/a:0)+(c?61*(community.get(id)||0)/c:0)})).sort((a,b)=>b.score-a.score)
+        return Array.from(new Set([...admin.keys(),...community.keys()])).map(id=>({id,votes:Object.entries(ballots).flatMap(([voter,ballot])=>ballot.choices.filter(choice=>choice.id===id).map(choice=>({voter,admin:ballot.admin,points:choice.points,weight:choice.weight}))),score:(a?39*(admin.get(id)||0)/a:0)+(c?61*(community.get(id)||0)/c:0)})).sort((a,b)=>b.score-a.score)
     }
 
     // Dedicated named instance of the existing Championship Durable Object.
@@ -1084,7 +1086,7 @@ function editionSheetRows(edition:ChampionshipEdition):(string|number|boolean)[]
     for(const play of edition.rounds) rows.push(columns.map(key=>play[key]))
     rows.push([],['QUALIFICATION SCORES'],[...SECTION_HEADERS.scores])
     for(const participant of edition.participants)for(const score of participant.qualificationScores)rows.push([participant.handle,score.chartId,score.difficulty||'',score.noteCount??'',score.pp,score.great,score.good,score.miss,score.combo])
-    for(const chart of edition.spotlightSubmissions||[]) rows.push(['Spotlight Submission',...chartCells(chart)])
+    for(const chart of edition.spotlightSubmissions||[]) rows.push(['Spotlight Submission',...chartCells(chart),chart.submissionType||'spotlight'])
     return rows
 }
 
