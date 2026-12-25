@@ -3,10 +3,10 @@ export type PhotoSource = "Project SEKAI" | "Challenge Show" | "Co-op" | "Ranked
 export interface PhotoChart { id: string; songId: string; title: string; aliases?: string[]; difficulty: string; notes: number }
 export interface PhotoJudgements { perfect: number; great: number; good: number; bad: number; miss: number; combo: number }
 export interface PhotoEvidence { chartId?: string; title?: string; difficulty?: string; notes: number; jacketSongIds?: string[]; coop?: {difficulty: string; notes: number}[] }
-const norm = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[\s\p{P}]/gu, "");
+const norm = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 export function validatePhotoJudgements(j: PhotoJudgements, notes: number): boolean {
   return Number.isSafeInteger(notes) && notes > 0 && Object.values(j).every(n => Number.isSafeInteger(n) && n >= 0) &&
-    j.perfect+j.great+j.good+j.bad+j.miss === notes && j.combo <= j.perfect+j.great;
+    j.perfect+j.great+j.good+j.bad+j.miss === notes && j.combo <= j.perfect+j.great && j.combo*(j.good+j.bad+j.miss+1)>=j.perfect+j.great;
 }
 export function matchPhotoChart(e: PhotoEvidence, catalogue: readonly PhotoChart[]) {
   const compatible = catalogue.filter(c => c.notes === e.notes && (!e.difficulty || norm(c.difficulty) === norm(e.difficulty)));
