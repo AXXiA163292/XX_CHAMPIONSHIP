@@ -645,9 +645,8 @@ function renderProgramFrame(){
    const points=values.map((v,i)=>[x+i*gw/Math.max(1,values.length-1),y+gh-(Number.isFinite(v)?Math.max(0,v)/peak*gh:0)]);
    const trace=()=>{ctx.moveTo(points[0][0],points[0][1]);for(let i=1;i<points.length;i++){const [px,py]=points[i-1],[nx,ny]=points[i],mid=(px+nx)/2;ctx.bezierCurveTo(mid,py,mid,ny,nx,ny)}};
    ctx.save();
-   const fill=ctx.createLinearGradient(0,y,0,y+gh);fill.addColorStop(0,base+'bb');fill.addColorStop(.65,accent+'99');fill.addColorStop(1,accent+'18');
-   ctx.beginPath();trace();ctx.lineTo(points[points.length-1][0],y+gh);ctx.lineTo(x,y+gh);ctx.closePath();ctx.fillStyle=fill;ctx.fill();
-   ctx.beginPath();trace();ctx.strokeStyle=base;ctx.lineWidth=2.5;ctx.lineJoin='round';ctx.lineCap='round';ctx.stroke();ctx.restore();
+   ctx.beginPath();trace();ctx.lineTo(points[points.length-1][0],y+gh);ctx.lineTo(x,y+gh);ctx.closePath();ctx.fillStyle='#fff';ctx.fill();ctx.fillStyle=accent+'40';ctx.fill();
+   ctx.strokeStyle=base;ctx.lineWidth=2.5;ctx.lineJoin='round';ctx.lineCap='round';ctx.stroke();ctx.restore();
   }
   for(let i=0;i<=5;i++){const t=Math.round(duration*i/5);ptext(ctx,Math.floor(t/60)+':'+String(t%60).padStart(2,'0'),x+gw*i/5,y+gh+28,20,base,'center')}
   if(!values.length||!heat?.players)ptext(ctx,'Replay data unavailable',640,405,30,base,'center');
