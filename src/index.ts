@@ -1543,6 +1543,13 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
     }
     if(path==='/api/user/scores'){
         const bucket=env.COMMUNITY_BUCKET,prefix='personal/'+user.handle+'/scores/'
+        const photoId=url.searchParams.get('photo')
+        if(photoId!==null&&req.method==='GET'){
+            if(!/^[a-f0-9]{64}$/.test(photoId))return message(400,'Invalid photo ID.')
+            const object=await bucket.get('personal/'+user.handle+'/photos/'+photoId)
+            if(!object)return message(404,'Photo not found.')
+            return new Response(object.body,{headers:{'Content-Type':object.httpMetadata?.contentType||'application/octet-stream','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
+        }
         const importSource=url.searchParams.get('import')
         if(importSource){
             const registered=user.rankedMatch&&Boolean(user.discordId)&&user.handle!==user.discordId
@@ -1587,7 +1594,14 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                             }
                         }
                     }
-                    return json(await recognizeCataloguePhoto(env.GEMINI_API_KEY,bytes,mime,catalogue))
+                    const recognition=await recognizeCataloguePhoto(env.GEMINI_API_KEY,bytes,mime,catalogue)
+                    const digest=await crypto.subtle.digest('SHA-256',bytes)
+                    const photoId=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('')
+                    if(recognition.scores.length){
+                        await bucket.put('personal/'+user.handle+'/photos/'+photoId,bytes,{httpMetadata:{contentType:mime}})
+                        return json({...recognition,photoId,photoUrl:'/api/user/scores?photo='+photoId})
+                    }
+                    return json(recognition)
                 }catch(error){console.warn('Photo recognition failed',error instanceof Error?error.name:'unknown');return message(503,'Photo recognition temporarily unavailable.')}
             }
             if(importSource==='scp'){
