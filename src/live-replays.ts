@@ -36,9 +36,12 @@ export function attachRoundReplay(s:LiveSession,replay:RoundReplay):LiveSession{
 }
 
 /** Qualification highlights have an independent roster for each chart. */
-export async function collectQualificationHighlight(chart:Chart,handles?:string[],capture?:(handle:string,record:ReplayCapture)=>void){
+export async function collectQualificationHighlight(chart:Chart,registeredHandles:string[],rankedHandles?:string[],capture?:(handle:string,record:ReplayCapture)=>void){
+ const registered=new Set(registeredHandles)
+ if(!registered.size)return []
  const {testLeaderboardPlayers}=await import('./score-import.ts')
- const roster=[...new Set(handles??Object.keys(await testLeaderboardPlayers(chart.url,4)))].slice(0,4)
+ const ranked=rankedHandles??Object.keys(await testLeaderboardPlayers(chart.url,60))
+ const roster=[...new Set(ranked)].filter(handle=>registered.has(handle)).slice(0,4)
  const results=await Promise.allSettled(roster.map(async handle=>{
   let page=0
   for(let batch=0;batch<15;batch++){
