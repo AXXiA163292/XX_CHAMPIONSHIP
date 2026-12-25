@@ -2502,6 +2502,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         if(path==='/api/championship/spotlight-vote'){
             const user=await discordWebsiteSession(req,env)
             if(!user)return message(401,'Sign in to vote.')
+            if(!user.discordId||user.handle===user.discordId||!user.rankedMatch)return message(403,'Spotlight voting requires Ranked Match registration and linked Sonolus and Discord accounts.')
             const admin=user.handle===TOURNAMENT_HOST_HANDLE
             const code=url.searchParams.get('edition')||''
             const edition=(await readChampionshipStore(env)).editions.find(e=>e.code===code&&e.active)
