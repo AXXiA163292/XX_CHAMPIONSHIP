@@ -38,6 +38,6 @@ export function applyStudioAction(s:LiveSession,actor:string,a:StudioAction):Liv
  }
 }
 export function nextLiveScene(scene:LiveScene):LiveScene {
- const order:LiveScene[]=['countdown','groups','new-music','gameplay','results','standings','phase-results']
+ const order:LiveScene[]=['countdown','groups','new-music','gameplay','heatmap','results','standings','phase-results']
  return order[Math.min(order.indexOf(scene)+1,order.length-1)]
 }
