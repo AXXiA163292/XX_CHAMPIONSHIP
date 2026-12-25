@@ -562,8 +562,13 @@ function syncQualificationPlayers(){
    qualificationRoster=(data.records||[]).slice(0,4).map((record,i)=>{const k='qualification:'+segment.id+':'+record.handle+(i===0?':music':'');const host=node('div','');host.style.cssText='width:640px;height:360px';sourceLayer.append(host);mountLiveReplay(k,host,id.value,record.handle,false,'qualification:'+segment.id);return {id:k,handle:record.handle,grade:record.grade,offsetMs:segment.replayStartMs||0,qualificationHighlight:true}})
   }).catch(e=>console.warn(e))}
  }
- const next=state?.session.scene==='countdown'?schedule?.segments.find(x=>x.kind==='highlight'&&x.startMs>elapsed):null;
- if(next&&next.startMs-elapsed<20000&&!qualificationRecordsCache.has(id.value+':'+next.id)){const broadcast=id.value;qualificationRecords(broadcast,next.id).then(data=>Promise.allSettled((data.records||[]).slice(0,4).map(record=>loadLiveManifest(broadcast,record.handle,'qualification:'+next.id,false)))).catch(()=>{})}
+ if(schedule&&state?.session.scene==='countdown'){
+  const broadcast=id.value;
+  for(const next of schedule.segments.filter(x=>x.kind==='highlight')){
+   if(qualificationRecordsCache.has(broadcast+':'+next.id))continue;
+   qualificationRecords(broadcast,next.id).then(async data=>{for(const record of (data.records||[]).slice(0,4)){try{await loadLiveManifest(broadcast,record.handle,'qualification:'+next.id,false)}catch{}}}).catch(()=>{});
+  }
+ }
  if(!segment)return false;
  const timeline={anchorMs:schedule.startsAt+segment.startMs,positionMs:elapsed>=segment.endMs-4200?segment.endMs-segment.startMs-4200:0,playing:elapsed<segment.endMs-4200,durationMs:segment.endMs-segment.startMs-4200};
  for(const source of qualificationRoster)void syncLiveReplay(source.id,timeline,source,source.id.endsWith(':music')?state.session.musicVolume:0);
