@@ -2275,13 +2275,22 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 const highlights=qualificationHighlightRecords(edition)
                 const chartId=url.searchParams.get('qualification-assets')
                 if(chartId){
+                    if(actor!==state.session.host&&!state.qualificationCountdown?.segments.some(s=>s.kind==='highlight'&&s.id===chartId))return message(404,'Qualification chart not scheduled.')
                     const entry=highlights.find(h=>h.chart.id===chartId)
                     if(!entry)return message(404,'Qualification chart unavailable.')
                     const chart=await resolveChampionshipChartMetadata(entry.chart)
                     if(url.searchParams.get('asset')==='records'||url.searchParams.has('replay')){
                         const registered=edition.participants.map(p=>p.handle)
-                        const records=await collectQualificationHighlight(chart,registered,state.session.test?undefined:entry.records.map(r=>r.handle))
-                        const verified=state.session.test?records:records.filter(replay=>entry.records.some(row=>row.handle===replay.handle&&matchesOfficialReplay(row,{...replay.score})))
+                        const cacheKey='https://qualification-cache.internal/'+encodeURIComponent(state.session.edition)+'/'+encodeURIComponent(url.searchParams.get('id')||'')+'/'+encodeURIComponent(chartId)
+                        const cache=caches.default
+                        const cached=await cache.match(cacheKey)
+                        const verified=await (async()=>{
+                            if(cached)return await cached.json() as Awaited<ReturnType<typeof collectQualificationHighlight>>
+                            const records=await collectQualificationHighlight(chart,registered,state.session.test?undefined:entry.records.map(r=>r.handle))
+                            const rows=state.session.test?records:records.filter(replay=>entry.records.some(row=>row.handle===replay.handle&&matchesOfficialReplay(row,{...replay.score})))
+                            if(rows.length)await cache.put(cacheKey,new Response(JSON.stringify(rows),{headers:{'Cache-Control':'public, max-age=900','Content-Type':'application/json'}})).catch(()=>{})
+                            return rows
+                        })()
                         if(url.searchParams.has('replay')){
                             const replay=verified.find(r=>r.handle===url.searchParams.get('handle'))
                             if(!replay?.score.replayUrl)return message(404,'Qualification replay unavailable.')
