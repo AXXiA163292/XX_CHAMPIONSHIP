@@ -1167,6 +1167,24 @@ async function resolveChampionshipChartMetadata(chart: any): Promise<any> {
     }
 }
 
+// Refresh saved chart metadata without changing slot IDs, URLs or recorded results.
+async function refreshEditionChartMetadata(edition: ReturnType<typeof normalizeChampionshipStore>['editions'][number]) {
+    const refresh = async (charts: typeof edition.qualification.A) => {
+        const result: typeof charts = []
+        // Sequential resolution reuses the existing short-lived endpoint cache for duplicate charts.
+        for (const chart of charts) result.push(chart.url ? await resolveChampionshipChartMetadata(chart) : chart)
+        return result
+    }
+    edition.spotlightSubmissions = await refresh(edition.spotlightSubmissions || [])
+    edition.qualification.A = await refresh(edition.qualification.A)
+    edition.qualification.B = await refresh(edition.qualification.B)
+    edition.groupStage.A = await refresh(edition.groupStage.A)
+    edition.groupStage.B = await refresh(edition.groupStage.B)
+    for (const key of ['standard','upper','middle','lower'] as const) {
+        edition.finalsCharts[key] = await refresh(edition.finalsCharts[key])
+    }
+}
+
 async function remoteLevelItem(
     chart: SheetChart,
 ): Promise<RemoteLevelItem | null> {
@@ -2817,7 +2835,15 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const store = normalizeChampionshipStore(body)
             if (store.editions.length !== body.editions.length) return message(400, 'Some editions have invalid or duplicate codes.')
             const baseUpdatedAt = typeof body.updatedAt === 'string' ? body.updatedAt : ''
-            try { return json({ ok: true, ...(await writeChampionshipStore(env, store, baseUpdatedAt)) }) }
+            try {
+                for (const edition of store.editions) {
+                    if (!edition.active) continue
+                    const end = Date.parse(edition.periods.finals.endsAt || '')
+                    if (Number.isFinite(end) && end <= Date.now()) continue
+                    await refreshEditionChartMetadata(edition)
+                }
+                return json({ ok: true, ...(await writeChampionshipStore(env, store, baseUpdatedAt)) })
+            }
             catch (error) {
                 const text = error instanceof Error ? error.message : 'Could not save Championship data.'
                 return message(text.includes('CONFLICT') ? 409 : 503, text)
