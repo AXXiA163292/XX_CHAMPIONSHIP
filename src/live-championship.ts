@@ -27,10 +27,37 @@ export function normalizeLiveTestPools(value:unknown):LiveTestPools{
  }
  return {group:clean(raw?.group??[],6),finals:clean(raw?.finals??[],4)}
 }
+const testQualificationUrls={
+ Q3:'https://untitledcharts.com/levels/UnCh-738410af606840f39063ab3f35411dc7',
+ Q4:'https://untitledcharts.com/levels/UnCh-b0a815cc62cb4fce9a4d6c59f285a711',
+ Q5:'https://untitledcharts.com/levels/UnCh-9025c58359c14ef599e9697f784b4949',
+ Q6:'https://untitledcharts.com/levels/UnCh-79c35c9d1ed7408096c2b99f636b9a09'
+}
+export function testQualificationCharts(ed:ChampionshipEdition):ChampionshipChart[]{
+ const catalog=[...ed.qualification.A,...ed.qualification.B]
+ const used=new Set(Object.values(testQualificationUrls).map(chartKey))
+ const base=(id:keyof typeof testQualificationUrls):ChampionshipChart=>{
+  const url=testQualificationUrls[id]
+  const found=catalog.find(c=>chartKey(c.url)===chartKey(url))
+  return {...(found??{title:'',jacketUrl:''}),id,url}
+ }
+ const alternate=(id:string,parents:ChampionshipChart[]):ChampionshipChart|undefined=>{
+  for(const parent of parents){
+   for(const candidate of parent.alternateCharts??[]){
+    const key=chartKey(candidate.url)
+    if(!key.startsWith('untitledcharts.com/')||used.has(key)||!candidate.difficulty||!parent.difficulty||candidate.difficulty===parent.difficulty)continue
+    used.add(key)
+    return {...candidate,id}
+   }
+  }
+ }
+ const q3=base('Q3'),q4=base('Q4'),q5=base('Q5'),q6=base('Q6')
+ return [q3,q4,alternate('Qx',[q6,q3]),q5,q6,alternate('Qx+1',[q5,q4])].filter((c):c is ChampionshipChart=>!!c)
+}
 export function applyLiveTestPools(ed:ChampionshipEdition,pools:LiveTestPools):ChampionshipEdition{
  const charts=(urls:string[],prefix:string)=>urls.map((url,i)=>({id:prefix+(i+1),url,title:'',jacketUrl:''}))
  const group=charts(pools.group,'G'),finals=charts(pools.finals,'F')
- return {...ed,qualification:{...ed.qualification,A:[],B:[]},groupStage:{...ed.groupStage,enabled:false,A:group,B:group},finalsCharts:{...ed.finalsCharts,upper:finals,lower:finals,middle:finals,standard:finals,middleEnabled:false}}
+ return {...ed,qualification:{...ed.qualification,enabled:false,A:testQualificationCharts(ed),B:[]},groupStage:{...ed.groupStage,enabled:false,A:group,B:group},finalsCharts:{...ed.finalsCharts,upper:finals,lower:finals,middle:finals,standard:finals,middleEnabled:false}}
 }
 export function liveCharts(ed:ChampionshipEdition,stage:LiveStage,group=''){
  const selected=ed.groups.find(g=>g.id===group)
