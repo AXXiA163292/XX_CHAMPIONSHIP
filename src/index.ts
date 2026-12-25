@@ -1569,7 +1569,6 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                 return songRoute(query,env.SONOLUS_ASSETS_BUCKET,chart=>released.has(chart.slice(0,3).toUpperCase()))
             }
             if(importSource==='photo'){
-                if(!env.GEMINI_API_KEY)return message(503,'Photo recognition unavailable.')
                 const mime=(req.headers.get('Content-Type')||'').split(';')[0]
                 if(!['image/jpeg','image/png','image/webp'].includes(mime)||!req.body)return message(400,'Unsupported screenshot.')
                 if(Number(req.headers.get('Content-Length')||0)>8*1024*1024)return message(413,'Screenshot too large.')
@@ -1577,6 +1576,12 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                 try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>8*1024*1024)return message(413,'Screenshot too large.');chunks.push(value)}}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
                 const bytes=new Uint8Array(size);let offset=0
                 for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}
+                if(!size)return message(400,'Empty screenshot.')
+                const digest=await crypto.subtle.digest('SHA-256',bytes)
+                const photoId=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('')
+                const evidence={photoId,photoUrl:'/api/user/scores?photo='+photoId}
+                try{await bucket.put('personal/'+user.handle+'/photos/'+photoId,bytes,{httpMetadata:{contentType:mime}})}catch{return message(503,'Photo storage unavailable.')}
+                if(!env.GEMINI_API_KEY)return json({...evidence,scores:[],matches:[],recognitionUnavailable:true})
                 try{
                     const [official,custom]=await Promise.all([getCatalog(false),getCatalog(true)])
                     if(!official.ok||!custom.ok)return message(503,'Song catalog unavailable.')
@@ -1595,14 +1600,8 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                         }
                     }
                     const recognition=await recognizeCataloguePhoto(env.GEMINI_API_KEY,bytes,mime,catalogue)
-                    const digest=await crypto.subtle.digest('SHA-256',bytes)
-                    const photoId=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('')
-                    if(recognition.scores.length){
-                        await bucket.put('personal/'+user.handle+'/photos/'+photoId,bytes,{httpMetadata:{contentType:mime}})
-                        return json({...recognition,photoId,photoUrl:'/api/user/scores?photo='+photoId})
-                    }
-                    return json(recognition)
-                }catch(error){console.warn('Photo recognition failed',error instanceof Error?error.name:'unknown');return message(503,'Photo recognition temporarily unavailable.')}
+                    return json({...recognition,...evidence})
+                }catch(error){console.warn('Photo recognition failed',error instanceof Error?error.name:'unknown');return json({...evidence,scores:[],matches:[],recognitionUnavailable:true})}
             }
             if(importSource==='scp'){
                 try{
