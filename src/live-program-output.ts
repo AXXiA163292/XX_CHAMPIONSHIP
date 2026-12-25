@@ -708,6 +708,8 @@ function renderProgramFrame(){
     const row=Math.floor(i/cols),inRow=Math.min(cols,count-row*cols),x=446-(inRow*tileW+(inRow-1)*12)/2+(i%cols)*(tileW+12),scale=rows>1?.85:1,hh=tileH*scale,y=95+(410-rows*(hh+26))/2+row*(hh+26);
     const image=liveReplayCanvas(livePlayers.get(source.id));surface(ctx,x,y,tileW,hh,base,8);
     if(image?.width&&image.height){const dw=hh*image.width/image.height;ctx.drawImage(image,x+(tileW-dw)/2,y,dw,hh)}else ptext(ctx,'WAIT',x+tileW/2,y+hh/2,36,accent,'center');
+    const outro=elapsed-(segment.endMs-4200),grade=replayResultGrade(source.grade);
+    if(outro>=0&&grade){ctx.save();ctx.globalAlpha=Math.min(1,(4200-outro)/350);replayTitleCard(ctx,x,y,tileW,hh,grade.title,grade.color,grade.secondary,outro/4200);ctx.restore()}
     ptext(ctx,playerName(source.handle),x+tileW/2,y+hh+13,18,base,'center',tileW-12);
    }
   }else if(slide.kind==='group'&&'group' in slide&&slide.group){
