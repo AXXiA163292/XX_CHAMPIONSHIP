@@ -59,14 +59,14 @@ export async function openScp(bytes:Uint8Array,unlimited=false){
     if((!unlimited&&bytes.length>32*1024*1024)||bytes.length<22)throw Error('Invalid SCP size')
     const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),u16=(p:number)=>view.getUint16(p,true),u32=(p:number)=>view.getUint32(p,true)
     let end=bytes.length-22
-    while(end>=Math.max(0,bytes.length-65557)&&u32(end)!==0x06054b50)end--
-    if(end<0||u32(end)!==0x06054b50||u16(end+4)||u16(end+6))throw Error('Invalid SCP archive')
+    while(end>=Math.max(0,bytes.length-65557)&&(u32(end)!==0x06054b50||end+22+u16(end+20)!==bytes.length))end--
+    if(end<Math.max(0,bytes.length-65557)||u32(end)!==0x06054b50||u16(end+4)||u16(end+6))throw Error('Invalid SCP archive')
     const count=u16(end+10),entries=new Map<string,{offset:number;size:number;method:number;raw:number}>()
     let p=u32(end+16)
     for(let i=0;i<count;i++){
         if(p+46>end||u32(p)!==0x02014b50)throw Error('Invalid SCP directory')
         const n=u16(p+28),extra=u16(p+30),comment=u16(p+32),name=new TextDecoder().decode(bytes.subarray(p+46,p+46+n)),offset=u32(p+42)
-        if(entries.has(name)||u16(p+8)&1)throw Error('Unsupported SCP entry')
+        if(p+46+n+extra+comment>end||entries.has(name)||u16(p+8)&1)throw Error('Unsupported SCP entry')
         entries.set(name,{offset,size:u32(p+20),raw:u32(p+24),method:u16(p+10)})
         p+=46+n+extra+comment
     }
