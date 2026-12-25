@@ -5,7 +5,7 @@ import {adminScoreImportPage} from './admin-score-import-page.ts'
 import {collectLiveReplay,serveLiveReplay} from './live-replay-snapshot.ts'
 import {collectRoundReplay,collectQualificationHighlight} from './live-replays.ts'
 import {livePage} from './live-page.ts'
-import {qualificationHighlightRecords,applyLiveTestPools,normalizeLiveTestPools,defaultLiveTestPools,type LiveTestPools,championshipLiveRound,championshipLiveEvents,editionLiveId,recordingLiveId,editionLivePlan,livePresentation,editionPhaseResults,officialRoundPlays,delayedReplayStart} from './live-championship.ts'
+import {matchesOfficialReplay,qualificationHighlightRecords,applyLiveTestPools,normalizeLiveTestPools,defaultLiveTestPools,type LiveTestPools,championshipLiveRound,championshipLiveEvents,editionLiveId,recordingLiveId,editionLivePlan,livePresentation,editionPhaseResults,officialRoundPlays,delayedReplayStart} from './live-championship.ts'
 import {broadcastHeatmap,broadcastStandings,broadcastMusic,broadcastResults,initialBroadcast,type BroadcastState,type BroadcastCommand} from './live-state.ts'
 import {chartRating,ratingIndex,catalogScore} from './chart-ratings.ts'
 import { readRatingComparison, listRatingComparisonUsers, communityRatingPage } from './rating-comparison.ts'
@@ -2281,7 +2281,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     if(url.searchParams.get('asset')==='records'){
                         const registered=edition.participants.map(p=>p.handle)
                         const records=await collectQualificationHighlight(chart,registered,state.session.test?undefined:entry.records.map(r=>r.handle))
-                        return json({records})
+                        return json({records:state.session.test?records:records.filter(replay=>entry.records.some(row=>row.handle===replay.handle&&matchesOfficialReplay(row,{...replay.score})))})
                     }
                     const field=url.searchParams.get('asset')
                     const raw=field==='full'?chart.fullAudioUrl:field==='preview'?chart.previewUrl:undefined
