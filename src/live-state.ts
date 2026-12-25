@@ -89,7 +89,8 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  if(actor!==session.host||!session.automatic||session.mode!=='replay')throw Error('Automatic replay advance unavailable')
  const elapsed=now-(state.sceneStartedAt??now)
  if((session.scene==='new-music'&&elapsed>=25000||session.scene==='delay-wait'&&state.announcementComplete)&&(session.slots.length||command.allowIncomplete)&&state.durationKnown!==false){session=applyStudioAction(session,actor,{type:'scene',scene:'gameplay',allowIncomplete:command.allowIncomplete});timeline=updateTimeline(timeline,now,{playing:true,positionMs:-LIVE_REPLAY_PREROLL_MS})}
- else if(session.scene==='gameplay'&&outroStartedAt!==undefined&&now>=outroStartedAt+LIVE_OUTRO_VISUAL_MS)session=applyStudioAction(session,actor,{type:'scene',scene:'results'})
+ else if(session.scene==='gameplay'&&outroStartedAt!==undefined&&now>=outroStartedAt+LIVE_OUTRO_VISUAL_MS)session=applyStudioAction(session,actor,{type:'scene',scene:'heatmap'})
+ else if(session.scene==='heatmap'&&elapsed>=10000)session=applyStudioAction(session,actor,{type:'scene',scene:'results'})
  else if(session.scene==='gameplay'&&outroStartedAt===undefined&&timeline.playing&&positionAt(timeline,now)>=timeline.durationMs){outroStartedAt=now;timeline=updateTimeline(timeline,now,{playing:false,positionMs:timeline.durationMs})}
  else if(session.scene==='round-wait')session=applyStudioAction(session,actor,{type:'scene',scene:'results'})
  else if(session.scene==='results'&&elapsed>=resultsDuration(new Set([...roundResults(state).map(r=>r.handle),...session.sources.filter(r=>r.kind==='replay'&&!session.replayExcluded?.includes(r.handle)).map(r=>r.handle)]).size))session=applyStudioAction(session,actor,{type:'scene',scene:'standings'})
@@ -135,7 +136,7 @@ export function broadcastResults(state:BroadcastState){
 }
 
 export function broadcastMusic(state:BroadcastState){
- if(!['song-pick','new-music','gameplay','results','standings'].includes(state.session.scene)||!state.roundChart?.url)return null
+ if(!['song-pick','new-music','gameplay','heatmap','results','standings'].includes(state.session.scene)||!state.roundChart?.url)return null
  const {title,jacketUrl,difficulty,rating,author,artists,previewUrl}=state.roundChart
  return {title,jacketUrl,difficulty,rating,author,artists,previewUrl}
 }
