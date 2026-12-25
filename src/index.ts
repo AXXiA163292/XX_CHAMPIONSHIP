@@ -1546,7 +1546,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
         const bucket=env.COMMUNITY_BUCKET,prefix='personal/'+user.handle+'/scores/'
         const importSource=url.searchParams.get('import')
         if(importSource==='google-photos'&&req.method==='GET'){
-            return json({clientId:env.GOOGLE_PHOTOS_CLIENT_ID||null,scope:'https://www.googleapis.com/auth/photospicker.mediaitems.readonly'})
+            return json({clientId:env.GOOGLE_PHOTOS_CLIENT_ID||null,scope:'https://www.googleapis.com/auth/photospicker.mediaitems.readonly https://www.googleapis.com/auth/drive.file'})
         }
         if(importSource){
             const registered=user.rankedMatch&&Boolean(user.discordId)&&user.handle!==user.discordId
@@ -1741,7 +1741,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             if(!result)return message(400,'Judgements must sum to the note count and combo cannot exceed the remaining notes.')
             let photoUrl:string|undefined
             if(b.importMethod==='photo'&&b.photoUrl!==undefined&&b.photoUrl!==''){
-                try{const link=new URL(String(b.photoUrl));if(link.protocol!=='https:'||!['photos.google.com','photos.app.goo.gl'].includes(link.hostname)||link.username||link.password||link.href.length>2048)throw Error();photoUrl=link.href}catch{return message(400,'Invalid Google Photos link.')}
+                try{const link=new URL(String(b.photoUrl));if(link.protocol!=='https:'||!['photos.google.com','photos.app.goo.gl','drive.google.com'].includes(link.hostname)||link.username||link.password||link.href.length>2048)throw Error();photoUrl=link.href}catch{return message(400,'Invalid Google photo or Drive link.')}
             }
             const id=crypto.randomUUID(),score={id,chart:custom?'custom:'+chart:chart,kind:custom?'custom':'official',chartUrl:custom?normalizedLink(song[mode+'LevelLink']):undefined,replayUrl,title:song.displayTitle||chart,jacketUrl:song.jacketUrl||'',level:Number(song[mode+'PlayLevel']),difficulty,rating,noteCount,combo,great,good,bad,miss,perfect:result.perfect,pp:result.pp,playedAt,comment:String(b.comment||'').slice(0,1000),source:'manual',importMethod:b.importMethod==='photo'?'photo':'manual',photoUrl,gameplaySource:['Project SEKAI','Challenge Show','Co-op','Ranked Match','Sonolus','Sonolus Ranked Match'].includes(String(b.gameplaySource))?String(b.gameplaySource):undefined}
             await bucket.put(prefix+id+'.json',JSON.stringify(score))
