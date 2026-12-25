@@ -1595,7 +1595,8 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                                 const notes=Number(song[mode+'TotalNoteCount'])
                                 if(!Number.isSafeInteger(notes)||notes<=0||!Number(song[mode+'PlayLevel']))continue
                                 const songId=isCustom?'custom:'+id:id
-                                catalogue.push({id:songId+':'+difficulty,songId,title,difficulty,notes})
+                                const aliases=Array.from(new Set(Object.entries(song).filter(([key,value])=>/^(?:title|name|songTitle|musicTitle|displayTitle)(?:_?(?:jp|ja|en|cn|zh|kr|ko|tw|romaji))?$/i.test(key)&&typeof value==='string'&&value.trim()).map(([,value])=>String(value).trim()).filter(value=>value!==title)))
+                                catalogue.push({id:songId+':'+difficulty,songId,title,aliases,difficulty,notes})
                             }
                         }
                     }
