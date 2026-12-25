@@ -1,12 +1,13 @@
 import { normalizedLink, importDifficulties } from './score-import.ts'
 type Row=Record<string,unknown>
 export function createScpMatcher(official:Row[],custom:Row[]){
-    const customIndex=new Map<string,Map<number,{song:Row,d:string}>>(),officialIndex=new Map<string,{song:Row,d:string}>()
+    const customIndex=new Map<string,Map<number,{song:Row,d:string}|null>>(),officialIndex=new Map<string,{song:Row,d:string}>()
     for(const song of custom)for(const d of Object.keys(importDifficulties)){
         const link=normalizedLink(song[d+'LevelLink']),nc=Number(song[d+'TotalNoteCount'])
         if(!(Number(song[d+'PlayLevel'])>0)||!Number.isSafeInteger(nc)||nc<=0||!link||String(song[d+'RankedEligible'])!=='true')continue
         let counts=customIndex.get(link);if(!counts)customIndex.set(link,counts=new Map())
         if(!counts.has(nc))counts.set(nc,{song,d})
+        else {const prior=counts.get(nc);if(prior&&(String(prior.song.id)!==String(song.id)||prior.d!==d))counts.set(nc,null)}
     }
     const officialCharts=new Map<string,{song:Row,d:string}>()
     for(const song of official)for(const d of Object.keys(importDifficulties)){
@@ -21,7 +22,7 @@ export function createScpMatcher(official:Row[],custom:Row[]){
     if(u.protocol!=='https:'||u.port||u.username||u.password||!['','/','/sonolus','/sonolus/'].includes(u.pathname)||u.search||u.hash||! /^[\w.-]{1,200}$/.test(name))return null
     const link=normalizedLink(u.origin+'/levels/'+name)
     if(u.hostname==='untitledcharts.com'){
-        const counts=customIndex.get(link),entry=noteCount===undefined?counts?.values().next().value:counts?.get(noteCount)
+        const counts=customIndex.get(link),entry=noteCount===undefined?(counts?.size===1?counts.values().next().value:null):counts?.get(noteCount)
         return entry?{...entry,kind:'custom',link}:null
     }
     const hosts:Record<string,RegExp>={'sekairush.com':/^sekai-rush-(\d+)(?:-\d+){0,2}-(easy|normal|hard|expert|master|append)$/i,'sonolus.sbuga.com':/^(?:sss|music)-(\d+)(?:-\d+){0,2}-(easy|normal|hard|expert|master|append)$/i,'sonolus.sekai.best':/^(?:music|sekai-best)-(\d+)(?:-\d+){0,2}-(easy|normal|hard|expert|master|append)$/i}
