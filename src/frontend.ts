@@ -1791,11 +1791,12 @@ googlePhotosButton.onclick=async()=>{
  if(!personalAccount){$('headerLogin').click();return;}
  var popup=window.open('about:blank','xxGooglePhotos','width=900,height=720');if(!popup){$('personalImportStatus').textContent='Allow popups to open Google Photos.';return;}
  googlePhotosButton.disabled=true;
+ var session=null,token=null;
  try{
   var config=await api('/api/user/scores?import=google-photos');if(!config.clientId)throw Error('Google Photos is not configured.');
   if(!window.google?.accounts?.oauth2)await new Promise((resolve,reject)=>{var script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.onload=resolve;script.onerror=reject;document.head.append(script);});
-  var token=await new Promise((resolve,reject)=>{var client=google.accounts.oauth2.initTokenClient({client_id:config.clientId,scope:config.scope,callback:r=>r.error?reject(Error(r.error)):resolve(r.access_token),error_callback:e=>reject(Error(e.type||'Authorization cancelled'))});client.requestAccessToken({prompt:''});});
-  var response=await fetch('https://photospicker.googleapis.com/v1/sessions',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}'});if(!response.ok)throw Error('Google Photos session failed ('+response.status+')');var session=await response.json();if(!session.pickerUri||!session.id)throw Error('Invalid picker session');popup.location.href=session.pickerUri;var owner=String(personalAccount.handle);$('personalImportStatus').textContent='Select screenshots in Google Photos.';var items=await collectGooglePhotoItems(session,token,owner,popup);$('personalImportStatus').textContent=items.length+' screenshots selected.';var files=[],failed=0,archiveFailed=0;
+  token=await new Promise((resolve,reject)=>{var client=google.accounts.oauth2.initTokenClient({client_id:config.clientId,scope:config.scope,callback:r=>r.error?reject(Error(r.error)):resolve(r.access_token),error_callback:e=>reject(Error(e.type||'Authorization cancelled'))});client.requestAccessToken({prompt:''});});
+  var response=await fetch('https://photospicker.googleapis.com/v1/sessions',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}'});if(!response.ok)throw Error('Google Photos session failed ('+response.status+')');session=await response.json();if(!session.pickerUri||!session.id)throw Error('Invalid picker session');popup.location.href=session.pickerUri;var owner=String(personalAccount.handle);$('personalImportStatus').textContent='Select screenshots in Google Photos.';var items=await collectGooglePhotoItems(session,token,owner,popup);popup.close();$('personalImportStatus').textContent=items.length+' screenshots selected.';var files=[],failed=0,archiveFailed=0;
  for(var item of items){
   if(String(personalAccount?.handle)!==owner)throw Error('Account changed.');
   try{
@@ -1812,7 +1813,7 @@ googlePhotosButton.onclick=async()=>{
  if(String(personalAccount?.handle)!==owner)throw Error('Account changed.');
  if(files.length)await $('personalPhotoFiles').onchange.call({files,value:''},false);
  $('personalImportStatus').textContent=files.length+' screenshots retrieved'+(failed?' · '+failed+' download failures':'')+(archiveFailed?' · '+archiveFailed+' Drive upload failures':'')+'.';
- }catch(error){popup.close();$('personalImportStatus').textContent=String(error.message||error);}finally{googlePhotosButton.disabled=false;}
+ }catch(error){popup.close();$('personalImportStatus').textContent=String(error.message||error);}finally{popup.close();if(session?.id&&token){try{await fetch('https://photospicker.googleapis.com/v1/sessions/'+encodeURIComponent(session.id),{method:'DELETE',headers:{Authorization:'Bearer '+token}});}catch(ignore){}}googlePhotosButton.disabled=false;}
 };
 $('personalPhotoClose').onclick=()=>$('personalPhotoReview').close();
 window.xxPhotoShareLimit=()=>personalAccount?(['163292','283420'].includes(String(personalAccount.handle))?524288000:33554432):0;
