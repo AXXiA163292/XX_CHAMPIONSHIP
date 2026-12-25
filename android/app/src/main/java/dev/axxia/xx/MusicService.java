@@ -9,6 +9,7 @@ import androidx.media3.session.MediaSessionService;
 
 public class MusicService extends MediaSessionService {
  private ExoPlayer player;
+ private DiscordPresence presence;
  private androidx.media3.datasource.cache.SimpleCache cache;
  private MediaSession session;
  @Override public void onCreate(){
@@ -21,7 +22,8 @@ public class MusicService extends MediaSessionService {
   player.setWakeMode(C.WAKE_MODE_NETWORK);
   PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
   session=new MediaSession.Builder(this,player).setSessionActivity(open).build();
+  presence=new DiscordPresence(player);
  }
  @Override public MediaSession onGetSession(MediaSession.ControllerInfo controller){return session;}
- @Override public void onDestroy(){if(session!=null)session.release();if(player!=null)player.release();if(cache!=null)cache.release();super.onDestroy();}
+ @Override public void onDestroy(){if(presence!=null)presence.close();if(session!=null)session.release();if(player!=null)player.release();if(cache!=null)cache.release();super.onDestroy();}
 }
