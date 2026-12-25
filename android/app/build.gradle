@@ -1,5 +1,7 @@
 plugins { id 'com.android.application' }
 android { namespace 'dev.axxia.xx'; compileSdk 35
+ buildFeatures { prefab true }
+ externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' } }
  defaultConfig { applicationId 'dev.axxia.xx'; minSdk 26; targetSdk 35; versionCode (System.getenv('XX_VERSION_CODE') ?: '1').toInteger(); versionName '0.1.0' }
 }
 
@@ -12,4 +14,4 @@ if (!sdkAar.exists() || parts.any { it.lastModified() > sdkAar.lastModified() })
     archive.withOutputStream { out -> parts.each { part -> part.withInputStream { input -> out << input } } }
     copy { from zipTree(archive); into sdkDir }
 }
-dependencies { implementation 'androidx.media3:media3-exoplayer:1.5.1'; implementation 'androidx.media3:media3-session:1.5.1'; implementation files(sdkAar) }
+dependencies { implementation 'androidx.media3:media3-exoplayer:1.5.1'; implementation 'androidx.media3:media3-session:1.5.1'; implementation files(sdkAar); implementation 'androidx.browser:browser:1.8.0' }
