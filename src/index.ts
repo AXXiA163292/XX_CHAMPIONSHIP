@@ -2508,7 +2508,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(!edition)return message(404,'Edition not found.')
             const writer=env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('spotlight-voting'))
             const end=Date.parse(edition.periods.spotlight.endsAt)
-            const open=admin||(Number.isFinite(end)&&Date.now()>=end)
+            const open=Date.now()<Date.parse(edition.periods.qualification.startsAt)&&(admin||(Number.isFinite(end)&&Date.now()>=end))
             const voter=String(user.discordId||user.handle)
             const headers={'Cache-Control':'private, no-store'}
             if(req.method==='GET')return Response.json({open,choices:await writer.spotlightBallot(code,voter)}, {headers})
@@ -2536,14 +2536,16 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         }
 
         if(path==='/api/championship/spotlight-results'&&req.method==='GET'){
-            if(!(await isWebsiteAdmin(req,env)))return message(403,'Administrator only.')
+            const admin=await isWebsiteAdmin(req,env)
             const code=url.searchParams.get('edition')||''
             const edition=(await readChampionshipStore(env)).editions.find(e=>e.code===code)
             if(!edition)return message(404,'Edition not found.')
+            const published=Date.now()>=Date.parse(edition.periods.qualification.startsAt)
+            if(!admin&&!published)return message(403,'Results not published.')
             const writer=env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('spotlight-voting'))
             const totals=await writer.spotlightTotals(code)
-            const results=(edition.spotlightSubmissions||[]).map(chart=>({id:chart.id,title:chart.title,score:totals.find(row=>row.id===chart.id)?.score||0,votes:totals.find(row=>row.id===chart.id)?.votes||[]})).sort((a,b)=>b.score-a.score)
-            return Response.json({results},{headers:{'Cache-Control':'private, no-store'}})
+            const results=(edition.spotlightSubmissions||[]).map(chart=>({id:chart.id,title:chart.title,score:totals.find(row=>row.id===chart.id)?.score||0,points:(totals.find(row=>row.id===chart.id)?.votes||[]).reduce((sum,v)=>sum+v.points*v.weight,0),votes:admin?(totals.find(row=>row.id===chart.id)?.votes||[]):[]})).sort((a,b)=>b.score-a.score)
+            return Response.json({results,published},{headers:{'Cache-Control':'private, no-store'}})
         }
 
         if (path === '/api/championship/revision' && req.method === 'GET') {
