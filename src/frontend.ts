@@ -1753,6 +1753,18 @@ async function runScoreImport(source){
  }
 }
 $('personalImportPhotos').onclick=()=>$('personalPhotoFiles').click();
+var googlePhotosButton=make('button','button small','Google Photos');googlePhotosButton.type='button';$('personalImportPhotos').after(googlePhotosButton);
+googlePhotosButton.onclick=async()=>{
+ if(!personalAccount){$('headerLogin').click();return;}
+ var popup=window.open('about:blank','xxGooglePhotos','width=900,height=720');if(!popup){$('personalImportStatus').textContent='Allow popups to open Google Photos.';return;}
+ googlePhotosButton.disabled=true;
+ try{
+  var config=await api('/api/user/scores?import=google-photos');if(!config.clientId)throw Error('Google Photos is not configured.');
+  if(!window.google?.accounts?.oauth2)await new Promise((resolve,reject)=>{var script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.onload=resolve;script.onerror=reject;document.head.append(script);});
+  var token=await new Promise((resolve,reject)=>{var client=google.accounts.oauth2.initTokenClient({client_id:config.clientId,scope:config.scope,callback:r=>r.error?reject(Error(r.error)):resolve(r.access_token),error_callback:e=>reject(Error(e.type||'Authorization cancelled'))});client.requestAccessToken({prompt:''});});
+  var response=await fetch('https://photospicker.googleapis.com/v1/sessions',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}'});if(!response.ok)throw Error('Google Photos session failed ('+response.status+')');var session=await response.json();if(!session.pickerUri||!session.id)throw Error('Invalid picker session');popup.location.href=session.pickerUri;window.xxGooglePhotoSession={id:session.id,token,owner:String(personalAccount.handle),pollingConfig:session.pollingConfig};$('personalImportStatus').textContent='Select screenshots in Google Photos.';
+ }catch(error){popup.close();$('personalImportStatus').textContent=String(error.message||error);}finally{googlePhotosButton.disabled=false;}
+};
 $('personalPhotoClose').onclick=()=>$('personalPhotoReview').close();
 window.xxPhotoShareLimit=()=>personalAccount?(['163292','283420'].includes(String(personalAccount.handle))?524288000:33554432):0;
  var sharedPhotoParts=[],sharedPhotoMime='',sharedPhotoOwner='';
