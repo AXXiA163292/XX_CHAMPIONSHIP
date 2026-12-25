@@ -1795,7 +1795,7 @@ googlePhotosButton.onclick=async()=>{
   var config=await api('/api/user/scores?import=google-photos');if(!config.clientId)throw Error('Google Photos is not configured.');
   if(!window.google?.accounts?.oauth2)await new Promise((resolve,reject)=>{var script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.onload=resolve;script.onerror=reject;document.head.append(script);});
   var token=await new Promise((resolve,reject)=>{var client=google.accounts.oauth2.initTokenClient({client_id:config.clientId,scope:config.scope,callback:r=>r.error?reject(Error(r.error)):resolve(r.access_token),error_callback:e=>reject(Error(e.type||'Authorization cancelled'))});client.requestAccessToken({prompt:''});});
-  var response=await fetch('https://photospicker.googleapis.com/v1/sessions',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}'});if(!response.ok)throw Error('Google Photos session failed ('+response.status+')');var session=await response.json();if(!session.pickerUri||!session.id)throw Error('Invalid picker session');popup.location.href=session.pickerUri;var owner=String(personalAccount.handle);$('personalImportStatus').textContent='Select screenshots in Google Photos.';var items=await collectGooglePhotoItems(session,token,owner,popup);$('personalImportStatus').textContent=items.length+' screenshots selected.';var files=[],failed=0;
+  var response=await fetch('https://photospicker.googleapis.com/v1/sessions',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}'});if(!response.ok)throw Error('Google Photos session failed ('+response.status+')');var session=await response.json();if(!session.pickerUri||!session.id)throw Error('Invalid picker session');popup.location.href=session.pickerUri;var owner=String(personalAccount.handle);$('personalImportStatus').textContent='Select screenshots in Google Photos.';var items=await collectGooglePhotoItems(session,token,owner,popup);$('personalImportStatus').textContent=items.length+' screenshots selected.';var files=[],failed=0,archiveFailed=0;
  for(var item of items){
   if(String(personalAccount?.handle)!==owner)throw Error('Account changed.');
   try{
@@ -1804,12 +1804,14 @@ googlePhotosButton.onclick=async()=>{
    var blob=await download.blob();var captured=Date.parse(item.createTime||'');
    var file=new File([blob],media.filename||'XX-score.png',{type:media.mimeType||blob.type,lastModified:Number.isFinite(captured)?captured:Date.now()});
    if(Number.isFinite(captured))file.xxCaptureTime=captured;
+   if(String(personalAccount?.handle)!==owner)throw Error('Account changed.');
+   try{file.xxPhotoUrl=await archiveScorePhotoToDrive(file,token);}catch(error){archiveFailed++;file.xxArchiveError=String(error.message||error);}
    files.push(file);
   }catch(error){failed++;}
  }
  if(String(personalAccount?.handle)!==owner)throw Error('Account changed.');
  if(files.length)await $('personalPhotoFiles').onchange.call({files,value:''},false);
- $('personalImportStatus').textContent=files.length+' screenshots retrieved'+(failed?' · '+failed+' failed':'')+'.';
+ $('personalImportStatus').textContent=files.length+' screenshots retrieved'+(failed?' · '+failed+' download failures':'')+(archiveFailed?' · '+archiveFailed+' Drive upload failures':'')+'.';
  }catch(error){popup.close();$('personalImportStatus').textContent=String(error.message||error);}finally{googlePhotosButton.disabled=false;}
 };
 $('personalPhotoClose').onclick=()=>$('personalPhotoReview').close();
@@ -1826,7 +1828,7 @@ window.xxPhotoShareLimit=()=>personalAccount?(['163292','283420'].includes(Strin
   var section=document.createElement('section'),heading=document.createElement('p'),image=document.createElement('canvas'),output=document.createElement('pre');
   heading.textContent=file.name;image.style.cssText='width:100%;height:auto';output.style.whiteSpace='pre-wrap';output.hidden=true;
   section.append(heading,image,output);results.append(section);
- var dateLabel=document.createElement('label'),dateInput=document.createElement('input'),dateStatus=document.createElement('small');dateLabel.className='field';dateLabel.textContent='Capture date';dateInput.type='datetime-local';dateLabel.append(dateInput,dateStatus);section.append(dateLabel);var photoUrlLabel=document.createElement('label'),photoUrlInput=document.createElement('input');photoUrlLabel.className='field';photoUrlLabel.textContent='Google Photos or Drive link (optional)';photoUrlInput.type='url';photoUrlInput.placeholder='https://photos.google.com/…';photoUrlLabel.append(photoUrlInput);section.append(photoUrlLabel);
+ var dateLabel=document.createElement('label'),dateInput=document.createElement('input'),dateStatus=document.createElement('small');dateLabel.className='field';dateLabel.textContent='Capture date';dateInput.type='datetime-local';dateLabel.append(dateInput,dateStatus);section.append(dateLabel);var photoUrlLabel=document.createElement('label'),photoUrlInput=document.createElement('input');photoUrlLabel.className='field';photoUrlLabel.textContent='Google Photos or Drive link (optional)';photoUrlInput.type='url';photoUrlInput.placeholder='https://photos.google.com/…';photoUrlInput.value=file.xxPhotoUrl||'';photoUrlLabel.append(photoUrlInput);if(file.xxArchiveError){var archiveStatus=document.createElement('small');archiveStatus.textContent='Drive upload failed: '+file.xxArchiveError;photoUrlLabel.append(archiveStatus);}section.append(photoUrlLabel);
  try{if(!window.exifr){await new Promise((resolve,reject)=>{var script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/full.umd.js';script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});}
  var metadata=await window.exifr.parse(file,{tiff:true,exif:true,xmp:true});var captured=metadata?.DateTimeOriginal||metadata?.CreateDate;
  if(captured instanceof Date&&Number.isFinite(captured.getTime())){var local=new Date(captured.getTime()-captured.getTimezoneOffset()*60000);dateInput.value=local.toISOString().slice(0,19);dateStatus.textContent='Original photo metadata';}else dateStatus.textContent='No capture date found. Enter the original date if known.';
