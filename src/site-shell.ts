@@ -74,7 +74,7 @@ async function rankedReleases(songs){
  const additions=await api('/api/ranked/additions')
  const customs=additions.some(a=>a.custom)?await api('/api/songs?v=5&kind=custom'):[]
  const lookup=new Map([...songs.filter(catalogVisible).map(s=>['official:'+s.id,s]),...customs.map(s=>['custom:'+s.id,s])])
- return additions.flatMap(a=>{
+ return additions.filter(a=>a.custom).flatMap(a=>{
   const kind=a.custom?'custom':'official',song=lookup.get(kind+':'+a.id)
   const d=Object.keys(personalScoreModes).find(d=>personalScoreModes[d]===a.difficulty)
   if(!song||!d||!Number(song[d+'PlayLevel']))return []
