@@ -6,7 +6,7 @@ import {collectLiveReplay,serveLiveReplay} from './live-replay-snapshot.ts'
 import {collectRoundReplay} from './live-replays.ts'
 import {livePage} from './live-page.ts'
 import {applyLiveTestPools,normalizeLiveTestPools,defaultLiveTestPools,type LiveTestPools,championshipLiveRound,championshipLiveEvents,editionLiveId,recordingLiveId,editionLivePlan,livePresentation,editionPhaseResults,officialRoundPlays,delayedReplayStart} from './live-championship.ts'
-import {broadcastStandings,broadcastMusic,broadcastResults,initialBroadcast,type BroadcastState,type BroadcastCommand} from './live-state.ts'
+import {broadcastHeatmap,broadcastStandings,broadcastMusic,broadcastResults,initialBroadcast,type BroadcastState,type BroadcastCommand} from './live-state.ts'
 import {chartRating,ratingIndex,catalogScore} from './chart-ratings.ts'
 import { readRatingComparison, listRatingComparisonUsers, communityRatingPage } from './rating-comparison.ts'
 import { recoverFavoriteRanks } from './favorite-ranking.ts'
@@ -2329,7 +2329,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     const schedule={originalStartAt,originalEndAt:timing?.endedAt,replayStartAt:originalStartAt?originalStartAt+900000:state.replayStartAt}
                     // Studio only needs clock and schedule updates between revisions.
                     if(url.searchParams.get('after')===String(state.revision))return json({state:{revision:state.revision,...schedule},serverTime:Date.now()})
-                    return json({state:{...state,...schedule,session:{...state.session,viewerEligible:state.session.test||state.session.handles.includes(actor)},standings:broadcastStandings(state),music:broadcastMusic(state),results:broadcastResults(state)},serverTime:Date.now()})
+                    return json({state:{...state,...schedule,session:{...state.session,viewerEligible:state.session.test||state.session.handles.includes(actor)},standings:broadcastStandings(state),music:broadcastMusic(state),results:broadcastResults(state),heatmap:state.session.scene==='heatmap'?broadcastHeatmap(state):undefined},serverTime:Date.now()})
                 }
                 const {roundChart,replays,priorPoints,officialResults,testPools,testHandles,...visible}=state
                 return json({state:{...visible,standings:broadcastStandings(state),music:broadcastMusic(state),results:broadcastResults(state),session:{...visible.session,replayRequests:[],viewerEligible:!!actor&&state.session.handles.includes(actor)}},serverTime:Date.now()})
