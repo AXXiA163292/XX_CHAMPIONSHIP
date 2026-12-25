@@ -899,6 +899,21 @@ function matchPreviewStart(full,preview){
  let best=-1,at=0;for(let k=0;k+skip+n<=f.length;k++){let sum=0,sq=0,dot=0;for(let j=0;j<n;j++){const v=f[k+skip+j];sum+=v;sq+=v*v;dot+=v*q[j]}const score=dot/Math.sqrt(norm*Math.max(.000001,sq-sum*sum/n));if(score>best){best=score;at=k}}
  return best>=.65?at*.02:null
 }
+// Decode each qualification chart's own audio and match its preview before scheduling.
+async function measureQualificationHighlight(context,chart,signal){
+ if(!chart.fullUrl||!chart.previewUrl||!Number.isFinite(chart.chartDurationMs)||chart.chartDurationMs<=0)throw Error('Missing qualification highlight assets')
+ const decode=async url=>{
+  const response=await fetch(url,{signal})
+  if(!response.ok)throw Error('Qualification audio HTTP '+response.status)
+  return context.decodeAudioData(await response.arrayBuffer())
+ }
+ const [full,preview]=await Promise.all([decode(chart.fullUrl),decode(chart.previewUrl)])
+ const start=matchPreviewStart(full,preview)
+ if(start===null)throw Error('Qualification preview could not be matched')
+ const previewStartMs=Math.round(start*1000)
+ if(previewStartMs>=chart.chartDurationMs)throw Error('Qualification preview starts after chart end')
+ return {id:chart.id,previewStartMs,chartDurationMs:chart.chartDurationMs}
+}
 function preparePreviewBuffer(context){
  const s=state.session,url=programAsset('preview'),key=[id.value,s.stage,s.group,s.round,url].join('|')
  if(previewBuffer?.key===key)return previewBuffer
