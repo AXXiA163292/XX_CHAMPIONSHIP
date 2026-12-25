@@ -689,7 +689,7 @@ export class Championship extends DurableObject<Env> {
         }
         const sum=(m:Map<string,number>)=>Array.from(m.values()).reduce((a,b)=>a+b,0)
         const a=sum(admin),c=sum(community)
-        return Array.from(new Set([...admin.keys(),...community.keys()])).map(id=>({id,votes:Object.entries(ballots).flatMap(([voter,ballot])=>ballot.choices.filter(choice=>choice.id===id).map(choice=>({voter,admin:ballot.admin,points:choice.points,weight:choice.weight}))),score:(a?39*(admin.get(id)||0)/a:0)+(c?61*(community.get(id)||0)/c:0)})).sort((a,b)=>b.score-a.score)
+        return Array.from(new Set([...admin.keys(),...community.keys()])).map(id=>({id,votes:Object.entries(ballots).flatMap(([voter,ballot])=>ballot.choices.filter(choice=>choice.id===id).map(choice=>({voter,admin:ballot.admin,points:choice.points,weight:choice.weight}))),score:(a?50*(admin.get(id)||0)/a:0)+(c?50*(community.get(id)||0)/c:0)})).sort((a,b)=>b.score-a.score)
     }
 
     // Dedicated named instance of the existing Championship Durable Object.
