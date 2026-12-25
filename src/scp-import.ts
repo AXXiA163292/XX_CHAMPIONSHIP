@@ -129,18 +129,25 @@ export async function openScp(bytes:Uint8Array,unlimited=false){
     const resource=(r:any)=>{if(!/^[a-f0-9]{40}$/i.test(String(r?.hash))||r.url!=='/sonolus/repository/'+r.hash)throw Error('Invalid SCP resource reference');return 'sonolus/repository/'+r.hash}
     // Small bounded cache: many attempts share the exact same configuration.
     const configurations=new Map<string,any>()
+    const configurationReads=new Map<string,Promise<any>>()
     return {
         items,
         async configuration(replay:any){
             const name=resource(replay.configuration)
             if(configurations.has(name))return configurations.get(name)
-            const value=await read(name)
-            // Bound cache memory as well as entry count; large configs are never cached.
-            if(entries.get(name)!.raw<=65536&&JSON.stringify(value).length<=65536){
-                if(configurations.size>=32)configurations.delete(configurations.keys().next().value!)
-                configurations.set(name,value)
-            }
-            return value
+            const existing=configurationReads.get(name)
+            if(existing)return existing
+            const pending=(async()=>{
+                const value=await read(name)
+                // Bound cache memory as well as entry count; large configs are never cached.
+                if(entries.get(name)!.raw<=65536&&JSON.stringify(value).length<=65536){
+                    if(configurations.size>=32)configurations.delete(configurations.keys().next().value!)
+                    configurations.set(name,value)
+                }
+                return value
+            })()
+            configurationReads.set(name,pending)
+            try{return await pending}finally{configurationReads.delete(name)}
         },
         data:(replay:any)=>read(resource(replay.data)),
     }
