@@ -46,7 +46,7 @@ export const QUALIFICATION_COUNTDOWN_MS=900000
 export type QualificationHighlightTiming={id:string;previewStartMs:number;chartDurationMs:number}
 export type QualificationCountdownSegment={kind:'slideshow'|'highlight';id:string;startMs:number;endMs:number;replayStartMs?:number}
 export function qualificationCountdownTimeline(highlights:QualificationHighlightTiming[]):QualificationCountdownSegment[]{
- if(highlights.length>6||new Set(highlights.map(h=>h.id)).size!==highlights.length)throw Error('Invalid qualification highlights')
+ if(highlights.length>8||new Set(highlights.map(h=>h.id)).size!==highlights.length)throw Error('Invalid qualification highlights')
  const clips=highlights.map(h=>{
   if(!Number.isFinite(h.previewStartMs)||!Number.isFinite(h.chartDurationMs)||h.previewStartMs<0||h.chartDurationMs<=h.previewStartMs)throw Error('Invalid highlight timing')
   const replayStartMs=Math.max(0,Math.round(h.previewStartMs)-1000)
