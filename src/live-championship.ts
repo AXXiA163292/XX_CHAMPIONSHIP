@@ -147,11 +147,12 @@ export function officialRoundPlays(edition:ChampionshipEdition,session:LiveSessi
 }
 // Select one best recorded qualification attempt per player for each chart.
 export function qualificationHighlightRecords(ed:ChampionshipEdition){
+ const registered=new Set(ed.participants.map(p=>p.handle))
  const charts=[...ed.qualification.A,...(ed.qualification.enabled?ed.qualification.B:[])].filter(c=>{if(!c.url||/^Q[12]$/i.test(c.id))return false;try{return new URL(c.url.replace(/^sonolus:\/\//i,'https://')).hostname==='untitledcharts.com'}catch{return false}})
  return charts.map(chart=>{
   const identity=chartKey(chart.url),best=new Map<string,ChampionshipPlay>()
   for(const row of ed.rounds){
-   if(row.group!=='Q'||row.mode!=='pp'||row.grade==='X'||row.kind==='rewind'||row.chartId!==chart.id||!row.levelUrl||chartKey(row.levelUrl)!==identity)continue
+   if(!registered.has(row.handle)||row.group!=='Q'||row.mode!=='pp'||row.grade==='X'||row.kind==='rewind'||row.chartId!==chart.id||!row.levelUrl||chartKey(row.levelUrl)!==identity)continue
    const prior=best.get(row.handle)
    if(!prior||row.points>prior.points||row.points===prior.points&&row.perfect>prior.perfect)best.set(row.handle,row)
   }
