@@ -2287,7 +2287,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                             if(!replay?.score.replayUrl)return message(404,'Qualification replay unavailable.')
                             return serveLiveReplay(env.COMMUNITY_BUCKET,undefined,url,undefined,replay.score.replayUrl)
                         }
-                        return json({records:verified.map(r=>({handle:r.handle}))})
+                        return json({records:verified.map(r=>({handle:r.handle,grade:r.score.miss===0&&r.score.good===0?(r.score.great===0?'AP':'FC'):'P'}))})
                     }
                     const field=url.searchParams.get('asset')
                     const raw=field==='full'?chart.fullAudioUrl:field==='preview'?chart.previewUrl:undefined
