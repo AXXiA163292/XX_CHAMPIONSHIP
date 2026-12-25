@@ -960,6 +960,12 @@ async function prepareQualificationCountdown(){
     const [full,preview,records]=await Promise.all([decode('full'),decode('preview'),qualificationRecords(id.value,chart.id).catch(()=>null)])
     const start=matchPreviewStart(full,preview)
     if(start!==null&&records?.records?.length){
+     const preloadKey=id.value+':'+chart.id;
+     if(!qualificationPreloadStarted.has(preloadKey)){
+      qualificationPreloadStarted.add(preloadKey);
+      const broadcast=id.value;
+      void Promise.allSettled(records.records.slice(0,4).map(record=>preloadQualificationReplay(broadcast,record.handle,chart.id))).then(results=>{if(results.some(result=>result.status==='rejected'))qualificationPreloadStarted.delete(preloadKey)});
+     }
      const key='qualification:measure:'+chart.id,host=document.createElement('div');host.style.cssText='width:320px;height:180px;position:absolute;left:-10000px';sourceLayer.append(host);
      try{
       await mountLiveReplay(key,host,id.value,records.records[0].handle,false,'qualification:'+chart.id);
