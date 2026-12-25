@@ -2500,7 +2500,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         }
 
         if(path==='/api/championship/spotlight-vote'){
-            const user=await discordWebsiteSession(req,env)
+            const user=await effectiveWebsiteUser(req,env)
             if(!user)return message(401,'Sign in to vote.')
             if(!user.discordId||user.handle===user.discordId||!user.rankedMatch)return message(403,'Spotlight voting requires Ranked Match registration and linked Sonolus and Discord accounts.')
             const admin=user.handle===TOURNAMENT_HOST_HANDLE
@@ -2537,7 +2537,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         }
 
         if(path==='/api/championship/spotlight-results'&&req.method==='GET'){
-            const admin=await isWebsiteAdmin(req,env)
+            const admin=(await effectiveWebsiteUser(req,env))?.handle===TOURNAMENT_HOST_HANDLE
             const code=url.searchParams.get('edition')||''
             const edition=(await readChampionshipStore(env)).editions.find(e=>e.code===code)
             if(!edition)return message(404,'Edition not found.')
