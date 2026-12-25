@@ -64,7 +64,7 @@ test('standings shuffle in lineup order and lock together on broadcast time',()=
  assert.deepEqual(at(1200),at(1200))
  assert.notDeepEqual(at(4999),at(5000))
  assert.equal(text(5000),'A00080B12647')
- assert.deepEqual(at(5000).slice(1,6).map(v=>v[1]),['#9998a8','#9998a8','#9998a8','#f5b5d8','#f5b5d8'])
+ assert.deepEqual(at(5000).slice(1,6).map(v=>v[1]),['#9998a8','#9998a8','#9998a8','#fff','#fff'])
  assert.deepEqual(at(7950),at(5000))
  assert.equal(players[0].handle,'B')
 })
