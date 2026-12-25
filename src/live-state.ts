@@ -50,7 +50,7 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  case 'qualification-countdown': {
  if(actor!==session.host||session.scene!=='countdown')throw Error('Countdown configuration unavailable')
  const segments=qualificationCountdownTimeline(command.highlights)
- const startsAt=state.qualificationCountdown?.startsAt??(session.test?Math.max(now,(state.sceneStartedAt??now)+10000):Math.max(now,session.startsAt))
+ const startsAt=state.qualificationCountdown?.startsAt??(session.test?(state.sceneStartedAt??now)+10000:session.startsAt)
  const next={...state,qualificationCountdown:{segments,startsAt},countdownUntil:startsAt+QUALIFICATION_COUNTDOWN_MS,revision:revision+1}
  await tx.put(key,next);return next
  }
