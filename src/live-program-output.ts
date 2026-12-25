@@ -962,7 +962,7 @@ async function prepareQualificationCountdown(){
     if(start!==null&&records?.records?.length){
      const key='qualification:measure:'+chart.id,host=document.createElement('div');host.style.cssText='width:320px;height:180px;position:absolute;left:-10000px';sourceLayer.append(host);
      try{
-      mountLiveReplay(key,host,id.value,records.records[0].handle,false,'qualification:'+chart.id);
+      await mountLiveReplay(key,host,id.value,records.records[0].handle,false,'qualification:'+chart.id);
       const deadline=Date.now()+45000;let entry=livePlayers.get(key);
       while(entry&&!entry.player&&!entry.error&&Date.now()<deadline){await new Promise(resolve=>setTimeout(resolve,100));entry=livePlayers.get(key)}
       const duration=entry?.player?.duration;
