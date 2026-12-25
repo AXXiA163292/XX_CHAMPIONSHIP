@@ -18,3 +18,11 @@ export async function recognizeScorePhoto(apiKey:string,image:Uint8Array,mimeTyp
     if(!Array.isArray(parsed.scores)||parsed.scores.length>10||parsed.scores.some((s:unknown)=>!s||typeof s!=='object'||Array.isArray(s)))throw Error('Invalid recognition result')
     return parsed.scores as Record<string,unknown>[]
 }
+
+/** Retry recognition once with Flash when catalogue validation rejects the first result. */
+export async function recognizeScorePhotoValidated(apiKey:string,image:Uint8Array,mimeType:string,validate:(rows:Record<string,unknown>[])=>boolean|Promise<boolean>){
+    const first=await recognizeScorePhoto(apiKey,image,mimeType)
+    if(await validate(first))return {scores:first,validated:true,model:'gemini-2.5-flash-lite'}
+    const second=await recognizeScorePhoto(apiKey,image,mimeType,'gemini-2.5-flash')
+    return {scores:second,validated:await validate(second),model:'gemini-2.5-flash'}
+}
