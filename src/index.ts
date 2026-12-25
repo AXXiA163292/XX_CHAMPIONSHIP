@@ -2268,7 +2268,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(url.searchParams.has('media'))return message(410,'Live capture and media relay have been removed.')
             if(req.method==='GET'&&url.searchParams.has('qualification-assets')){
                 const state=await stub.liveRead(actor) as unknown as BroadcastState|null
-                if(!state||actor!==state.session.host||state.session.scene!=='countdown')return message(403,'Qualification preparation unavailable.')
+                if(!state||state.session.scene!=='countdown'||(actor!==state.session.host&&!state.qualificationCountdown))return message(403,'Qualification preparation unavailable.')
                 let edition=(await readChampionshipStore(env)).editions.find(e=>e.code===state.session.edition)
                 if(!edition)return message(404,'Edition unavailable.')
                 if(state.session.test&&state.testPools)edition=applyLiveTestPools(edition,state.testPools)
@@ -2278,10 +2278,16 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     const entry=highlights.find(h=>h.chart.id===chartId)
                     if(!entry)return message(404,'Qualification chart unavailable.')
                     const chart=await resolveChampionshipChartMetadata(entry.chart)
-                    if(url.searchParams.get('asset')==='records'){
+                    if(url.searchParams.get('asset')==='records'||url.searchParams.has('replay')){
                         const registered=edition.participants.map(p=>p.handle)
                         const records=await collectQualificationHighlight(chart,registered,state.session.test?undefined:entry.records.map(r=>r.handle))
-                        return json({records:state.session.test?records:records.filter(replay=>entry.records.some(row=>row.handle===replay.handle&&matchesOfficialReplay(row,{...replay.score})))})
+                        const verified=state.session.test?records:records.filter(replay=>entry.records.some(row=>row.handle===replay.handle&&matchesOfficialReplay(row,{...replay.score})))
+                        if(url.searchParams.has('replay')){
+                            const replay=verified.find(r=>r.handle===url.searchParams.get('handle'))
+                            if(!replay?.score.replayUrl)return message(404,'Qualification replay unavailable.')
+                            return serveLiveReplay(env.COMMUNITY_BUCKET,undefined,url,undefined,replay.score.replayUrl)
+                        }
+                        return json({records:verified.map(r=>({handle:r.handle}))})
                     }
                     const field=url.searchParams.get('asset')
                     const raw=field==='full'?chart.fullAudioUrl:field==='preview'?chart.previewUrl:undefined
