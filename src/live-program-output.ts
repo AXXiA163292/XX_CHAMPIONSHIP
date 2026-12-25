@@ -719,7 +719,7 @@ function renderProgramFrame(){
    }
   }else if(slide.kind==='group'&&'group' in slide&&slide.group){
    const g=slide.group;ptext(ctx,g.label,446,90,36,base,'center',760);
-   for(const [i,name] of g.players.entries()){const x=60+(i%2)*390,y=125+Math.floor(i/2)*58;surface(ctx,x,y,370,50,base,10);playerBadge(ctx,s.handles.find(h=>playerName(h)===name),x+8,y+5,40,accent);ptext(ctx,name,x+58,y+25,22,'#fff','left',300)}
+   for(const [i,name] of g.players.entries()){const x=60+(i%2)*390,y=125+Math.floor(i/2)*58;surface(ctx,x,y,370,50,'#f3f5f8',9,'#dce2e9');surface(ctx,x,y,5,50,accent,2);playerBadge(ctx,s.handles.find(h=>playerName(h)===name),x+12,y+5,40,accent);ptext(ctx,name,x+62,y+25,22,base,'left',296)}
   }else if(slide.kind==='format'||slide.kind==='finals'){
    const finals=slide.kind==='finals';
    ptext(ctx,finals?'FINALS FORMAT':'COMPETITION FORMAT',446,90,36,base,'center',760);
@@ -737,7 +737,7 @@ function renderProgramFrame(){
    ptext(ctx,'SONG POOL · '+slide.pool.label,446,90,30,base,'center',760);
    for(const [i,chart] of slide.pool.charts.entries()){
     const x=60+(i%3)*260,y=125+Math.floor(i/3)*180;
-    surface(ctx,x,y,250,170,base,12);
+    surface(ctx,x,y,250,170,'#f3f5f8',10,'#dce2e9');
     surface(ctx,x+77,y+8,96,96,accent,8);
     if(chart.jacketUrl){
      const key='countdown-jacket:'+chart.jacketUrl;
@@ -745,17 +745,17 @@ function renderProgramFrame(){
      if(!im){im=new Image();im.crossOrigin='anonymous';im.src=chart.jacketUrl;countdownJackets.set(key,im)}
      if(im.complete&&im.naturalWidth)ctx.drawImage(im,x+77,y+8,96,96);
     }else ptext(ctx,'???',x+125,y+56,32,base,'center');
-    ptext(ctx,chart.title,x+125,y+123,20,'#fff','center',230);
-    ptext(ctx,[chart.difficulty,chart.rating].filter(v=>v!=null&&v!=='').join(' '),x+125,y+150,18,'#fff','center',230);
+    ptext(ctx,chart.title,x+125,y+123,20,base,'center',230);
+    surface(ctx,x+35,y+137,180,25,base,5);ptext(ctx,[chart.difficulty,chart.rating].filter(v=>v!=null&&v!=='').join(' '),x+125,y+150,16,'#fff','center',170);
    }
   }else if(slide.kind==='ranking'){
    ptext(ctx,'QUALIFICATIONS RESULTS',446,90,34,base,'center',760);
    for(const [i,row] of rankings.slice(slide.offset,slide.offset+6).entries()){
-    const y=125+i*58;surface(ctx,60,y,772,50,base,10);
-    ptext(ctx,'#'+(slide.offset+i+1),82,y+25,22,'#fff','left',75);
+    const y=125+i*58;surface(ctx,60,y,772,50,i%2?'#ffffff':'#f3f5f8',8,'#dce2e9');surface(ctx,70,y+6,64,38,slide.offset+i===0?'#b68a28':base,6);
+    ptext(ctx,'#'+(slide.offset+i+1),102,y+25,20,'#fff','center',60);
     playerBadge(ctx,row.handle,150,y+5,40,accent);
-    ptext(ctx,row.displayName,205,y+25,22,'#fff','left',430);
-    ptext(ctx,Math.round(row.pp)+' pp',815,y+25,24,'#fff','right',150);
+    ptext(ctx,row.displayName,205,y+25,22,base,'left',430);
+    ptext(ctx,Math.round(row.pp)+' pp',815,y+25,24,base,'right',150);
    }
    if(!rankings.length)ptext(ctx,'No qualification results yet',446,270,28,base,'center');
   }else if(slide.kind==='schedule'){
