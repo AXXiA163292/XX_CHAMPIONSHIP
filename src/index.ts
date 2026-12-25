@@ -1,3 +1,5 @@
+import {recognizeCataloguePhoto} from './photo-recognition.ts'
+import type {PhotoChart} from './photo-score-matching.ts'
 import {mediaDownload} from './media-download.ts'
 import {liveArtCards} from './live-art-cards.ts'
 import {importSheetsScores} from './sheets-score-import.ts'
@@ -51,6 +53,7 @@ import { readUserDirectory, writeUserDirectory, normalizeUserDirectory } from '.
 import { CHAMPIONSHIP_SPREADSHEET_ID, googleSheetsRequest } from './google-sheets.ts'
 import { calculatePP } from './pp.ts'
 type WorkerEnv = Env & {
+    GEMINI_API_KEY?: string
     SAMPLECUT_KEY?: string
     CLOUDFLARE_MONITOR?:Fetcher
     MONITOR_ACCESS_KEY?:string
@@ -1557,6 +1560,35 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                 }
                 const released=await releasedScoreCharts(env,custom)
                 return songRoute(query,env.SONOLUS_ASSETS_BUCKET,chart=>released.has(chart.slice(0,3).toUpperCase()))
+            }
+            if(importSource==='photo'){
+                if(!env.GEMINI_API_KEY)return message(503,'Photo recognition unavailable.')
+                const mime=(req.headers.get('Content-Type')||'').split(';')[0]
+                if(!['image/jpeg','image/png','image/webp'].includes(mime)||!req.body)return message(400,'Unsupported screenshot.')
+                if(Number(req.headers.get('Content-Length')||0)>8*1024*1024)return message(413,'Screenshot too large.')
+                const reader=req.body.getReader(),chunks:Uint8Array[]=[];let size=0
+                try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>8*1024*1024)return message(413,'Screenshot too large.');chunks.push(value)}}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
+                const bytes=new Uint8Array(size);let offset=0
+                for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}
+                try{
+                    const [official,custom]=await Promise.all([getCatalog(false),getCatalog(true)])
+                    if(!official.ok||!custom.ok)return message(503,'Song catalog unavailable.')
+                    const catalogue:PhotoChart[]=[]
+                    for(const [response,isCustom] of [[official,false],[custom,true]] as const){
+                        const rows=await response.json<Record<string,unknown>[]>()
+                        for(const song of rows){
+                            const id=String(song.id||''),title=String(song.displayTitle||song.title||'')
+                            if(!id||!title)continue
+                            for(const [mode,difficulty] of Object.entries(importDifficulties)){
+                                const notes=Number(song[mode+'TotalNoteCount'])
+                                if(!Number.isSafeInteger(notes)||notes<=0||!Number(song[mode+'PlayLevel']))continue
+                                const songId=isCustom?'custom:'+id:id
+                                catalogue.push({id:songId+':'+difficulty,songId,title,difficulty,notes})
+                            }
+                        }
+                    }
+                    return json(await recognizeCataloguePhoto(env.GEMINI_API_KEY,bytes,mime,catalogue))
+                }catch(error){console.warn('Photo recognition failed',error instanceof Error?error.name:'unknown');return message(503,'Photo recognition temporarily unavailable.')}
             }
             if(importSource==='scp'){
                 try{
