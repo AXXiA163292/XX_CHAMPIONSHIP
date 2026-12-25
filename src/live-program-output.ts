@@ -927,7 +927,7 @@ async function prepareQualificationCountdown(){
   const {charts}=await response.json()
   const context=programAudio||(previewContext??=new AudioContext())
   const highlights=[]
-  for(const chart of charts.slice(0,6)){
+  for(const chart of charts.slice(0,8)){
    const asset=endpoint+encodeURIComponent(chart.id)+'&asset='
    try{
     const decode=async field=>{const r=await fetch(asset+field);if(!r.ok)throw Error('Audio unavailable');return context.decodeAudioData(await r.arrayBuffer())}
