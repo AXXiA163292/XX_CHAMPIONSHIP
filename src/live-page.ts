@@ -512,7 +512,8 @@ async function command(command){
 }
 function showQualificationCountdownControls(root){
  const s=state.session, schedule=state.qualificationCountdown
- if(!s.test||s.scene!=='countdown'||!schedule)return
+ if(!s.test||s.scene!=='countdown')return
+ if(!schedule){root.append(node('p','Preparing countdown and highlights…'));return}
  const panel=node('div',''), slider=node('input',''), label=node('span','')
  panel.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0'
  slider.type='range';slider.min='0';slider.max='900000';slider.step='1000';slider.value=String(Math.max(0,Math.min(900000,Date.now()+liveClockOffset-schedule.startsAt)));slider.style.flex='1'
@@ -611,7 +612,7 @@ let advancing=false,nextAdvanceAt=0;if(studio)setInterval(async()=>{
  if(!s.automatic||Date.now()<nextAdvanceAt)return;
  if(!s.recordingOnly||programRecording){
   let action;
-  if(s.scene==='countdown'&&elapsed>=(s.test?10000:8000)&&now>=(state.countdownUntil??s.startsAt))action={type:'studio',action:{type:'scene',scene:Number(s.round.slice(1))===1?'groups':'delay-wait'}};
+  if(s.scene==='countdown'&&(!s.test||!!state.qualificationCountdown)&&elapsed>=(s.test?10000:8000)&&now>=(state.countdownUntil??s.startsAt))action={type:'studio',action:{type:'scene',scene:Number(s.round.slice(1))===1?'groups':'delay-wait'}};
   else if(s.scene==='groups'&&elapsed>=8000)action=announceReady?(s.stage==='ultimate'?{type:'ultimate-pick'}:{type:'studio',action:{type:'scene',scene:'new-music'}}):{type:'studio',action:{type:'scene',scene:'delay-wait'}};
   else if(s.scene==='delay-wait'&&!state.announcementComplete&&announceReady)action=s.stage==='ultimate'?{type:'ultimate-pick'}:{type:'studio',action:{type:'scene',scene:'new-music'}};
   else if(s.scene==='song-pick'&&elapsed>=5000)action={type:'studio',action:{type:'scene',scene:'new-music'}};
