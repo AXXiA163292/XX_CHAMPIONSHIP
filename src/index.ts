@@ -2544,7 +2544,8 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(!admin&&!published)return message(403,'Results not published.')
             const writer=env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('spotlight-voting'))
             const totals=await writer.spotlightTotals(code)
-            const results=(edition.spotlightSubmissions||[]).map(chart=>({id:chart.id,title:chart.title,score:totals.find(row=>row.id===chart.id)?.score||0,points:(totals.find(row=>row.id===chart.id)?.votes||[]).reduce((sum,v)=>sum+v.points*v.weight,0),votes:admin?(totals.find(row=>row.id===chart.id)?.votes||[]):[]})).sort((a,b)=>b.score-a.score)
+            const voters=admin?(await readUserDirectory(env)).users:[]
+            const results=(edition.spotlightSubmissions||[]).map(chart=>({id:chart.id,title:chart.title,score:totals.find(row=>row.id===chart.id)?.score||0,points:(totals.find(row=>row.id===chart.id)?.votes||[]).reduce((sum,v)=>sum+v.points*v.weight,0),votes:admin?(totals.find(row=>row.id===chart.id)?.votes||[]).map(v=>({...v,displayName:voters.find(u=>u.discordId===v.voter||u.handle===v.voter)?.displayName||'Unknown user'})):[]})).sort((a,b)=>b.score-a.score)
             return Response.json({results,published},{headers:{'Cache-Control':'private, no-store'}})
         }
 
