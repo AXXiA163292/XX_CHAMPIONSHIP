@@ -710,9 +710,9 @@ let soundEnabled=true,localIntro=null,localIntroKey='',introBlocked=false;
 function stopIntro(entry){if(!entry)return;entry.audio.onloadedmetadata=null;entry.audio.pause();entry.audio.removeAttribute('src');entry.audio.load()}
 function releaseLocalIntro(){stopIntro(localIntro);localIntro=null;localIntroKey='';introBlocked=false}
 function previewComplete(){
- const duration=(typeof previewBuffer!=='undefined'?previewBuffer?.buffer?.duration:0)||(typeof programSong!=='undefined'?programSong?.audio?.duration:0)||localIntro?.audio?.duration;return state.session.scene!=='new-music'||introPosition()>=Math.max(25,Number.isFinite(duration)&&duration>0?duration:state.music?.previewUrl?Infinity:25)
+ const duration=(typeof previewBuffer!=='undefined'?previewBuffer?.buffer?.duration:0)||(typeof programSong!=='undefined'?programSong?.audio?.duration:0)||localIntro?.audio?.duration;return state.session.scene!=='new-music'||(typeof previewBuffer!=='undefined'&&previewBuffer?.matched?introPosition()>=duration:introPosition()>=Math.max(25,Number.isFinite(duration)&&duration>0?duration:state.music?.previewUrl?Infinity:25))
 }
-function previewFade(audio){const d=audio?.duration||35,t=introPosition();return t<=d?1:Math.max(0,1-(t-d)/Math.max(1,35-d))}
+function previewFade(audio){const d=audio?.duration||35,t=introPosition();if(typeof previewBuffer!=='undefined'&&previewBuffer?.matched)return Math.max(0,Math.min(1,(d-t)/Math.min(10,d)));return t<=d?1:Math.max(0,1-(t-d)/Math.max(1,35-d))}
 function introPosition(){if(state?.session.scene==='new-music'&&state.music?.previewUrl){const voice=typeof previewBuffer==='undefined'?null:previewBuffer?.voice;if(voice)return Math.max(0,voice.context.currentTime-voice.origin);const entry=(typeof programSong==='undefined'?null:programSong)||localIntro;return entry?.started?Math.max(entry.audio.currentTime,(performance.now()-entry.startedAt)/1000):0}return Math.max(0,(Date.now()+liveClockOffset-(state?.sceneStartedAt??Date.now()))/1000)}
 // Play each announcement once. Polling, volume updates and metadata events must not
 // restart the clip or repeatedly seek while the audio is buffering.
@@ -797,6 +797,14 @@ function resetPreviewBuffer(){
  previewBuffer?.controller.abort()
  previewBuffer=null
 }
+// Match normalized short-time energy changes, then use the matching full-audio segment.
+function matchPreviewStart(full,preview){
+ const features=b=>{const x=b.getChannelData(0),hop=Math.max(1,Math.round(b.sampleRate*.02)),out=[];for(let i=0;i+hop<=x.length;i+=hop){let e=0;for(let j=i;j<i+hop;j+=4)e+=x[j]*x[j];out.push(Math.log(1e-8+e/hop))}return out};
+ const f=features(full),p=features(preview),skip=50,n=Math.min(500,p.length-skip-50);if(n<100)return null;
+ const q=p.slice(skip,skip+n),mean=q.reduce((a,b)=>a+b,0)/n;for(let i=0;i<n;i++)q[i]-=mean;const norm=q.reduce((a,b)=>a+b*b,0);if(norm<.001)return null;
+ let best=-1,at=0;for(let k=0;k+skip+n<=f.length;k++){let sum=0,sq=0,dot=0;for(let j=0;j<n;j++){const v=f[k+skip+j];sum+=v;sq+=v*v;dot+=v*q[j]}const score=dot/Math.sqrt(norm*Math.max(.000001,sq-sum*sum/n));if(score>best){best=score;at=k}}
+ return best>=.65?at*.02:null
+}
 function preparePreviewBuffer(context){
  const s=state.session,url=programAsset('preview'),key=[id.value,s.stage,s.group,s.round,url].join('|')
  if(previewBuffer?.key===key)return previewBuffer
@@ -805,7 +813,12 @@ function preparePreviewBuffer(context){
  fetch(url,{signal:clip.controller.signal,priority:'high'}).then(response=>{
   if(!response.ok)throw Error('Preview HTTP '+response.status)
   return response.arrayBuffer()
- }).then(bytes=>context.decodeAudioData(bytes)).then(buffer=>{
+ }).then(bytes=>context.decodeAudioData(bytes)).then(async buffer=>{
+  if(clip!==previewBuffer)return
+  try{
+   const response=await fetch(programAsset('full'),{signal:clip.controller.signal});
+   if(response.ok){const full=await context.decodeAudioData(await response.arrayBuffer());const start=matchPreviewStart(full,buffer);if(start!==null){const length=Math.min(Math.floor(40*full.sampleRate),full.length-Math.round(start*full.sampleRate));if(length>0){const segment=context.createBuffer(full.numberOfChannels,length,full.sampleRate);for(let ch=0;ch<full.numberOfChannels;ch++)segment.copyToChannel(full.getChannelData(ch).subarray(Math.round(start*full.sampleRate),Math.round(start*full.sampleRate)+length),ch);buffer=segment;clip.matched=true}}}
+  }catch{}
   if(clip!==previewBuffer)return
   clip.buffer=buffer
   updateProgramAudio()
