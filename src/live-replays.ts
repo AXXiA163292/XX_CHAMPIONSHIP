@@ -39,8 +39,8 @@ export function attachRoundReplay(s:LiveSession,replay:RoundReplay):LiveSession{
 export async function collectQualificationHighlight(chart:Chart,registeredHandles:string[],rankedHandles?:string[],capture?:(handle:string,record:ReplayCapture)=>void){
  const registered=new Set(registeredHandles)
  if(!registered.size)return []
- const {testLeaderboardPlayers}=await import('./score-import.ts')
- const ranked=rankedHandles??Object.keys(await testLeaderboardPlayers(chart.url,60))
+ const {registeredQualificationLeaderboard}=await import('./score-import.ts')
+ const ranked=rankedHandles??await registeredQualificationLeaderboard(chart.url,registeredHandles,4)
  const roster=[...new Set(ranked)].filter(handle=>registered.has(handle)).slice(0,4)
  const results=await Promise.allSettled(roster.map(async handle=>{
   let page=0
