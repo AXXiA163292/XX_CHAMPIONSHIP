@@ -549,17 +549,21 @@ async function scan(g){
  finally{scanBusy=false;if(current())showCollection()}
 }
 let qualificationActiveKey='',qualificationRoster=[];
+const qualificationRecordsCache=new Map();
+function qualificationRecords(broadcast,chart){const key=broadcast+':'+chart;if(!qualificationRecordsCache.has(key))qualificationRecordsCache.set(key,fetch('/api/live/state?id='+encodeURIComponent(broadcast)+'&qualification-assets='+encodeURIComponent(chart)+'&asset=records').then(r=>{if(!r.ok)throw Error('Qualification records unavailable');return r.json()}).catch(e=>{qualificationRecordsCache.delete(key);throw e}));return qualificationRecordsCache.get(key)}
 function syncQualificationPlayers(){
  const schedule=state?.qualificationCountdown,now=Date.now()+liveClockOffset,elapsed=now-(schedule?.startsAt??now),segment=state?.session.scene==='countdown'?schedule?.segments.find(x=>x.kind==='highlight'&&elapsed>=x.startMs&&elapsed<x.endMs):null;
  const key=segment?id.value+':'+segment.id:'';
  if(key!==qualificationActiveKey){
   qualificationActiveKey=key;qualificationRoster=[];
   for(const [k,e] of livePlayers)if(k.startsWith('qualification:')){disposeLivePlayer(k);e.host.remove()}
-  if(segment){fetch('/api/live/state?id='+encodeURIComponent(id.value)+'&qualification-assets='+encodeURIComponent(segment.id)+'&asset=records').then(r=>{if(!r.ok)throw Error('Qualification records unavailable');return r.json()}).then(data=>{
+  if(segment){qualificationRecords(id.value,segment.id).then(data=>{
    if(qualificationActiveKey!==key)return;
    qualificationRoster=(data.records||[]).slice(0,4).map((record,i)=>{const k='qualification:'+segment.id+':'+record.handle+(i===0?':music':'');const host=node('div','');host.style.cssText='width:640px;height:360px';sourceLayer.append(host);mountLiveReplay(k,host,id.value,record.handle,false,'qualification:'+segment.id);return {id:k,handle:record.handle,grade:record.grade,offsetMs:segment.replayStartMs||0,qualificationHighlight:true}})
   }).catch(e=>console.warn(e))}
  }
+ const next=state?.session.scene==='countdown'?schedule?.segments.find(x=>x.kind==='highlight'&&x.startMs>elapsed):null;
+ if(next&&next.startMs-elapsed<20000&&!qualificationRecordsCache.has(id.value+':'+next.id)){const broadcast=id.value;qualificationRecords(broadcast,next.id).then(data=>Promise.allSettled((data.records||[]).slice(0,4).map(record=>loadLiveManifest(broadcast,record.handle,'qualification:'+next.id,false)))).catch(()=>{})}
  if(!segment)return false;
  const timeline={anchorMs:schedule.startsAt+segment.startMs,positionMs:elapsed>=segment.endMs-4200?segment.endMs-segment.startMs-4200:0,playing:elapsed<segment.endMs-4200,durationMs:segment.endMs-segment.startMs-4200};
  for(const source of qualificationRoster)void syncLiveReplay(source.id,timeline,source,source.id.endsWith(':music')?state.session.musicVolume:0);
