@@ -1135,7 +1135,7 @@ function readNewEditionSheet(code:string,rows:string[][]):ChampionshipEdition|nu
     const groupStage=chartSection('GROUP PHASE','sets')
     const finals=chartSection('FINALS','finals')
     const edition:any={
-        spotlightSubmissions:rows.filter(row=>row[0]==='Spotlight Submission').map((row,index)=>chartFromCells(row,1,index+1)).filter(Boolean),
+        spotlightSubmissions:rows.filter(row=>row[0]==='Spotlight Submission').map((row,index)=>{const chart=chartFromCells(row,1,index+1);if(chart)chart.submissionType=row[14]==='custom'?'custom':'spotlight';return chart}).filter(Boolean),
         code,name:rows[0][0]||'',theme:overview[3]||'',active:!['false','0','no'].includes((overview[5]||'true').toLowerCase()),
         createdAt:overview[7]||'',updatedAt:overview[9]||'',qualificationStandard:cellNumber(overview[15]),entryStandard:cellNumber(overview[17]),
         periods:{
