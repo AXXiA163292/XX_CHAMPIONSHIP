@@ -21,5 +21,24 @@ export function buildLiveHeatmap(replays: HeatmapInput[], duration: number, bins
     }
     if (valid) players++
   }
-  return { duration, players, values: sums.map((sum, i) => counts[i] ? sum / counts[i] / 3 : null) }
+  return { duration, players, counts, values: sums.map((sum, i) => counts[i] ? sum / counts[i] / 3 : null) }
+}
+
+export function combineLiveHeatmaps(heatmaps: ReturnType<typeof buildLiveHeatmap>[]) {
+  const duration = Math.max(0, ...heatmaps.map(h => h.duration))
+  const bins = Math.ceil(duration * 2)
+  const sums = Array<number>(bins).fill(0), counts = Array<number>(bins).fill(0)
+  let players = 0
+  for (const h of heatmaps) {
+    if (!h.players || !h.values.length) continue
+    players += h.players
+    for (let i = 0; i < h.values.length; i++) {
+      const value = h.values[i], count = h.counts?.[i] ?? 0
+      if (value === null || !Number.isFinite(value) || count <= 0) continue
+      const bin = Math.min(bins - 1, Math.floor((i + 0.5) * h.duration / h.values.length * 2))
+      sums[bin] += value * count
+      counts[bin] += count
+    }
+  }
+  return { duration, players, counts, values: sums.map((sum, i) => counts[i] ? sum / counts[i] : null) }
 }
