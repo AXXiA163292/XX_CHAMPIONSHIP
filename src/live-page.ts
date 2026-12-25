@@ -549,7 +549,7 @@ async function scan(g){
  finally{scanBusy=false;if(current())showCollection()}
 }
 let qualificationActiveKey='',qualificationRoster=[];
-const qualificationRecordsCache=new Map();
+const qualificationRecordsCache=new Map(),qualificationPreloadStarted=new Set();
 function qualificationRecords(broadcast,chart){const key=broadcast+':'+chart;if(!qualificationRecordsCache.has(key))qualificationRecordsCache.set(key,fetch('/api/live/state?id='+encodeURIComponent(broadcast)+'&qualification-assets='+encodeURIComponent(chart)+'&asset=records').then(r=>{if(!r.ok)throw Error('Qualification records unavailable');return r.json()}).catch(e=>{qualificationRecordsCache.delete(key);throw e}));return qualificationRecordsCache.get(key)}
 function syncQualificationPlayers(){
  const schedule=state?.qualificationCountdown,now=Date.now()+liveClockOffset,elapsed=now-(schedule?.startsAt??now),segment=state?.session.scene==='countdown'?schedule?.segments.find(x=>x.kind==='highlight'&&elapsed>=x.startMs&&elapsed<x.endMs):null;
@@ -565,8 +565,8 @@ function syncQualificationPlayers(){
  if(schedule&&state?.session.scene==='countdown'){
   const broadcast=id.value;
   for(const next of schedule.segments.filter(x=>x.kind==='highlight')){
-   if(qualificationRecordsCache.has(broadcast+':'+next.id))continue;
-   qualificationRecords(broadcast,next.id).then(async data=>{for(const record of (data.records||[]).slice(0,4)){try{await preloadQualificationReplay(broadcast,record.handle,next.id)}catch{}}}).catch(()=>{});
+   const preloadKey=broadcast+':'+next.id;if(qualificationPreloadStarted.has(preloadKey))continue;qualificationPreloadStarted.add(preloadKey);
+   qualificationRecords(broadcast,next.id).then(async data=>{for(const record of (data.records||[]).slice(0,4)){try{await preloadQualificationReplay(broadcast,record.handle,next.id)}catch{qualificationPreloadStarted.delete(preloadKey)}}}).catch(()=>qualificationPreloadStarted.delete(preloadKey));
   }
  }
  if(!segment)return false;
