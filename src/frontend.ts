@@ -1888,7 +1888,7 @@ $('personalScpFile').onchange=async function(){
  if(!viewer){input.value='';return;}
  if(!/\.scp$/i.test(file.name)||file.size>200*1024*1024){input.value='';status.textContent='Select an SCP file up to 200 MB.';return;}
  var job={source:'scp',viewer,cancelled:false};personalImportJob=job;renderScoreImportControls();status.textContent='Uploading SCP…';
- var result={added:0,updated:0,unchanged:0,rejected:0,reasons:[]},doneCount=0,refreshScores=false;
+ var result={added:0,updated:0,unchanged:0,rejected:0,reasons:[]},doneCount=0,refreshScores=false,flushScpCheckpoint=null;
  try{
  ${scpBatchScript}
  status.textContent='Checking SCP file…';
@@ -1902,7 +1902,7 @@ $('personalScpFile').onchange=async function(){
  const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(file.size+':'+hashes.join('')))),v=>v.toString(16).padStart(2,'0')).join('');
  const checkpointKey='xx.scp.resume.v1.'+viewer+'.'+fingerprint;
  try{const saved=JSON.parse(localStorage.getItem(checkpointKey)||'null');if(saved&&Number.isSafeInteger(saved.next)&&saved.next>=0&&saved.result){doneCount=saved.next;result=saved.result;}}catch{}
- function checkpoint(){try{localStorage.setItem(checkpointKey,JSON.stringify({name:file.name,next:doneCount,result}));}catch{}}
+ var lastCheckpoint=0;function checkpoint(force=false){if(!force&&Date.now()-lastCheckpoint<1000)return;try{localStorage.setItem(checkpointKey,JSON.stringify({name:file.name,next:doneCount,result}));lastCheckpoint=Date.now();}catch{}}flushScpCheckpoint=checkpoint;
  const archive=await openScpBatches(file),overall=archive.total;
  const keys=['added','updated','unchanged','rejected'];
  if(doneCount>overall||!keys.every(k=>Number.isSafeInteger(result[k])&&result[k]>=0)||keys.reduce((sum,k)=>sum+result[k],0)!==doneCount||!Array.isArray(result.reasons)){doneCount=0;result={added:0,updated:0,unchanged:0,rejected:0,reasons:[]};}
@@ -1964,7 +1964,7 @@ $('personalScpFile').onchange=async function(){
   if(++consecutiveSkipped>=3)throw Error('Server still unavailable. Select the same file to continue.');
  }
  for await(const batch of archive.batches(100,doneCount)){
-  try{await upload(batch);consecutiveSkipped=0;}
+  try{await upload(batch);checkpoint(true);consecutiveSkipped=0;}
   catch(error){
    if(!active()||!error.retryable)throw error;
    if(doneCount>=batch.start+batch.count)continue;
@@ -1975,7 +1975,7 @@ $('personalScpFile').onchange=async function(){
  }
  try{localStorage.removeItem(checkpointKey);}catch{}
  if(personalAccount?.handle===viewer){status.textContent='Import complete · '+result.added+' added · '+result.updated+' updated · '+result.unchanged+' unchanged · '+result.rejected+' rejected'+(result.reasons?.length?' · '+result.reasons.join(' | '):'');refreshScores=true;}
- }catch(e){if(personalAccount?.handle===viewer)status.textContent=(doneCount?doneCount+' replays processed · ':'')+(e.message||'SCP import failed.')+(result.reasons.length?' · '+result.reasons.join(' | '):'');
+ }catch(e){if(flushScpCheckpoint&&doneCount)flushScpCheckpoint(true);if(personalAccount?.handle===viewer)status.textContent=(doneCount?doneCount+' replays processed · ':'')+(e.message||'SCP import failed.')+(result.reasons.length?' · '+result.reasons.join(' | '):'');
  if(doneCount&&personalAccount?.handle===viewer)refreshScores=true;}
  finally{input.value='';if(personalImportJob===job){$('scpProgress').hidden=true;personalImportJob=null;}renderScoreImportControls();if(refreshScores&&personalAccount?.handle===viewer)void loadPersonalScores(true);}
 };
