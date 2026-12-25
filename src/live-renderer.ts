@@ -256,10 +256,10 @@ async function syncLiveReplay(key,timeline,source,musicVolume=0){
  if(entry.busy)return
  const chartTime=Math.min(player.duration,(timeline.positionMs+(timeline.playing?Math.max(0,Date.now()+liveClockOffset-timeline.anchorMs):0)+source.offsetMs)/1000)
  const start=entry.startTime||0
- const position=Math.max(start,Math.min(player.duration,chartTime+4+start))
+ const position=Math.max(start,Math.min(player.duration,source.qualificationHighlight?chartTime:chartTime+4+start))
  entry.busy=true
  try{
- const active=timeline.playing&&Date.now()+liveClockOffset>=timeline.anchorMs&&chartTime>=-4
+ const active=timeline.playing&&Date.now()+liveClockOffset>=timeline.anchorMs&&chartTime>=(source.qualificationHighlight?0:-4)
  if((!active||position>=player.duration)&&!player.paused)player.pause()
  const drift=Math.abs(player.currentTime-position)
  const discontinuity=entry.lastAnchor!==timeline.anchorMs||entry.lastPosition!==timeline.positionMs||entry.lastOffset!==source.offsetMs||entry.lastPlaying!==timeline.playing
