@@ -1134,6 +1134,7 @@ async function resolveChampionshipChartMetadata(chart: any): Promise<any> {
             description,
             noteCount: (() => { const raw = data?.description ?? item.description ?? ''; const description = readText(raw); const match = description.match(/(?:^|\n)\s*(?:#COMBO\s*:\s*#SEPARATOR_COLON\s*:\s*|#COMBO\s*:\s*|Combo\s*(?:•|:|：|=)\s*)([\d,]+)/i); const n = match ? Number(match[1].replace(/,/g,'')) : null; return n !== null && Number.isSafeInteger(n) && n > 0 ? n : Number.isSafeInteger(Number(chart.noteCount)) && Number(chart.noteCount) > 0 ? Number(chart.noteCount) : null; })(),
             jacketUrl: jacketUrl || chart.jacketUrl || '',
+            fullAudioUrl: (() => { const audio = item.bgm?.url || item.track?.url || ''; return typeof audio === 'string' ? (audio.startsWith('/') ? parsed.origin + audio : audio) : ''; })(),
             previewUrl: (() => { const preview = item.preview?.url || item.track_pre?.url || item.trackPre?.url || chart.previewUrl || item.bgm?.url || ''; return typeof preview === 'string' ? (preview.startsWith('/') ? parsed.origin + preview : preview) : ''; })(),
         }
         if (Array.isArray(chart.alternateCharts) && chart.alternateCharts.length) {
@@ -2271,7 +2272,8 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 if(!state||!state.roundChart||(!preloading&&!['song-pick','new-music','gameplay','results','standings','intermission'].includes(state.session.scene)))return message(404,'Music unavailable.')
                 if(url.searchParams.get('round')!==state.session.stage+':'+state.session.round)return message(404,'Round changed.')
                 const field=url.searchParams.get('music')
-                const raw=field==='jacket'?state.roundChart.jacketUrl:field==='preview'?state.roundChart.previewUrl:undefined
+                const fullChart=field==='full'?await resolveChampionshipChartMetadata(state.roundChart):null
+                const raw=field==='jacket'?state.roundChart.jacketUrl:field==='preview'?state.roundChart.previewUrl:field==='full'?fullChart?.fullAudioUrl:undefined
                 if(!raw)return message(404,'Music unavailable.')
                 try{const response=await chartFetch(new URL(raw));if(!response?.body)return message(404,'Music unavailable.');return new Response(response.body,{headers:{'Content-Type':response.headers.get('Content-Type')||'application/octet-stream','Cache-Control':'private, max-age=300'}})}catch{return message(404,'Music unavailable.')}
             }
