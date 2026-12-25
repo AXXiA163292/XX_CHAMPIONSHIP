@@ -185,6 +185,15 @@ function liveQueue(limit){
  return signal=>new Promise(resolve=>{pending.push({signal,resolve});pump()})
 }
 const downloadSlot=liveQueue(4),rendererSlot=liveQueue(2)
+async function preloadQualificationReplay(broadcast,handle,chart){
+ const files=await loadLiveManifest(broadcast,handle,'qualification:'+chart,false);
+ if(!files.replay?.data)return;
+ const u=new URL(files.replay.data,location.origin);u.searchParams.set('replay','replayBundle');
+ await liveDownload('replay-bundle|'+u.href,u.href,true).catch(()=>liveDownload('replay-data|'+files.replay.data,files.replay.data,true));
+ const identities=files.identities||{};
+ async function visit(obj){for(const [name,value] of Object.entries(obj)){if(!value||name==='replay'||name==='effect'||name==='identities')continue;if(typeof value==='object'){await visit(value);continue}if(typeof value!=='string'||!value.startsWith('/api/live/'))continue;const field=new URL(value,location.origin).searchParams.get('replay'),hash=identities[field];if(hash)await sharedLiveAsset(field+'|'+hash,value).catch(()=>{})}}
+ await visit(files);
+}
 function mountLiveReplay(key,host,broadcastId,handle,force=false,round='',standby=false){
  const existing=livePlayers.get(key)
  if(existing&&existing.host===host&&!force&&(! (key===programMusicKey(state.session))||existing.ownsMusic||!existing.player)){if(!standby)existing.enable();return}
@@ -211,7 +220,7 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false,round='',standb
   if(typeof files.replay.data!=='string'||!files.replay.data.startsWith('/api/live/'))return null
   try{
    const u=new URL(files.replay.data,location.origin);u.searchParams.set('replay','replayBundle')
-   const blob=await liveDownload('replay-bundle|'+u.href,u.href)
+   const blob=await liveDownload('replay-bundle|'+u.href,u.href,round.startsWith('qualification:'))
    if(blob.size<5)return null
    const size=new DataView(await blob.slice(0,4).arrayBuffer()).getUint32(0)
    if(!size||size>4*1024*1024||4+size>=blob.size)return null
