@@ -1,5 +1,6 @@
 import {recognizeCataloguePhoto} from './photo-recognition.ts'
 import type {PhotoChart} from './photo-score-matching.ts'
+let photoCatalogueCache:{key:string,rows:PhotoChart[]}|undefined
 import {mediaDownload} from './media-download.ts'
 import {liveArtCards} from './live-art-cards.ts'
 import {importSheetsScores} from './sheets-score-import.ts'
@@ -1578,21 +1579,26 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                 try{
                     const [official,custom]=await Promise.all([getCatalog(false),getCatalog(true)])
                     if(!official.ok||!custom.ok)return message(503,'Song catalog unavailable.')
-                    const catalogue:PhotoChart[]=[]
+                    const cacheKey=JSON.stringify([official.headers.get('etag'),custom.headers.get('etag')]);
+                    const cacheable=!!official.headers.get('etag')&&!!custom.headers.get('etag');
+                    let catalogue:PhotoChart[]=cacheable&&photoCatalogueCache?.key===cacheKey?photoCatalogueCache.rows:[];
+                    if(!catalogue.length){
                     for(const [response,isCustom] of [[official,false],[custom,true]] as const){
                         const rows=await response.json<Record<string,unknown>[]>()
                         for(const song of rows){
                             const id=String(song.id||''),title=String(song.displayTitle||song.title||'')
                             if(!id||!title)continue
+                            const aliases=Array.from(new Set(Object.entries(song).filter(([key,value])=>/^(?:title|name|songTitle|musicTitle|displayTitle)(?:_?(?:jp|ja|en|cn|zh|kr|ko|tw|romaji))?$/i.test(key)&&typeof value==='string'&&value.trim()).map(([,value])=>String(value).trim()).filter(value=>value!==title)))
                             for(const [mode,difficulty] of Object.entries(importDifficulties)){
                                 const notes=Number(song[mode+'TotalNoteCount'])
                                 if(!Number.isSafeInteger(notes)||notes<=0||!Number(song[mode+'PlayLevel']))continue
                                 const songId=isCustom?'custom:'+id:id
-                                const aliases=Array.from(new Set(Object.entries(song).filter(([key,value])=>/^(?:title|name|songTitle|musicTitle|displayTitle)(?:_?(?:jp|ja|en|cn|zh|kr|ko|tw|romaji))?$/i.test(key)&&typeof value==='string'&&value.trim()).map(([,value])=>String(value).trim()).filter(value=>value!==title)))
                                 catalogue.push({id:songId+':'+difficulty,songId,title,aliases,difficulty,notes})
                             }
                         }
                     }
+                    if(cacheable&&catalogue.length)photoCatalogueCache={key:cacheKey,rows:catalogue};
+                    }else{await Promise.all([official.body?.cancel(),custom.body?.cancel()]);}
                     const recognition=await recognizeCataloguePhoto(env.GEMINI_API_KEY,bytes,mime,catalogue)
                     return json(recognition)
                 }catch(error){console.warn('Photo recognition failed',error instanceof Error?error.name:'unknown');return json({scores:[],matches:[],recognitionUnavailable:true})}
