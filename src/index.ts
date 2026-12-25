@@ -2425,7 +2425,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 try{
                     const b=await req.json<{revision:number;command:BroadcastCommand}>()
                     if(!Number.isSafeInteger(b.revision)||!b.command)return message(400,'Invalid command.')
-                    if(!['ultimate-pick','studio','playback','duration','advance','next-round','next-phase'].includes(b.command.type))return message(400,'Replay studio command required.')
+                    if(!['ultimate-pick','studio','playback','duration','advance','next-round','next-phase','qualification-countdown','qualification-seek'].includes(b.command.type))return message(400,'Replay studio command required.')
                     if(actor!==TOURNAMENT_HOST_HANDLE)return message(403,'Host only.')
                     if(b.command.type==='ultimate-pick'){
                         const current=await stub.liveRead(actor) as unknown as BroadcastState|null
