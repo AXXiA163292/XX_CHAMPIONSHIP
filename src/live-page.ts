@@ -557,11 +557,11 @@ function syncQualificationPlayers(){
   for(const [k,e] of livePlayers)if(k.startsWith('qualification:')){disposeLivePlayer(k);e.host.remove()}
   if(segment){fetch('/api/live/state?id='+encodeURIComponent(id.value)+'&qualification-assets='+encodeURIComponent(segment.id)+'&asset=records').then(r=>{if(!r.ok)throw Error('Qualification records unavailable');return r.json()}).then(data=>{
    if(qualificationActiveKey!==key)return;
-   qualificationRoster=(data.records||[]).slice(0,4).map((record,i)=>{const k='qualification:'+segment.id+':'+record.handle+(i===0?':music':'');const host=node('div','');host.style.cssText='width:640px;height:360px';sourceLayer.append(host);mountLiveReplay(k,host,id.value,record.handle,false,'qualification:'+segment.id);return {id:k,handle:record.handle,offsetMs:segment.replayStartMs||0,qualificationHighlight:true}})
+   qualificationRoster=(data.records||[]).slice(0,4).map((record,i)=>{const k='qualification:'+segment.id+':'+record.handle+(i===0?':music':'');const host=node('div','');host.style.cssText='width:640px;height:360px';sourceLayer.append(host);mountLiveReplay(k,host,id.value,record.handle,false,'qualification:'+segment.id);return {id:k,handle:record.handle,grade:record.grade,offsetMs:segment.replayStartMs||0,qualificationHighlight:true}})
   }).catch(e=>console.warn(e))}
  }
  if(!segment)return false;
- const timeline={anchorMs:schedule.startsAt+segment.startMs,positionMs:0,playing:true,durationMs:segment.endMs-segment.startMs};
+ const timeline={anchorMs:schedule.startsAt+segment.startMs,positionMs:elapsed>=segment.endMs-4200?segment.endMs-segment.startMs-4200:0,playing:elapsed<segment.endMs-4200,durationMs:segment.endMs-segment.startMs-4200};
  for(const source of qualificationRoster)void syncLiveReplay(source.id,timeline,source,source.id.endsWith(':music')?state.session.musicVolume:0);
  return true;
 }
