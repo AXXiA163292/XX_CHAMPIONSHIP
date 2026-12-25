@@ -52,7 +52,7 @@ export function testQualificationCharts(ed:ChampionshipEdition):ChampionshipChar
   }
  }
  const q3=base('Q3'),q4=base('Q4'),q5=base('Q5'),q6=base('Q6')
- return [q3,q4,alternate('Qx',[q6,q3]),q5,q6,alternate('Qx+1',[q5,q4])].filter((c):c is ChampionshipChart=>!!c)
+ return [alternate('Q3-alt',[q3]),q6,alternate('Q4-alt',[q4]),q5,alternate('Q5-alt',[q5]),q4,alternate('Q6-alt',[q6]),q3].filter((c):c is ChampionshipChart=>!!c)
 }
 export function applyLiveTestPools(ed:ChampionshipEdition,pools:LiveTestPools):ChampionshipEdition{
  const charts=(urls:string[],prefix:string)=>urls.map((url,i)=>({id:prefix+(i+1),url,title:'',jacketUrl:''}))
