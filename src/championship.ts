@@ -756,13 +756,16 @@ export class Championship extends DurableObject<Env> {
     async liveReadUltimatePick(round:string) {
         return this.state.storage.get<ChampionshipChart>('ultimate-pick:'+round)
     }
-    // Only test broadcast state is eligible for expiry. Reads never extend its lifetime.
+    // Only test broadcast state is eligible for expiry. Authorized reads extend its lifetime.
+    private testBroadcastIdleMs(state:BroadcastState){
+        return ['countdown','broadcast-starting-soon','starting-soon'].includes(state.session.scene)?1800000:7200000
+    }
     private async expireTestBroadcast():Promise<boolean> {
         const storage=this.state.storage
         const state=await storage.get<BroadcastState>('broadcast')
         if(!state?.session.test)return false
         const expiry=await storage.get<number>('test-live-expiry') ??
-            Math.max(state.sceneStartedAt??0,state.timeline.anchorMs??0)+7200000
+            Math.max(state.sceneStartedAt??0,state.timeline.anchorMs??0)+this.testBroadcastIdleMs(state)
         if(Date.now()>=expiry){
             await storage.delete(['broadcast','test-live-expiry'])
             await storage.deleteAlarm()
@@ -774,7 +777,7 @@ export class Championship extends DurableObject<Env> {
     }
     private async touchTestBroadcast(state:BroadcastState){
         if(!state.session.test)return
-        const expiry=Date.now()+7200000
+        const expiry=Date.now()+this.testBroadcastIdleMs(state)
         await this.state.storage.put('test-live-expiry',expiry)
         await this.state.storage.setAlarm(expiry)
     }
@@ -812,7 +815,9 @@ export class Championship extends DurableObject<Env> {
     async liveRead(actor?:string) {
         return this.serialize(async()=>{
             if(await this.expireTestBroadcast())return null
-            return readBroadcast(this.state.storage,actor)
+            const next=await readBroadcast(this.state.storage,actor)
+            if(next)await this.touchTestBroadcast(next)
+            return next
         })
     }
     async liveChange(actor:string,revision:number,command:BroadcastCommand) {
