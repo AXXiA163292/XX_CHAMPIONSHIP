@@ -1,4 +1,5 @@
 #include <jni.h>
+#define DISCORDPP_IMPLEMENTATION
 #include <discordpp.h>
 #include <memory>
 #include <android/log.h>
