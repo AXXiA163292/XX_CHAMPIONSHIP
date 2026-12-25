@@ -510,7 +510,20 @@ async function command(command){
   if(g===generation){status.textContent=e.message;if(e.httpStatus===409)await refresh(g)}
  }finally{commandBusy=false}
 }
-function showCollection(){collection.hidden=!studio||!state||state.session.mode!=='replay';if(collection.hidden)return;const s=state.session,handles=s.handles;collection.replaceChildren(node('h3','Replays · '+handles.filter(h=>state.replays?.[h]).length+'/'+handles.length));for(const h of handles){const excluded=s.replayExcluded?.includes(h),row=node('div','');row.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:6px;margin:3px 0';row.append(node('span',playerName(h)+' · '+(excluded?'Skipped':state.replays?.[h]?'Collected':progress.get(h)?.status||'Waiting')));if(s.test&&s.scene!=='gameplay'&&!state.replays?.[h]){const skip=node('button',excluded?'Include':'Skip');skip.onclick=()=>command({type:'studio',action:{type:'test-exclude',handle:h,excluded:!excluded}});row.append(skip)}collection.append(row)}}
+function showQualificationCountdownControls(root){
+ const s=state.session, schedule=state.qualificationCountdown
+ if(!s.test||s.scene!=='countdown'||!schedule)return
+ const panel=node('div',''), slider=node('input',''), label=node('span','')
+ panel.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0'
+ slider.type='range';slider.min='0';slider.max='900000';slider.step='1000';slider.value=String(Math.max(0,Math.min(900000,Date.now()+liveClockOffset-schedule.startsAt)));slider.style.flex='1'
+ const show=()=>{const seconds=Math.floor(Number(slider.value)/1000);label.textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' / 15:00'}
+ show();slider.oninput=show;slider.onchange=()=>command({type:'qualification-seek',positionMs:Number(slider.value)})
+ const restart=node('button','Restart'),skip=node('button','Skip countdown')
+ restart.onclick=()=>command({type:'qualification-seek',positionMs:0})
+ skip.onclick=()=>command({type:'qualification-seek',positionMs:900000})
+ panel.append(label,slider,restart,skip);root.append(panel)
+}
+function showCollection(){collection.hidden=!studio||!state||state.session.mode!=='replay';if(collection.hidden)return;const s=state.session,handles=s.handles;collection.replaceChildren(node('h3','Replays · '+handles.filter(h=>state.replays?.[h]).length+'/'+handles.length));for(const h of handles){const excluded=s.replayExcluded?.includes(h),row=node('div','');row.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:6px;margin:3px 0';row.append(node('span',playerName(h)+' · '+(excluded?'Skipped':state.replays?.[h]?'Collected':progress.get(h)?.status||'Waiting')));if(s.test&&s.scene!=='gameplay'&&!state.replays?.[h]){const skip=node('button',excluded?'Include':'Skip');skip.onclick=()=>command({type:'studio',action:{type:'test-exclude',handle:h,excluded:!excluded}});row.append(skip)}collection.append(row)}showQualificationCountdownControls(collection)}
 // Give every player a first lookup during the intro. Missing entries retain their own backoff.
 function startScan(g){scanTimer=setInterval(()=>scan(g),750)}
 async function scan(g){
