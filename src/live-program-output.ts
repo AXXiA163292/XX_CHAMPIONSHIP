@@ -201,7 +201,7 @@ function unlockPreview(){
 document.addEventListener('pointerdown',()=>{if(studio||viewerStarted)unlockPreview()})
 let cutKey='',cutStart=0,previousFrame=null,gameplaySquareCut=false
 function beginScene(s){
- const key=id.value+'/'+s.scene+'/'+state.sceneStartedAt+(s.scene==='new-music'&&introPosition()>=10?'/round-status':'')
+ const key=id.value+'/'+s.scene+'/'+state.sceneStartedAt+(s.scene==='new-music'&&introPosition()>=15?'/round-status':'')
  if(key===cutKey)return
  previousFrame=null
  if(cutKey&&!calmMotion?.matches){
@@ -588,7 +588,7 @@ function renderProgramFrame(){
   else{surface(ctx,290,240,700,400,'#292037',24,'#ffffff22');try{imageCard(ctx,programJacket,530,250,220,220,14)}catch{}ptext(ctx,state.music?.title||'Selected song',w/2,510,40,'#fff','center',650);ptext(ctx,(state.music?.difficulty||'')+' Lvl.'+(state.music?.rating??''),w/2,560,26,accent,'center');ptext(ctx,chartCredit(state.music?.author),w/2,602,21,'#e1d7ec','center',650)}
  }else if(s.scene==='new-music'){
   const elapsed=introPosition()*1000;
-  if(elapsed>=10000){
+  if(elapsed>=15000){
    championshipSky(ctx,base,accent);liveHeader(ctx,s,base,accent)
    drawLineup(ctx,s,base,accent)
    surface(ctx,160,579,960,88,base,22)
