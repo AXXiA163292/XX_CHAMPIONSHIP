@@ -3,7 +3,7 @@ import {liveArtCards} from './live-art-cards.ts'
 import {importSheetsScores} from './sheets-score-import.ts'
 import {adminScoreImportPage} from './admin-score-import-page.ts'
 import {collectLiveReplay,serveLiveReplay} from './live-replay-snapshot.ts'
-import {collectRoundReplay} from './live-replays.ts'
+import {collectRoundReplay,collectQualificationHighlight} from './live-replays.ts'
 import {livePage} from './live-page.ts'
 import {qualificationHighlightRecords,applyLiveTestPools,normalizeLiveTestPools,defaultLiveTestPools,type LiveTestPools,championshipLiveRound,championshipLiveEvents,editionLiveId,recordingLiveId,editionLivePlan,livePresentation,editionPhaseResults,officialRoundPlays,delayedReplayStart} from './live-championship.ts'
 import {broadcastHeatmap,broadcastStandings,broadcastMusic,broadcastResults,initialBroadcast,type BroadcastState,type BroadcastCommand} from './live-state.ts'
@@ -2278,6 +2278,11 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     const entry=highlights.find(h=>h.chart.id===chartId)
                     if(!entry)return message(404,'Qualification chart unavailable.')
                     const chart=await resolveChampionshipChartMetadata(entry.chart)
+                    if(url.searchParams.get('asset')==='records'){
+                        const registered=edition.participants.map(p=>p.handle)
+                        const records=await collectQualificationHighlight(chart,registered,state.session.test?undefined:entry.records.map(r=>r.handle))
+                        return json({records})
+                    }
                     const field=url.searchParams.get('asset')
                     const raw=field==='full'?chart.fullAudioUrl:field==='preview'?chart.previewUrl:undefined
                     if(!raw)return message(404,'Qualification audio unavailable.')
