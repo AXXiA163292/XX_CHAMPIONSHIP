@@ -700,7 +700,17 @@ function renderProgramFrame(){
   ptext(ctx,'CHAMPIONSHIP',1060,230,30,base,'center',380);
   ptext(ctx,editionName(s),1060,290,38,base,'center',380);
   ptext(ctx,presentation.theme||'',1060,340,24,base,'center',380);
-  if(slide.kind==='group'&&'group' in slide&&slide.group){
+  if(segment?.kind==='highlight'){
+   ptext(ctx,'QUALIFICATION HIGHLIGHTS · '+segment.id.toUpperCase(),446,72,25,base,'center',780);
+   const roster=qualificationRoster.slice(0,4),count=roster.length,cols=count===1?1:2,rows=Math.ceil(count/cols),tileW=count===1?720:384,tileH=tileW*9/16;
+   if(!count)ptext(ctx,'Preparing replays…',446,270,28,base,'center');
+   for(const [i,source] of roster.entries()){
+    const row=Math.floor(i/cols),inRow=Math.min(cols,count-row*cols),x=446-(inRow*tileW+(inRow-1)*12)/2+(i%cols)*(tileW+12),scale=rows>1?.85:1,hh=tileH*scale,y=95+(410-rows*(hh+26))/2+row*(hh+26);
+    const image=liveReplayCanvas(livePlayers.get(source.id));surface(ctx,x,y,tileW,hh,base,8);
+    if(image?.width&&image.height){const dw=hh*image.width/image.height;ctx.drawImage(image,x+(tileW-dw)/2,y,dw,hh)}else ptext(ctx,'WAIT',x+tileW/2,y+hh/2,36,accent,'center');
+    ptext(ctx,playerName(source.handle),x+tileW/2,y+hh+13,18,base,'center',tileW-12);
+   }
+  }else if(slide.kind==='group'&&'group' in slide&&slide.group){
    const g=slide.group;ptext(ctx,g.label,446,90,36,base,'center',760);
    for(const [i,name] of g.players.entries()){const x=60+(i%2)*390,y=125+Math.floor(i/2)*58;surface(ctx,x,y,370,50,base,10);playerBadge(ctx,s.handles.find(h=>playerName(h)===name),x+8,y+5,40,accent);ptext(ctx,name,x+58,y+25,22,'#fff','left',300)}
   }else if(slide.kind==='format'||slide.kind==='finals'){
