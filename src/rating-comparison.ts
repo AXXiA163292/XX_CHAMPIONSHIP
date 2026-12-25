@@ -33,5 +33,5 @@ export async function communityRatingPage(bucket:Pick<R2Bucket,'get'>,users:Rati
  const points:Record<string,number>={SSS:39,SS:32,S:26,A:20,B:15,C:10,D:5,E:1}
  const totals:Record<string,{sum:number,count:number}>=Object.create(null)
  for(const entry of entries)if(entry)for(const [id,tier] of Object.entries(entry.tierAssignments||{})){if(!/^(official|custom):[^:]+$/.test(id)||!tiers.has(tier))continue;const t=totals[id]||(totals[id]={sum:0,count:0});t.sum+=points[tier];t.count++}
- return {totals:Object.fromEntries(Object.entries(totals).filter(([,t])=>t.count>=3)),nextOffset:null}
+ return {totals:Object.fromEntries(Object.entries(totals).filter(([,t])=>t.count>=2)),nextOffset:null}
 }
