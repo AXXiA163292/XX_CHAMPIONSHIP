@@ -2516,12 +2516,12 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(!open)return message(403,'Voting has not opened.')
             let body:any;try{body=await req.json()}catch{return message(400,'Invalid ballot.')}
             const ids=body?.ids
-            if(!Array.isArray(ids)||ids.length!==3||new Set(ids).size!==3||ids.some(id=>typeof id!=='string'))return message(400,'Choose three distinct submissions.')
+            if(!Array.isArray(ids)||ids.length>3||new Set(ids).size!==ids.length||ids.some(id=>typeof id!=='string'))return message(400,'Choose up to three distinct submissions.')
             const charts=ids.map(id=>(edition.spotlightSubmissions||[]).find(c=>c.id===id))
             if(charts.some(c=>!c))return message(400,'Unknown submission.')
             try{
                 const choices:{id:string;points:number;weight:number}[]=[]
-                for(let i=0;i<3;i++){
+                for(let i=0;i<ids.length;i++){
                     const chart=charts[i]!
                     let weight=1
                     if(!admin&&user.discordId&&user.handle!==user.discordId){
