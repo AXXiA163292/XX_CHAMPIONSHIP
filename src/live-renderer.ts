@@ -232,7 +232,7 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false,round='',standb
   if(key!==programMusicKey(state.session))delete files.bgm
   else entry.ownsMusic=true
  }
- player=await runtime.mountWatchPreview(host,files,{controls:false,settings:false,bgmVolume:0,sfxVolume:0,maxPixelRatio:1,antialias:false,locale:'en',tapIndicators:liveTapIndicators,overrideReplayOptions:true,rememberReplayOverride:false})
+ player=await runtime.mountWatchPreview(host,files,{controls:false,settings:false,bgmVolume:0,sfxVolume:0,maxPixelRatio:1,antialias:false,locale:'en',tapIndicators:{...liveTapIndicators,color:({U:'#b9a2f5',W:'#a9ccf8',P:'#b3dfa4',S:'#ffd09d',F:'#e7a18e'})[String(state.session.edition).charAt(0)]||'#d69ab9'},overrideReplayOptions:true,rememberReplayOverride:false})
  if(livePlayers.get(key)!==entry){player.dispose();return}
  if(!player.isReplay)throw Error('Recorded gameplay unavailable')
  if(!named)await restoreLegacyLiveOptions(player)
