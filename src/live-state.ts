@@ -3,13 +3,13 @@ import type {LiveTestPools} from './live-championship.ts'
 import type {ChampionshipChart} from './championship.ts'
 import {attachRoundReplay,type RoundReplay} from './live-replays.ts'
 import {canWatchLive,type LiveSession,type LiveStage} from './live-session.ts'
-import {resultsDuration,LIVE_REPLAY_PREROLL_MS,LIVE_OUTRO_VISUAL_MS,applyStudioAction,positionAt,updateTimeline,type StudioAction,type LiveTimeline} from './live-timeline.ts'
+import {resultsDuration,LIVE_REPLAY_PREROLL_MS,LIVE_OUTRO_VISUAL_MS,applyStudioAction,positionAt,updateTimeline,qualificationCountdownTimeline,QUALIFICATION_COUNTDOWN_MS,type QualificationHighlightTiming,type QualificationCountdownSegment,type StudioAction,type LiveTimeline} from './live-timeline.ts'
 export type LiveResult={handle:string;pp:number;perfect:number;great:number;good:number;bad:number;miss:number;combo:number;grade:string}
 export type LivePhase={stage:LiveStage;group:string;startsAt:number;endsAt:number;roundCount:number}
 export type LivePresentation={songPools?:{label:string;charts:{title:string;jacketUrl:string;difficulty:string;rating:number|null}[]}[];qualificationResults?:{handle:string;displayName:string;pp:number}[];title:string;theme:string;groups:{label:string;players:string[];startsAt:number}[];format:{label:string;rounds:number;startsAt:number}[]}
 export type LivePhaseResults={label:string;players:{handle:string;pp:number;displayName:string}[]}
-export type BroadcastState={countdownUntil?:number;testPools?:LiveTestPools;testMode?:string;testHandles?:string[];plan?:LivePhase[];phaseIndex?:number;presentation?:LivePresentation;phaseResults?:LivePhaseResults[];phaseComplete?:boolean;announcementComplete?:boolean;roundComplete?:boolean;durationKnown?:boolean;durationEstimated?:boolean;replayStartAt?:number;roundCount?:number;officialResults?:LiveResult[];session:LiveSession;timeline:LiveTimeline;revision:number;replays?:Record<string,RoundReplay>;roundChart?:ChampionshipChart;roundEndsAt?:number;sceneStartedAt?:number;outroStartedAt?:number;priorPoints?:Record<string,number>}
-export type BroadcastCommand={type:'ultimate-pick';chart:ChampionshipChart}|{type:'studio';action:StudioAction;officialResults?:LiveResult[];phaseResults?:LivePhaseResults[]}|{type:'playback';playing?:boolean;positionMs?:number}|{type:'duration';durationMs:number;replayStartAt?:number;estimated?:boolean}|{type:'advance';officialResults?:LiveResult[];allowIncomplete?:boolean}|{type:'next-round'|'next-phase';next:BroadcastState}
+export type BroadcastState={qualificationCountdown?:{segments:QualificationCountdownSegment[];startsAt:number};countdownUntil?:number;testPools?:LiveTestPools;testMode?:string;testHandles?:string[];plan?:LivePhase[];phaseIndex?:number;presentation?:LivePresentation;phaseResults?:LivePhaseResults[];phaseComplete?:boolean;announcementComplete?:boolean;roundComplete?:boolean;durationKnown?:boolean;durationEstimated?:boolean;replayStartAt?:number;roundCount?:number;officialResults?:LiveResult[];session:LiveSession;timeline:LiveTimeline;revision:number;replays?:Record<string,RoundReplay>;roundChart?:ChampionshipChart;roundEndsAt?:number;sceneStartedAt?:number;outroStartedAt?:number;priorPoints?:Record<string,number>}
+export type BroadcastCommand={type:'qualification-countdown';highlights:QualificationHighlightTiming[]}|{type:'qualification-seek';positionMs:number}|{type:'ultimate-pick';chart:ChampionshipChart}|{type:'studio';action:StudioAction;officialResults?:LiveResult[];phaseResults?:LivePhaseResults[]}|{type:'playback';playing?:boolean;positionMs?:number}|{type:'duration';durationMs:number;replayStartAt?:number;estimated?:boolean}|{type:'advance';officialResults?:LiveResult[];allowIncomplete?:boolean}|{type:'next-round'|'next-phase';next:BroadcastState}
 export interface BroadcastStorage {
  get<T>(key:string):Promise<T|undefined>
  put<T>(key:string,value:T):Promise<void>
@@ -47,6 +47,19 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  let {session,timeline,outroStartedAt}=state
  if((command.type==='studio'||command.type==='advance')&&command.officialResults)session={...session,replayExcluded:command.officialResults.filter(r=>r.grade==='X').map(r=>r.handle)}
  switch(command.type){
+ case 'qualification-countdown': {
+ if(actor!==session.host||session.scene!=='countdown')throw Error('Countdown configuration unavailable')
+ const segments=qualificationCountdownTimeline(command.highlights)
+ const startsAt=state.qualificationCountdown?.startsAt??(session.test?Math.max(now,(state.sceneStartedAt??now)+10000):Math.max(now,session.startsAt))
+ const next={...state,qualificationCountdown:{segments,startsAt},countdownUntil:startsAt+QUALIFICATION_COUNTDOWN_MS,revision:revision+1}
+ await tx.put(key,next);return next
+ }
+ case 'qualification-seek': {
+ if(actor!==session.host||!session.test||session.scene!=='countdown'||!state.qualificationCountdown||!Number.isFinite(command.positionMs))throw Error('Countdown seeking unavailable')
+ const startsAt=now-Math.max(0,Math.min(QUALIFICATION_COUNTDOWN_MS,command.positionMs))
+ const next={...state,qualificationCountdown:{...state.qualificationCountdown,startsAt},countdownUntil:startsAt+QUALIFICATION_COUNTDOWN_MS,revision:revision+1}
+ await tx.put(key,next);return next
+ }
  case 'ultimate-pick': {
  if(actor!==session.host||session.stage!=='ultimate'||session.mode!=='replay'||!['countdown','groups','delay-wait','song-pick','intermission'].includes(session.scene)||command.chart.id!==state.roundChart?.id||!command.chart.url)throw Error('Invalid Ultimate pick')
  const next={...state,roundChart:command.chart,session:{...session,scene:'song-pick' as const},sceneStartedAt:now,revision:revision+1}
