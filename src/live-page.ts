@@ -571,7 +571,7 @@ let advancing=false,nextAdvanceAt=0;if(studio)setInterval(async()=>{
  if(!s.automatic||Date.now()<nextAdvanceAt)return;
  if(!s.recordingOnly||programRecording){
   let action;
-  if(s.scene==='countdown'&&elapsed>=8000&&now>=(state.countdownUntil??s.startsAt))action={type:'studio',action:{type:'scene',scene:Number(s.round.slice(1))===1?'groups':'delay-wait'}};
+  if(s.scene==='countdown'&&elapsed>=(s.test?10000:8000)&&now>=(state.countdownUntil??s.startsAt))action={type:'studio',action:{type:'scene',scene:Number(s.round.slice(1))===1?'groups':'delay-wait'}};
   else if(s.scene==='groups'&&elapsed>=8000)action=announceReady?(s.stage==='ultimate'?{type:'ultimate-pick'}:{type:'studio',action:{type:'scene',scene:'new-music'}}):{type:'studio',action:{type:'scene',scene:'delay-wait'}};
   else if(s.scene==='delay-wait'&&!state.announcementComplete&&announceReady)action=s.stage==='ultimate'?{type:'ultimate-pick'}:{type:'studio',action:{type:'scene',scene:'new-music'}};
   else if(s.scene==='song-pick'&&elapsed>=5000)action={type:'studio',action:{type:'scene',scene:'new-music'}};
