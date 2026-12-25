@@ -1796,20 +1796,21 @@ googlePhotosButton.onclick=async()=>{
   var config=await api('/api/user/scores?import=google-photos');if(!config.clientId)throw Error('Google Photos is not configured.');
   if(!window.google?.accounts?.oauth2)await new Promise((resolve,reject)=>{var script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.onload=resolve;script.onerror=reject;document.head.append(script);});
   token=await new Promise((resolve,reject)=>{var client=google.accounts.oauth2.initTokenClient({client_id:config.clientId,scope:config.scope,callback:r=>r.error?reject(Error(r.error)):resolve(r.access_token),error_callback:e=>reject(Error(e.type||'Authorization cancelled'))});client.requestAccessToken({prompt:''});});
-  var response=await fetch('https://photospicker.googleapis.com/v1/sessions',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}'});if(!response.ok)throw Error('Google Photos session failed ('+response.status+')');session=await response.json();if(!session.pickerUri||!session.id)throw Error('Invalid picker session');popup.location.href=session.pickerUri;var owner=String(personalAccount.handle);$('personalImportStatus').textContent='Select screenshots in Google Photos.';var items=await collectGooglePhotoItems(session,token,owner,popup);popup.close();$('personalImportStatus').textContent=items.length+' screenshots selected.';var files=[],failed=0;
- for(var item of items){
+  var response=await fetch('https://photospicker.googleapis.com/v1/sessions',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}'});if(!response.ok)throw Error('Google Photos session failed ('+response.status+')');session=await response.json();if(!session.pickerUri||!session.id)throw Error('Invalid picker session');popup.location.href=session.pickerUri;var owner=String(personalAccount.handle);$('personalImportStatus').textContent='Select screenshots in Google Photos.';var items=await collectGooglePhotoItems(session,token,owner,popup);popup.close();$('personalImportStatus').textContent=items.length+' screenshots selected.';var files=new Array(items.length),failed=0,nextPhoto=0;
+ async function downloadPhotos(){while(nextPhoto<items.length){let index=nextPhoto++,item=items[index];
   if(String(personalAccount?.handle)!==owner)throw Error('Account changed.');
   try{
    var media=item.mediaFile;var download=await fetch(media.baseUrl+'=d',{headers:{Authorization:'Bearer '+token}});
    if(!download.ok)throw Error('Photo download failed ('+download.status+')');
    var blob=await download.blob();var captured=Date.parse(item.createTime||'');
-   var file=new File([blob],media.filename||'XX-score.png',{type:media.mimeType||blob.type,lastModified:Number.isFinite(captured)?captured:Date.now()});
+   let file=new File([blob],media.filename||'XX-score.png',{type:media.mimeType||blob.type,lastModified:Number.isFinite(captured)?captured:Date.now()});
    if(Number.isFinite(captured))file.xxCaptureTime=captured;
    if(String(personalAccount?.handle)!==owner)throw Error('Account changed.');
    file.xxArchive=async()=>{if(String(personalAccount?.handle)!==owner)throw Error('Account changed.');if(!file.xxPhotoUrl)file.xxPhotoUrl=await archiveScorePhotoToDrive(file,token);return file.xxPhotoUrl;};file.xxArchive.rollback=async()=>{if(!file.xxDriveId)return;var response=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(file.xxDriveId),{method:'DELETE',headers:{Authorization:'Bearer '+token}});if(!response.ok&&response.status!==404)throw Error('Drive cleanup failed ('+response.status+')');file.xxDriveId=null;file.xxPhotoUrl='';};
-   files.push(file);
+   files[index]=file;
   }catch(error){failed++;}
- }
+ }}
+ await Promise.all(Array.from({length:Math.min(3,items.length)},()=>downloadPhotos()));files=files.filter(Boolean);
  if(String(personalAccount?.handle)!==owner)throw Error('Account changed.');
  if(files.length)await $('personalPhotoFiles').onchange.call({files,value:''},false);
  $('personalImportStatus').textContent=files.length+' screenshots retrieved'+(failed?' · '+failed+' download failures':'')+'.';
