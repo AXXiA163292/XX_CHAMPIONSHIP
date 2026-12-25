@@ -950,7 +950,17 @@ async function prepareQualificationCountdown(){
     const decode=async field=>{const r=await fetch(asset+field);if(!r.ok)throw Error('Audio unavailable');return context.decodeAudioData(await r.arrayBuffer())}
     const [full,preview,records]=await Promise.all([decode('full'),decode('preview'),qualificationRecords(id.value,chart.id).catch(()=>null)])
     const start=matchPreviewStart(full,preview)
-    if(start!==null)highlights.push({id:chart.id,previewStartMs:Math.round(start*1000),chartDurationMs:records?.recordedEndMs>Math.round(start*1000)?Math.min(Math.round(full.duration*1000),records.recordedEndMs):Math.round(full.duration*1000)})
+    if(start!==null&&records?.records?.length){
+     const key='qualification:measure:'+chart.id,host=document.createElement('div');host.style.cssText='width:320px;height:180px;position:absolute;left:-10000px';sourceLayer.append(host);
+     try{
+      mountLiveReplay(key,host,id.value,records.records[0].handle,false,'qualification:'+chart.id);
+      const deadline=Date.now()+45000;let entry=livePlayers.get(key);
+      while(entry&&!entry.player&&!entry.error&&Date.now()<deadline){await new Promise(resolve=>setTimeout(resolve,100));entry=livePlayers.get(key)}
+      const duration=entry?.player?.duration;
+      if(!Number.isFinite(duration)||duration<=start)throw Error('Replay engine duration unavailable');
+      highlights.push({id:chart.id,previewStartMs:Math.round(start*1000),chartDurationMs:Math.round(duration*1000)});
+     }finally{disposeLivePlayer(key);host.remove()}
+    }
    }catch(e){console.warn('Qualification audio',chart.id,e)}
   }
   if(state?.session.scene==='countdown'&&key===id.value+':'+state.session.stage+':'+state.session.round)await command({type:'qualification-countdown',highlights})
