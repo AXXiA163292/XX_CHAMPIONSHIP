@@ -757,15 +757,15 @@ export class Championship extends DurableObject<Env> {
         return this.state.storage.get<ChampionshipChart>('ultimate-pick:'+round)
     }
     // Only test broadcast state is eligible for expiry. Authorized reads extend its lifetime.
-    private testBroadcastIdleMs(state:BroadcastState){
-        return ['countdown','broadcast-starting-soon','starting-soon'].includes(state.session.scene)?1800000:7200000
+    private testBroadcastIdleMs(){
+        return 1800000
     }
     private async expireTestBroadcast():Promise<boolean> {
         const storage=this.state.storage
         const state=await storage.get<BroadcastState>('broadcast')
         if(!state?.session.test)return false
         const expiry=await storage.get<number>('test-live-expiry') ??
-            Math.max(state.sceneStartedAt??0,state.timeline.anchorMs??0)+this.testBroadcastIdleMs(state)
+            Math.max(state.sceneStartedAt??0,state.timeline.anchorMs??0)+this.testBroadcastIdleMs()
         if(Date.now()>=expiry){
             await storage.delete(['broadcast','test-live-expiry'])
             await storage.deleteAlarm()
@@ -777,7 +777,7 @@ export class Championship extends DurableObject<Env> {
     }
     private async touchTestBroadcast(state:BroadcastState){
         if(!state.session.test)return
-        const expiry=Date.now()+this.testBroadcastIdleMs(state)
+        const expiry=Date.now()+this.testBroadcastIdleMs()
         await this.state.storage.put('test-live-expiry',expiry)
         await this.state.storage.setAlarm(expiry)
     }
