@@ -315,6 +315,7 @@ function playerBadge(ctx,handle,x,y,size,accent){
  imageCard(ctx,livePortrait(handle),x+2,y+2,size-4,size-4,size/2)
 }
 // Keep the full landscape for the winner, and the separately selected square for compact cards.
+const countdownJackets=new Map();
 function phasePresentation(snapshot){
  const s=snapshot.session,groups=snapshot.phaseResults?.length?snapshot.phaseResults:[{label:stageTitle(s),players:snapshot.standings||[]}]
  const filtered=groups.map(g=>({...g,players:g.players.map((r,i)=>({...r,place:i+1}))})).filter(g=>g.players.length)
@@ -686,7 +687,8 @@ function renderProgramFrame(){
   const elapsed=Math.max(0,now-(state.sceneStartedAt??now)), presentation=state.presentation||{}, groups=presentation.groups||[], format=presentation.format||[];
   const pages=groups.flatMap(g=>Array.from({length:Math.max(1,Math.ceil(g.players.length/12))},(_,i)=>({label:g.label,players:g.players.slice(i*12,(i+1)*12)})));
   const participants=Array.from(new Set(groups.flatMap(g=>g.players))); const participantPages=Array.from({length:Math.max(1,Math.ceil(participants.length/12))},(_,i)=>({label:'PARTICIPANTS',players:participants.slice(i*12,(i+1)*12)}));
-  const slides=[{kind:'overview'},{kind:'format'},...participantPages.map(g=>({kind:'group',group:g})),...pages.map(g=>({kind:'group',group:g})),{kind:'finals'},{kind:'schedule'}];
+  const pools=(presentation.songPools||[]).flatMap(p=>Array.from({length:Math.ceil(p.charts.length/6)},(_,i)=>({label:p.label,charts:p.charts.slice(i*6,i*6+6)}))); const rankings=presentation.qualificationResults||[];
+  const slides=[{kind:'overview'},{kind:'format'},...participantPages.map(g=>({kind:'group',group:g})),...pages.map(g=>({kind:'group',group:g})),{kind:'finals'},{kind:'schedule'},...pools.map(pool=>({kind:'pool',pool})),...Array.from({length:Math.max(1,Math.ceil(rankings.length/6))},(_,i)=>({kind:'ranking',offset:i*6}))];
   const slide=slides[Math.floor(elapsed/8000)%slides.length];
   championshipSky(ctx,base,accent);
   surface(ctx,36,45,820,465,'#fffffff2',18,accent);
@@ -710,6 +712,31 @@ function renderProgramFrame(){
     if(i<rows.length-1)ptext(ctx,'▼',446,y+54,14,base,'center');
    }
    if(!rows.length)ptext(ctx,'Format to be announced',446,270,28,base,'center',740);
+  }else if(slide.kind==='pool'){
+   ptext(ctx,'SONG POOL · '+slide.pool.label,446,90,30,base,'center',760);
+   for(const [i,chart] of slide.pool.charts.entries()){
+    const x=60+(i%3)*260,y=125+Math.floor(i/3)*180;
+    surface(ctx,x,y,250,170,base,12);
+    surface(ctx,x+77,y+8,96,96,accent,8);
+    if(chart.jacketUrl){
+     const key='countdown-jacket:'+chart.jacketUrl;
+     let im=countdownJackets.get(key);
+     if(!im){im=new Image();im.crossOrigin='anonymous';im.src=chart.jacketUrl;countdownJackets.set(key,im)}
+     if(im.complete&&im.naturalWidth)ctx.drawImage(im,x+77,y+8,96,96);
+    }else ptext(ctx,'???',x+125,y+56,32,base,'center');
+    ptext(ctx,chart.title,x+125,y+123,20,'#fff','center',230);
+    ptext(ctx,[chart.difficulty,chart.rating].filter(v=>v!=null&&v!=='').join(' '),x+125,y+150,18,'#fff','center',230);
+   }
+  }else if(slide.kind==='ranking'){
+   ptext(ctx,'QUALIFICATIONS RESULTS',446,90,34,base,'center',760);
+   for(const [i,row] of rankings.slice(slide.offset,slide.offset+6).entries()){
+    const y=125+i*58;surface(ctx,60,y,772,50,base,10);
+    ptext(ctx,'#'+(slide.offset+i+1),82,y+25,22,'#fff','left',75);
+    playerBadge(ctx,row.handle,150,y+5,40,accent);
+    ptext(ctx,row.displayName,205,y+25,22,'#fff','left',430);
+    ptext(ctx,Math.round(row.pp)+' pp',815,y+25,24,'#fff','right',150);
+   }
+   if(!rankings.length)ptext(ctx,'No qualification results yet',446,270,28,base,'center');
   }else if(slide.kind==='schedule'){
    ptext(ctx,'SCHEDULE',446,90,36,base,'center');
    for(const [i,phase] of format.slice(0,6).entries()){const y=125+i*58;surface(ctx,60,y,772,50,base,10);ptext(ctx,phase.label,76,y+25,22,'#fff','left',280);ptext(ctx,new Date(phase.startsAt).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'UTC'})+' UTC',510,y+25,20,'#fff','center');ptext(ctx,phase.rounds+' songs',815,y+25,20,'#fff','right')}
