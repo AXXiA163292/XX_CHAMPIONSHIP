@@ -1,3 +1,4 @@
+import {combineLiveHeatmaps} from './live-heatmap.ts'
 import type {LiveTestPools} from './live-championship.ts'
 import type {ChampionshipChart} from './championship.ts'
 import {attachRoundReplay,type RoundReplay} from './live-replays.ts'
@@ -142,4 +143,9 @@ export function broadcastMusic(state:BroadcastState){
 export function broadcastStandings(state:BroadcastState){
  if(!['results','standings','intermission','phase-results'].includes(state.session.scene))return []
  return [...new Set([...Object.keys(state.priorPoints??{}),...state.session.handles])].map(handle=>({handle,pp:(state.priorPoints?.[handle]??0)+(roundResults(state).find(r=>r.handle===handle)?.pp??0)})).sort((a,b)=>b.pp-a.pp||a.handle.localeCompare(b.handle))
+}
+
+export function broadcastHeatmap(state:BroadcastState){
+ const excluded=new Set(state.session.replayExcluded??[])
+ return combineLiveHeatmaps(Object.values(state.replays??{}).flatMap(r=>r.heatmap&&!excluded.has(r.handle)?[r.heatmap]:[]))
 }
