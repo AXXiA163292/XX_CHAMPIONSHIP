@@ -204,7 +204,7 @@ function beginScene(s){
  const key=id.value+'/'+s.scene+'/'+state.sceneStartedAt+(s.scene==='new-music'&&introPosition()>=15?'/round-status':'')
  if(key===cutKey)return
  previousFrame=null
- if(cutKey&&!calmMotion?.matches){
+ if(cutKey&&!calmMotion?.matches&&s.scene!=='heatmap'){
   previousFrame=document.createElement('canvas')
   previousFrame.width=1280;previousFrame.height=720
   previousFrame.getContext('2d').drawImage(programCanvas,0,0,1280,720)
@@ -636,14 +636,15 @@ function renderProgramFrame(){
   if(!shown.length)ptext(ctx,isResults?'No scores available for this round':'No standings available',w/2,h/2,35,'#fff','center');
   }
  }else if(s.scene==='heatmap'){
+  championshipSky(ctx,base,accent);liveHeader(ctx,s,base,accent);
   const heat=state.heatmap,values=heat?.values||[],duration=heat?.duration||0;
-  ptext(ctx,'HEATMAP',640,135,52,base,'center',1000,900);
-  const x=90,y=230,gw=1100,gh=350;
-  const gradient=ctx.createLinearGradient(0,y+gh,0,y);gradient.addColorStop(0,accent);gradient.addColorStop(1,base);
-  ctx.fillStyle=gradient;
-  for(let i=0;i<values.length;i++){const v=values[i];if(v==null||v<=0)continue;const bh=Math.min(1,v)*gh;ctx.fillRect(x+i*gw/values.length,y+gh-bh,Math.max(1,gw/values.length),bh)}
-  for(let i=0;i<=5;i++){const t=Math.round(duration*i/5);ptext(ctx,Math.floor(t/60)+':'+String(t%60).padStart(2,'0'),x+gw*i/5,y-25,20,base,'center')}
-  if(!values.length)ptext(ctx,'Replay data unavailable',640,405,30,base,'center');
+  ptext(ctx,'HEATMAP',640,105,52,base,'center',1000,900);
+  const x=48,y=160,gw=1184,gh=432;
+  const peak=values.reduce((m,v)=>Number.isFinite(v)?Math.max(m,v):m,0);
+  for(let i=0;i<values.length;i++){const v=values[i];if(!Number.isFinite(v)||v<=0)continue;const bh=v/peak*gh;ctx.fillStyle=v>.95?'#42146b':v>.8?'#9229bb':v>.5?'#e83b32':v>.2?'#ff8b24':'#e9b900';ctx.fillRect(x+i*gw/values.length,y+gh-bh,Math.max(1,gw/values.length),bh)}
+  for(let i=0;i<=5;i++){const t=Math.round(duration*i/5);ptext(ctx,Math.floor(t/60)+':'+String(t%60).padStart(2,'0'),x+gw*i/5,y+gh+28,20,base,'center')}
+  if(!values.length||!heat?.players)ptext(ctx,'Replay data unavailable',640,405,30,base,'center');
+  else if(!peak)ptext(ctx,'No errors recorded',640,405,30,base,'center');
  }else if(s.scene==='phase-results'){
   const {all,pages,winners}=phasePresentation(state)
   const elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now()))
