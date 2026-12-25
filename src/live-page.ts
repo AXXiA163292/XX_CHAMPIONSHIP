@@ -566,7 +566,7 @@ function syncQualificationPlayers(){
   const broadcast=id.value;
   for(const next of schedule.segments.filter(x=>x.kind==='highlight')){
    if(qualificationRecordsCache.has(broadcast+':'+next.id))continue;
-   qualificationRecords(broadcast,next.id).then(async data=>{for(const record of (data.records||[]).slice(0,4)){try{await loadLiveManifest(broadcast,record.handle,'qualification:'+next.id,false)}catch{}}}).catch(()=>{});
+   qualificationRecords(broadcast,next.id).then(async data=>{for(const record of (data.records||[]).slice(0,4)){try{await preloadQualificationReplay(broadcast,record.handle,next.id)}catch{}}}).catch(()=>{});
   }
  }
  if(!segment)return false;
@@ -576,7 +576,7 @@ function syncQualificationPlayers(){
 }
 function syncStudioPlayers(){
  if(!state)return
- if((studio||viewerStarted)&&syncQualificationPlayers()){for(const [k,e] of livePlayers)if(!k.startsWith('qualification:')&&e.player&&!e.player.paused)e.player.pause();return}
+ if((studio||viewerStarted)&&syncQualificationPlayers()){for(const [k,e] of livePlayers)if(!k.startsWith('qualification:'))disposeLivePlayer(k);return}
  refreshRotation();const s=rotatingSession(state.session)
  if(s.scene!=='gameplay'||!studio&&!viewerStarted){
   for(const e of livePlayers.values())if(e.player&&!e.player.paused)e.player.pause()
