@@ -1543,13 +1543,6 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
     }
     if(path==='/api/user/scores'){
         const bucket=env.COMMUNITY_BUCKET,prefix='personal/'+user.handle+'/scores/'
-        const photoId=url.searchParams.get('photo')
-        if(photoId!==null&&req.method==='GET'){
-            if(!/^[a-f0-9]{64}$/.test(photoId))return message(400,'Invalid photo ID.')
-            const object=await bucket.get('personal/'+user.handle+'/photos/'+photoId)
-            if(!object)return message(404,'Photo not found.')
-            return new Response(object.body,{headers:{'Content-Type':object.httpMetadata?.contentType||'application/octet-stream','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
-        }
         const importSource=url.searchParams.get('import')
         if(importSource){
             const registered=user.rankedMatch&&Boolean(user.discordId)&&user.handle!==user.discordId
@@ -1577,11 +1570,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                 const bytes=new Uint8Array(size);let offset=0
                 for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}
                 if(!size)return message(400,'Empty screenshot.')
-                const digest=await crypto.subtle.digest('SHA-256',bytes)
-                const photoId=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('')
-                const evidence={photoId,photoUrl:'/api/user/scores?photo='+photoId}
-                try{await bucket.put('personal/'+user.handle+'/photos/'+photoId,bytes,{httpMetadata:{contentType:mime}})}catch{return message(503,'Photo storage unavailable.')}
-                if(!env.GEMINI_API_KEY)return json({...evidence,scores:[],matches:[],recognitionUnavailable:true})
+                if(!env.GEMINI_API_KEY)return json({scores:[],matches:[],recognitionUnavailable:true})
                 try{
                     const [official,custom]=await Promise.all([getCatalog(false),getCatalog(true)])
                     if(!official.ok||!custom.ok)return message(503,'Song catalog unavailable.')
@@ -1601,8 +1590,8 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                         }
                     }
                     const recognition=await recognizeCataloguePhoto(env.GEMINI_API_KEY,bytes,mime,catalogue)
-                    return json({...recognition,...evidence})
-                }catch(error){console.warn('Photo recognition failed',error instanceof Error?error.name:'unknown');return json({...evidence,scores:[],matches:[],recognitionUnavailable:true})}
+                    return json(recognition)
+                }catch(error){console.warn('Photo recognition failed',error instanceof Error?error.name:'unknown');return json({scores:[],matches:[],recognitionUnavailable:true})}
             }
             if(importSource==='scp'){
                 try{
@@ -1746,12 +1735,11 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             if(!chart||chart.length>512||!['EASY','NORMAL','HARD','EXPERT','MASTER','APPEND'].includes(difficulty)||!Number.isFinite(rating)||rating<=0||rating>60||![noteCount,combo,great,good,bad,miss].every(n=>Number.isSafeInteger(n)&&n>=0)||noteCount<1||noteCount>100000||combo>noteCount||great+good+bad+miss>noteCount||!Number.isFinite(playedAt)||playedAt>Date.now()+60000)return message(400,'Invalid score values.')
             const result=personalScoreJudgements({rating,noteCount,difficulty},{combo,great,good,bad,miss,perfect:b.perfect})
             if(!result)return message(400,'Judgements must sum to the note count and combo cannot exceed the remaining notes.')
-            let photoId:string|undefined
-            if(b.importMethod==='photo'&&b.photoId!==undefined){
-                if(typeof b.photoId!=='string'||!/^[a-f0-9]{64}$/.test(b.photoId)||!await bucket.head('personal/'+user.handle+'/photos/'+b.photoId))return message(400,'Photo unavailable.')
-                photoId=b.photoId
+            let photoUrl:string|undefined
+            if(b.importMethod==='photo'&&b.photoUrl!==undefined&&b.photoUrl!==''){
+                try{const link=new URL(String(b.photoUrl));if(link.protocol!=='https:'||!['photos.google.com','photos.app.goo.gl'].includes(link.hostname)||link.username||link.password||link.href.length>2048)throw Error();photoUrl=link.href}catch{return message(400,'Invalid Google Photos link.')}
             }
-            const id=crypto.randomUUID(),score={id,chart:custom?'custom:'+chart:chart,kind:custom?'custom':'official',chartUrl:custom?normalizedLink(song[mode+'LevelLink']):undefined,replayUrl,title:song.displayTitle||chart,jacketUrl:song.jacketUrl||'',level:Number(song[mode+'PlayLevel']),difficulty,rating,noteCount,combo,great,good,bad,miss,perfect:result.perfect,pp:result.pp,playedAt,comment:String(b.comment||'').slice(0,1000),source:'manual',importMethod:b.importMethod==='photo'?'photo':'manual',photoId,gameplaySource:['Project SEKAI','Challenge Show','Co-op','Ranked Match','Sonolus','Sonolus Ranked Match'].includes(String(b.gameplaySource))?String(b.gameplaySource):undefined}
+            const id=crypto.randomUUID(),score={id,chart:custom?'custom:'+chart:chart,kind:custom?'custom':'official',chartUrl:custom?normalizedLink(song[mode+'LevelLink']):undefined,replayUrl,title:song.displayTitle||chart,jacketUrl:song.jacketUrl||'',level:Number(song[mode+'PlayLevel']),difficulty,rating,noteCount,combo,great,good,bad,miss,perfect:result.perfect,pp:result.pp,playedAt,comment:String(b.comment||'').slice(0,1000),source:'manual',importMethod:b.importMethod==='photo'?'photo':'manual',photoUrl,gameplaySource:['Project SEKAI','Challenge Show','Co-op','Ranked Match','Sonolus','Sonolus Ranked Match'].includes(String(b.gameplaySource))?String(b.gameplaySource):undefined}
             await bucket.put(prefix+id+'.json',JSON.stringify(score))
             const retained=await retainPersonalBest(bucket,user.handle,score,prefix+id+'.json')
             return json(retained||score,201)
