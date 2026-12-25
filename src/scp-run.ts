@@ -50,9 +50,9 @@ export async function importScpScores(bytes:Uint8Array,unlimited:boolean,officia
                 reject(index,label,'Unsupported replay server: '+(source||'missing source'));continue
             }
             if(!matchReplay(source,name)){reject(index,label,'Chart unavailable, unsupported or not ranked eligible: '+name);continue}
-            const configuration=await archive.configuration(replay)
+            const [configuration,data]=await Promise.all([archive.configuration(replay),archive.data(replay)])
             if(!isDefaultScpSpeed(configuration?.optionNames,configuration?.options,replay.level)){reject(index,label,'Playback speed must be 1.00x');continue}
-            const data=await archive.data(replay),r=data?.result,nc=Number(r?.totalCount)
+            const r=data?.result,nc=Number(r?.totalCount)
             if(!r||!Number.isSafeInteger(nc)||nc<1||nc>100000||![r.perfect,r.great,r.good,r.miss,r.combo].every(n=>Number.isSafeInteger(n)&&n>=0)||r.perfect+r.great+r.good+r.miss!==nc||r.combo>nc){
                 const judged=Number(r?.perfect)+Number(r?.great)+Number(r?.good)+Number(r?.miss)
                 reject(index,label,r&&judged<nc?'Incomplete attempt ('+judged+'/'+nc+' judged notes)':'Invalid judgement counts');continue
