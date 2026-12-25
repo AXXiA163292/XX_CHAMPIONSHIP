@@ -641,7 +641,14 @@ function renderProgramFrame(){
   ptext(ctx,'ERROR HEATMAP',640,105,52,base,'center',1000,900);
   const x=48,y=160,gw=1184,gh=432;
   const peak=values.reduce((m,v)=>Number.isFinite(v)?Math.max(m,v):m,0);
-  for(let i=0;i<values.length;i++){const v=values[i];if(!Number.isFinite(v)||v<=0)continue;const bh=v/peak*gh;ctx.fillStyle=v>.95?'#42146b':v>.8?'#9229bb':v>.5?'#e83b32':v>.2?'#ff8b24':'#e9b900';ctx.fillRect(x+i*gw/values.length,y+gh-bh,Math.max(1,gw/values.length),bh)}
+  if(peak>0){
+   const points=values.map((v,i)=>[x+i*gw/Math.max(1,values.length-1),y+gh-(Number.isFinite(v)?Math.max(0,v)/peak*gh:0)]);
+   const trace=()=>{ctx.moveTo(points[0][0],points[0][1]);for(let i=1;i<points.length;i++){const [px,py]=points[i-1],[nx,ny]=points[i],mid=(px+nx)/2;ctx.bezierCurveTo(mid,py,mid,ny,nx,ny)}};
+   ctx.save();
+   const fill=ctx.createLinearGradient(0,y,0,y+gh);fill.addColorStop(0,base+'bb');fill.addColorStop(.65,accent+'99');fill.addColorStop(1,accent+'18');
+   ctx.beginPath();trace();ctx.lineTo(points[points.length-1][0],y+gh);ctx.lineTo(x,y+gh);ctx.closePath();ctx.fillStyle=fill;ctx.fill();
+   ctx.beginPath();trace();ctx.strokeStyle=base;ctx.lineWidth=2.5;ctx.lineJoin='round';ctx.lineCap='round';ctx.stroke();ctx.restore();
+  }
   for(let i=0;i<=5;i++){const t=Math.round(duration*i/5);ptext(ctx,Math.floor(t/60)+':'+String(t%60).padStart(2,'0'),x+gw*i/5,y+gh+28,20,base,'center')}
   if(!values.length||!heat?.players)ptext(ctx,'Replay data unavailable',640,405,30,base,'center');
   else if(!peak)ptext(ctx,'No errors recorded',640,405,30,base,'center');
