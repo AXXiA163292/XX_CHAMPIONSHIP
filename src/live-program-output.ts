@@ -2,6 +2,7 @@ import {RESULT_PAGE_MS,LIVE_REPLAY_PREROLL_MS,LIVE_INTRO_VISUAL_MS,LIVE_OUTRO_VI
 // Studio composites one program for the preview, WebRTC and local recording.
 export const musicImageScript=String.raw`
 function fitImage(ctx,im,x,y,w,h,cover=false){if(!im)return;const iw=im.videoWidth||im.naturalWidth||im.width,ih=im.videoHeight||im.naturalHeight||im.height;if(!iw||!ih)return;const scale=cover?Math.max(w/iw,h/ih):Math.min(w/iw,h/ih);ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.drawImage(im,x+(w-iw*scale)/2,y+(h-ih*scale)/2,iw*scale,ih*scale);ctx.restore()}
+function centeredWait(ctx,x,y,max){const m=ctx.measureText('WAIT');ctx.fillText('WAIT',x,y+((m.actualBoundingBoxAscent||0)-(m.actualBoundingBoxDescent||0))/2,max)}
 function ptext(ctx,value,x,y,size,color='#fff',align='left',max,weight=700){ctx.fillStyle=color;ctx.font=weight+' '+size+'px "Red Hat Display",system-ui,sans-serif';ctx.textAlign=align;ctx.textBaseline='middle';if(max)ctx.fillText(String(value??''),x,y,max);else ctx.fillText(String(value??''),x,y)}
 function livePP(ctx,r,peers,x,y,size,align,max,reveal=1,showPP=true){
  const n=Number(r.pp),rounded=Math.round(n),main=String(Math.round(n*reveal));
@@ -512,9 +513,9 @@ function drawGameplay(ctx,s,base,accent){
    ctx.textAlign='center';ctx.textBaseline='middle'
    ctx.font='900 '+Math.floor(rh*.684)+'px "FOT-Rodin ProN","FOT-Rodin Pro","Arial Black","Red Hat Display",sans-serif'
    ctx.fillStyle=accent
-   ctx.fillText('WAIT',x+rw/2,y+rh/2,rw*.90)
+   centeredWait(ctx,x+rw/2,y+rh/2,rw*.90)
    ctx.fillStyle='rgba(255,255,255,.55)'
-   ctx.fillText('WAIT',x+rw/2,y+rh/2,rw*.90)
+   centeredWait(ctx,x+rw/2,y+rh/2,rw*.90)
   }
   replayOverlay(ctx,source,x,y,rw,rh,accent)
   ctx.restore()
@@ -568,7 +569,7 @@ function renderProgramFrame(){
  if(s.scene==='gameplay'){
   const t=state.timeline,now=Date.now()+liveClockOffset
   if(t.playing&&t.positionMs+Math.max(0,now-t.anchorMs)>t.durationMs+3000||state.outroStartedAt!==undefined&&now>state.outroStartedAt+${LIVE_OUTRO_VISUAL_MS}+3000){
-   ctx.fillStyle=base;ctx.fillRect(0,0,w,h);ctx.fillStyle='#0009';ctx.fillRect(0,0,w,h);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='900 387px "FOT-Rodin ProN","FOT-Rodin Pro","Arial Black",sans-serif';ctx.fillStyle=accent;ctx.fillText('WAIT',w/2,h/2,w*.9);ctx.fillStyle='#ffffff88';ctx.fillText('WAIT',w/2,h/2,w*.9);return
+   ctx.fillStyle=base;ctx.fillRect(0,0,w,h);ctx.fillStyle='#0009';ctx.fillRect(0,0,w,h);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='900 387px "FOT-Rodin ProN","FOT-Rodin Pro","Arial Black",sans-serif';ctx.fillStyle=accent;centeredWait(ctx,w/2,h/2,w*.9);ctx.fillStyle='#ffffff88';centeredWait(ctx,w/2,h/2,w*.9);return
   }
   drawGameplay(ctx,s,base,accent)
   sceneCut(ctx,s,accent)
@@ -707,7 +708,7 @@ function renderProgramFrame(){
    for(const [i,source] of roster.entries()){
     const row=Math.floor(i/cols),inRow=Math.min(cols,count-row*cols),x=446-(inRow*tileW+(inRow-1)*12)/2+(i%cols)*(tileW+12),scale=rows>1?.85:1,hh=tileH*scale,y=95+(410-rows*(hh+26))/2+row*(hh+26);
     const image=liveReplayCanvas(livePlayers.get(source.id));surface(ctx,x,y,tileW,hh,base,8);
-    if(image?.width&&image.height){const dw=hh*image.width/image.height;ctx.drawImage(image,x+(tileW-dw)/2,y,dw,hh)}else ptext(ctx,'WAIT',x+tileW/2,y+hh/2,36,accent,'center');
+    if(image?.width&&image.height){const dw=hh*image.width/image.height;ctx.drawImage(image,x+(tileW-dw)/2,y,dw,hh)}else{ctx.save();ctx.font='900 36px "FOT-Rodin ProN","Arial Black",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=accent;centeredWait(ctx,x+tileW/2,y+hh/2,tileW*.9);ctx.restore()}
     const outro=elapsed-(segment.endMs-4200),grade=replayResultGrade(source.grade);
     if(outro>=0&&grade){ctx.save();ctx.globalAlpha=Math.min(1,(4200-outro)/350);replayTitleCard(ctx,x,y,tileW,hh,grade.title,grade.color,grade.secondary,outro/4200);ctx.restore()}
     ptext(ctx,playerName(source.handle),x+tileW/2,y+hh+13,18,base,'center',tileW-12);
