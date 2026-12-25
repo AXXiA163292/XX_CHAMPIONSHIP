@@ -684,12 +684,16 @@ function renderProgramFrame(){
   return;
  }else if(s.scene==='countdown'){
   const now=Date.now()+liveClockOffset, until=state.countdownUntil??s.startsAt;
-  const elapsed=Math.max(0,now-(state.sceneStartedAt??now)), presentation=state.presentation||{}, groups=presentation.groups||[], format=presentation.format||[];
+  const schedule=state.qualificationCountdown;
+  const elapsed=Math.max(0,now-(schedule?.startsAt??(s.test?(state.sceneStartedAt??s.startsAt)+10000:s.startsAt)));
+  const segment=schedule?.segments.find(item=>elapsed>=item.startMs&&elapsed<item.endMs);
+  const slideElapsed=segment?.kind==='slideshow'?elapsed-segment.startMs:elapsed;
+  const presentation=state.presentation||{}, groups=presentation.groups||[], format=presentation.format||[];
   const pages=groups.flatMap(g=>Array.from({length:Math.max(1,Math.ceil(g.players.length/12))},(_,i)=>({label:g.label,players:g.players.slice(i*12,(i+1)*12)})));
   const participants=Array.from(new Set(groups.flatMap(g=>g.players))); const participantPages=Array.from({length:Math.max(1,Math.ceil(participants.length/12))},(_,i)=>({label:'PARTICIPANTS',players:participants.slice(i*12,(i+1)*12)}));
   const pools=(presentation.songPools||[]).flatMap(p=>Array.from({length:Math.ceil(p.charts.length/6)},(_,i)=>({label:p.label,charts:p.charts.slice(i*6,i*6+6)}))); const rankings=presentation.qualificationResults||[];
   const slides=[{kind:'overview'},{kind:'format'},...participantPages.map(g=>({kind:'group',group:g})),...pages.map(g=>({kind:'group',group:g})),{kind:'finals'},{kind:'schedule'},...pools.map(pool=>({kind:'pool',pool})),...Array.from({length:Math.max(1,Math.ceil(rankings.length/6))},(_,i)=>({kind:'ranking',offset:i*6}))];
-  const slide=slides[Math.floor(elapsed/8000)%slides.length];
+  const slide=slides[Math.floor(slideElapsed/8000)%slides.length];
   championshipSky(ctx,base,accent);
   surface(ctx,36,45,820,465,'#fffffff2',18,accent);
   ptext(ctx,'XX!',1060,155,100,base,'center');
