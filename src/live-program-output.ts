@@ -635,6 +635,15 @@ function renderProgramFrame(){
   }
   if(!shown.length)ptext(ctx,isResults?'No scores available for this round':'No standings available',w/2,h/2,35,'#fff','center');
   }
+ }else if(s.scene==='heatmap'){
+  const heat=state.heatmap,values=heat?.values||[],duration=heat?.duration||0;
+  ptext(ctx,'HEATMAP',640,135,52,base,'center',1000,900);
+  const x=90,y=230,gw=1100,gh=350;
+  const gradient=ctx.createLinearGradient(0,y+gh,0,y);gradient.addColorStop(0,accent);gradient.addColorStop(1,base);
+  ctx.fillStyle=gradient;
+  for(let i=0;i<values.length;i++){const v=values[i];if(v==null||v<=0)continue;const bh=Math.min(1,v)*gh;ctx.fillRect(x+i*gw/values.length,y+gh-bh,Math.max(1,gw/values.length),bh)}
+  for(let i=0;i<=5;i++){const t=Math.round(duration*i/5);ptext(ctx,Math.floor(t/60)+':'+String(t%60).padStart(2,'0'),x+gw*i/5,y-25,20,base,'center')}
+  if(!values.length)ptext(ctx,'Replay data unavailable',640,405,30,base,'center');
  }else if(s.scene==='phase-results'){
   const {all,pages,winners}=phasePresentation(state)
   const elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now()))
