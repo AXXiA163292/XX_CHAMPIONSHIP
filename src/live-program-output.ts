@@ -638,7 +638,7 @@ function renderProgramFrame(){
  }else if(s.scene==='heatmap'){
   championshipSky(ctx,base,accent);liveHeader(ctx,s,base,accent);
   const heat=state.heatmap,values=heat?.values||[],duration=heat?.duration||0;
-  ptext(ctx,'HEATMAP',640,105,52,base,'center',1000,900);
+  ptext(ctx,'ERROR HEATMAP',640,105,52,base,'center',1000,900);
   const x=48,y=160,gw=1184,gh=432;
   const peak=values.reduce((m,v)=>Number.isFinite(v)?Math.max(m,v):m,0);
   for(let i=0;i<values.length;i++){const v=values[i];if(!Number.isFinite(v)||v<=0)continue;const bh=v/peak*gh;ctx.fillStyle=v>.95?'#42146b':v>.8?'#9229bb':v>.5?'#e83b32':v>.2?'#ff8b24':'#e9b900';ctx.fillRect(x+i*gw/values.length,y+gh-bh,Math.max(1,gw/values.length),bh)}
