@@ -118,6 +118,19 @@ export function officialRoundPlays(edition:ChampionshipEdition,session:LiveSessi
  const latest=[...matches].sort((a,b)=>Date.parse(b.endedAtUTC)-Date.parse(a.endedAtUTC))[0]
  return latest?matches.filter(row=>row.id===latest.id):[]
 }
+// Select one best recorded qualification attempt per player for each chart.
+export function qualificationHighlightRecords(ed:ChampionshipEdition){
+ const charts=[...ed.qualification.A,...(ed.qualification.enabled?ed.qualification.B:[])].filter(c=>c.url)
+ return charts.map(chart=>{
+  const identity=chartKey(chart.url),best=new Map<string,ChampionshipPlay>()
+  for(const row of ed.rounds){
+   if(row.group!=='Q'||row.mode!=='pp'||row.grade==='X'||row.kind==='rewind'||row.chartId!==chart.id||!row.levelUrl||chartKey(row.levelUrl)!==identity)continue
+   const prior=best.get(row.handle)
+   if(!prior||row.points>prior.points||row.points===prior.points&&row.perfect>prior.perfect)best.set(row.handle,row)
+  }
+  return {chart,records:[...best.values()].sort((a,b)=>b.points-a.points||b.perfect-a.perfect||b.combo-a.combo||a.handle.localeCompare(b.handle)).slice(0,4)}
+ })
+}
 export function matchesOfficialReplay(row:ChampionshipPlay,score:Record<string,unknown>){
  const ended=Date.parse(row.endedAtUTC),played=Number(score.playedAt)
  return row.grade!=='X'&&Number.isFinite(ended)&&Number.isFinite(played)&&played>=ended-15*60000&&played<=ended+120000&&['noteCount','perfect','great','good','miss','combo'].every(k=>Number(score[k])===Number(row[k as keyof ChampionshipPlay]))
