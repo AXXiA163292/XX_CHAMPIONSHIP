@@ -948,9 +948,9 @@ async function prepareQualificationCountdown(){
    const asset=endpoint+encodeURIComponent(chart.id)+'&asset='
    try{
     const decode=async field=>{const r=await fetch(asset+field);if(!r.ok)throw Error('Audio unavailable');return context.decodeAudioData(await r.arrayBuffer())}
-    const [full,preview]=await Promise.all([decode('full'),decode('preview')])
+    const [full,preview,records]=await Promise.all([decode('full'),decode('preview'),qualificationRecords(id.value,chart.id).catch(()=>null)])
     const start=matchPreviewStart(full,preview)
-    if(start!==null)highlights.push({id:chart.id,previewStartMs:Math.round(start*1000),chartDurationMs:Math.round(full.duration*1000)})
+    if(start!==null)highlights.push({id:chart.id,previewStartMs:Math.round(start*1000),chartDurationMs:records?.recordedEndMs>Math.round(start*1000)?Math.min(Math.round(full.duration*1000),records.recordedEndMs):Math.round(full.duration*1000)})
    }catch(e){console.warn('Qualification audio',chart.id,e)}
   }
   if(state?.session.scene==='countdown'&&key===id.value+':'+state.session.stage+':'+state.session.round)await command({type:'qualification-countdown',highlights})
