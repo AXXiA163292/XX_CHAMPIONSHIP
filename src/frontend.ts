@@ -1623,7 +1623,7 @@ function personalScoreRow(s,position,index,readOnly=false){
  details.append(fields);
  var meta=make('div','personal-result-meta'),metaText=make('span','personal-result-meta-text',(Number(s.playedAt)>0?(d=>d.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})+' '+d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',second:'2-digit',hour12:true}))(new Date(s.playedAt)):'Date unknown')+' · '+(s.gameplaySource||((String(s.comment||'').startsWith('Photo import | '))?String(s.comment).slice(15):({ranked:'Sonolus Ranked Match',sonolus:'Sonolus',scp:'Sonolus',multiplayer:'XX! Multiplayer'}[s.source]||'')))+' · '+(s.importMethod==='photo'||String(s.comment||'').startsWith('Photo import | ')?'Photo':({ranked:'API',sonolus:'API',scp:'SCP',sheets:'Google Sheets',manual:'Manual',multiplayer:'Live'}[s.source]||s.source||'Unknown')));metaText.title=metaText.textContent;meta.append(metaText);
  var isCustom=info.kind==='custom'||s.kind==='custom'||String(s.chart||'').startsWith('custom:');
- details.append(meta);if(s.comment)details.append(make('div','personal-result-comment',s.comment));if(!readOnly&&typeof s.photoUrl==='string'){try{var photoAddress=new URL(s.photoUrl);if(photoAddress.protocol==='https:'&&['photos.google.com','photos.app.goo.gl'].includes(photoAddress.hostname)){var photoLink=make('a','personal-result-replay','View screenshot');photoLink.href=photoAddress.href;photoLink.target='_blank';photoLink.rel='noopener noreferrer';details.append(photoLink);}}catch(ignore){}}
+ details.append(meta);if(s.comment)details.append(make('div','personal-result-comment',s.comment));if(!readOnly&&typeof s.photoUrl==='string'){try{var photoAddress=new URL(s.photoUrl);if(photoAddress.protocol==='https:'&&['photos.google.com','photos.app.goo.gl','drive.google.com'].includes(photoAddress.hostname)){var photoLink=make('a','personal-result-replay','View screenshot');photoLink.href=photoAddress.href;photoLink.target='_blank';photoLink.rel='noopener noreferrer';details.append(photoLink);}}catch(ignore){}}
  if(manual){
   var actions=make('div','personal-result-actions'),edit=make('button','personal-result-action','Edit'),remove=make('button','personal-result-action personal-result-delete','Delete'),save=make('button','button small primary','Save'),cancel=make('button','button small','Cancel'),form=make('form','personal-result-edit hidden'),date=make('input'),comment=make('textarea'),replayInput=make('input');
   edit.type=remove.type=cancel.type='button';save.type='submit';date.type='datetime-local';date.required=true;date.value=new Date(s.playedAt-new Date(s.playedAt).getTimezoneOffset()*60000).toISOString().slice(0,16);comment.value=s.comment||'';comment.maxLength=1000;replayInput.type='url';replayInput.value=s.replayUrl||'';replayInput.placeholder='https://';form.append(make('label','','Date'),date,make('label','','Comment'),comment);if(isCustom)form.append(make('label','','Replay URL'),replayInput);var buttons=make('div','form-actions');buttons.append(save,cancel);form.append(buttons);
@@ -1753,6 +1753,16 @@ async function runScoreImport(source){
  }
 }
 $('personalImportPhotos').onclick=()=>$('personalPhotoFiles').click();
+async function archiveScorePhotoToDrive(file,token){
+ if(!file||!token)throw Error('Google Drive authorization required.');
+ var boundary='xxphoto'+crypto.randomUUID().replace(/-/g,'');
+ var crlf=String.fromCharCode(13,10);
+ var body=new Blob(['--'+boundary+crlf+'Content-Type: application/json; charset=UTF-8'+crlf+crlf+JSON.stringify({name:file.name||'XX-score.png',mimeType:file.type})+crlf+'--'+boundary+crlf+'Content-Type: '+file.type+crlf+crlf,file,crlf+'--'+boundary+'--'+crlf]);
+ var response=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'multipart/related; boundary='+boundary},body});
+ if(!response.ok)throw Error('Google Drive upload failed ('+response.status+')');
+ var result=await response.json();if(!result.id)throw Error('Missing Drive file ID');
+ return result.webViewLink||'https://drive.google.com/file/d/'+encodeURIComponent(result.id)+'/view';
+}
 var googlePhotosButton=make('button','button small','Google Photos');googlePhotosButton.type='button';$('personalImportPhotos').after(googlePhotosButton);
 googlePhotosButton.onclick=async()=>{
  if(!personalAccount){$('headerLogin').click();return;}
@@ -1779,7 +1789,7 @@ window.xxPhotoShareLimit=()=>personalAccount?(['163292','283420'].includes(Strin
   var section=document.createElement('section'),heading=document.createElement('p'),image=document.createElement('canvas'),output=document.createElement('pre');
   heading.textContent=file.name;image.style.cssText='width:100%;height:auto';output.style.whiteSpace='pre-wrap';output.hidden=true;
   section.append(heading,image,output);results.append(section);
- var dateLabel=document.createElement('label'),dateInput=document.createElement('input'),dateStatus=document.createElement('small');dateLabel.className='field';dateLabel.textContent='Capture date';dateInput.type='datetime-local';dateLabel.append(dateInput,dateStatus);section.append(dateLabel);var photoUrlLabel=document.createElement('label'),photoUrlInput=document.createElement('input');photoUrlLabel.className='field';photoUrlLabel.textContent='Google Photos link (optional)';photoUrlInput.type='url';photoUrlInput.placeholder='https://photos.google.com/…';photoUrlLabel.append(photoUrlInput);section.append(photoUrlLabel);
+ var dateLabel=document.createElement('label'),dateInput=document.createElement('input'),dateStatus=document.createElement('small');dateLabel.className='field';dateLabel.textContent='Capture date';dateInput.type='datetime-local';dateLabel.append(dateInput,dateStatus);section.append(dateLabel);var photoUrlLabel=document.createElement('label'),photoUrlInput=document.createElement('input');photoUrlLabel.className='field';photoUrlLabel.textContent='Google Photos or Drive link (optional)';photoUrlInput.type='url';photoUrlInput.placeholder='https://photos.google.com/…';photoUrlLabel.append(photoUrlInput);section.append(photoUrlLabel);
  try{if(!window.exifr){await new Promise((resolve,reject)=>{var script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/full.umd.js';script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});}
  var metadata=await window.exifr.parse(file,{tiff:true,exif:true,xmp:true});var captured=metadata?.DateTimeOriginal||metadata?.CreateDate;
  if(captured instanceof Date&&Number.isFinite(captured.getTime())){var local=new Date(captured.getTime()-captured.getTimezoneOffset()*60000);dateInput.value=local.toISOString().slice(0,19);dateStatus.textContent='Original photo metadata';}else dateStatus.textContent='No capture date found. Enter the original date if known.';
