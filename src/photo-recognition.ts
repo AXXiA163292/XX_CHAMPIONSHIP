@@ -1,3 +1,4 @@
+import {matchPhotoChart,validatePhotoJudgements,type PhotoChart,type PhotoJudgements} from './photo-score-matching.ts'
 // Gemini credentials stay in the Worker environment.
 export async function recognizeScorePhoto(apiKey:string,image:Uint8Array,mimeType:string,model='gemini-2.5-flash-lite'){
     if(!apiKey)throw Error('Photo recognition is not configured')
@@ -25,4 +26,25 @@ export async function recognizeScorePhotoValidated(apiKey:string,image:Uint8Arra
     if(await validate(first))return {scores:first,validated:true,model:'gemini-2.5-flash-lite'}
     const second=await recognizeScorePhoto(apiKey,image,mimeType,'gemini-2.5-flash')
     return {scores:second,validated:await validate(second),model:'gemini-2.5-flash'}
+}
+
+/** Validate Gemini evidence against the same catalogue used by manual imports. */
+export function resolveRecognizedPhotoScore(row:Record<string,unknown>,catalogue:readonly PhotoChart[]){
+    const fields=['perfect','great','good','bad','miss','combo'] as const
+    if(!fields.every(k=>typeof row[k]==='number'&&Number.isSafeInteger(row[k])&&Number(row[k])>=0))return null
+    const j=Object.fromEntries(fields.map(k=>[k,row[k]])) as unknown as PhotoJudgements
+    const notes=j.perfect+j.great+j.good+j.bad+j.miss
+    if(!validatePhotoJudgements(j,notes)||typeof row.title!=='string'||typeof row.difficulty!=='string')return null
+    const difficulty=row.difficulty.trim().toUpperCase()
+    if(!['EASY','NORMAL','HARD','EXPERT','MASTER','APPEND'].includes(difficulty))return null
+    const match=matchPhotoChart({title:row.title,difficulty,notes},catalogue)
+    if(!match.automatic)return null
+    const result=typeof row.result==='string'?row.result.toUpperCase().replace(/[^A-Z]/g,''):''
+    if(['AP','ALLPERFECT'].includes(result)&&j.perfect!==notes)return null
+    if(['FC','FULLCOMBO'].includes(result)&&j.combo!==notes)return null
+    return {chart:match.automatic,judgements:j,notes}
+}
+export async function recognizeCataloguePhoto(apiKey:string,image:Uint8Array,mimeType:string,catalogue:readonly PhotoChart[]){
+    const recognized=await recognizeScorePhotoValidated(apiKey,image,mimeType,rows=>rows.length>0&&rows.every(row=>resolveRecognizedPhotoScore(row,catalogue)!==null))
+    return {...recognized,matches:recognized.scores.map(row=>resolveRecognizedPhotoScore(row,catalogue))}
 }
