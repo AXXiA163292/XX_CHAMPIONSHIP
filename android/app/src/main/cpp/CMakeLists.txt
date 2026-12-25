@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(xx_presence LANGUAGES CXX)
+find_package(discord_partner_sdk REQUIRED CONFIG)
+add_library(xx_presence SHARED presence.cpp)
+target_compile_features(xx_presence PRIVATE cxx_std_17)
+target_link_libraries(xx_presence PRIVATE discord_partner_sdk::discord_partner_sdk log)
