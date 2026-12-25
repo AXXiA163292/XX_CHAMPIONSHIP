@@ -556,7 +556,7 @@ function syncQualificationPlayers(){
  const key=segment?id.value+':'+segment.id:'';
  if(key!==qualificationActiveKey){
   qualificationActiveKey=key;qualificationRoster=[];
-  for(const [k,e] of livePlayers)if(k.startsWith('qualification:')){disposeLivePlayer(k);e.host.remove()}
+  for(const [k,e] of livePlayers)if(k.startsWith('qualification:')&&!k.startsWith('qualification:measure:')){disposeLivePlayer(k);e.host.remove()}
   if(segment){qualificationRecords(id.value,segment.id).then(data=>{
    if(qualificationActiveKey!==key)return;
    qualificationRoster=(data.records||[]).slice(0,4).map((record,i)=>{const k='qualification:'+segment.id+':'+record.handle+(i===0?':music':'');const host=node('div','');host.style.cssText='width:640px;height:360px';sourceLayer.append(host);mountLiveReplay(k,host,id.value,record.handle,false,'qualification:'+segment.id);return {id:k,handle:record.handle,grade:record.grade,offsetMs:segment.replayStartMs||0,qualificationHighlight:true}})
@@ -576,7 +576,7 @@ function syncQualificationPlayers(){
 }
 function syncStudioPlayers(){
  if(!state)return
- if((studio||viewerStarted)&&syncQualificationPlayers()){for(const [k,e] of livePlayers)if(!k.startsWith('qualification:'))disposeLivePlayer(k);return}
+ if((studio||viewerStarted)&&syncQualificationPlayers()){for(const [k,e] of livePlayers)if(!k.startsWith('qualification:')||k.startsWith('qualification:measure:'))disposeLivePlayer(k);return}
  refreshRotation();const s=rotatingSession(state.session)
  if(s.scene!=='gameplay'||!studio&&!viewerStarted){
   for(const e of livePlayers.values())if(e.player&&!e.player.paused)e.player.pause()
