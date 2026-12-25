@@ -50,9 +50,7 @@ export async function collectQualificationHighlight(chart:Chart,registeredHandle
    if(result.replay){
     const {capture:record,...replay}=result.replay
     capture?.(handle,record)
-    let recordedEndMs:number|undefined
-    try{const {decodeReplayPayload}=await import('./score-import.ts');const payload=await decodeReplayPayload(record.bytes) as unknown as HeatmapInput;const times=payload.inputs?.time;if(Array.isArray(times)&&times.length&&times.every(t=>Number.isFinite(t)&&t>=0)){const end=times.reduce((sum,t)=>sum+t,0);if(end>0&&end<=2048)recordedEndMs=Math.round(end*1000)}}catch{}
-    return {...replay,recordedEndMs}
+    return replay
    }
    if(result.nextPage===null||result.unsupported)return null
    page=result.nextPage
