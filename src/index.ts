@@ -54,6 +54,7 @@ import { CHAMPIONSHIP_SPREADSHEET_ID, googleSheetsRequest } from './google-sheet
 import { calculatePP } from './pp.ts'
 type WorkerEnv = Env & {
     GEMINI_API_KEY?: string
+    GOOGLE_PHOTOS_CLIENT_ID?: string
     SAMPLECUT_KEY?: string
     CLOUDFLARE_MONITOR?:Fetcher
     MONITOR_ACCESS_KEY?:string
@@ -1544,6 +1545,9 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
     if(path==='/api/user/scores'){
         const bucket=env.COMMUNITY_BUCKET,prefix='personal/'+user.handle+'/scores/'
         const importSource=url.searchParams.get('import')
+        if(importSource==='google-photos'&&req.method==='GET'){
+            return json({clientId:env.GOOGLE_PHOTOS_CLIENT_ID||null,scope:'https://www.googleapis.com/auth/photospicker.mediaitems.readonly'})
+        }
         if(importSource){
             const registered=user.rankedMatch&&Boolean(user.discordId)&&user.handle!==user.discordId
             if(importSource==='ranked'&&req.method==='GET'){
