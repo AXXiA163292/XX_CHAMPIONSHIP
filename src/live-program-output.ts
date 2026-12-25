@@ -727,10 +727,11 @@ function renderProgramFrame(){
    const rows=phases.slice(0,6);
    for(const [i,phase] of rows.entries()){
     const y=125+i*60;
-    surface(ctx,90,y,712,48,base,10);
-    ptext(ctx,phase.label,112,y+24,24,'#fff','left',470);
-    ptext(ctx,phase.rounds+' songs',780,y+24,22,'#fff','right',190);
-    if(i<rows.length-1)ptext(ctx,'▼',446,y+54,14,base,'center');
+    if(i<rows.length-1){ctx.save();ctx.strokeStyle=accent;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(446,y+48);ctx.lineTo(446,y+60);ctx.stroke();ctx.restore()}
+    surface(ctx,90,y,712,48,'#f3f5f8',8,'#dce2e9');
+    surface(ctx,90,y,48,48,base,8);ptext(ctx,String(i+1).padStart(2,'0'),114,y+24,19,'#fff','center');
+    ptext(ctx,phase.label,154,y+24,24,base,'left',470);
+    surface(ctx,650,y+9,138,30,base,6);ptext(ctx,phase.rounds+' songs',719,y+24,18,'#fff','center',128);
    }
    if(!rows.length)ptext(ctx,'Format to be announced',446,270,28,base,'center',740);
   }else if(slide.kind==='pool'){
@@ -760,7 +761,7 @@ function renderProgramFrame(){
    if(!rankings.length)ptext(ctx,'No qualification results yet',446,270,28,base,'center');
   }else if(slide.kind==='schedule'){
    ptext(ctx,'SCHEDULE',446,90,36,base,'center');
-   for(const [i,phase] of format.slice(0,6).entries()){const y=125+i*58;surface(ctx,60,y,772,50,base,10);ptext(ctx,phase.label,76,y+25,22,'#fff','left',280);ptext(ctx,new Date(phase.startsAt).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'UTC'})+' UTC',510,y+25,20,'#fff','center');ptext(ctx,phase.rounds+' songs',815,y+25,20,'#fff','right')}
+   for(const [i,phase] of format.slice(0,6).entries()){const y=125+i*58;surface(ctx,60,y,772,50,'#f3f5f8',8,'#dce2e9');surface(ctx,60,y,5,50,accent,2);ptext(ctx,phase.label,76,y+25,22,base,'left',280);ptext(ctx,new Date(phase.startsAt).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'UTC'})+' UTC',510,y+25,20,base,'center');ptext(ctx,phase.rounds+' songs',815,y+25,20,base,'right')}
   }else{
    ptext(ctx,'CHAMPIONSHIP OVERVIEW',446,100,34,base,'center',760);
    ptext(ctx,editionName(s),446,240,54,base,'center',760);
