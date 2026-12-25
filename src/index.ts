@@ -5,7 +5,7 @@ import {adminScoreImportPage} from './admin-score-import-page.ts'
 import {collectLiveReplay,serveLiveReplay} from './live-replay-snapshot.ts'
 import {collectRoundReplay} from './live-replays.ts'
 import {livePage} from './live-page.ts'
-import {applyLiveTestPools,normalizeLiveTestPools,defaultLiveTestPools,type LiveTestPools,championshipLiveRound,championshipLiveEvents,editionLiveId,recordingLiveId,editionLivePlan,livePresentation,editionPhaseResults,officialRoundPlays,delayedReplayStart} from './live-championship.ts'
+import {qualificationHighlightRecords,applyLiveTestPools,normalizeLiveTestPools,defaultLiveTestPools,type LiveTestPools,championshipLiveRound,championshipLiveEvents,editionLiveId,recordingLiveId,editionLivePlan,livePresentation,editionPhaseResults,officialRoundPlays,delayedReplayStart} from './live-championship.ts'
 import {broadcastHeatmap,broadcastStandings,broadcastMusic,broadcastResults,initialBroadcast,type BroadcastState,type BroadcastCommand} from './live-state.ts'
 import {chartRating,ratingIndex,catalogScore} from './chart-ratings.ts'
 import { readRatingComparison, listRatingComparisonUsers, communityRatingPage } from './rating-comparison.ts'
@@ -2266,6 +2266,27 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 }})
             }
             if(url.searchParams.has('media'))return message(410,'Live capture and media relay have been removed.')
+            if(req.method==='GET'&&url.searchParams.has('qualification-assets')){
+                const state=await stub.liveRead(actor) as unknown as BroadcastState|null
+                if(!state||actor!==state.session.host||state.session.scene!=='countdown')return message(403,'Qualification preparation unavailable.')
+                let edition=(await readChampionshipStore(env)).editions.find(e=>e.code===state.session.edition)
+                if(!edition)return message(404,'Edition unavailable.')
+                if(state.session.test&&state.testPools)edition=applyLiveTestPools(edition,state.testPools)
+                const highlights=qualificationHighlightRecords(edition)
+                const chartId=url.searchParams.get('qualification-assets')
+                if(chartId){
+                    const entry=highlights.find(h=>h.chart.id===chartId)
+                    if(!entry)return message(404,'Qualification chart unavailable.')
+                    const chart=await resolveChampionshipChartMetadata(entry.chart)
+                    const field=url.searchParams.get('asset')
+                    const raw=field==='full'?chart.fullAudioUrl:field==='preview'?chart.previewUrl:undefined
+                    if(!raw)return message(404,'Qualification audio unavailable.')
+                    const response=await chartFetch(new URL(raw))
+                    if(!response?.body)return message(404,'Qualification audio unavailable.')
+                    return new Response(response.body,{headers:{'Content-Type':response.headers.get('Content-Type')||'audio/mpeg','Cache-Control':'private, max-age=300'}})
+                }
+                return json({charts:highlights.map(h=>({id:h.chart.id,title:h.chart.title,handles:h.records.map(r=>r.handle)}))})
+            }
             if(req.method==='GET'&&url.searchParams.has('music')){
                 const state=await stub.liveRead(actor) as unknown as BroadcastState|null
                 const preloading=state&&actor===state.session.host&&['countdown','groups','delay-wait'].includes(state.session.scene)
