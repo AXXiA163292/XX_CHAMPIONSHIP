@@ -81,13 +81,28 @@ export async function openScp(bytes:Uint8Array,unlimited=false){
         if(data[0]===31&&data[1]===139)data=await inflateBounded(data,'gzip',16*1024*1024)
         return JSON.parse(new TextDecoder().decode(data))
     }
-    const list=await read('sonolus/replays/list')
-    if(!Array.isArray(list.items))throw Error('Invalid SCP replay list')
+    // Older exports may contain individual local replay records without a list.
+    let items:any[]
+    if(entries.has('sonolus/replays/list')){
+        const list=await read('sonolus/replays/list')
+        if(!Array.isArray(list.items))throw Error('Invalid SCP replay list')
+        items=list.items
+    }else{
+        items=[]
+        for(const name of entries.keys()){
+            if(!name.startsWith('sonolus/replays/local-')||name.endsWith('/'))continue
+            try{
+                const record=await read(name),replay=record.item||record
+                if(replay?.level&&replay?.configuration&&replay?.data)items.push(replay)
+            }catch{/* An unreadable local record must not block other replays. */}
+        }
+        if(!items.length)throw Error('Invalid SCP replay list')
+    }
     const resource=(r:any)=>{if(!/^[a-f0-9]{40}$/i.test(String(r?.hash))||r.url!=='/sonolus/repository/'+r.hash)throw Error('Invalid SCP resource reference');return 'sonolus/repository/'+r.hash}
     // Small bounded cache: many attempts share the exact same configuration.
     const configurations=new Map<string,any>()
     return {
-        items:list.items as any[],
+        items,
         async configuration(replay:any){
             const name=resource(replay.configuration)
             if(configurations.has(name))return configurations.get(name)
