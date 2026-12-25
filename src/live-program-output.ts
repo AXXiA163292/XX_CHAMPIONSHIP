@@ -914,6 +914,31 @@ async function measureQualificationHighlight(context,chart,signal){
  if(previewStartMs>=chart.chartDurationMs)throw Error('Qualification preview starts after chart end')
  return {id:chart.id,previewStartMs,chartDurationMs:chart.chartDurationMs}
 }
+let qualificationPreparationKey='',qualificationPreparationBusy=false;
+async function prepareQualificationCountdown(){
+ if(!studio||!state||state.session.scene!=='countdown'||state.qualificationCountdown||qualificationPreparationBusy)return
+ const key=id.value+':'+state.session.stage+':'+state.session.round
+ if(qualificationPreparationKey===key)return
+ qualificationPreparationKey=key;qualificationPreparationBusy=true
+ try{
+  const endpoint='/api/live/state?id='+encodeURIComponent(id.value)+'&qualification-assets='
+  const response=await fetch(endpoint)
+  if(!response.ok)throw Error('Qualification charts unavailable')
+  const {charts}=await response.json()
+  const context=programAudio||(previewContext??=new AudioContext())
+  const highlights=[]
+  for(const chart of charts.slice(0,6)){
+   const asset=endpoint+encodeURIComponent(chart.id)+'&asset='
+   try{
+    const decode=async field=>{const r=await fetch(asset+field);if(!r.ok)throw Error('Audio unavailable');return context.decodeAudioData(await r.arrayBuffer())}
+    const [full,preview]=await Promise.all([decode('full'),decode('preview')])
+    const start=matchPreviewStart(full,preview)
+    if(start!==null)highlights.push({id:chart.id,previewStartMs:Math.round(start*1000),chartDurationMs:Math.round(full.duration*1000)})
+   }catch(e){console.warn('Qualification audio',chart.id,e)}
+  }
+  if(state?.session.scene==='countdown'&&key===id.value+':'+state.session.stage+':'+state.session.round)await command({type:'qualification-countdown',highlights})
+ }catch(e){status.textContent=e.message;qualificationPreparationKey=''}finally{qualificationPreparationBusy=false}
+}
 function preparePreviewBuffer(context){
  const s=state.session,url=programAsset('preview'),key=[id.value,s.stage,s.group,s.round,url].join('|')
  if(previewBuffer?.key===key)return previewBuffer
