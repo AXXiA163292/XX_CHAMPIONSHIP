@@ -1,7 +1,7 @@
 // Pure broadcast state helpers. Transport and authenticated routes are separate.
 export type LiveStage = 'group' | 'upper' | 'middle' | 'lower' | 'ultimate'
 export type LiveMode = 'replay' | 'live'
-export type LiveScene = 'countdown' | 'groups' | 'song-pick' | 'delay-wait' | 'new-music' | 'gameplay' | 'round-wait' | 'results' | 'standings' | 'phase-results' | 'intermission'
+export type LiveScene = 'countdown' | 'groups' | 'song-pick' | 'delay-wait' | 'new-music' | 'gameplay' | 'round-wait' | 'heatmap' | 'results' | 'standings' | 'phase-results' | 'intermission'
 export type LiveSource = { id: string; handle: string; kind: 'screen' | 'handcam' | 'replay'; volume: number; muted: boolean; offsetMs: number; media?: {sessionId:string;tracks:string[]} }
 export type LiveSession = {
   testViewers?:string[]; recordingOnly?:boolean; edition: string; stage: LiveStage; group?: string; test: boolean;
