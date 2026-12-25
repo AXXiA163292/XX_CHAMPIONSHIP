@@ -486,16 +486,17 @@ function drawGameplay(ctx,s,base,accent){
   championshipSky(backdrop,base,accent)
   liveHeader(backdrop,s,base,accent)
   const cols=tiles.length<=1?1:tiles.length<=4?2:3,rows=Math.max(1,Math.ceil(tiles.length/cols))
-  const gap=10,label=36,cw=(1240-gap*(cols-1))/cols,ch=(576-gap*(rows-1))/rows
+  const gap=12,label=38,cw=(1240-gap*(cols-1))/cols,ch=(576-gap*(rows-1))/rows
   for(const [i,tile] of tiles.entries()){
    const {source,ratio}=tile,rw=Math.min(cw-4,(ch-label-4)*ratio),rh=rw/ratio
    const row=Math.floor(i/cols),count=Math.min(cols,tiles.length-row*cols)
    const x=640+(i%cols-(count-1)/2)*(cw+gap)-rw/2,y=72+row*(ch+gap)+(ch-rh-label)/2
    Object.assign(tile,{x,y,rw,rh})
-   surface(backdrop,x-2,y-2,rw+4,rh+label+4,accent,15,'#fff')
-   surface(backdrop,x,y,rw,rh,'#090d17',12)
-   playerBadge(backdrop,source.handle,x+6,y+rh+3,30,accent)
-   ptext(backdrop,playerName(source.handle),x+rw/2,y+rh+18,22,base,'center',Math.max(1,rw-80))
+   surface(backdrop,x-2,y-2,rw+4,rh+label+4,base,12,accent)
+   surface(backdrop,x,y,rw,rh,'#090d17',10)
+   surface(backdrop,x+4,y+rh+6,3,label-12,accent,1)
+   playerBadge(backdrop,source.handle,x+12,y+rh+4,30,accent)
+   ptext(backdrop,playerName(source.handle),x+rw/2,y+rh+19,22,'#fff','center',Math.max(1,rw-100))
   }
   if(!tiles.length)ptext(backdrop,'Waiting for replays',w/2,h/2,38,'#242554','center')
   programFooter(backdrop,s,w,h)
@@ -504,7 +505,7 @@ function drawGameplay(ctx,s,base,accent){
  ctx.drawImage(gameFrame.layer,0,0,w,h)
  for(const {source,entry,image:im,x,y,rw,rh} of tiles){
   ctx.save()
-  roundRect(ctx,x,y,rw,rh,12);ctx.clip()
+  roundRect(ctx,x,y,rw,rh,10);ctx.clip()
   if(im?.width&&im.height&&!entry?.error)ctx.drawImage(im,x,y,rw,rh)
   else if(entry?.error||source.id.startsWith('pending:'))ptext(ctx,source.id.startsWith('pending:')?'Replay not received':'Replay unavailable',x+rw/2,y+rh/2,20,'#cbd5e1','center',rw-10)
   else{
