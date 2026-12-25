@@ -110,7 +110,7 @@ export function createScpScoreSaver(bucket:R2Bucket,handle:string,dedupePerforma
     const cacheKey='personal/'+handle+'/scp-metadata-v1.json'
     const etags=new Map<string,string>()
     type Cached={etag:string;score:ScoreMetadata}
-    let cached:Record<string,Cached>|undefined,initialized=false,coldReads=0
+    let cached:Record<string,Cached>|undefined,initialized=false,coldReads=0,cacheDirty=false
     const compact=(score:ScoreMetadata)=>Object.fromEntries(['id','chart','difficulty','chartUrl','source','playedAt','speed','rating','noteCount','perfect','great','good','bad','miss','combo','pp','hasUploadedReplay','replayUrl'].map(field=>[field,score[field]]))
     async function persistCache(out:Record<string,Cached>){
         if(Object.keys(out).length>20000)return
@@ -141,7 +141,7 @@ export function createScpScoreSaver(bucket:R2Bucket,handle:string,dedupePerforma
                         if(!object)return
                         score=scoreMetadata(await object.json<ScoreMetadata>())
                         etag=object.etag||etag
-                        if(etag&&cached){cached[entry.key]={etag,score:compact(score)};coldReads++}
+                        if(etag&&cached){cached[entry.key]={etag,score:compact(score)};coldReads++;cacheDirty=true}
                     }
                     if(etag)etags.set(entry.key,etag)
                     known.set(entry.key,score);group(score).set(entry.key,{key:entry.key,score})
@@ -155,7 +155,7 @@ export function createScpScoreSaver(bucket:R2Bucket,handle:string,dedupePerforma
         })()
     }
     async function finalize(){
-        if(!initialized||!etags.size||etags.size>20000)return
+        if(!initialized||!cacheDirty||!etags.size||etags.size>20000)return
         try{
             const out:Record<string,Cached>={}
             for(const [key,etag] of etags){const score=known.get(key);if(!score)continue
@@ -170,7 +170,7 @@ export function createScpScoreSaver(bucket:R2Bucket,handle:string,dedupePerforma
         const object=await bucket.put(key,JSON.stringify(score),etag?{onlyIf:{etagMatches:etag}}:known.has(key)&&known.get(key)?undefined:{onlyIf:{etagDoesNotMatch:'*'}})
         if(object===null)throw Error('Score changed during import')
         if(object?.etag)etags.set(key,object.etag);else etags.delete(key)
-        known.set(key,metadata);group(metadata).set(key,{key,score:metadata})
+        cacheDirty=true;known.set(key,metadata);group(metadata).set(key,{key,score:metadata})
     }
     async function save(score:ImportScore):Promise<'added'|'updated'|'unchanged'>{
         await initialize()
@@ -213,7 +213,7 @@ export function createScpScoreSaver(bucket:R2Bucket,handle:string,dedupePerforma
             const removed=matches.filter(entry=>entry.key!==winner.key&&known.has(entry.key))
             // Delete only previously persisted entries, never write a losing candidate.
             for(let i=0;i<removed.length;i+=1000)await bucket.delete(removed.slice(i,i+1000).map(entry=>entry.key))
-            for(const entry of removed){known.delete(entry.key);entries.delete(entry.key);etags.delete(entry.key)}
+            if(removed.length)cacheDirty=true;for(const entry of removed){known.delete(entry.key);entries.delete(entry.key);etags.delete(entry.key)}
             if(winner.key!==key)return 'unchanged'
         }
         return old?'updated':'added'
