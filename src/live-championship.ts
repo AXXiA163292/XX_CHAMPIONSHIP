@@ -34,7 +34,7 @@ const testQualificationUrls={
  Q6:'https://untitledcharts.com/levels/UnCh-79c35c9d1ed7408096c2b99f636b9a09'
 }
 export function testQualificationCharts(ed:ChampionshipEdition):ChampionshipChart[]{
- const catalog=[...ed.qualification.A,...ed.qualification.B]
+ const catalog=[...(ed.qualification?.A??[]),...(ed.qualification?.B??[])]
  const used=new Set(Object.values(testQualificationUrls).map(chartKey))
  const base=(id:keyof typeof testQualificationUrls):ChampionshipChart=>{
   const url=testQualificationUrls[id]
@@ -148,7 +148,7 @@ export function officialRoundPlays(edition:ChampionshipEdition,session:LiveSessi
 // Select one best recorded qualification attempt per player for each chart.
 export function qualificationHighlightRecords(ed:ChampionshipEdition){
  const registered=new Set(ed.participants.map(p=>p.handle))
- const pool=[...ed.qualification.A,...(ed.qualification.enabled?ed.qualification.B:[])]
+ const pool=[...(ed.qualification?.A??[]),...(ed.qualification?.enabled?(ed.qualification.B??[]):[])]
  const eligible=(c:ChampionshipChart)=>{if(!c.url||/^Q[12]$/i.test(c.id))return false;try{return new URL(c.url.replace(/^sonolus:\/\//i,'https://')).hostname==='untitledcharts.com'}catch{return false}}
  const base=(id:string)=>pool.find(c=>c.id.toUpperCase()===id.toUpperCase())
  const alt=(id:string):ChampionshipChart|undefined=>{
