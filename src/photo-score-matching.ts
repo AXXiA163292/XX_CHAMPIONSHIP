@@ -20,11 +20,25 @@ export function matchPhotoChart(e: PhotoEvidence, catalogue: readonly PhotoChart
   // Jacket candidates require confirmation even if only one remains.
   const strongIdentity = Boolean(e.chartId || title);
   const automatic = strongIdentity && candidates.length === 1 ? candidates[0] : null;
-  return { automatic, candidates: candidates.length ? candidates : coop, requiresConfirmation: !automatic, conflictingEvidence: hasIdentity && candidates.length === 0 };
+  const suggested = !candidates.length && title ? coop.map(chart=>({chart,similarity:Math.max(...[chart.title,...(chart.aliases??[])].map(t=>photoTitleSimilarity(title,t)))})).filter(x=>x.similarity>=.6).sort((a,b)=>b.similarity-a.similarity).map(x=>x.chart) : [];
+  return { automatic, candidates: candidates.length ? candidates : suggested.length ? suggested : coop, requiresConfirmation: !automatic, conflictingEvidence: hasIdentity && candidates.length === 0 };
 }
 export function photoCaptureDate(metadataDate?: string, visibleDate?: string): string | null {
   for (const date of [metadataDate, visibleDate]) {
     if (date && Number.isFinite(Date.parse(date))) return date;
   }
   return null;
+}
+
+/** SEKAI Apps Script near_ strategy, applied to normalized multilingual titles. */
+export function photoTitleSimilarity(left:string,right:string):number {
+  const a=norm(left),b=norm(right)
+  if(!a||!b)return 0
+  if(a===b)return 1
+  if(Math.min(a.length,b.length)>4&&(a.startsWith(b)||b.startsWith(a)))return .9
+  const pairs=(s:string)=>{const m=new Map<string,number>();for(let i=0;i<s.length-1;i++){const k=s.slice(i,i+2);m.set(k,(m.get(k)||0)+1)}return m}
+  const A=pairs(a),B=pairs(b)
+  let n=0
+  for(const [k,v] of A)n+=Math.min(v,B.get(k)||0)
+  return 2*n/Math.max(1,a.length+b.length-2)
 }
