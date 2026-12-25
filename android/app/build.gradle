@@ -1,17 +1,18 @@
 plugins { id 'com.android.application' }
 android { namespace 'dev.axxia.xx'; compileSdk 35
  buildFeatures { prefab true }
- externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' } }
  defaultConfig { applicationId 'dev.axxia.xx'; minSdk 26; targetSdk 35; versionCode (System.getenv('XX_VERSION_CODE') ?: '1').toInteger(); versionName '0.1.0' }
+ externalNativeBuild { cmake { path = file('src/main/cpp/CMakeLists.txt'); version = '3.22.1' } }
 }
 
 def sdkDir = new File(buildDir, 'discord-sdk')
-def sdkAar = new File(sdkDir, 'discord_social_sdk/lib/release/discord_partner_sdk.aar')
+def sdkAar = new File(sdkDir, 'discord_partner_sdk.aar')
 def parts = (0..2).collect { new File(rootProject.projectDir.parentFile, String.format('DiscordSocialSdk-Android.zip.part%02d', it)) }
 if (!sdkAar.exists() || parts.any { it.lastModified() > sdkAar.lastModified() }) {
     sdkDir.mkdirs()
     def archive = new File(sdkDir, 'sdk.zip')
     archive.withOutputStream { out -> parts.each { part -> part.withInputStream { input -> out << input } } }
-    copy { from zipTree(archive); into sdkDir }
+    copy { from zipTree(archive); include '**/discord_partner_sdk.aar'; eachFile { it.path = 'discord_partner_sdk.aar' }; includeEmptyDirs = false; into sdkDir }
+    if (!sdkAar.isFile()) throw new GradleException('Discord SDK AAR missing from reconstructed archive')
 }
 dependencies { implementation 'androidx.media3:media3-exoplayer:1.5.1'; implementation 'androidx.media3:media3-session:1.5.1'; implementation files(sdkAar); implementation 'androidx.browser:browser:1.8.0' }
