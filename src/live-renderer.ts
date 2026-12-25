@@ -96,6 +96,12 @@ function requestLiveManifest(url,broadcastId,handle,round){
 let liveRuntimePromise
 function loadLiveRuntime(){return liveRuntimePromise??=import('/watch-runtime/index.bundle.js').catch(()=>import('/watch-runtime/index.js')).catch(error=>{liveRuntimePromise=null;throw error})}
 function loadLiveManifest(broadcastId,handle,round,force){
+ if(round.startsWith('qualification:')){
+  const url='/api/live/state?id='+encodeURIComponent(broadcastId)+'&qualification-assets='+encodeURIComponent(round.slice(14))+'&handle='+encodeURIComponent(handle)+'&replay=manifest'
+  if(force)liveManifests.delete(url)
+  if(!liveManifests.has(url))liveManifests.set(url,fetch(url).then(r=>{if(!r.ok)throw Error('Qualification replay manifest HTTP '+r.status);return r.json()}).catch(e=>{liveManifests.delete(url);throw e}))
+  return liveManifests.get(url).then(files=>JSON.parse(JSON.stringify(files)))
+ }
  const url='/api/live/state?id='+encodeURIComponent(broadcastId)+'&handle='+encodeURIComponent(handle)+'&round='+encodeURIComponent(round)+'&replay=manifest'
  if(force)liveManifests.delete(url)
  let pending=liveManifests.get(url)
@@ -229,7 +235,7 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false,round='',standb
  if(livePlayers.get(key)!==entry)return
  // Only the music source needs decoded PCM. All other players follow the timeline.
  if(files.bgm){
-  if(key!==programMusicKey(state.session))delete files.bgm
+  if(round.startsWith('qualification:')?!key.endsWith(':music'):key!==programMusicKey(state.session))delete files.bgm
   else entry.ownsMusic=true
  }
  player=await runtime.mountWatchPreview(host,files,{controls:false,settings:false,bgmVolume:0,sfxVolume:0,maxPixelRatio:1,antialias:false,locale:'en',tapIndicators:{...liveTapIndicators,color:({U:'#f2ecff',W:'#edf4ff',P:'#eff9ec',S:'#fff5eb',F:'#fceee9'})[String(state.session.edition).charAt(0)]||'#d69ab9',outline:({U:'#30213e',W:'#22374e',P:'#2b432d',S:'#4d3728',F:'#4d3025'})[String(state.session.edition).charAt(0)]||'#382b35'},overrideReplayOptions:true,rememberReplayOverride:false})
