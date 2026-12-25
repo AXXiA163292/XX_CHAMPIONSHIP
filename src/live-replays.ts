@@ -34,3 +34,25 @@ export function attachRoundReplay(s:LiveSession,replay:RoundReplay):LiveSession{
  const source:LiveSource={id,handle:replay.handle,kind:'replay',volume:previous?.volume??1,muted:previous?.muted??false,offsetMs:previous?.offsetMs??0}
  return {...s,sources:[...s.sources.filter(x=>x.id!==id),source],slots:s.slots.length<6&&!s.slots.includes(id)?[...s.slots,id].sort((a,b)=>s.handles.indexOf(a.slice(7))-s.handles.indexOf(b.slice(7))):s.slots}
 }
+
+/** Qualification highlights have an independent roster for each chart. */
+export async function collectQualificationHighlight(chart:Chart,handles?:string[],capture?:(handle:string,record:ReplayCapture)=>void){
+ const {testLeaderboardPlayers}=await import('./score-import.ts')
+ const roster=[...new Set(handles??Object.keys(await testLeaderboardPlayers(chart.url,4)))].slice(0,4)
+ const results=await Promise.allSettled(roster.map(async handle=>{
+  let page=0
+  for(let batch=0;batch<15;batch++){
+   const {scanLiveLeaderboard}=await import('./score-import.ts')
+   const result=await scanLiveLeaderboard(chart,handle,page)
+   if(result.replay){
+    const {capture:record,...replay}=result.replay
+    capture?.(handle,record)
+    return replay
+   }
+   if(result.nextPage===null||result.unsupported)return null
+   page=result.nextPage
+  }
+  return null
+ }))
+ return results.flatMap(result=>result.status==='fulfilled'&&result.value?[result.value]:[])
+}
