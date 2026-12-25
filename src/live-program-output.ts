@@ -335,12 +335,12 @@ function drawStandingArt(ctx,handle,x,y,w,h){
 }
 function resultPanel(ctx,r,x,y,w,h,rank,accent,base,reveal,peers){
  const aw=w-8,ah=Math.min(aw,h*.43),top=y+ah+4
- surface(ctx,x,y,w,h,'#77758f',16,'#ffffff25')
+ surface(ctx,x,y,w,h,base,16,accent)
  ctx.save();roundRect(ctx,x,y,w,h,16);ctx.clip()
- surface(ctx,x+4,y+4,aw,ah,'#55536d',10)
+ surface(ctx,x+4,y+4,aw,ah,base,10)
  ctx.save();roundRect(ctx,x+4,y+4,aw,ah,10);ctx.clip();drawStandingArt(ctx,r.handle,x+4,y+4,aw,ah);ctx.restore()
- surface(ctx,x,top,w,42,'#20232f',0)
- if(r.unavailable){ptext(ctx,'Score unavailable',x+w/2,top+21,18,'#353953','center',w-16);ctx.restore();return}
+ surface(ctx,x,top,w,42,'#192334',0)
+ if(r.unavailable){ptext(ctx,'Score unavailable',x+w/2,top+21,18,'#ffffff','center',w-16);ctx.restore();return}
  livePP(ctx,r,peers,x+w/2,top+21,Math.min(32,w*.16),'center',w-12,reveal,false)
  playerBadge(ctx,r.handle,x+8,top+48,38,accent)
  ptext(ctx,playerName(r.handle),x+52,top+67,Math.min(27,w*.13),'#fff','left',w-60,900)
@@ -348,7 +348,7 @@ function resultPanel(ctx,r,x,y,w,h,rank,accent,base,reveal,peers){
  const step=(y+h-top-100)/6
  for(const [i,[name,value,col]] of fields.entries()){
   const yy=top+94+(i+.5)*step
-  if(i%2===0)surface(ctx,x+7,yy-step/2+2,w-14,step-4,'#53516b',5)
+  if(i%2===0)surface(ctx,x+7,yy-step/2+2,w-14,step-4,'#ffffff18',5)
   ptext(ctx,name,x+13,yy,Math.min(17,w*.085),col,'left',w*.55,800)
   ptext(ctx,value??0,x+w-13,yy,Math.min(23,w*.115),'#fff','right',w*.36,900)
  }
@@ -540,15 +540,15 @@ function standingsIntro(ctx,players,handles,elapsed,accent,seedTime=0){
   const nameH=Math.min(52,h*.25),scoreH=Math.min(118,h*.4),top=y+h-scoreH-nameH
   const size=Math.min(w*.75,top-y-4),roll=standingsRoll(elapsed,i)
   ctx.save();roundRect(ctx,x,y,w,h,Math.min(18,h*.1));ctx.clip()
-  surface(ctx,x,y,w,h,'#302d46',0)
+  surface(ctx,x,y,w,h,'#192334',0)
   playerBadge(ctx,r.handle,x+(w-size)/2,y+2,size,accent)
-  surface(ctx,x,top,w,nameH,'#232235',0)
+  surface(ctx,x,top,w,nameH,'#111b29',0)
   ptext(ctx,playerName(r.handle),x+w/2,top+nameH/2,nameH*.59,'#fff','center',w-14,800)
-  surface(ctx,x,y+h-scoreH,w,scoreH,'#272538',0)
+  surface(ctx,x,y+h-scoreH,w,scoreH,'#202d40',0)
   const label=roll===null?String(Math.round(r.pp)):roll
   const digits=label.padStart(5,'0'),step=Math.min((w-14)/digits.length,scoreH*.43)
   for(let j=0;j<digits.length;j++){
-   ptext(ctx,digits[j],x+w/2+(j-(digits.length-1)/2)*step,y+h-scoreH/2,step*1.42*(1+pulse*.18),j<digits.length-label.length?'#9998a8':'#f5b5d8','center',step,900)
+   ptext(ctx,digits[j],x+w/2+(j-(digits.length-1)/2)*step,y+h-scoreH/2,step*1.42*(1+pulse*.18),j<digits.length-label.length?'#9998a8':accent,'center',step,900)
   }
   ctx.globalAlpha=pulse*.85;ctx.fillStyle='#fff';ctx.fillRect(x,y+h-scoreH,w,scoreH)
   ctx.restore()
@@ -560,7 +560,7 @@ function renderProgramFrame(){
  if(s.scene==='new-music'&&state.music?.previewUrl&&!previewBuffer?.voice&&!localIntro?.started&&!programSong?.started)return
  if(s.scene==='new-music'&&programJacketKey&&!programJacket&&performance.now()<jacketDeadline)return
  beginScene(s)
- const colors={U:['#30213e','#b9a2f5'],W:['#22374e','#a9ccf8'],P:['#2b432d','#b3dfa4'],S:['#4d3728','#ffd09d'],F:['#4d3025','#e7a18e']};const resultScene=['results','round-wait','standings','phase-results'].includes(s.scene);const [base,accent]=resultScene?['#49465f','#a34e79']:(colors[s.edition[0]]||['#382b35','#d69ab9']);
+ const colors={U:['#30213e','#b9a2f5'],W:['#22374e','#a9ccf8'],P:['#2b432d','#b3dfa4'],S:['#4d3728','#ffd09d'],F:['#4d3025','#e7a18e']};const resultScene=['results','round-wait','standings','phase-results'].includes(s.scene);const [base,accent]=colors[s.edition[0]]||['#382b35','#d69ab9'];
  
  if(state.session!==livePortrait.session){
   livePortrait.session=state.session
