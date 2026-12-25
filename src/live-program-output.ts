@@ -685,7 +685,8 @@ function renderProgramFrame(){
   const now=Date.now()+liveClockOffset, until=state.countdownUntil??s.startsAt;
   const elapsed=Math.max(0,now-(state.sceneStartedAt??now)), presentation=state.presentation||{}, groups=presentation.groups||[], format=presentation.format||[];
   const pages=groups.flatMap(g=>Array.from({length:Math.max(1,Math.ceil(g.players.length/12))},(_,i)=>({label:g.label,players:g.players.slice(i*12,(i+1)*12)})));
-  const slides=[{kind:'overview'},...pages.map(g=>({kind:'group',group:g})),{kind:'schedule'}];
+  const participants=Array.from(new Set(groups.flatMap(g=>g.players))); const participantPages=Array.from({length:Math.max(1,Math.ceil(participants.length/12))},(_,i)=>({label:'PARTICIPANTS',players:participants.slice(i*12,(i+1)*12)}));
+  const slides=[{kind:'overview'},{kind:'format'},...participantPages.map(g=>({kind:'group',group:g})),...pages.map(g=>({kind:'group',group:g})),{kind:'finals'},{kind:'schedule'}];
   const slide=slides[Math.floor(elapsed/8000)%slides.length];
   championshipSky(ctx,base,accent);
   surface(ctx,36,45,820,465,'#fffffff2',18,accent);
@@ -696,6 +697,19 @@ function renderProgramFrame(){
   if(slide.kind==='group'&&'group' in slide&&slide.group){
    const g=slide.group;ptext(ctx,g.label,446,90,36,base,'center',760);
    for(const [i,name] of g.players.entries()){const x=60+(i%2)*390,y=125+Math.floor(i/2)*58;surface(ctx,x,y,370,50,base,10);playerBadge(ctx,s.handles.find(h=>playerName(h)===name),x+8,y+5,40,accent);ptext(ctx,name,x+58,y+25,22,'#fff','left',300)}
+  }else if(slide.kind==='format'||slide.kind==='finals'){
+   const finals=slide.kind==='finals';
+   ptext(ctx,finals?'FINALS FORMAT':'COMPETITION FORMAT',446,90,36,base,'center',760);
+   const phases=finals?format.filter(p=>/final|bracket/i.test(p.label)):format;
+   const rows=phases.slice(0,6);
+   for(const [i,phase] of rows.entries()){
+    const y=125+i*60;
+    surface(ctx,90,y,712,48,base,10);
+    ptext(ctx,phase.label,112,y+24,24,'#fff','left',470);
+    ptext(ctx,phase.rounds+' songs',780,y+24,22,'#fff','right',190);
+    if(i<rows.length-1)ptext(ctx,'▼',446,y+54,14,base,'center');
+   }
+   if(!rows.length)ptext(ctx,'Format to be announced',446,270,28,base,'center',740);
   }else if(slide.kind==='schedule'){
    ptext(ctx,'SCHEDULE',446,90,36,base,'center');
    for(const [i,phase] of format.slice(0,6).entries()){const y=125+i*58;surface(ctx,60,y,772,50,base,10);ptext(ctx,phase.label,76,y+25,22,'#fff','left',280);ptext(ctx,new Date(phase.startsAt).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'UTC'})+' UTC',510,y+25,20,'#fff','center');ptext(ctx,phase.rounds+' songs',815,y+25,20,'#fff','right')}
