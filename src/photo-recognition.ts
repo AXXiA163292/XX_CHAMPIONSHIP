@@ -46,5 +46,12 @@ export function resolveRecognizedPhotoScore(row:Record<string,unknown>,catalogue
 }
 export async function recognizeCataloguePhoto(apiKey:string,image:Uint8Array,mimeType:string,catalogue:readonly PhotoChart[]){
     const recognized=await recognizeScorePhotoValidated(apiKey,image,mimeType,rows=>rows.length>0&&rows.every(row=>resolveRecognizedPhotoScore(row,catalogue)!==null))
-    return {...recognized,matches:recognized.scores.map(row=>resolveRecognizedPhotoScore(row,catalogue))}
+    return {...recognized,matches:recognized.scores.map(row=>resolveRecognizedPhotoScore(row,catalogue)),suggestions:recognized.scores.map(row=>{
+        const keys=['perfect','great','good','bad','miss']
+        if(!keys.every(k=>typeof row[k]==='number'&&Number.isSafeInteger(row[k])&&Number(row[k])>=0))return []
+        const notes=keys.reduce((sum,k)=>sum+Number(row[k]),0)
+        if(!notes)return []
+        const evidence={notes,title:typeof row.title==='string'?row.title:undefined,difficulty:typeof row.difficulty==='string'?row.difficulty:undefined}
+        return matchPhotoChart(evidence,catalogue).candidates.slice(0,20)
+    })}
 }
