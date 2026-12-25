@@ -45,7 +45,7 @@ export function testQualificationCharts(ed:ChampionshipEdition):ChampionshipChar
   for(const parent of parents){
    for(const candidate of parent.alternateCharts??[]){
     const key=chartKey(candidate.url)
-    if(!key.startsWith('untitledcharts.com/')||used.has(key)||!candidate.difficulty||!parent.difficulty||candidate.difficulty===parent.difficulty)continue
+    if(!key.startsWith('untitledcharts.com/')||used.has(key)||(candidate.difficulty&&parent.difficulty&&candidate.difficulty===parent.difficulty))continue
     used.add(key)
     return {...candidate,id}
    }
@@ -148,11 +148,20 @@ export function officialRoundPlays(edition:ChampionshipEdition,session:LiveSessi
 // Select one best recorded qualification attempt per player for each chart.
 export function qualificationHighlightRecords(ed:ChampionshipEdition){
  const registered=new Set(ed.participants.map(p=>p.handle))
- const charts=[...ed.qualification.A,...(ed.qualification.enabled?ed.qualification.B:[])].filter(c=>{if(!c.url||/^Q[12]$/i.test(c.id))return false;try{return new URL(c.url.replace(/^sonolus:\/\//i,'https://')).hostname==='untitledcharts.com'}catch{return false}})
+ const pool=[...ed.qualification.A,...(ed.qualification.enabled?ed.qualification.B:[])]
+ const eligible=(c:ChampionshipChart)=>{if(!c.url||/^Q[12]$/i.test(c.id))return false;try{return new URL(c.url.replace(/^sonolus:\/\//i,'https://')).hostname==='untitledcharts.com'}catch{return false}}
+ const base=(id:string)=>pool.find(c=>c.id.toUpperCase()===id.toUpperCase())
+ const alt=(id:string):ChampionshipChart|undefined=>{
+  const stored=base(id+'-alt');if(stored&&eligible(stored))return stored
+  const parent=base(id);if(!parent)return
+  const candidate=parent.alternateCharts?.find(c=>c.url&&chartKey(c.url)!==chartKey(parent.url)&&(!c.difficulty||!parent.difficulty||c.difficulty!==parent.difficulty)&&eligible({...c,id:id+'-alt'}))
+  return candidate?{...candidate,id:id+'-alt'}:undefined
+ }
+ const charts=[alt('Q3'),base('Q6'),alt('Q4'),base('Q5'),alt('Q5'),base('Q4'),alt('Q6'),base('Q3')].filter((c):c is ChampionshipChart=>!!c&&eligible(c))
  return charts.map(chart=>{
   const identity=chartKey(chart.url),best=new Map<string,ChampionshipPlay>()
   for(const row of ed.rounds){
-   if(!registered.has(row.handle)||row.group!=='Q'||row.mode!=='pp'||row.grade==='X'||row.kind==='rewind'||row.chartId!==chart.id||!row.levelUrl||chartKey(row.levelUrl)!==identity)continue
+   if(!registered.has(row.handle)||row.group!=='Q'||row.mode!=='pp'||row.grade==='X'||row.kind==='rewind'||!row.levelUrl||chartKey(row.levelUrl)!==identity)continue
    const prior=best.get(row.handle)
    if(!prior||row.points>prior.points||row.points===prior.points&&row.perfect>prior.perfect)best.set(row.handle,row)
   }
