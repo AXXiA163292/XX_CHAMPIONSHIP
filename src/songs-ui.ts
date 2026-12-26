@@ -47,8 +47,8 @@ export const songStyle = `${strategyStyle}
 .sb-editor-section summary{grid-column:1/-1;cursor:pointer}.sb-editor-section h4{grid-column:1/-1;margin:10px 0 0}.sb-editor-field{display:flex;flex-direction:column;gap:5px;min-width:0}
 .sb-editor-field input,.sb-editor-field select{min-width:0;max-width:100%;box-sizing:border-box}.sb-editor-field textarea{min-height:90px;resize:vertical}.sb-editor-field input[type=checkbox],.sb-editor-check input{width:auto;align-self:start}
 .sb-editor-check{grid-column:1/-1;display:flex;align-items:center;gap:8px}.sb-editor-row{text-align:left;display:flex;flex-direction:column;gap:4px}
-.sb-info-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}.sb-info-heading h3{margin:0;min-width:0}.sb .sb-editor-edit{flex:0 0 auto;min-height:32px;padding:4px 12px;border-radius:10px}.sb-editor-dialog p{overflow-wrap:anywhere}
-.sb .page-heading #sbCount{margin-left:auto;text-align:right;white-space:nowrap}.sb #sbAdminEye{flex:0 0 38px;width:38px;min-width:38px;min-height:38px;padding:0;border-radius:10px;display:grid;place-items:center;background:var(--surface2)}.sb #sbAdminEye[hidden],.sb-editor-actions[hidden],.sb #sbViewMode[hidden],.sb-inline-editor>[hidden]{display:none!important}.sb #sbAdminEye[aria-pressed=true]{background:var(--accent);color:white}.sb #sbTabs{align-items:center}.sb #sbTabs .rank-tab{min-width:0;white-space:nowrap;padding-inline:5px}.sb-editor-actions{display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap}.sb-editor-actions button{min-height:32px;padding:5px 10px}.sb-editor-actions small{margin-left:auto}
+.sb-inline-editor{scroll-margin-top:84px}.sb-info-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}.sb-info-heading h3{margin:0;min-width:0}.sb .sb-editor-edit{flex:0 0 auto;min-height:32px;padding:4px 12px;border-radius:10px}.sb-editor-dialog p{overflow-wrap:anywhere}
+.sb .page-heading #sbCount{margin-left:auto;text-align:right;white-space:nowrap}.sb #sbAdminEye{flex:0 0 38px;width:38px;min-width:38px;min-height:38px;padding:0;border-radius:10px;display:grid;place-items:center;background:var(--surface2)}.sb #sbAdminEye[hidden],.sb-editor-actions[hidden],.sb #sbViewMode[hidden],.sb-inline-editor>[hidden],.sb-editing-song>[hidden]{display:none!important}.sb #sbAdminEye[aria-pressed=true]{background:var(--accent);color:white}.sb #sbTabs{align-items:center}.sb #sbTabs .rank-tab{min-width:0;white-space:nowrap;padding-inline:5px}.sb-editor-actions{display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap}.sb-editor-actions button{min-height:32px;padding:5px 10px}.sb-editor-actions small{margin-left:auto}
 .sb-inline-editor .sb-editor-section{margin-top:8px}.sb-inline-editor .sb-editor-field{color:var(--ink)}.sb-inline-editor .sb-editor-field span{font-size:12px;color:var(--muted)}.sb-inline-editor .sb-editor-field input,.sb-inline-editor .sb-editor-field textarea{width:100%;font:inherit;color:var(--ink);background:var(--surface2);border:1px solid transparent;border-radius:10px;padding:9px;min-height:38px;box-sizing:border-box}.sb-inline-editor .sb-editor-field input[type=checkbox]{width:auto;min-height:0}.sb-inline-editor .sb-editor-field :disabled{opacity:.55}.sb-inline-editor .sb-editor-section{grid-template-columns:repeat(2,minmax(0,1fr))}.sb-inline-editor .sb-editor-section h4,.sb-inline-editor .sb-editor-field:has(textarea){grid-column:1/-1}.sb-inline-editor .sb-editor-footer{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}.sb-inline-editor .sb-editor-status:empty{display:none}.sb-inline-editor .sb-editor-heading{align-items:center}
 .sb-admin-jacket .score-jacket-level[data-diff=other]{background:var(--surface2);color:var(--ink)}.sb-admin-jacket .sb-jacket{width:100%;aspect-ratio:1;height:auto}.sb-admin-jacket .sb-jacket img{object-fit:cover}.sb-admin-jacket:focus-visible{outline:2px solid var(--accent)}
 @media(max-width:500px){.sb-editor-section{grid-template-columns:1fr}}
@@ -971,7 +971,7 @@ function leave(fromHistory=false){
  openedId='';++view;songBanner(null);stop();stop=()=>{}
  $('Detail').replaceChildren();$('Detail').classList.add('hidden');$('Browse').classList.remove('hidden');syncGamePhone()
  if(active&&game&&gameSong&&!gameClosed){syncGamePhone();queueMicrotask(()=>playGameAudio())}
- if(active){if(adminCatalogOpen&&!adminCatalogSongs){const offset=prior;browse('custom').then(()=>window.scrollTo({top:offset,behavior:'instant'}));return}window.scrollTo({top:game?0:prior,behavior:'instant'});focusCard?.focus({preventScroll:true})}
+ if(active){if(!currentCatalog()){const offset=prior;browse(kind).then(()=>window.scrollTo({top:offset,behavior:'instant'}));return}window.scrollTo({top:game?0:prior,behavior:'instant'});focusCard?.focus({preventScroll:true})}
 }
 let detailFromAll=false;
 async function openSong(s,initial,card,restore=false){if(kind==='all'&&!s.externalURL){const target=songKind(s);detailFromAll=true;kind=target;songRoute('#songs/'+target+'/'+encodeURIComponent(s.id)+(initial?'?difficulty='+encodeURIComponent(initial):''),{xxSongBack:true});restore=true}finishGamePreviewOnDetails(s);
@@ -1279,10 +1279,13 @@ async function openCustomEditor(info,s,selectedDifficulty){
  const d=selectedDifficulty();if(!d||!s[d+'LevelLink'])return
  if(info.classList.contains('sb-inline-editor'))return
  const heading=info.querySelector('.sb-info-heading'),edit=heading.querySelector('button'),normal=Array.from(info.children).filter(el=>el!==heading).map(el=>[el,el.hidden]),panel=make('div'),status=make('p','sb-editor-status','Loading chart…')
+ const songContent=info.parentNode,priorOffset=scrollY,sections=Array.from(songContent.children).filter(el=>el!==info).map(el=>[el,el.hidden])
+ songContent.classList.add('sb-editing-song');for(const [el] of sections)el.hidden=true
  info.classList.add('sb-inline-editor');for(const [el] of normal)el.hidden=true;panel.append(status);info.append(panel)
+ info.scrollIntoView({block:'start',behavior:'instant'})
  const chartButtons=Array.from(info.parentNode.querySelectorAll('.sb-chart-picker button')).map(b=>[b,b.disabled]);for(const [b] of chartButtons)b.disabled=true
  let closed=false
- const restore=()=>{closed=true;panel.remove();info.classList.remove('sb-inline-editor');for(const [el,hidden] of normal)el.hidden=hidden;for(const [b,disabled] of chartButtons)b.disabled=disabled;edit.textContent='Edit';edit.onclick=()=>openCustomEditor(info,s,selectedDifficulty)}
+ const restore=()=>{closed=true;panel.remove();info.classList.remove('sb-inline-editor');songContent.classList.remove('sb-editing-song');for(const [el,hidden] of sections)el.hidden=hidden;for(const [el,hidden] of normal)el.hidden=hidden;for(const [b,disabled] of chartButtons)b.disabled=disabled;edit.textContent='Edit';edit.disabled=false;edit.onclick=()=>openCustomEditor(info,s,selectedDifficulty);window.scrollTo({top:priorOffset,behavior:'instant'})}
  edit.textContent='Cancel';edit.onclick=restore
  try{
   const row=s._adminRows?.[d],query=row?'row='+row:new URLSearchParams({input:s[d+'LevelLink']||'',id:String(s.id)})
@@ -1334,13 +1337,13 @@ async function openCustomEditor(info,s,selectedDifficulty){
   const footer=make('div','sb-editor-footer'),save=make('button','sb-primary','Save changes');save.type='submit';footer.append(save);if(remote){const replace=btn('Replace files',()=>openUploadEditor('edit',{row:sourceRow,input:f.input,remoteVersion:remote.updated_at,chart:remote}));replace.type='button';footer.append(replace)}form.append(footer);panel.append(form)
   const changed=group=>Object.fromEntries(Object.entries(group).flatMap(([k,x])=>{if(x.input.disabled)return [];const v=x.check?x.input.checked:x.input.value;return v===x.old?[]:[[k,v]]}))
   form.onsubmit=async e=>{
-   e.preventDefault();if(sheet.id.input.value!==sheet.id.old&&!confirm('Changing the song ID moves this difficulty to a different song group in XX!. Continue?'))return;save.disabled=true;status.textContent='Saving…'
+   e.preventDefault();if(sheet.id.input.value!==sheet.id.old&&!confirm('Changing the song ID moves this difficulty to a different song group in XX!. Continue?'))return;save.disabled=true;edit.disabled=true;status.textContent='Saving…'
    try{
     const sheetChanges=changed(sheet),metaChanges=changed(metadata),descChanges={...Object.fromEntries(Object.entries(description).filter(([k,x])=>convert.checked&&!data.description[k]&&x.input.value.trim()).map(([k,x])=>[k,x.input.value])),...changed(description)}
     await editorRequest('save',{row:sourceRow,input:f.input,version:data.version,remoteVersion:remote?.updated_at,sheet:sheetChanges,metadata:metaChanges,description:descChanges,convert:convert.checked})
     if(closed||!info.isConnected)return
     adminCatalogSongs=null;delete pools.custom;delete pools.all
-    const parent=info.parentNode,offset=scrollY
+    const parent=info.parentNode,offset=priorOffset
     Object.assign(f,sheetChanges);if(metaChanges.title!==undefined)s.displayTitle=metaChanges.title;if(metaChanges.artists!==undefined)s.displayCreatorArtist=metaChanges.artists
     const remoteFields=remote?{...remote,...metaChanges,...(metaChanges.author!==undefined?{charter:metaChanges.author}:{})}:{}
     adminDetailFields(s,d,{fields:f,chart:remoteFields,description:{...data.description,...descChanges}})
@@ -1349,7 +1352,7 @@ async function openCustomEditor(info,s,selectedDifficulty){
     restore();stop();parent.replaceChildren();renderSong(parent,s,s.row,d)
     const hero=$('Detail').querySelector('.sb-hero h2');if(hero)hero.textContent=s.displayTitle
     window.scrollTo({top:offset,behavior:'instant'});window.xxMediaNotice?.('Saved. Catalog refresh required.')
-   }catch(e){status.textContent=e.message;save.disabled=false}
+   }catch(e){status.textContent=e.message;save.disabled=false;edit.disabled=false}
   }
  }catch(e){status.textContent=e.message}
 }
