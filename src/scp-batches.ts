@@ -44,7 +44,7 @@ async function openScpBatches(file){
   p=next;
  }
  const listName='sonolus/replays/list',list=entries.get(listName);
- if(!list||list.raw>16*MiB)throw Error('Missing or oversized SCP replay list.');
+ if(list&&list.raw>16*MiB)throw Error('Oversized SCP replay list.');
  const offsetsCache=new Map();
  async function local(entry){
   if(offsetsCache.has(entry))return offsetsCache.get(entry);
@@ -61,14 +61,30 @@ async function openScpBatches(file){
   finally{await reader.cancel().catch(()=>{});}
   return new Blob(chunks);
  }
- const offset=await local(list);
- let blob=file.slice(offset,offset+list.size);
- if(list.method===8)blob=await inflate(blob,'deflate-raw');
- else if(list.method!==0)throw Error('Unsupported SCP compression.');
- if(blob.size!==list.raw)throw Error('Invalid SCP list length.');
- if(blob.size>=2&&new DataView(await blob.slice(0,2).arrayBuffer()).getUint16(0)===0x1f8b)blob=await inflate(blob,'gzip');
- const {items}=JSON.parse(await blob.text());
- if(!Array.isArray(items))throw Error('Invalid SCP list.');
+ async function read(entry){
+  if(entry.raw>16*MiB)throw Error('Oversized SCP record.');
+  const offset=await local(entry);let blob=file.slice(offset,offset+entry.size);
+  if(entry.method===8)blob=await inflate(blob,'deflate-raw');
+  else if(entry.method!==0)throw Error('Unsupported SCP compression.');
+  if(blob.size!==entry.raw)throw Error('Invalid SCP record length.');
+  if(blob.size>=2&&new DataView(await blob.slice(0,2).arrayBuffer()).getUint16(0)===0x1f8b)blob=await inflate(blob,'gzip');
+  return JSON.parse(await blob.text());
+ }
+ let items;
+ if(list){({items}=await read(list));}else{
+  items=[];
+  for(const [name,entry] of entries)if(name.startsWith('sonolus/replays/local-')&&!name.endsWith('/')){
+   try{const item=await read(entry),replay=item.item||item;if(replay?.level&&replay?.configuration&&replay?.data)items.push(replay)}catch{}
+  }
+ }
+ if(!Array.isArray(items)||!list&&!items.length)throw Error('Invalid SCP list.');
+ function resourceEntry(ref){
+  const hash=String(ref?.hash||'');if(!/^[a-f0-9]{40}$/i.test(hash))return;
+  const expected='sonolus/repository/'+hash;
+  let path;try{path=new URL(String(ref?.url||''),'https://archive.invalid/').pathname.replace(/^\//,'')}catch{return}
+  if(path.toLowerCase()!==expected.toLowerCase())return;
+  return entries.get(expected)||entries.get('/'+expected)||entries.get(expected.toLowerCase());
+ }
  const encoder=new TextEncoder(),name=encoder.encode(listName);
  const table=Uint32Array.from({length:256},(_,c)=>{for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0);return c;});
  async function* batches(maxItems=100,resumeAt=0,stopAt=items.length){
@@ -79,8 +95,7 @@ async function openScpBatches(file){
   while(first+batch.length<limit&&batch.length<maxItems){
    const item=items[first+batch.length],refs=new Set();
    for(const ref of [item?.configuration,item?.data]){
-    if(!/^[a-f0-9]{40}$/i.test(ref?.hash)||ref.url!=='/sonolus/repository/'+ref.hash)continue;
-    const entry=entries.get(ref.url.slice(1));
+    const entry=resourceEntry(ref);
     if(entry&&!chosen.has(entry)&&entry.raw<=16*MiB&&entry.size<=17*MiB)refs.add(entry);
    }
    const extra=Array.from(refs).reduce((sum,e)=>sum+e.size,0);

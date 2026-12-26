@@ -49,7 +49,7 @@ export async function importScpScores(bytes:Uint8Array,unlimited:boolean,officia
             if(!['https://untitledcharts.com','https://sekairush.com','https://sonolus.sbuga.com','https://sonolus.sekai.best'].some(host=>source.replace(/\/(?:sonolus\/?)?$/,'')===host)){
                 reject(index,label,'Unsupported replay server: '+(source||'missing source'));return
             }
-            if(!matchReplay(source,name)){reject(index,label,'Chart unavailable, unsupported or not ranked eligible: '+name);return}
+            
             const configuration=await archive.configuration(replay)
             if(!isDefaultScpSpeed(configuration?.optionNames,configuration?.options,replay.level)){reject(index,label,'Playback speed must be 1.00x');return}
             const data=await archive.data(replay),r=data?.result,nc=Number(r?.totalCount)
@@ -58,7 +58,7 @@ export async function importScpScores(bytes:Uint8Array,unlimited:boolean,officia
                 reject(index,label,r&&judged<nc?'Incomplete attempt ('+judged+'/'+nc+' judged notes)':'Invalid judgement counts');return
             }
             const match=matchReplay(source,name,nc)
-            if(!match){reject(index,label,'Chart note count mismatch ('+nc+' replay notes)');return}
+            if(!match){reject(index,label,matchReplay(source,name)?'Chart note count mismatch ('+nc+' replay notes)':'Chart unavailable, unsupported or not ranked eligible: '+name);return}
             const {song,d,kind,link}=match,difficulty=importDifficulties[d],rating=chartRating(song,d),timestamp=Number(data.saveTime??data.startTime),playedAt=timestamp<1e12?timestamp*1000:timestamp
             if(!Number.isFinite(rating)||rating<=0||rating>60){reject(index,label,'Invalid chart rating: '+rating);return}
             if(!Number.isFinite(playedAt)||playedAt<Date.UTC(2000,0,1)||playedAt>Date.now()+60000){reject(index,label,'Invalid replay timestamp');return}

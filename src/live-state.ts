@@ -55,8 +55,8 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  await tx.put(key,next);return next
  }
  case 'qualification-seek': {
- if(actor!==session.host||!session.test||session.scene!=='countdown'||!state.qualificationCountdown||!Number.isFinite(command.positionMs))throw Error('Countdown seeking unavailable')
- const startsAt=now-Math.max(0,Math.min(QUALIFICATION_COUNTDOWN_MS,command.positionMs))
+ if(actor!==session.host||session.scene!=='countdown'||!state.qualificationCountdown||!Number.isFinite(command.positionMs))throw Error('Countdown seeking unavailable')
+ const startsAt=now-Math.max(-10000,Math.min(QUALIFICATION_COUNTDOWN_MS,command.positionMs))
  const next={...state,qualificationCountdown:{...state.qualificationCountdown,startsAt},countdownUntil:startsAt+QUALIFICATION_COUNTDOWN_MS,revision:revision+1}
  await tx.put(key,next);return next
  }

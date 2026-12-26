@@ -115,7 +115,7 @@ async function metadata(custom:boolean, row:number) {
 
 // Some score hosts redirect to their CDN. Never follow a redirect outside these asset hosts.
 const chartHosts = new Set(['storage.sekai.best','sonolus.sekai.best','sonolus.sbuga.com',
-    'sbugaisthemostsbuga.sbuga.com','sbugasbugasbuga.sbuga.com','cdn.sbuga.com','untitledcharts.com','cdn.untitledcharts.com','cdn.sonolus.com','asset3.pjsekai.moe','asset.pjsekai.moe'])
+    'sbugaisthemostsbuga.sbuga.com','sbugasbugasbuga.sbuga.com','cdn.sbuga.com','untitledcharts.com','cdn.untitledcharts.com','cdn.sonolus.com','sekairush.com','asset3.pjsekai.moe','asset.pjsekai.moe'])
 export async function chartFetch(url:URL, remaining=2, range?:string):Promise<Response|null> {
     if (url.protocol!=='https:' || !chartHosts.has(url.hostname) || url.port || url.username || url.password) return null
     try {
@@ -208,15 +208,15 @@ function watchFiles(item:WatchItem,base:URL):WatchFiles|null{
     }
     return files.level&&files.watch&&files.configuration&&files.skinData&&files.skinTexture?files:null
 }
-async function resolveWatch(song:Fields,d:string,custom:boolean,server:string,origin:string):Promise<WatchFiles|null>{
+async function resolveWatch(song:Fields,d:string,custom:boolean,server:string,origin:string,replayLink?:string):Promise<WatchFiles|null>{
     const links=custom?[song[d+'LevelLink']]:server==='sekai'?[song[d+'LevelLink'],song[d+'LevelLinkSbuga']]:[song[d+'LevelLinkSbuga'],song[d+'LevelLink']]
     let silent:WatchFiles|null=null
-    for(const link of new Set(links)){
+    for(const link of new Set([replayLink,...links])){
         if(!link)continue
         try{
             const endpoint=new URL(link.replace(/^sonolus:\/\//,'https://'))
             if(endpoint.protocol!=='https:'||endpoint.username||endpoint.password||endpoint.port||
-                !['untitledcharts.com','sonolus.sekai.best','sonolus.sbuga.com'].includes(endpoint.hostname)||
+                !['untitledcharts.com','sonolus.sekai.best','sonolus.sbuga.com','sekairush.com'].includes(endpoint.hostname)||
                 !/^\/(?:sonolus\/)?levels\/[\w-]+\/?$/.test(endpoint.pathname))continue
             endpoint.pathname=endpoint.pathname.replace(/^\/levels\//,'/sonolus/levels/').replace(/\/$/,'')
             endpoint.search='';endpoint.hash=''
@@ -966,7 +966,7 @@ export async function uploadedReplayRoute(url:URL,score:Record<string,unknown>,s
         const stream=new Blob([JSON.stringify(data)]).stream().pipeThrough(new CompressionStream('gzip'))
         return new Response(stream,{headers:{...headers,'Content-Type':'application/octet-stream'}})
     }
-    const files=await resolveWatch(song,d,score.kind==='custom','',url.origin)
+    const files=await resolveWatch(song,d,score.kind==='custom','',url.origin,score.kind==='custom'?undefined:String(score.chartUrl||''))
     if(!files)return Response.json({error:'Chart playback resources unavailable.'},{status:404})
     if(field==='manifest'){
         const src=(name:string)=>{const u=new URL(url);u.searchParams.set('replay',name);return u.pathname+u.search}

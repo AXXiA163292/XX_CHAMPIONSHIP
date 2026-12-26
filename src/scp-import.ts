@@ -20,10 +20,10 @@ export function createScpMatcher(official:Row[],custom:Row[]){
     let u:URL
     try{u=new URL(source)}catch{return null}
     if(u.protocol!=='https:'||u.port||u.username||u.password||!['','/','/sonolus','/sonolus/'].includes(u.pathname)||u.search||u.hash||! /^[\w.-]{1,200}$/.test(name))return null
-    const link=normalizedLink(u.origin+'/levels/'+name)
+    const replayLink=u.origin+'/levels/'+name,link=normalizedLink(replayLink)
     if(u.hostname==='untitledcharts.com'){
-        const counts=customIndex.get(link),entry=noteCount===undefined?(counts?.size===1?counts.values().next().value:null):counts?.get(noteCount)
-        return entry?{...entry,kind:'custom',link}:null
+        const counts=customIndex.get(link),entry=noteCount===undefined?(counts?[...counts.values()].find(Boolean):null):counts?.get(noteCount)
+        return entry?{...entry,kind:'custom',link:replayLink}:null
     }
     const hosts:Record<string,RegExp>={'sekairush.com':/^sekai-rush-(\d+)(?:-\d+){0,2}-(easy|normal|hard|expert|master|append)$/i,'sonolus.sbuga.com':/^(?:sss|music)-(\d+)(?:-\d+){0,2}-(easy|normal|hard|expert|master|append)$/i,'sonolus.sekai.best':/^(?:music|sekai-best)-(\d+)(?:-\d+){0,2}-(easy|normal|hard|expert|master|append)$/i}
     const match=hosts[u.hostname]?.exec(name)
@@ -32,7 +32,7 @@ export function createScpMatcher(official:Row[],custom:Row[]){
     if(!d)return null
     const base=Number(match[1])+':'+d
     const entry=noteCount===undefined?officialCharts.get(base):officialIndex.get(base+':'+noteCount)
-    return entry?{...entry,kind:'official',link}:null
+    return entry?{...entry,kind:'official',link:replayLink}:null
     }
 }
 export function matchScpReplay(source:string,name:string,official:Row[],custom:Row[],noteCount:number){
@@ -126,7 +126,15 @@ export async function openScp(bytes:Uint8Array,unlimited=false){
         }
         if(!items.length)throw Error('Invalid SCP replay list')
     }
-    const resource=(r:any)=>{if(!/^[a-f0-9]{40}$/i.test(String(r?.hash))||r.url!=='/sonolus/repository/'+r.hash)throw Error('Invalid SCP resource reference');return 'sonolus/repository/'+r.hash}
+    const resource=(r:any)=>{
+        const hash=String(r?.hash||''),url=String(r?.url||'')
+        if(!/^[a-f0-9]{40}$/i.test(hash))throw Error('Invalid SCP resource hash')
+        let path:string
+        try{path=new URL(url,'https://archive.invalid/').pathname.replace(/^\//,'')}catch{throw Error('Invalid SCP resource URL')}
+        const expected='sonolus/repository/'+hash
+        if(path.toLowerCase()!==expected.toLowerCase())throw Error('Invalid SCP resource reference')
+        return [expected,'/'+expected,expected.toLowerCase()].find(name=>entries.has(name))??expected
+    }
     // Small bounded cache: many attempts share the exact same configuration.
     const configurations=new Map<string,any>()
     const configurationReads=new Map<string,Promise<any>>()

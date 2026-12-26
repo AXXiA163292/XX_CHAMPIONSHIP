@@ -1045,7 +1045,7 @@ function chartCells(chart:ChampionshipChart|undefined):(string|number|boolean)[]
     return [chart.id,chart.title,chart.url,chart.jacketUrl,chart.artists||'',chart.author||'',chart.difficulty||'',chart.rating??'',chart.description||'',chart.noteCount??'',chart.previewUrl||'',JSON.stringify(chart.alternateUrls||[]),JSON.stringify(chart.alternateCharts||[]),chart.isPlus??'']
 }
 
-function chartFromCells(row:string[],start:number,slot:number,width=CHART_CELL_FIELDS.length):ChampionshipChart|null{
+function chartFromCells(row:string[],start:number,slot:number,width:number=CHART_CELL_FIELDS.length):ChampionshipChart|null{
     const value=(index:number)=>row[start+index]||''
     if(!CHART_CELL_FIELDS.slice(0,width).some((_,index)=>Boolean(value(index))))return null
     return {

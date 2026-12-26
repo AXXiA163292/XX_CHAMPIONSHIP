@@ -1481,6 +1481,7 @@ async function publicProfile(env:WorkerEnv,url:URL,handle:string,scores:boolean)
             if(!object)return message(404,'Score not found.')
             const score=await object.json<Record<string,unknown>>()
             if(score.uploadedReplay){
+                if(['replayData','replayConfiguration'].includes(url.searchParams.get('replay')||''))return uploadedReplayRoute(url,score,{},'')
                 const custom=String(score.chart).startsWith('custom:'),id=String(score.chart).replace(/^custom:/,''),d=Object.keys(importDifficulties).find(k=>importDifficulties[k]===score.difficulty)
                 if(!d)return message(400,'Invalid chart difficulty.')
                 const query=new URL('/api/songs',url.origin);query.searchParams.set('kind',custom?'custom':'official');query.searchParams.set('id',id);query.searchParams.set('row','2')
@@ -1695,6 +1696,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             if(!object)return message(404,'Score not found.')
             const score=await object.json<Record<string,unknown>>()
             if(score.uploadedReplay){
+                if(['replayData','replayConfiguration'].includes(url.searchParams.get('replay')||''))return uploadedReplayRoute(url,score,{},'')
                 const custom=String(score.chart).startsWith('custom:'),id=String(score.chart).replace(/^custom:/,''),d=Object.keys(importDifficulties).find(k=>importDifficulties[k]===score.difficulty)
                 if(!d)return message(400,'Invalid chart difficulty.')
                 const query=new URL('/api/songs',url.origin);query.searchParams.set('kind',custom?'custom':'official');query.searchParams.set('id',id);query.searchParams.set('row','2')
@@ -2369,7 +2371,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                             if(!replay?.score.replayUrl)return message(404,'Qualification replay unavailable.')
                             return serveLiveReplay(env.COMMUNITY_BUCKET,undefined,url,undefined,replay.score.replayUrl)
                         }
-                        return json({records:verified.map(r=>({handle:r.handle,grade:r.score.miss===0&&r.score.good===0?(r.score.great===0?'AP':'FC'):'P'}))})
+                        return json({records:verified.map(r=>({handle:r.handle,combo:r.score.combo,grade:r.score.miss===0&&r.score.good===0?(r.score.great===0?'AP':'FC'):'P'}))})
                     }
                     const field=url.searchParams.get('asset')
                     const raw=field==='full'?chart.fullAudioUrl:field==='preview'?chart.previewUrl:undefined
