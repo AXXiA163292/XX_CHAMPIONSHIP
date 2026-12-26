@@ -555,8 +555,26 @@ async function scan(g){
  finally{scanBusy=false;if(current())showCollection()}
 }
 let qualificationActiveKey='',qualificationRoster=[];
-const qualificationRecordsCache=new Map(),qualificationPreloadStarted=new Set();
-function qualificationRecords(broadcast,chart){const key=broadcast+':'+chart;if(!qualificationRecordsCache.has(key))qualificationRecordsCache.set(key,fetch('/api/live/state?id='+encodeURIComponent(broadcast)+'&qualification-assets='+encodeURIComponent(chart)+'&asset=records').then(r=>{if(!r.ok)throw Error('Qualification records unavailable');return r.json()}).catch(e=>{qualificationRecordsCache.delete(key);throw e}));return qualificationRecordsCache.get(key)}
+const qualificationRecordsCache=new Map(),qualificationPreloadStarted=new Set(),qualificationRecordPages=new Map();
+function qualificationRecords(broadcast,chart){
+ const key=broadcast+':'+chart;
+ if(!qualificationRecordsCache.has(key))qualificationRecordsCache.set(key,(async()=>{
+  const records=new Map();let page=0;
+  while(page!==null&&records.size<4){
+   const response=await fetch('/api/live/state?id='+encodeURIComponent(broadcast)+'&qualification-assets='+encodeURIComponent(chart)+'&asset=records&page='+page);
+   if(!response.ok)throw Error('Qualification records unavailable');
+   const data=await response.json();
+   for(const record of data.records||[]){
+    if(records.has(record.handle))continue;
+    records.set(record.handle,record);qualificationRecordPages.set(key+':'+record.handle,record.page??page);
+   }
+   if(records.size>=Math.min(4,Number(data.targetCount)||4))break;
+   const next=data.nextPage;page=Number.isSafeInteger(next)&&next>page&&next<60?next:null;
+  }
+  return {records:[...records.values()].sort((a,b)=>(a.rank??0)-(b.rank??0)).slice(0,4)};
+ })().catch(e=>{qualificationRecordsCache.delete(key);throw e}));
+ return qualificationRecordsCache.get(key)
+}
 function qualificationReplayTimeline(schedule,segment,elapsed){
  const durationMs=segment.endMs-segment.startMs-4200,playing=elapsed<segment.endMs-4200;
  return {anchorMs:schedule.startsAt+segment.startMs,positionMs:playing?0:durationMs,playing,durationMs};

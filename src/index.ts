@@ -6,7 +6,7 @@ import {liveArtCards} from './live-art-cards.ts'
 import {importSheetsScores} from './sheets-score-import.ts'
 import {adminScoreImportPage} from './admin-score-import-page.ts'
 import {collectLiveReplay,serveLiveReplay} from './live-replay-snapshot.ts'
-import {collectRoundReplay,collectQualificationHighlight} from './live-replays.ts'
+import {collectRoundReplay,collectQualificationHighlightPage} from './live-replays.ts'
 import {livePage} from './live-page.ts'
 import {matchesOfficialReplay,qualificationHighlightRecords,applyLiveTestPools,normalizeLiveTestPools,defaultLiveTestPools,type LiveTestPools,championshipLiveRound,championshipLiveEvents,editionLiveId,recordingLiveId,editionLivePlan,livePresentation,editionPhaseResults,officialRoundPlays,delayedReplayStart} from './live-championship.ts'
 import {broadcastHeatmap,broadcastStandings,broadcastMusic,broadcastResults,initialBroadcast,type BroadcastState,type BroadcastCommand} from './live-state.ts'
@@ -1060,7 +1060,9 @@ async function remoteLevelDetails(
 }
 
 const liveChartMetadataCache=new Map<string,{data:any;expiresAt:number}>()
-async function resolveChampionshipChartMetadata(chart: any, budget={remaining:12}): Promise<any> {
+type ChampionshipMetadataBudget={remaining:number;catalog?:()=>Promise<ReturnType<typeof ratingIndex>|undefined>;fresh?:boolean}
+function championshipMetadataBudget(env:WorkerEnv,url:URL,fresh=false):ChampionshipMetadataBudget{let catalog:Promise<ReturnType<typeof ratingIndex>|undefined>|undefined;return {remaining:12,fresh,catalog:()=>catalog??=(env.SONOLUS_ASSETS_BUCKET?personalRatingLookup(env,url).then(x=>x.lookup).catch(()=>undefined):Promise.resolve(undefined))}}
+async function resolveChampionshipChartMetadata(chart: any, budget:ChampionshipMetadataBudget={remaining:12}): Promise<any> {
     const rawUrl = String(chart?.url ?? '').trim()
     if (!rawUrl) return chart
     try {
@@ -1074,7 +1076,7 @@ async function resolveChampionshipChartMetadata(chart: any, budget={remaining:12
         const endpoint = parsed.origin + '/sonolus/levels/' + encodeURIComponent(levelName)
         let data:any
         const cached=liveChartMetadataCache.get(endpoint)
-        if(cached&&cached.expiresAt>Date.now())data=cached.data
+        if(!budget.fresh&&cached&&cached.expiresAt>Date.now())data=cached.data
         else{
             if(budget.remaining<=0)return chart
             budget.remaining--
@@ -1133,7 +1135,14 @@ async function resolveChampionshipChartMetadata(chart: any, budget={remaining:12
         const rating = Number.isFinite(parsedRating) ? parsedRating : descriptionRating ? Number(descriptionRating[1]) : null
         const plusTag=tags.map((tag:any)=>readText(typeof tag==='string'?tag:tag?.title??tag?.name??tag?.value)).some((tag:string)=>/^#?(?:level\s*[:=]?\s*)?\d+\+$/i.test(tag))
         const plusValue=item.isPlus??item.level?.isPlus??item.difficulty?.isPlus
-        const isPlus=plusValue!==undefined?/^(true|1|yes)$/i.test(String(plusValue)):Boolean(descriptionRating?.[2]||plusTag||String(typeof ratingValue==='object'?ratingValue?.value??ratingValue?.level??ratingValue?.rating:ratingValue).endsWith('+')||Number.isFinite(parsedRating)&&parsedRating%1===0.5)
+        let isPlus=plusValue!==undefined?/^(true|1|yes)$/i.test(String(plusValue)):Boolean(descriptionRating?.[2]||plusTag||String(typeof ratingValue==='object'?ratingValue?.value??ratingValue?.level??ratingValue?.rating:ratingValue).endsWith('+')||Number.isFinite(parsedRating)&&parsedRating%1===0.5)
+        // Some Sonolus providers omit the plus flag even when our catalog
+        // contains it. Use the canonical chart link and matching play level.
+        if(plusValue===undefined&&!isPlus&&budget.catalog){
+            const lookup=await budget.catalog()
+            const match=lookup?.(rawUrl,difficulty||chart.difficulty||'')
+            if(match&&Number(match.song[match.d+'PlayLevel'])===Math.floor(Number(rating)))isPlus=/^(true|1|yes)$/i.test(String(match.song[match.d+'IsPlus']))
+        }
         const resolvedChart = {
             ...chart,
             isPlus,
@@ -2356,22 +2365,26 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     const chart=await resolveChampionshipChartMetadata(entry.chart)
                     if(url.searchParams.get('asset')==='records'||url.searchParams.has('replay')){
                         const registered=edition.participants.map(p=>p.handle)
-                        const cacheKey='https://qualification-cache.internal/'+encodeURIComponent(state.session.edition)+'/'+encodeURIComponent(url.searchParams.get('id')||'')+'/'+encodeURIComponent(chartId)
+                        const page=Number(url.searchParams.get('page')||0)
+                        if(!Number.isSafeInteger(page)||page<0||page>=60||page%10)return message(400,'Invalid qualification leaderboard page.')
+                        const ranked=state.session.test?undefined:entry.records.map(r=>r.handle)
+                        const cacheKey='https://qualification-cache.internal/v2/'+encodeURIComponent(state.session.edition)+'/'+encodeURIComponent(url.searchParams.get('id')||'')+'/'+encodeURIComponent(chartId)+'/'+page
                         const cache=caches.default
                         const cached=await cache.match(cacheKey)
                         const verified=await (async()=>{
-                            if(cached)return await cached.json() as Awaited<ReturnType<typeof collectQualificationHighlight>>
-                            const records=await collectQualificationHighlight(chart,registered,state.session.test?undefined:entry.records.map(r=>r.handle))
+                            if(cached)return await cached.json() as Awaited<ReturnType<typeof collectQualificationHighlightPage>>
+                            const {records,nextPage}=await collectQualificationHighlightPage(chart,registered,ranked,page)
                             const rows=state.session.test?records:records.filter(replay=>entry.records.some(row=>row.handle===replay.handle&&matchesOfficialReplay(row,{...replay.score})))
-                            if(rows.length)await cache.put(cacheKey,new Response(JSON.stringify(rows),{headers:{'Cache-Control':'public, max-age=900','Content-Type':'application/json'}})).catch(()=>{})
-                            return rows
+                            const result={records:rows,nextPage}
+                            await cache.put(cacheKey,new Response(JSON.stringify(result),{headers:{'Cache-Control':'public, max-age=900','Content-Type':'application/json'}})).catch(()=>{})
+                            return result
                         })()
                         if(url.searchParams.has('replay')){
-                            const replay=verified.find(r=>r.handle===url.searchParams.get('handle'))
+                            const replay=verified.records.find(r=>r.handle===url.searchParams.get('handle'))
                             if(!replay?.score.replayUrl)return message(404,'Qualification replay unavailable.')
                             return serveLiveReplay(env.COMMUNITY_BUCKET,undefined,url,undefined,replay.score.replayUrl)
                         }
-                        return json({records:verified.map(r=>({handle:r.handle,combo:r.score.combo,grade:r.score.miss===0&&r.score.good===0?(r.score.great===0?'AP':'FC'):'P'}))})
+                        return json({nextPage:verified.nextPage,targetCount:Math.min(4,ranked?.length??registered.length),records:verified.records.map(r=>({handle:r.handle,page,rank:ranked?.indexOf(r.handle),combo:r.score.combo,grade:r.score.miss===0&&r.score.good===0?(r.score.great===0?'AP':'FC'):'P'}))})
                     }
                     const field=url.searchParams.get('asset')
                     const raw=field==='full'?chart.fullAudioUrl:field==='preview'?chart.previewUrl:undefined
@@ -2428,10 +2441,12 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                             const entry=entries[Number(url.searchParams.get('artworkJacket')??url.searchParams.get('artworkPreview'))];if(!entry)return message(404,'Artwork unavailable.')
                             try{const round=championshipLiveRound(edition,entry.phase.stage,entry.phase.group,entry.i,actor,state.session.test,state.testHandles??state.session.handles);const chart=round.chart.url?await resolveChampionshipChartMetadata(round.chart):round.chart;const asset=url.searchParams.has('artworkPreview')?chart.previewUrl:chart.jacketUrl;if(!asset)return message(404,'Artwork unavailable.');const response=await chartFetch(new URL(asset));if(!response?.body)return message(404,'Artwork unavailable.');return new Response(response.body,{headers:{'Content-Type':response.headers.get('Content-Type')||(url.searchParams.has('artworkPreview')?'audio/mpeg':'image/png'),'Cache-Control':'private, max-age=300'}})}catch{return message(404,'Artwork unavailable.')}
                         }
+                        const artworkBudget={remaining:12},artworkCache=new Map<string,Promise<any>>()
                         const artwork=await Promise.all(entries.map(async ({phase,i},index)=>{
                             try{
                                 const round=championshipLiveRound(edition,phase.stage,phase.group,i,actor,state.session.test,state.testHandles??state.session.handles)
-                                const chart=round.chart.url?await resolveChampionshipChartMetadata(round.chart):round.chart
+                                if(round.chart.url&&!artworkCache.has(round.chart.url))artworkCache.set(round.chart.url,resolveChampionshipChartMetadata(round.chart,artworkBudget))
+                                const chart=round.chart.url?{...round.chart,...await artworkCache.get(round.chart.url),id:round.chart.id}:round.chart
                                 const multipleGroups=new Set(plan.filter(p=>p.stage==='group').map(p=>p.group)).size>1
                                 const multipleFinals=new Set(plan.filter(p=>p.stage!=='group').map(p=>p.stage)).size>1
                                 const prefix=phase.stage==='group'?'G'+(multipleGroups?String(phase.group??'').replace(/^Group\s+/i,'').toUpperCase():''):'F'+(multipleFinals?({upper:'U',middle:'M',lower:'L',ultimate:'X'} as Record<string,string>)[phase.stage]||'':'')
@@ -2681,7 +2696,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const currentSession = await sessionOf(req, env, url)
             const currentHandle = currentSession?.user?.handle ?? ''
             const now = Date.now()
-            const metadataBudget={remaining:12}
+            const metadataBudget=championshipMetadataBudget(env,url)
             const editions = await Promise.all(store.editions.filter(edition => edition.active).map(async edition => {
                 const periods = edition.periods || {} as any
                 const testGroup = (id: string) => /^(XX!|XX!L)$/i.test(id)
@@ -2802,8 +2817,8 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if (!(await isWebsiteAdmin(req, env))) return message(403, 'Administrator only.')
             const body=await req.json().catch(()=>null) as {urls?:unknown[]}|null
             if(!Array.isArray(body?.urls)||body.urls.length>12||body.urls.some(url=>typeof url!=='string'||url.length>1000))return message(400,'Invalid chart metadata batch.')
-            const budget={remaining:12},charts=[]
-            for(const url of new Set(body.urls as string[])) charts.push(await resolveChampionshipChartMetadata({url},budget))
+            const budget=championshipMetadataBudget(env,url,true),charts=[]
+            for(const chartUrl of new Set(body.urls as string[])) charts.push(await resolveChampionshipChartMetadata({url:chartUrl},budget))
             return json({charts})
         }
 
@@ -2813,7 +2828,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             try { body = await req.json() } catch { return message(400, 'Invalid chart URL.') }
             const url = String(body?.url ?? '').trim()
             if (!url || url.length > 1000) return message(400, 'A valid chart URL is required.')
-            const chart = await resolveChampionshipChartMetadata({ id: 'chart-preview', url })
+            const chart = await resolveChampionshipChartMetadata({ id: 'chart-preview', url: url },championshipMetadataBudget(env,new URL(req.url)))
             const resolved = Boolean(chart?.title && chart?.jacketUrl)
             return json({ chart, resolved })
         }

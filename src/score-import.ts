@@ -342,15 +342,15 @@ export async function scanUnchScore(song:Catalog,d:string,handle:string,startPag
 
 // Live shows are not ranked imports. The leaderboard links the exact replay to
 // its player; statistics are optional and must never prevent playback.
-export async function scanLiveLeaderboard(chart:{id:string;url:string;title?:string;jacketUrl?:string;difficulty?:string;rating?:number|null},handle:string,startPage=0){
+export async function scanLiveLeaderboard(chart:{id:string;url:string;title?:string;jacketUrl?:string;difficulty?:string;rating?:number|null},handle:string,startPage=0,preparedRow?:Record<string,unknown>){
     const endpoint=unchLevelEndpoint(chart.url)
     if(!endpoint)return {unsupported:true,nextPage:null,replay:null}
     const leaderboard=endpoint.href+'/leaderboards/arcade_score_speed/records/'
     for(let page=startPage;page<startPage+4;page++){
         const url=new URL(leaderboard+'list');url.searchParams.set('page',String(page))
-        const response=await chartFetch(url)
-        if(!response)throw Error('Leaderboard unavailable.')
-        const data=await response.json<{pageCount:number;records:Record<string,unknown>[]}>()
+        const response=preparedRow?null:await chartFetch(url)
+        if(!preparedRow&&!response)throw Error('Leaderboard unavailable.')
+        const data=preparedRow?{pageCount:1,records:[preparedRow]}:await response!.json<{pageCount:number;records:Record<string,unknown>[]}>()
         if(!Array.isArray(data.records)||!Number.isSafeInteger(data.pageCount))throw Error('Unexpected leaderboard format.')
         const row=data.records.find(r=>String((r.playerUser as Record<string,unknown>|undefined)?.handle??'')===handle)
         if(row){
@@ -396,4 +396,28 @@ export async function spotlightLeaderboardMember(link:string,handle:string):Prom
   if(page+1>=data.pageCount||!data.records.length)return false;
  }
  throw Error('Leaderboard verification limit reached');
+}
+
+
+// Read each leaderboard page once for all qualification players. Bound each
+// invocation to ten pages; the next page can be requested independently.
+export async function qualificationLeaderboardPage(levelUrl:string,handles:string[],startPage=0,limit=4){
+    const endpoint=unchLevelEndpoint(levelUrl)
+    const result=new Map<string,Record<string,unknown>>(),eligible=new Set(handles)
+    if(!endpoint||!eligible.size)return {rows:result,nextPage:null}
+    const count=Math.min(4,limit,eligible.size),stop=Math.min(60,startPage+10)
+    for(let page=startPage;page<stop;page++){
+        const url=new URL(endpoint.href+'/leaderboards/arcade_score_speed/records/list');url.searchParams.set('page',String(page))
+        const response=await chartFetch(url,1)
+        if(!response)throw Error('Leaderboard unavailable.')
+        const data=await response.json<{pageCount:number;records:Record<string,unknown>[]}>()
+        if(!Array.isArray(data.records)||!Number.isSafeInteger(data.pageCount)||data.pageCount<0)throw Error('Unexpected leaderboard format.')
+        for(const row of data.records){
+            const handle=String((row.playerUser as Record<string,unknown>|undefined)?.handle??'')
+            if(eligible.has(handle)&&liveLeaderboardSpeed(row)===1&&!result.has(handle))result.set(handle,row)
+            if(result.size>=count)return {rows:result,nextPage:null}
+        }
+        if(page+1>=data.pageCount||!data.records.length)return {rows:result,nextPage:null}
+    }
+    return {rows:result,nextPage:stop<60?stop:null}
 }

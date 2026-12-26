@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {gzipSync} from 'node:zlib'
-import {bestRankedImports, saveImportedScore, scanUnchScore, scoreFromReplay} from '../src/score-import.ts'
+import {bestRankedImports, saveImportedScore, scanUnchScore, scoreFromReplay, qualificationLeaderboardPage, scanLiveLeaderboard} from '../src/score-import.ts'
 import {renderSitePage,DEFAULT_SITE_CONFIG} from '../src/frontend.ts'
 const name='UnCh-b0a815cc62cb4fce9a4d6c59f285a711'
 const song={id:'60017',displayTitle:'Custom example',msPlayLevel:'32',msRanked:'49',msRankedEligible:'true',msTotalNoteCount:1200,msJudgment_en:'Appropriate',msIsPlus:'true',msLevelLink:'https://untitledcharts.com/levels/'+name}
@@ -47,6 +47,15 @@ try{
  assert.equal(second.done,true);assert.equal(second.score.combo,800);assert.equal(second.score.replayUrl,score.replayUrl)
  assert.equal(second.score.playedAt,date)
  assert.equal(requests.filter(u=>u.includes('/records/other')).length,0)
+ const startRequests=requests.length
+ const shared=await qualificationLeaderboardPage(song.msLevelLink,['1','163292'])
+ assert.deepEqual([...shared.rows.keys()],['1','163292'])
+ assert.equal(shared.nextPage,null)
+ assert.equal(requests.length-startRequests,6)
+ const listCount=requests.filter(u=>u.includes('/records/list')).length
+ const live=await scanLiveLeaderboard({id:song.id,url:song.msLevelLink,difficulty:'MASTER',rating:32.5},'163292',0,shared.rows.get('163292'))
+ assert.equal(live.replay.score.combo,800)
+ assert.equal(requests.filter(u=>u.includes('/records/list')).length,listCount)
  const missing=await scanUnchScore(song,'ms','99',4)
  assert.equal(missing.done,true);assert.equal(missing.score,null)
  assert.equal((await scanUnchScore({...song,msLevelLink:'https://other.invalid/levels/example'},'ms','163292')).unsupported,true)

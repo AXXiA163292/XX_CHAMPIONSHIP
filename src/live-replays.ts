@@ -35,27 +35,24 @@ export function attachRoundReplay(s:LiveSession,replay:RoundReplay):LiveSession{
  return {...s,sources:[...s.sources.filter(x=>x.id!==id),source],slots:s.slots.length<6&&!s.slots.includes(id)?[...s.slots,id].sort((a,b)=>s.handles.indexOf(a.slice(7))-s.handles.indexOf(b.slice(7))):s.slots}
 }
 
+// Scan the common leaderboard once, then download only the chosen records.
+export async function collectQualificationHighlightPage(chart:Chart,registeredHandles:string[],rankedHandles?:string[],startPage=0,capture?:(handle:string,record:ReplayCapture)=>void){
+ const registered=new Set(registeredHandles)
+ const roster=rankedHandles?[...new Set(rankedHandles)].filter(handle=>registered.has(handle)).slice(0,4):[...registered]
+ if(!roster.length)return {records:[],nextPage:null}
+ const {qualificationLeaderboardPage,scanLiveLeaderboard}=await import('./score-import.ts')
+ const {rows,nextPage}=await qualificationLeaderboardPage(chart.url,roster,startPage)
+ const results=await Promise.allSettled([...rows].map(async ([handle,row])=>{
+  const result=await scanLiveLeaderboard(chart,handle,0,row)
+  if(!result.replay)return null
+  const {capture:record,...replay}=result.replay;capture?.(handle,record)
+  return replay
+ }))
+ const records=results.flatMap(result=>result.status==='fulfilled'&&result.value?[result.value]:[])
+ if(rankedHandles)records.sort((a,b)=>roster.indexOf(a.handle)-roster.indexOf(b.handle))
+ return {records,nextPage}
+}
 /** Qualification highlights have an independent roster for each chart. */
 export async function collectQualificationHighlight(chart:Chart,registeredHandles:string[],rankedHandles?:string[],capture?:(handle:string,record:ReplayCapture)=>void){
- const registered=new Set(registeredHandles)
- if(!registered.size)return []
- const {registeredQualificationLeaderboard}=await import('./score-import.ts')
- const ranked=rankedHandles??await registeredQualificationLeaderboard(chart.url,registeredHandles,4)
- const roster=[...new Set(ranked)].filter(handle=>registered.has(handle)).slice(0,4)
- const results=await Promise.allSettled(roster.map(async handle=>{
-  let page=0
-  for(let batch=0;batch<15;batch++){
-   const {scanLiveLeaderboard}=await import('./score-import.ts')
-   const result=await scanLiveLeaderboard(chart,handle,page)
-   if(result.replay){
-    const {capture:record,...replay}=result.replay
-    capture?.(handle,record)
-    return replay
-   }
-   if(result.nextPage===null||result.unsupported)return null
-   page=result.nextPage
-  }
-  return null
- }))
- return results.flatMap(result=>result.status==='fulfilled'&&result.value?[result.value]:[])
+ return (await collectQualificationHighlightPage(chart,registeredHandles,rankedHandles,0,capture)).records
 }

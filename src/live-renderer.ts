@@ -97,7 +97,8 @@ let liveRuntimePromise
 function loadLiveRuntime(){return liveRuntimePromise??=import('/watch-runtime/index.bundle.js').catch(()=>import('/watch-runtime/index.js')).catch(error=>{liveRuntimePromise=null;throw error})}
 function loadLiveManifest(broadcastId,handle,round,force){
  if(round.startsWith('qualification:')){
-  const url='/api/live/state?id='+encodeURIComponent(broadcastId)+'&qualification-assets='+encodeURIComponent(round.slice(14))+'&handle='+encodeURIComponent(handle)+'&replay=manifest'
+  const chart=round.slice(14),page=typeof qualificationRecordPages!=='undefined'?qualificationRecordPages.get(broadcastId+':'+chart+':'+handle)??0:0
+  const url='/api/live/state?id='+encodeURIComponent(broadcastId)+'&qualification-assets='+encodeURIComponent(chart)+'&handle='+encodeURIComponent(handle)+'&replay=manifest&page='+page
   if(force)liveManifests.delete(url)
   if(!liveManifests.has(url))liveManifests.set(url,fetch(url).then(r=>{if(!r.ok)throw Error('Qualification replay manifest HTTP '+r.status);return r.json()}).catch(e=>{liveManifests.delete(url);throw e}))
   return liveManifests.get(url).then(files=>JSON.parse(JSON.stringify(files)))
