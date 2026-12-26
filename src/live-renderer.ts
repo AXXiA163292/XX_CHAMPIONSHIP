@@ -270,7 +270,7 @@ async function syncLiveReplay(key,timeline,source,musicVolume=0){
  if(player.sfxVolume!==0)player.sfxVolume=0
  if(player.bgmVolume!==(audible?musicVolume:0))player.bgmVolume=audible?musicVolume:0
  if(entry.busy)return
- const chartTime=Math.min(player.duration,(timeline.positionMs+(timeline.playing?Math.max(0,Date.now()+liveClockOffset-timeline.anchorMs):0)+source.offsetMs)/1000)
+ const chartTime=(timeline.positionMs+(timeline.playing?Math.max(0,Date.now()+liveClockOffset-timeline.anchorMs):0)+source.offsetMs)/1000
  const start=entry.startTime||0
  const position=Math.max(start,Math.min(player.duration,source.qualificationHighlight?chartTime:chartTime+4+start))
  entry.busy=true
@@ -286,9 +286,12 @@ async function syncLiveReplay(key,timeline,source,musicVolume=0){
  if(!recovering)entry.driftSince=undefined
  else entry.driftSince??=now
  const sustained=recovering&&now-entry.driftSince>=(drift>.25?75:225)&&now-(entry.lastSeek??-Infinity)>600
- if(drift>.04&&(discontinuity||!active||position>=player.duration||sustained)){
+ const atEnd=position>=player.duration
+ if(!atEnd||discontinuity)entry.finalSeek=false
+ if(atEnd&&!entry.finalSeek||drift>.04&&(discontinuity||!active||sustained)&&!atEnd){
   entry.lastSeek=now;entry.driftSince=undefined
   await player.seek(position)
+  if(atEnd)entry.finalSeek=true
   if(livePlayers.get(key)!==entry)return
   // Seeking a cold replay can take several frames. Catch up before showing it.
   if(active&&player.paused&&position<player.duration){

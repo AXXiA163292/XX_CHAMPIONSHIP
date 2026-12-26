@@ -2366,6 +2366,10 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(!['GET','HEAD'].includes(req.method)&&websiteUser&&req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
             const actor=websiteUser?.handle??(await sessionOf(req,env))?.user.handle
             const stub=env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('live:'+id))
+            if(req.method==='GET'&&url.searchParams.has('status')){
+                if(actor!==TOURNAMENT_HOST_HANDLE||!await isWebsiteAdmin(req,env))return message(403,'Host only.')
+                return await stub.liveStatus(actor)?json({active:true}):message(404,'Broadcast unavailable.')
+            }
             if(url.searchParams.has('signal')){
                 if(req.method!=='GET'||req.headers.get('Upgrade')?.toLowerCase()!=='websocket'||req.headers.get('Origin')!==url.origin)return message(403,'Invalid connection.')
                 const state=await stub.liveRead(actor) as unknown as BroadcastState|null

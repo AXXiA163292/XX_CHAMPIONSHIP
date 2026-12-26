@@ -46,6 +46,10 @@ export class LiveRoom {
         }
         if(!this.members.size&&this.timer!==undefined){clearInterval(this.timer);this.timer=undefined}
     }
+    close(){
+        for(const id of this.members.keys())this.drop(id)
+        if(this.timer!==undefined){clearInterval(this.timer);this.timer=undefined}
+    }
     connect(socket:WebSocket, identity:string, studio:boolean, iceServers:unknown, resume=''){
         const now=Date.now()
         // The resume token is never shared with the other end of the media link.

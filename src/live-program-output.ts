@@ -270,7 +270,6 @@ function sceneCut(ctx,s,accent){
  const edge=-195+t*1670
  ctx.save();ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(edge+180,0);ctx.lineTo(edge,720);ctx.lineTo(0,720);ctx.closePath();ctx.clip()
  editionBackdrop(ctx,base,accent)
- mark(ctx,640,395,1.35,base,accent)
  ctx.restore()
  ctx.save();ctx.fillStyle=accent;ctx.transform(1,0,-.25,1,edge+180,0);ctx.fillRect(0,0,20,720);ctx.fillStyle='#fff';ctx.fillRect(25,0,7,720);ctx.restore()
 
@@ -299,38 +298,11 @@ function editionBackdrop(ctx,base,accent){
  ctx.restore()
 }
 function ribbon(ctx,x,y,w,h,fill,cut=12,border){
- ctx.save();ctx.beginPath()
- ctx.moveTo(x+cut,y);ctx.lineTo(x+w,y);ctx.lineTo(x+w,y+h-cut);ctx.lineTo(x+w-cut,y+h);ctx.lineTo(x,y+h);ctx.lineTo(x,y+cut);ctx.closePath()
- ctx.fillStyle=fill;ctx.fill()
- if(border){ctx.lineWidth=4;ctx.strokeStyle=border;ctx.stroke()}
- ctx.restore()
-}
-function spectrum(ctx,x,w,base,accent){
- const g=ctx.createLinearGradient(x,0,x+w,0)
- g.addColorStop(0,base);g.addColorStop(.4,accent);g.addColorStop(.73,'#f8a7b9');g.addColorStop(1,'#edaa46')
- return g
+ surface(ctx,x,y,w,h,fill,Math.min(cut,h/2),border)
 }
 function broadcastPanel(ctx,x,y,w,h,base,accent){
- const edge=spectrum(ctx,x,w,base,accent)
- ctx.save();ctx.shadowColor=base+'50';ctx.shadowBlur=22;ctx.shadowOffsetY=8
- ribbon(ctx,x,y,w,h,'#fff',26,edge);ctx.restore()
- ribbon(ctx,x+9,y+8,w-18,5,edge,4)
-}
-function mark(ctx,x,y,scale,base,accent){
- ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);ctx.transform(1,0,-.08,1,0,0)
- ctx.shadowColor=base+'70';ctx.shadowBlur=14
- ribbon(ctx,-157,-20,314,60,base,16,'#fff');ctx.shadowBlur=0
- ctx.font='900 106px "Red Hat Display",Arial,sans-serif';ctx.textBaseline='middle';ctx.textAlign='center';ctx.lineJoin='round'
- ctx.strokeStyle='#fff';ctx.lineWidth=11;ctx.strokeText('XX!',0,-53)
- ctx.fillStyle=base;ctx.fillText('XX!',0,-53)
- for(const [x,y,size,color] of [[-126,-60,18,accent],[110,-84,22,'#ffb554'],[137,-51,10,accent]]){
-  ctx.fillStyle=color;ctx.beginPath()
-  for(let k=0;k<8;k++){const a=k*Math.PI/4,d=k%2?size*.35:size;ctx.lineTo(x+d*Math.cos(a),y+d*Math.sin(a))}
-  ctx.closePath();ctx.fill()
- }
- ptext(ctx,'CHAMPIONSHIP',0,10,33,'#fff','center',286,900)
- ribbon(ctx,-128,35,256,7,spectrum(ctx,-128,256,base,accent),5)
- ctx.restore()
+ ctx.save();ctx.shadowColor=base+'24';ctx.shadowBlur=12;ctx.shadowOffsetY=4
+ surface(ctx,x,y,w,h,'#fff',18,base);ctx.restore()
 }
 function preShowFooter(ctx,s,base,accent,remaining){
  broadcastPanel(ctx,38,552,503,114,base,accent)
@@ -345,7 +317,6 @@ function preShowFooter(ctx,s,base,accent,remaining){
  ctx.lineWidth=15;ctx.strokeStyle='#fff';ctx.strokeText(clock,713,612,290)
  ctx.shadowBlur=0;ctx.lineWidth=8;ctx.strokeStyle=base;ctx.strokeText(clock,713,612,290)
  ctx.fillStyle='#fff';ctx.fillText(clock,713,612,290);ctx.restore()
- mark(ctx,1063,575,.96,base,accent)
  ribbon(ctx,888,625,350,48,base,12)
  ptext(ctx,editionName(s),1063,649,26,'#fff','center',318,900)
 }
@@ -402,7 +373,7 @@ function stageTitle(s){
  return s.stage==='group'?'Group '+s.group:s.stage==='upper'&&!state.plan?.some(p=>p.stage==='middle')?'Final':s.stage==='ultimate'?'Ultimate Finals':s.stage[0].toUpperCase()+s.stage.slice(1)+' Bracket Finals'
 }
 function liveHeader(ctx,s,base,accent){
- ribbon(ctx,20,10,1240,50,base,16);ribbon(ctx,130,56,1075,4,spectrum(ctx,130,1075,base,accent),3)
+ surface(ctx,20,10,1240,50,base,14)
  surface(ctx,30,17,78,36,accent,11)
  ptext(ctx,'XX!',69,35,25,'#10172b','center',68,900)
  ptext(ctx,editionName(s),125,35,21,'#fff','left',430,800)
@@ -563,13 +534,11 @@ function introBackdrop(stage){
 }
 function replayOverlay(ctx,source,x,y,w,h,accent){
  const now=Date.now()+liveClockOffset,t=state.timeline
- const elapsed=t.positionMs+(t.playing?Math.max(0,now-t.anchorMs):0)
- const revealAt=t.durationMs-1500
- if(state.outroStartedAt!==undefined||elapsed>=revealAt){
-  const revealElapsed=state.outroStartedAt!==undefined?1500+Math.max(0,now-state.outroStartedAt):Math.max(0,elapsed-revealAt)
+ if(state.outroStartedAt!==undefined){
+  if(!replayFinished(livePlayers.get(source.id)))return
+  const revealElapsed=Math.max(0,now-state.outroStartedAt)
   const result=(state.results||[]).find(r=>String(r.handle)===String(source.handle)),grade=replayResultGrade(result?.grade)
-  ctx.save();ctx.globalAlpha=Math.max(0,Math.min(1,(revealElapsed-(${LIVE_OUTRO_VISUAL_MS}+1500-350))/350));ctx.fillStyle='#000';ctx.fillRect(x,y,w,h);ctx.restore()
-  if(grade&&revealElapsed<${LIVE_OUTRO_VISUAL_MS}+1500){ctx.save();const fade=Math.max(0,Math.min(1,(${LIVE_OUTRO_VISUAL_MS}+1500-revealElapsed)/350));ctx.globalAlpha=fade;replayTitleCard(ctx,x,y,w,h,grade.title,grade.color,grade.secondary,revealElapsed/(${LIVE_OUTRO_VISUAL_MS}+1500));ctx.restore()}
+  if(grade&&revealElapsed<${LIVE_OUTRO_VISUAL_MS}){ctx.save();ctx.globalAlpha=Math.max(0,Math.min(1,(${LIVE_OUTRO_VISUAL_MS}-revealElapsed)/350));replayTitleCard(ctx,x,y,w,h,grade.title,grade.color,grade.secondary,revealElapsed/${LIVE_OUTRO_VISUAL_MS});ctx.restore()}
   return
  }
  if(t.positionMs>=0)return
@@ -601,12 +570,6 @@ function programFooter(ctx,s,w,h){
 // The stage, labels and portraits stay still while the replay canvases move.
 // Keep a single backing layer and rebuild it only when the layout or artwork changes.
 let gameFrame=null,portraitRevision=0
-function drawFinishedReplay(ctx,image,x,y,w,h,base,combo){
- surface(ctx,x,y,w,h,base,0);
- const hudH=Math.round(image.height*.19);
- ctx.drawImage(image,0,0,image.width,hudH,x,y,w,h*.19);
- if(Number.isFinite(Number(combo))&&combo!==undefined&&combo!==null){ptext(ctx,'COMBO',x+w*.85,y+h*.32,Math.max(10,h*.05),'#fff','center');ptext(ctx,String(combo),x+w*.85,y+h*.42,Math.max(20,h*.11),'#fff','center',w*.26);}
-}
 function replayFinished(entry){
  const player=entry?.player;
  return !!player&&player.paused&&Number.isFinite(player.duration)&&player.currentTime>=player.duration-.075;
@@ -648,10 +611,8 @@ function drawGameplay(ctx,s,base,accent){
    Object.assign(tile,{x,y,rw,rh})
    surface(backdrop,x-2,y-2,rw+4,rh+label+4,base,12,accent)
    surface(backdrop,x,y,rw,rh,'#090d17',10)
-   const lane=backdrop.createLinearGradient(x,0,x+rw,0)
-   lane.addColorStop(0,accent);lane.addColorStop(.15,base);lane.addColorStop(.85,base);lane.addColorStop(1,accent)
-   ribbon(backdrop,x,y+rh,rw,label,lane,10)
-   ribbon(backdrop,x+rw-49,y+rh+5,37,28,accent,8)
+   surface(backdrop,x,y+rh,rw,label,base,10)
+   surface(backdrop,x+rw-49,y+rh+5,37,28,accent,9)
    ptext(backdrop,String(i+1).padStart(2,'0'),x+rw-30,y+rh+19,17,base,'center',30,900)
    playerBadge(backdrop,source.handle,x+12,y+rh+4,30,accent)
    ptext(backdrop,playerName(source.handle),x+rw/2,y+rh+19,22,'#fff','center',Math.max(1,rw-100))
@@ -665,8 +626,7 @@ function drawGameplay(ctx,s,base,accent){
   ctx.save()
   roundRect(ctx,x,y,rw,rh,10);ctx.clip()
   if(im?.width&&im.height&&!entry?.error){
-   if(state.outroStartedAt!==undefined||replayFinished(entry))drawFinishedReplay(ctx,im,x,y,rw,rh,base,(state.results||[]).find(r=>r.handle===source.handle)?.combo);
-   else ctx.drawImage(im,x,y,rw,rh)
+   ctx.drawImage(im,x,y,rw,rh)
   }
   else if(entry?.error||source.id.startsWith('pending:'))ptext(ctx,source.id.startsWith('pending:')?'Replay not received':'Replay unavailable',x+rw/2,y+rh/2,20,'#cbd5e1','center',rw-10)
   else{
@@ -804,7 +764,7 @@ function renderProgramFrame(){
    const points=values.map((v,i)=>[x+i*gw/Math.max(1,values.length-1),y+gh-(Number.isFinite(v)?Math.max(0,v)/peak*gh:0)]);
    const trace=()=>{ctx.moveTo(points[0][0],points[0][1]);for(let i=1;i<points.length;i++){const [px,py]=points[i-1],[nx,ny]=points[i],mid=(px+nx)/2;ctx.bezierCurveTo(mid,py,mid,ny,nx,ny)}};
    ctx.save();
-   ctx.beginPath();trace();ctx.lineTo(points[points.length-1][0],y+gh);ctx.lineTo(x,y+gh);ctx.closePath();ctx.fillStyle='#fff';ctx.fill();ctx.fillStyle=accent+'40';ctx.fill();
+   ctx.beginPath();trace();ctx.lineTo(points[points.length-1][0],y+gh);ctx.lineTo(x,y+gh);ctx.closePath();ctx.fillStyle='#fff';ctx.fill();ctx.fillStyle=accent+'d9';ctx.fill();
    ctx.strokeStyle=base;ctx.lineWidth=2.5;ctx.lineJoin='round';ctx.lineCap='round';ctx.stroke();ctx.restore();
   }
   for(let i=0;i<=5;i++){const t=Math.round(duration*i/5);ptext(ctx,Math.floor(t/60)+':'+String(t%60).padStart(2,'0'),x+gw*i/5,y+gh+28,20,base,'center')}
@@ -834,12 +794,10 @@ function renderProgramFrame(){
  }else if(s.scene==='countdown'&&Date.now()+liveClockOffset<(state.qualificationCountdown?.startsAt??(s.test?(state.sceneStartedAt??s.startsAt)+10000:s.startsAt))){
   editionBackdrop(ctx,base,accent)
   const cx=liveArtwork?398:640
-  broadcastPanel(ctx,cx-340,128,680,454,base,accent)
-  mark(ctx,cx,304,1.15,base,accent)
-  ptext(ctx,editionName(s),cx,407,48,base,'center',625,900)
-  ptext(ctx,state.presentation?.theme||'',cx,459,27,base,'center',625)
-  ribbon(ctx,cx-297,523,594,85,base,22)
-  ptext(ctx,'Broadcast will start soon',cx,565,38,'#fff','center',554,900)
+  broadcastPanel(ctx,cx-340,244,680,232,base,accent)
+  ptext(ctx,editionName(s),cx,309,62,base,'center',625,900)
+  surface(ctx,cx-297,365,594,76,base,19)
+  ptext(ctx,'Broadcast will start soon',cx,403,38,'#fff','center',554,900)
   sceneCut(ctx,s,accent);return;
  }else if(s.scene==='countdown'){
   const now=Date.now()+liveClockOffset, until=state.countdownUntil??s.startsAt;
@@ -869,9 +827,9 @@ function renderProgramFrame(){
    for(const [i,source] of roster.entries()){
     const row=Math.floor(i/cols),inRow=Math.min(cols,count-row*cols),x=446-(inRow*tileW+(inRow-1)*12)/2+(i%cols)*(tileW+12),scale=rows>1?.85:1,hh=tileH*scale,y=95+(410-rows*(hh+26))/2+row*(hh+26);
     const image=liveReplayCanvas(livePlayers.get(source.id));surface(ctx,x,y,tileW,hh,base,8);
-    if(image?.width&&image.height){const dw=hh*image.width/image.height;if(elapsed>=segment.endMs-4200||replayFinished(livePlayers.get(source.id)))drawFinishedReplay(ctx,image,x+(tileW-dw)/2,y,dw,hh,base,source.combo);else ctx.drawImage(image,x+(tileW-dw)/2,y,dw,hh)}else{ctx.save();ctx.font='900 36px "FOT-Rodin ProN","Arial Black",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=accent;centeredWait(ctx,x+tileW/2,y+hh/2,tileW*.9);ctx.restore()}
-    const outro=elapsed-(segment.endMs-4700),grade=replayResultGrade(source.grade);
-    if(outro>=0&&grade){ctx.save();ctx.globalAlpha=Math.max(0,Math.min(1,(4700-outro)/350));replayTitleCard(ctx,x,y,tileW,hh,grade.title,grade.color,grade.secondary,outro/4700);ctx.restore()}
+    if(image?.width&&image.height){const dw=hh*image.width/image.height;ctx.drawImage(image,x+(tileW-dw)/2,y,dw,hh)}else{ctx.save();ctx.font='900 36px "FOT-Rodin ProN","Arial Black",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=accent;centeredWait(ctx,x+tileW/2,y+hh/2,tileW*.9);ctx.restore()}
+    const outro=elapsed-(segment.endMs-4200),grade=replayResultGrade(source.grade);
+    if(outro>=0&&grade&&replayFinished(livePlayers.get(source.id))){ctx.save();ctx.globalAlpha=Math.max(0,Math.min(1,(4200-outro)/350));replayTitleCard(ctx,x,y,tileW,hh,grade.title,grade.color,grade.secondary,outro/4200);ctx.restore()}
     ptext(ctx,playerName(source.handle),x+tileW/2,y+hh+13,18,base,'center',tileW-12);
    }
   }else if(slide.kind==='distribution'){
@@ -935,8 +893,7 @@ function renderProgramFrame(){
    for(const [i,phase] of format.slice(0,6).entries()){const y=125+i*58;surface(ctx,60,y,772,50,'#f3f5f8',8,'#dce2e9');surface(ctx,60,y,5,50,accent,2);ptext(ctx,phase.label,76,y+25,22,base,'left',280);ptext(ctx,new Date(phase.startsAt).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'UTC'})+' UTC',510,y+25,20,base,'center');ptext(ctx,phase.rounds+' songs',815,y+25,20,base,'right')}
   }else{
    ptext(ctx,'CHAMPIONSHIP OVERVIEW',446,100,34,base,'center',760);
-   mark(ctx,446,291,1.18,base,accent);ptext(ctx,editionName(s),446,396,47,base,'center',760,900);
-   ptext(ctx,presentation.theme||'',446,453,27,base,'center',760);
+   ptext(ctx,editionName(s),446,280,62,base,'center',760,900);
   }
   preShowFooter(ctx,s,base,accent,Math.max(0,Math.ceil((until-now)/1000)))
   sceneCut(ctx,s,accent)
@@ -944,7 +901,7 @@ function renderProgramFrame(){
  }else if(['countdown','groups','delay-wait','intermission'].includes(s.scene)){
   const elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())),presentation=state.presentation||{},groups=presentation.groups||[],format=presentation.format||[],slide=s.scene==='groups'?1:Math.floor(elapsed/8000)%3;
   championshipSky(ctx,base,accent);liveHeader(ctx,s,base,accent);ctx.save();ctx.globalAlpha=.13;ctx.fillStyle=accent;for(let i=0;i<7;i++){ctx.beginPath();ctx.moveTo(820+i*85,52);ctx.lineTo(1150+i*85,52);ctx.lineTo(750+i*85,660);ctx.lineTo(420+i*85,660);ctx.fill()}ctx.restore();
-  if(s.scene!=='delay-wait'){ptext(ctx,'XX! CHAMPIONSHIP',50,110,41,base);ptext(ctx,editionName(s),50,175,64,base,'left',1120);ptext(ctx,presentation.theme||'',52,226,25,base,'left',1100)}
+  if(s.scene!=='delay-wait'){ptext(ctx,'XX! CHAMPIONSHIP',50,110,41,base);ptext(ctx,editionName(s),50,175,64,base,'left',1120)}
   if(s.scene==='delay-wait'){drawLineup(ctx,s,base,accent)}
   else if(slide===1&&groups.length){const pages=groups.flatMap(g=>Array.from({length:Math.max(1,Math.ceil(g.players.length/12))},(_,i)=>({label:g.label,players:g.players.slice(i*12,(i+1)*12)}))),g=pages[Math.floor(elapsed/8000)%pages.length]||pages[0];ptext(ctx,g.label,50,290,38,base);for(const [i,name] of g.players.entries()){const x=50+(i%3)*400,y=330+Math.floor(i/3)*68;surface(ctx,x,y,380,58,'#192334c9',14,'#ffffff24');const handle=s.handles.find(h=>playerName(h)===name);playerBadge(ctx,handle,x+9,y+7,44,accent);ptext(ctx,name,x+65,y+29,25,'#fff','left',305)}}
   else if(slide===2&&format.length){ptext(ctx,'SCHEDULE & SONG POOL FORMAT',50,290,35,base);for(const [i,phase] of format.slice(0,6).entries()){const y=326+i*49;surface(ctx,50,y,1180,44,'#192334c9',12,'#ffffff24');ptext(ctx,phase.label,70,y+22,24,'#fff');ptext(ctx,new Date(phase.startsAt).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'UTC'})+' UTC',700,y+22,22,'#fff','center');ptext(ctx,phase.rounds+' songs · Total PP',1208,y+22,22,accent,'right')}}

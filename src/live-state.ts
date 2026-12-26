@@ -99,7 +99,7 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  await tx.put(key,updated);return updated
  }
  case 'duration':
- if(actor!==session.host||timeline.playing&&(!state.durationEstimated||command.estimated)||!Number.isFinite(command.durationMs)||command.durationMs<1000||command.durationMs>3600000)throw Error('Invalid duration')
+ if(actor!==session.host||timeline.playing&&(command.estimated||!state.durationEstimated&&command.durationMs<=timeline.durationMs)||outroStartedAt!==undefined||!Number.isFinite(command.durationMs)||command.durationMs<1000||command.durationMs>3600000)throw Error('Invalid duration')
  timeline={...timeline,durationMs:command.durationMs,positionMs:Math.min(timeline.positionMs,command.durationMs),revision:timeline.revision+1};break
  case 'advance': {
  if(actor!==session.host||!session.automatic||session.mode!=='replay')throw Error('Automatic replay advance unavailable')

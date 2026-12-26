@@ -266,3 +266,46 @@ for(const finalsBracket of ['lower','middle','upper']){
     assert.equal(participant.groupId,groupId)
 }
 console.log('Rewind merging, legacy rows and bracket storage passed')
+
+// Inactive broadcasts expire even if a spectator is still watching or the
+// director is browsing the show list. The director alone renews the lease.
+{
+    const {createLiveSession}=await import('../src/live-session.ts')
+    const {initialBroadcast}=await import('../src/live-state.ts')
+    const originalNow=Date.now
+    let now=100000
+    Date.now=()=>now
+    try{
+        for(const test of [true,false]){
+            now=100000
+            let alarm=null
+            const values=new Map()
+            const storage={
+                get:async k=>values.get(k),put:async(k,v)=>values.set(k,v),
+                delete:async keys=>keys.forEach(k=>values.delete(k)),
+                getAlarm:async()=>alarm,setAlarm:async value=>{alarm=value},
+                deleteAlarm:async()=>{alarm=null},transaction:async f=>f(storage),
+            }
+            const live=new Championship({storage},env)
+            const session=createLiveSession({edition:'W27',stage:'upper',test,public:!test,handles:['123'],host:owner.handle,startsAt:now,round:'F1'})
+            await live.liveInitialize(initialBroadcast(session,120000,now),owner.handle)
+            assert.equal(alarm,1900000)
+            now+=600000
+            assert.equal(await live.liveStatus(owner.handle),true)
+            assert.ok(await live.liveRead('123'))
+            assert.equal(alarm,1900000)
+            await live.liveRead(owner.handle)
+            assert.equal(alarm,2500000)
+            now=2499999
+            assert.ok(await live.liveRead('123'))
+            assert.equal(await live.liveStatus(owner.handle),true)
+            now+=1
+            await live.alarm()
+            assert.equal(await live.liveStatus(owner.handle),false)
+            assert.equal(await live.liveRead(owner.handle),null)
+            assert.equal(alarm,null)
+            assert.equal(values.size,0)
+        }
+    }finally{Date.now=originalNow}
+}
+console.log('Live host lease, spectator inactivity, passive listing and 30-minute cleanup passed')

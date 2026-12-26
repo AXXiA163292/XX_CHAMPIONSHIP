@@ -96,3 +96,29 @@ test('KINGWORLD modified speeds are excluded from Live',async()=>{
  const {liveLeaderboardSpeed}=await import('../src/score-import.ts')
  assert.deepEqual(['P | 948985 | 1.05x','P | 988573 | 1.1x','AP | 1000000','P | 940000 | 1.00x'].map(value=>liveLeaderboardSpeed({value})),[1.05,1.1,1,1])
 })
+
+test('short replays seek to their own final frame once and restart on director seek',async()=>{
+ const {liveRendererScript}=await import('../src/live-renderer.ts')
+ let now=0
+ const seeks=[]
+ const player={duration:10,currentTime:9.99,paused:false,pause(){this.paused=true},play(){this.paused=false},seek:async t=>{seeks.push(t);player.currentTime=t}}
+ const livePlayers=new Map([['a',{player,startTime:-4}]])
+ const sync=runInNewContext(liveRendererScript.slice(liveRendererScript.indexOf('async function syncLiveReplay'))+';syncLiveReplay',{livePlayers,liveClockOffset:0,Date:{now:()=>now},performance:{now:()=>now}})
+ const timeline={positionMs:0,anchorMs:0,playing:true}
+ now=10000;await sync('a',timeline,{offsetMs:0})
+ now=12000;await sync('a',timeline,{offsetMs:0})
+ assert.deepEqual(seeks,[10])
+ assert.equal(player.currentTime,10)
+ assert.equal(player.paused,true)
+ await sync('a',{positionMs:5000,anchorMs:now,playing:true},{offsetMs:0})
+ assert.equal(player.currentTime,5)
+ assert.equal(player.paused,false)
+})
+test('broadcast panels use rounded solid outlines and preserve full replay frames',()=>{
+ assert.ok(!script.includes('function spectrum('))
+ assert.ok(!script.includes('function mark('))
+ assert.ok(!script.includes('function drawFinishedReplay('))
+ assert.ok(!script.includes('presentation.theme'))
+ assert.ok(script.includes("ctx.drawImage(im,x,y,rw,rh)"))
+ assert.ok(script.includes("if(!replayFinished(livePlayers.get(source.id)))return"))
+})

@@ -760,48 +760,59 @@ export class Championship extends DurableObject<Env> {
     async liveReadUltimatePick(round:string) {
         return this.state.storage.get<ChampionshipChart>('ultimate-pick:'+round)
     }
-    // Only test broadcast state is eligible for expiry. Authorized reads extend its lifetime.
-    private testBroadcastIdleMs(){
-        return 1800000
-    }
-    private async expireTestBroadcast():Promise<boolean> {
+    // Broadcast state is temporary. Only the director's activity renews it.
+    private async expireLiveBroadcast():Promise<boolean> {
         const storage=this.state.storage
         const state=await storage.get<BroadcastState>('broadcast')
-        if(!state?.session.test)return false
-        const expiry=await storage.get<number>('test-live-expiry') ??
-            Math.max(state.sceneStartedAt??0,state.timeline.anchorMs??0)+this.testBroadcastIdleMs()
-        if(Date.now()>=expiry){
+        if(!state)return false
+        const saved=await storage.get<number>('test-live-expiry')
+        // Existing leases may be newer than the last scene change. Respect those.
+        const deadline=saved??(Math.max(state.sceneStartedAt??0,state.timeline.anchorMs??0)+1800000)
+        if(Date.now()>=deadline){
             await storage.delete(['broadcast','test-live-expiry'])
             await storage.deleteAlarm()
             this.liveRoom?.notifyRevision(-1)
+            this.liveRoom?.close()
+            this.liveRoom=undefined
             return true
         }
-        if(await storage.getAlarm()!==expiry)await storage.setAlarm(expiry)
+        if(await storage.getAlarm()!==deadline)await storage.setAlarm(deadline)
         return false
     }
-    private async touchTestBroadcast(state:BroadcastState){
-        if(!state.session.test)return
-        const expiry=Date.now()+this.testBroadcastIdleMs()
-        await this.state.storage.put('test-live-expiry',expiry)
-        await this.state.storage.setAlarm(expiry)
+    private async touchLiveBroadcast(){
+        const storage=this.state.storage
+        const now=Date.now(),expiry=await storage.get<number>('test-live-expiry')
+        // Avoid a storage write for every replay asset or polling request.
+        if(expiry!==undefined&&expiry-now>1790000)return
+        const next=now+1800000
+        await storage.put('test-live-expiry',next)
+        await storage.setAlarm(next)
     }
     async alarm(){
-        await this.serialize(()=>this.expireTestBroadcast())
+        await this.serialize(()=>this.expireLiveBroadcast())
+    }
+    // Listing a live never keeps it alive.
+    async liveStatus(actor:string){
+        return this.serialize(async()=>{
+            if(await this.expireLiveBroadcast())return false
+            const state=await this.state.storage.get<BroadcastState>('broadcast')
+            return !!state&&state.session.host===actor
+        })
     }
     async liveInitialize(state:BroadcastState,actor:string) {
         return this.serialize(async()=>{
-            await this.expireTestBroadcast()
+            await this.expireLiveBroadcast()
             const next=await initializeBroadcast(this.state.storage,state,actor)
-            await this.touchTestBroadcast(next)
+            await this.touchLiveBroadcast()
             this.liveRoom?.notifyRevision(next.revision,next)
             return next
         })
     }
     async livePersistReplay(actor:string,revision:number,replay:RoundReplay) {
         return this.serialize(async()=>{
-            if(await this.expireTestBroadcast())throw Error('Test broadcast expired')
+            if(await this.expireLiveBroadcast())throw Error('Broadcast expired')
             const next=await persistRoundReplay(this.state.storage,actor,revision,replay)
-            await this.touchTestBroadcast(next)
+            await this.touchLiveBroadcast()
             this.liveRoom?.notifyRevision(next.revision,next)
             return next
         })
@@ -818,17 +829,17 @@ export class Championship extends DurableObject<Env> {
     }
     async liveRead(actor?:string) {
         return this.serialize(async()=>{
-            if(await this.expireTestBroadcast())return null
+            if(await this.expireLiveBroadcast())return null
             const next=await readBroadcast(this.state.storage,actor)
-            if(next)await this.touchTestBroadcast(next)
+            if(next&&actor===next.session.host)await this.touchLiveBroadcast()
             return next
         })
     }
     async liveChange(actor:string,revision:number,command:BroadcastCommand) {
         return this.serialize(async()=>{
-            if(await this.expireTestBroadcast())throw Error('Test broadcast expired')
+            if(await this.expireLiveBroadcast())throw Error('Broadcast expired')
             const next=await changeBroadcast(this.state.storage,actor,revision,command,Date.now())
-            await this.touchTestBroadcast(next)
+            if(actor===next.session.host)await this.touchLiveBroadcast()
             this.liveRoom?.notifyRevision(next.revision,next)
             return next
         })
