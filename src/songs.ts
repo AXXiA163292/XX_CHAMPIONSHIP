@@ -41,7 +41,7 @@ function record(header:string[], row:string[], custom:boolean, detail:boolean, i
         if (!summaryField(name) && !(detail && /^(?:(?:ez|nm|hr|ex|ms|ap)(?:LvlId|TotalNoteCount|Constant|LevelLinkSbuga|LevelLink|ChartSvg|ChartPng|ChartSus|ChartData|Description|Likes|Comments|History|Judgment|Elements|Comments_en|History_en|Elements_en|Patterns|Patterns_en|PatternNotes|PatternNotes_en)|(?:[a-zA-Z][a-zA-Z_-]*Lyrics|Lyrics(?:_[a-zA-Z_-]+)?)|display(?:Composer|Lyricist|Arranger)|(?:musicVocalIds|v\d+(?:url|label|version|singers|unit|musicVocalType))|audioLink|audioPreLink|intro|trivia|fullLength|exclusivity|title_(?:kr|cn|tc)|fandomUrl|sekaiViewerUrl|musicCollaboration(?:_jp)?|has(?:Og|3d|2d)Mv|hasOgmv|releasedAt_\w+)$/.test(name))) continue
         item[name] = value
     }
-    if (!item.displayTitle) return
+    if (!item.displayTitle && !(custom && includeEmpty && item.id)) return
     let visible = false
     for (const d of modes) {
         if (custom && item[d+'RankedEligible'] !== 'true' && !includeEmpty) {
@@ -440,7 +440,11 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
     for(const row of source){
         const get=(k:string)=>row[columns.findIndex(name=>name.trim().toLowerCase()===k.toLowerCase())]?.trim()||''
         const id=get('id'),privacy=get('privacy'),desc=get('description')
-        const item=groups.get(id)
+        const validTitle=(value:string)=>value&&!/^(?:-|N\/A|#.*|null|undefined)$/i.test(value)
+        const title=[get('title'),get('title_en'),get('title_jp'),get('romanizedTitle')].find(validTitle)
+        let item=groups.get(id)
+        if(id&&id!=='-'&&!item&&title){item={id,displayTitle:title};groups.set(id,item)}
+        if(item&&!validTitle(item.displayTitle||'')&&title)item.displayTitle=title
         if(item){
         // Song metadata may be present only on another row for the same ID.
         const validMetadata=(value:string)=>value && !/^(?:-|N\/A|#.*|null|undefined|0+(?::0+)*(?:\.0+)?)$/i.test(value)
@@ -499,7 +503,7 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
     }
     const index=[],chunks:Uint8Array[]=[],encoder=new TextEncoder()
     for(const item of groups.values()){
-        if(!eligible.has(item.id))continue
+        if(!eligible.has(item.id)||!item.displayTitle)continue
         for(const d of modes)if(!filled.has(item.id+':'+d))clearCustomDifficulty(item,d)
         const clean=rankedCustomOnly(item)
         if(!clean)continue
