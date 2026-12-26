@@ -292,7 +292,7 @@ async function websiteAdminSession(
     req: Request,
     env: WorkerEnv,
 ): Promise<WebsiteAdminSession | null> {
-    const user=await discordWebsiteSession(req,env)
+    const user=await (new URL(req.url).pathname==='/api/auth/sub' ? discordWebsiteSession(req,env) : effectiveWebsiteUser(req,env))
     if(!user||user.handle!==TOURNAMENT_HOST_HANDLE)return null
     if(!['GET','HEAD'].includes(req.method)&&req.headers.get('Origin')!==new URL(req.url).origin)return null
     return {kind:'website-admin',handle:user.handle,exp:Date.now()+60000}
@@ -2012,7 +2012,7 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
         const user=await discordWebsiteSession(req,env)
         if(!user)return message(401,'Not authenticated.')
         const effective=await effectiveWebsiteUser(req,env)||user
-        return json({handle:effective.handle,name:effective.displayName,admin:user.handle===TOURNAMENT_HOST_HANDLE,sub:effective.handle!==user.handle})
+        return json({handle:effective.handle,name:effective.displayName,admin:effective.handle===TOURNAMENT_HOST_HANDLE,sub:effective.handle!==user.handle})
     }
     if(path==='/api/auth/logout'&&req.method==='POST'){
         if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
@@ -2694,7 +2694,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const names = new Map(directory.users.map(user => [user.handle, user.displayName]))
             const isSpoilerAdmin = await isWebsiteAdmin(req, env)
             const currentSession = await sessionOf(req, env, url)
-            const currentHandle = currentSession?.user?.handle ?? ''
+            const currentHandle = (await effectiveWebsiteUser(req,env))?.handle ?? currentSession?.user?.handle ?? ''
             const now = Date.now()
             const metadataBudget=championshipMetadataBudget(env,url)
             const editions = await Promise.all(store.editions.filter(edition => edition.active).map(async edition => {
