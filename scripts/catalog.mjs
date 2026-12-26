@@ -1,7 +1,7 @@
 import { buildCatalog, buildCustomCatalog } from '../src/songs.ts'
 import assert from 'node:assert/strict'
 const modes=['ap','ms','ex','hr','nm','ez']
-const hasRankedChart=s=>modes.some(d=>s[d+'PlayLevel']&&s[d+'RankedEligible']==='true')&&modes.every(d=>!s[d+'PlayLevel']||s[d+'RankedEligible']==='true')
+const hasRankedChart=s=>modes.some(d=>s[d+'PlayLevel']&&s[d+'RankedEligible']==='true')&&modes.every(d=>!s[d+'PlayLevel']||s[d+'RankedEligible']==='true'||(s[d+'RankedEligible']==='false'&&Number.isSafeInteger(Number(s[d+'TotalNoteCount']))&&Number(s[d+'TotalNoteCount'])>0))
 for(const kind of ['official','custom']){
  const custom=kind==='custom'
  const body=Buffer.from(await (custom?buildCustomCatalog():buildCatalog()))
