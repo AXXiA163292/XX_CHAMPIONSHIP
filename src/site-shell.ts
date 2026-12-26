@@ -143,11 +143,11 @@ async function renderCatalogChanges(){
  const changes=results.flat(),changeKey=feedKey+'.changesSnapshot',signature=JSON.stringify(changes.map(x=>[x.kind,x.id,x.d,x.from,x.to,x.at])),previous=localStorage.getItem(changeKey);if(previous!==null&&previous!==signature&&changes.length)markUnread('home');localStorage.setItem(changeKey,signature);
  const root=$('judgmentChangesList')
  root.replaceChildren()
- const format=v=>[v.level,v.judgment,v.constant?'('+v.constant+')':''].filter(Boolean).join(' ')
+ const format=(node,v)=>{if(v.level)node.append(document.createTextNode(String(v.level)+' '));if(v.judgment)node.append(make('i','',String(v.judgment).replace(/\*\*/g,'')));if(v.constant)node.append(document.createTextNode(' ('+v.constant+')'))}
  for(const entry of results.flat().sort((a,b)=>b.at-a.at)){
   const link=make('a','xx-release'),copy=make('span')
   link.href='#songs/'+entry.kind+'/'+encodeURIComponent(entry.id)+'?difficulty='+entry.d
-  copy.append(make('strong','',entry.title+' · '+(personalScoreModes[entry.d]||entry.d.toUpperCase())),make('small','',format(entry.from)+' → '+format(entry.to)))
+  const change=make('small');format(change,entry.from);change.append(document.createTextNode(' → '));format(change,entry.to);copy.append(make('strong','',entry.title+' · '+(personalScoreModes[entry.d]||entry.d.toUpperCase())),change)
   link.append(copy);root.append(link)
  }
  if(!root.childElementCount)root.append(make('p','','No recent changes'))
