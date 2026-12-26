@@ -129,11 +129,11 @@ function renderUpdates(){
   link.href='#songs/'+kind+'/'+encodeURIComponent(song.id)+(d?'?difficulty='+d:'')
   img.loading='lazy';img.alt='';window.xxSongCover.set(img,song,kind,UNKNOWN_JACKET)
   copy.append(make('strong','',song.displayTitle),make('small','',entry.type==='ranked'?'Added to ranked match pool':(at>Date.now()?'Upcoming · ':'')+new Date(at).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})))
-  const cover=make('div');cover.style.cssText='position:relative;flex:0 0 44px;width:44px;height:44px;overflow:hidden;border-radius:8px';cover.append(img);if(d){const badge=make('span','score-jacket-level',song[d+'PlayLevel']+(String(song[d+'IsPlus'])==='true'?'+':''));badge.dataset.diff=d;badge.style.cssText='font-size:10px;min-width:0;width:auto;padding:2px 4px;display:block;line-height:1.1';cover.append(badge)}link.append(cover,copy);list.append(link)
+  const cover=make('div');cover.style.cssText='position:relative;flex:0 0 44px;width:44px;height:44px;overflow:hidden;border-radius:8px';cover.append(img);if(d){const badge=make('span','score-jacket-level',song[d+'PlayLevel']+(String(song[d+'IsPlus'])==='true'?'+':''));badge.dataset.diff=d;badge.style.cssText='position:absolute;top:0;left:0;font-size:7px;width:30%;height:auto;min-width:0;min-height:0;box-sizing:border-box;padding:1px 0;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.1;white-space:nowrap;z-index:1';cover.append(badge)}link.append(cover,copy);list.append(link)
  }
  $('updatesPanel').hidden=!list.childElementCount
 }
-$('updateSettings').onclick=()=>setPage('settings')
+$('updateSettings')?.remove()
 renderUpdates()
 async function renderCatalogChanges(){
  const results=await Promise.all(['official','custom'].map(async kind=>{
