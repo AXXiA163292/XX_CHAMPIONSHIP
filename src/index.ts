@@ -1365,7 +1365,7 @@ async function effectiveWebsiteUser(req:Request,env:WorkerEnv){
     if(!actor||actor.handle!==TOURNAMENT_HOST_HANDLE)return actor
     const sub=await verifyToken<{kind:string;handle:string;actor:string;exp:number}>(env.SESSION_SECRET,discordCookie(req,'xx_admin_sub'))
     if(!sub||sub.kind!=='admin-sub'||sub.actor!==actor.handle)return actor
-    return (await readUserDirectory(env)).users.find(u=>u.handle===sub.handle)||actor
+    return (await readUserDirectory(env)).users.find(u=>u.handle===sub.handle)||null
 }
 type PersonalAccount = {resultArt?:number;resultArtCrop?:{x:number;y:number;size:number};customAvatar?:boolean;displayName?:string;discordAvatar?:string;settings?:Record<string,unknown>;favorites?:string[];songTiers?:Record<string,string>}
 async function readPersonalAccount(env:WorkerEnv,handle:string):Promise<PersonalAccount>{
@@ -2011,7 +2011,8 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
     if(path==='/api/auth/session'&&req.method==='GET'){
         const user=await discordWebsiteSession(req,env)
         if(!user)return message(401,'Not authenticated.')
-        const effective=await effectiveWebsiteUser(req,env)||user
+        const effective=await effectiveWebsiteUser(req,env)
+        if(!effective)return message(401,'Impersonated account unavailable.')
         return json({handle:effective.handle,name:effective.displayName,admin:effective.handle===TOURNAMENT_HOST_HANDLE,sub:effective.handle!==user.handle})
     }
     if(path==='/api/auth/logout'&&req.method==='POST'){
@@ -2069,7 +2070,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             }catch(error){console.error('Cloudflare monitor binding failed',error);return message(502,'Cloudflare monitor service binding request failed.')}
         }
         if(path==='/api/studio/youtube'){
-            const actor=await discordWebsiteSession(req,env)
+            const actor=await effectiveWebsiteUser(req,env)
             if(actor?.handle!=='163292')return message(403,'YouTube import is restricted to 163292.')
             if(req.method==='GET')return json({enabled:Boolean(env.SAMPLECUT_KEY?.trim())})
             if(req.method!=='POST')return message(405,'Method not allowed.')
@@ -2321,7 +2322,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         }
 
         if (path === '/api/live/events' && req.method === 'GET') {
-            const user=await discordWebsiteSession(req,env)
+            const user=await effectiveWebsiteUser(req,env)
             const actor=user?.handle??(await sessionOf(req,env))?.user.handle
             const store=await readChampionshipStore(env)
             const events=store.editions.flatMap(ed=>championshipLiveEvents(ed,TOURNAMENT_HOST_HANDLE,actor))
@@ -2331,7 +2332,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         if (path === '/api/live/state') {
             const id=url.searchParams.get('id')||''
             if(!/^[a-zA-Z0-9_-]{1,100}$/.test(id))return message(400,'Invalid broadcast ID.')
-            const websiteUser=await discordWebsiteSession(req,env)
+            const websiteUser=await effectiveWebsiteUser(req,env)
             if(!['GET','HEAD'].includes(req.method)&&websiteUser&&req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
             const actor=websiteUser?.handle??(await sessionOf(req,env))?.user.handle
             const stub=env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('live:'+id))
@@ -2813,7 +2814,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 }
                 return publicEdition
             }))
-            return json({ updatedAt: store.updatedAt, editions })
+            return new Response(JSON.stringify({updatedAt:store.updatedAt,editions}),{headers:{'Content-Type':'application/json','Cache-Control':'private, no-store','Vary':'Cookie'}})
         }
 
         if (path === '/api/admin/championship/chart-metadata' && req.method === 'POST') {
