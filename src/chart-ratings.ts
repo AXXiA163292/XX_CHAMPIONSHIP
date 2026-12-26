@@ -81,7 +81,7 @@ export function catalogScore(item:ReturnType<ReturnType<typeof ratingIndex>>,sco
     const notes=Number(song[d+'TotalNoteCount'])
     if(!Number.isSafeInteger(notes)||notes<1||Number(score.noteCount)!==notes||Number(score.speed??1)!==1)return false
     const source=normalizedLink(score.chartUrl)
-    if(kind==='custom')return String(song[d+'RankedEligible'])==='true'&&/^https:\/\/untitledcharts\.com\/levels\/[\w.-]+$/.test(link)&&(!source||source===link)
+    if(kind==='custom')return ['true','false'].includes(String(song[d+'RankedEligible']))&&/^https:\/\/untitledcharts\.com\/levels\/[\w.-]+$/.test(link)&&(!source||source===link)
     if(!/^\d+$/.test(item.chart))return false
     if(!source)return true
     const match=source.match(/^https:\/\/(?:sonolus\.(?:sbuga\.com|sekai\.best)|sekairush\.com)\/levels\/(?:music|sss|sekai-best|sekai-rush)-(\d+)(?:-\d+){0,2}-([a-z]+)$/)
