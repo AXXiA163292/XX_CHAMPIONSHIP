@@ -87,7 +87,7 @@ export class CustomEditor extends DurableObject<Env>{
      const code=url.searchParams.get('code'),state=url.searchParams.get('state')
      if(!saved||saved.expires<Date.now()||state!==saved.state||!code)fail(400,'Invalid or expired OAuth state. Start again from XX!.')
      await this.ctx.storage.delete('state')
-     await this.exchange(new URLSearchParams({grant_type:'authorization_code',code,code_verifier:saved!.verifier,redirect_uri:CALLBACK}))
+     await this.exchange(new URLSearchParams({grant_type:'authorization_code',code:code!,code_verifier:saved!.verifier,redirect_uri:CALLBACK}))
      return new Response(null,{status:303,headers:{Location:CALLBACK.replace('/api/admin/custom-editor/callback','/#songs/custom'),'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}})
     }
     if(path==='list'&&req.method==='GET'){
@@ -113,7 +113,7 @@ export class CustomEditor extends DurableObject<Env>{
      for(const [key,value] of Object.entries(b.metadata??{})){
       if(!['title','artists','author','rating','difficulty'].includes(key))fail(400,'Invalid UnCh field.')
       if(key==='rating'){if(!Number.isInteger(Number(value))||Number(value)<1||Number(value)>999)fail(400,'Invalid rating.');meta[key]=Number(value)}
-      else {if(typeof value!=='string'||!value.trim()||value.length>50)fail(400,'Invalid '+key);meta[key]=value.trim()}
+      else {if(typeof value!=='string'||!value.trim()||value.length>50)fail(400,'Invalid '+key);meta[key]=String(value).trim()}
      }
      const desc=b.description??{}
      if(Object.keys(desc).some(k=>!(k in DESCRIPTION_FIELDS)))fail(400,'Invalid description field.')
