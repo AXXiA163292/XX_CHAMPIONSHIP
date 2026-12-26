@@ -26,11 +26,11 @@ export function bindLiveControls(root:HTMLElement,client:LiveClient,getState:()=
  const input=event.target
  if(!(input instanceof HTMLInputElement))return
  if(input.hasAttribute('data-live-auto')){send({type:'studio',action:{type:'automatic',enabled:input.checked}});return}
- if(input.hasAttribute('data-live-music')){send({type:'studio',action:{type:'music',volume:input.valueAsNumber}});return}
+ if(!input.hasAttribute('data-live-offset'))return
  const id=input.closest<HTMLElement>('[data-live-source]')?.dataset.liveSource
  const source=getState()?.session.sources.find(x=>x.id===id)
  if(!source)return
- send({type:'studio',action:{type:'mix',id:source.id,volume:input.hasAttribute('data-live-volume')?input.valueAsNumber:source.volume,muted:input.hasAttribute('data-live-mute')?input.checked:source.muted,offsetMs:input.hasAttribute('data-live-offset')?input.valueAsNumber:source.offsetMs}})
+ send({type:'studio',action:{type:'mix',id:source.id,volume:source.volume,muted:source.muted,offsetMs:input.valueAsNumber}})
  }
  root.addEventListener('click',click)
  root.addEventListener('change',change)

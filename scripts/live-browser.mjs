@@ -123,6 +123,34 @@ try{
  await v2.waitForFunction(()=>{const slots=rotatingSession(state.session).slots;return slots.length===1&&slots.every(k=>livePlayers.get(k)?.player)&&livePlayers.size<=4},null,{timeout:20000})
  await s.waitForFunction(()=>!!programRecording,null,{timeout:10000})
  assert.equal(await s.evaluate(()=>programFailure),'')
+ // Exercise the UI, persistence and playback, including the final chunk.
+ await s.getByRole('button',{name:'Stop & save recording'}).click()
+ await s.waitForFunction(()=>!recordingBusy&&!programRecording&&(recordingDownloads.length||programFailure))
+ assert.equal(await s.evaluate(()=>programFailure),'')
+ const sample=await s.evaluate(async()=>{
+  const item=recordingDownloads.at(-1)
+  const blob=await archiveChunks(item.chunkKey,item.mime)
+  const video=document.createElement('video')
+  video.muted=true
+  video.src=URL.createObjectURL(blob)
+  try{
+   await video.play()
+   await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(Error('No advancing video frames')),10000)
+    video.ontimeupdate=()=>{if(video.currentTime>.2){clearTimeout(timer);resolve()}}
+   })
+   const tracks=video.captureStream().getTracks().map(t=>t.kind)
+   return {type:await recordingFormat(blob),tracks,bytes:blob.size,width:video.videoWidth,height:video.videoHeight}
+  }finally{video.pause();URL.revokeObjectURL(video.src)}
+ })
+ assert.deepEqual([sample.width,sample.height],[1920,1080])
+ assert.ok(sample.tracks.includes('audio')&&sample.tracks.includes('video'),JSON.stringify(sample))
+ const saved=s.waitForEvent('download')
+ await s.getByRole('link',{name:/Download (MP4|WEBM)/}).first().click()
+ const file=await saved
+ assert.ok(file.suggestedFilename().endsWith('.'+sample.type))
+ assert.equal(await file.failure(),null)
+ console.log('Saved recording decoded',sample)
  assert.deepEqual(errors,[])
  console.log('Six visible replays from a nine-player pool, synchronized late join and Studio recording passed')
 }finally{await browser.close();clearInterval(room.timer)}

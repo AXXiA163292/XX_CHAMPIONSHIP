@@ -1,3 +1,4 @@
+import {livePickPool} from './ultimate-pool.ts'
 import {recognizeCataloguePhoto} from './photo-recognition.ts'
 import type {PhotoChart} from './photo-score-matching.ts'
 let photoCatalogueCache:{key:string,rows:PhotoChart[]}|undefined
@@ -2239,6 +2240,35 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             await bucket.put(key,bytes,{httpMetadata:{contentType:'image/png'}})
             return json({ok:true,size:bytes.byteLength})
         }
+        const artworkPath = path.match(/^\/api\/(admin\/)?championship\/artwork\/([WPSFU]\d{2})$/i)
+        if (artworkPath) {
+            const bucket = assetsBucket(env)
+            if (!bucket) return message(503, 'Assets unavailable.')
+            const key = 'championship/artwork/' + artworkPath[2]!.toUpperCase() + '.png'
+            if (!artworkPath[1]) {
+                if (req.method !== 'GET' && req.method !== 'HEAD') return message(405, 'Read only.')
+                const image = await bucket.get(key)
+                if (!image) return new Response(null, {status:204, headers:{'Cache-Control':'no-cache'}})
+                const headers = {'Content-Type':'image/png', 'Cache-Control':'public, no-cache', 'ETag':image.httpEtag, 'X-Content-Type-Options':'nosniff'}
+                if (req.headers.get('If-None-Match') === image.httpEtag) return new Response(null, {status:304, headers})
+                return new Response(req.method === 'HEAD' ? null : image.body, {headers})
+            }
+            if (!await websiteAdminSession(req,env)) return message(403,'Administrator only.')
+            if (req.method === 'DELETE') {
+                await bucket.delete(key)
+                return json({ok:true})
+            }
+            if (req.method !== 'PUT') return message(405,'Use PUT or DELETE.')
+            const limit = 10 * 1024 * 1024
+            if (Number(req.headers.get('Content-Length')) > limit) return message(413,'Maximum 10 MB.')
+            const bytes = await req.arrayBuffer()
+            const png = new DataView(bytes)
+            if (bytes.byteLength < 45 || bytes.byteLength > limit || png.getUint32(0) !== 0x89504e47 ||
+                png.getUint32(4) !== 0x0d0a1a0a || png.getUint32(8) !== 13 || png.getUint32(12) !== 0x49484452 ||
+                png.getUint32(16) !== 1920 || png.getUint32(20) !== 1080) return message(400,'Use a 1920 × 1080 PNG.')
+            await bucket.put(key,bytes,{httpMetadata:{contentType:'image/png'}})
+            return json({ok:true})
+        }
         const editionIconMatch = path.match(/^\/api\/admin\/championship\/icon\/([WPSFU][0-9]{2})$/i)
         if(editionIconMatch && (req.method==='PUT'||req.method==='DELETE')){
             if(!await websiteAdminSession(req,env))return message(403,'Administrator only.')
@@ -2451,6 +2481,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                                 const multipleGroups=new Set(plan.filter(p=>p.stage==='group').map(p=>p.group)).size>1
                                 const multipleFinals=new Set(plan.filter(p=>p.stage!=='group').map(p=>p.stage)).size>1
                                 const prefix=phase.stage==='group'?'G'+(multipleGroups?String(phase.group??'').replace(/^Group\s+/i,'').toUpperCase():''):'F'+(multipleFinals?({upper:'U',middle:'M',lower:'L',ultimate:'X'} as Record<string,string>)[phase.stage]||'':'')
+                                if(phase.stage==='ultimate')return {label:round.session.roundLabel,chart:{...chart,ultimateSlot:Number((round.session.roundLabel??round.session.round).slice(1))},index}
                                 return {label:prefix+(i+1),chart,index}
                             }catch{return null}
                         }))
@@ -2472,7 +2503,8 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 try{
                     const b=await req.json<{edition:string;test?:boolean;testMode?:string;testHandles?:string[];testChart?:string;testPools?:LiveTestPools;kind?:string;group?:string}>()
                     if(typeof b.edition!=='string'||(b.testHandles!==undefined&&(!Array.isArray(b.testHandles)||b.testHandles.length>50||b.testHandles.some(h=>typeof h!=='string'||!/^\d{1,20}$/.test(h)))))return message(400,'Choose an edition and valid test handles.')
-                    let edition=(await readChampionshipStore(env)).editions.find(e=>e.code===b.edition||e.name.toUpperCase()===b.edition.trim().toUpperCase())
+                    const editions=(await readChampionshipStore(env)).editions
+                    let edition=editions.find(e=>e.code===b.edition||e.name.toUpperCase()===b.edition.trim().toUpperCase())
                     if(!edition)return message(404,'Edition unavailable. Select an existing edition.')
                     const test=b.test===true,recordingGroup=!test&&b.kind==='recording'?b.group:undefined
                     if(test?!id.startsWith('test-'):id!==(recordingGroup?recordingLiveId(edition.code,recordingGroup):editionLiveId(edition.code)))return message(400,'Invalid broadcast ID.')
@@ -2491,6 +2523,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     const first=plan[0]!,r=championshipLiveRound(edition,first.stage,first.group,0,actor,test,handles)
                     const session={...r.session,public:!test&&!recordingGroup,recordingOnly:!!recordingGroup}
                     const roundChart=r.chart.url?await resolveChampionshipChartMetadata(r.chart):r.chart
+                    if(r.session.stage==='ultimate')Object.assign(roundChart,{pickPool:livePickPool(editions,edition,r.session.roundLabel??r.session.round)})
                     if(test){
                         if(b.testMode==='finals-replay'||b.testMode==='edition-replay')session.mode='replay'
                         session.testViewers=handles
@@ -2570,13 +2603,15 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                         const current=await stub.liveRead(actor) as unknown as BroadcastState|null
                         if(!current)return message(404,'Broadcast unavailable.')
                         const s=current.session
-                        let edition=(await readChampionshipStore(env)).editions.find(e=>e.code===s.edition)
+                        const editions=(await readChampionshipStore(env)).editions
+                        let edition=editions.find(e=>e.code===s.edition)
                         if(!edition)return message(404,'Edition unavailable.')
                         if(s.test&&current.testPools)edition=applyLiveTestPools(edition,current.testPools)
                         const phase=b.command.type==='next-phase'?current.plan?.[(current.phaseIndex??0)+1]:undefined
                         if(b.command.type==='next-phase'&&!phase)return message(409,'No remaining broadcast phase.')
                         const next=championshipLiveRound(edition,phase?.stage??s.stage,phase?.group??s.group??'',phase?0:Number(s.round.slice(1)),actor,s.test,current.testHandles??s.handles)
                         const roundChart=next.chart.url?await resolveChampionshipChartMetadata(next.chart):next.chart
+                        if(next.session.stage==='ultimate')Object.assign(roundChart,{pickPool:livePickPool(editions,edition,next.session.roundLabel??next.session.round)})
                         if(s.test){
                             next.session.testViewers=current.testHandles??[actor]
                             if(!phase)next.session.mode='replay'

@@ -8,7 +8,10 @@ export type LiveResult={handle:string;pp:number;perfect:number;great:number;good
 export type LivePhase={stage:LiveStage;group:string;startsAt:number;endsAt:number;roundCount:number}
 export type LivePresentation={songPools?:{label:string;charts:{title:string;jacketUrl:string;difficulty:string;rating:number|null}[]}[];qualificationResults?:{handle:string;displayName:string;pp:number}[];title:string;theme:string;groups:{label:string;players:string[];startsAt:number}[];format:{label:string;rounds:number;startsAt:number}[]}
 export type LivePhaseResults={label:string;players:{handle:string;pp:number;displayName:string}[]}
-export type BroadcastState={qualificationCountdown?:{segments:QualificationCountdownSegment[];startsAt:number};countdownUntil?:number;testPools?:LiveTestPools;testMode?:string;testHandles?:string[];plan?:LivePhase[];phaseIndex?:number;presentation?:LivePresentation;phaseResults?:LivePhaseResults[];phaseComplete?:boolean;announcementComplete?:boolean;roundComplete?:boolean;durationKnown?:boolean;durationEstimated?:boolean;replayStartAt?:number;roundCount?:number;officialResults?:LiveResult[];session:LiveSession;timeline:LiveTimeline;revision:number;replays?:Record<string,RoundReplay>;roundChart?:ChampionshipChart;roundEndsAt?:number;sceneStartedAt?:number;outroStartedAt?:number;priorPoints?:Record<string,number>}
+export type BroadcastState={qualificationCountdown?:{segments:QualificationCountdownSegment[];startsAt:number};countdownUntil?:number;testPools?:LiveTestPools;testMode?:string;testHandles?:string[];plan?:LivePhase[];phaseIndex?:number;presentation?:LivePresentation;phaseResults?:LivePhaseResults[];phaseComplete?:boolean;announcementComplete?:boolean;roundComplete?:boolean;durationKnown?:boolean;durationEstimated?:boolean;replayStartAt?:number;roundCount?:number;officialResults?:LiveResult[];session:LiveSession;timeline:LiveTimeline;revision:number;replays?:Record<string,RoundReplay>;roundChart?:ChampionshipChart & {pickPool?:Pick<ChampionshipChart,'title'|'jacketUrl'|'difficulty'|'rating'|'isPlus'>[]};roundEndsAt?:number;sceneStartedAt?:number;outroStartedAt?:number;priorPoints?:Record<string,number>}
+function ultimateScene(session:LiveSession) {
+ return session.stage==='ultimate' && /^F[1-4]$/.test(session.roundLabel??session.round) ? 'song-pick' as const : 'new-music' as const
+}
 export type BroadcastCommand={type:'qualification-countdown';highlights:QualificationHighlightTiming[]}|{type:'qualification-seek';positionMs:number}|{type:'ultimate-pick';chart:ChampionshipChart}|{type:'studio';action:StudioAction;officialResults?:LiveResult[];phaseResults?:LivePhaseResults[]}|{type:'playback';playing?:boolean;positionMs?:number}|{type:'duration';durationMs:number;replayStartAt?:number;estimated?:boolean}|{type:'advance';officialResults?:LiveResult[];allowIncomplete?:boolean}|{type:'next-round'|'next-phase';next:BroadcastState}
 export interface BroadcastStorage {
  get<T>(key:string):Promise<T|undefined>
@@ -62,7 +65,7 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  }
  case 'ultimate-pick': {
  if(actor!==session.host||session.stage!=='ultimate'||session.mode!=='replay'||!['countdown','groups','delay-wait','song-pick','intermission'].includes(session.scene)||command.chart.id!==state.roundChart?.id||!command.chart.url)throw Error('Invalid Ultimate pick')
- const next={...state,roundChart:command.chart,session:{...session,scene:'song-pick' as const},sceneStartedAt:now,revision:revision+1}
+ const next={...state,session:{...session,scene:ultimateScene(session)},sceneStartedAt:now,revision:revision+1}
  await tx.put(key,next);return next
  }
  case 'studio':
@@ -91,7 +94,7 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
   if(!state.phaseComplete||!['phase-results','intermission'].includes(session.scene)||!phase||next.session.stage!==phase.stage||(next.session.group??'')!==phase.group||Number(next.session.round.slice(1))!==1)throw Error('Finish the current phase first')
  }else if(state.plan&&!state.roundComplete||next.session.stage!==session.stage||next.session.group!==session.group||Number(next.session.round.slice(1))!==Number(session.round.slice(1))+1)throw Error('Invalid next round')
  const priorPoints=phaseChange?Object.fromEntries(next.session.handles.map(h=>[h,0])):Object.fromEntries([...new Set([...Object.keys(state.priorPoints??{}),...session.handles,...next.session.handles])].map(h=>[h,(state.priorPoints?.[h]??0)+(roundResults(state).find(r=>r.handle===h)?.pp??0)]))
- const nextScene=phaseChange?'countdown':(next.session.test||session.recordingOnly||next.replayStartAt&&now>=next.replayStartAt-25000)?(next.session.stage==='ultimate'?'song-pick':'new-music'):'delay-wait'
+ const nextScene=phaseChange?'countdown':(next.session.test||session.recordingOnly||next.replayStartAt&&now>=next.replayStartAt-25000)?ultimateScene(next.session):'delay-wait'
  const updated:BroadcastState={...next,sceneStartedAt:now,countdownUntil:phaseChange?Math.max(next.session.startsAt,now+60000):undefined,testPools:state.testPools,testMode:state.testMode,testHandles:state.testHandles,plan:state.plan,phaseIndex:(state.phaseIndex??0)+(phaseChange?1:0),presentation:state.presentation,priorPoints,revision:revision+1,session:{...next.session,scene:nextScene,displayNames:phaseChange?next.session.displayNames:{...session.displayNames,...next.session.displayNames},recordingOnly:session.recordingOnly,automatic:session.automatic,musicVolume:session.musicVolume,bufferMs:session.bufferMs,mode:'replay' as const}}
  await tx.put(key,updated);return updated
  }
@@ -151,7 +154,9 @@ export function broadcastResults(state:BroadcastState){
 export function broadcastMusic(state:BroadcastState){
  if(!['song-pick','new-music','gameplay','heatmap','results','standings'].includes(state.session.scene)||!state.roundChart?.url)return null
  const {title,jacketUrl,difficulty,rating,author,artists,previewUrl}=state.roundChart
- return {title,jacketUrl,difficulty,rating,author,artists,previewUrl}
+ const {stage,roundLabel,round,scene}=state.session
+ return {title,jacketUrl,difficulty,rating,author,artists,previewUrl,isPlus:state.roundChart.isPlus,
+  ...(stage==='ultimate'?{ultimateSlot:Number((roundLabel??round).slice(1)),pickPool:scene==='song-pick'?state.roundChart.pickPool:undefined}:{})}
 }
 
 export function broadcastStandings(state:BroadcastState){

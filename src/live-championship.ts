@@ -55,6 +55,7 @@ export function testQualificationCharts(ed:ChampionshipEdition):ChampionshipChar
  return [alternate('Q3-alt',[q3]),q6,alternate('Q4-alt',[q4]),q5,alternate('Q5-alt',[q5]),q4,alternate('Q6-alt',[q6]),q3].filter((c):c is ChampionshipChart=>!!c)
 }
 export function applyLiveTestPools(ed:ChampionshipEdition,pools:LiveTestPools):ChampionshipEdition{
+ if(/^U\d{2}$/i.test(ed.code)&&ed.finalsCharts.standard.some(c=>c.url))return ed
  const charts=(urls:string[],prefix:string)=>urls.map((url,i)=>({id:prefix+(i+1),url,title:'',jacketUrl:''}))
  const group=charts(pools.group,'G'),finals=charts(pools.finals,'F')
  return {...ed,qualification:{...ed.qualification,enabled:false,A:testQualificationCharts(ed),B:[]},groupStage:{...ed.groupStage,enabled:false,A:group,B:group},finalsCharts:{...ed.finalsCharts,upper:finals,lower:finals,middle:finals,standard:finals,middleEnabled:false}}

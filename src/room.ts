@@ -1,3 +1,4 @@
+import { seasonalCharts, ultimateSeasons } from './ultimate-pool.ts'
 import { calculatePP } from './pp.ts'
 import { DurableObject } from 'cloudflare:workers'
 import { isRankedTier, seasonAt, type ConstantSource, type RankMatch, type RankParticipant, type RankReceipt } from './ranking.ts'
@@ -1102,7 +1103,7 @@ export class Room extends DurableObject<Env> {
                 ultimateParticipants = storedUltimateEdition?.participants.map(participant => participant.handle) ?? []
 
                 const year = settings.edition.match(/\d{4}/)?.[0]
-                const seasons = ['winter', 'spring', 'summer', 'fall'] as const
+                const seasons = ultimateSeasons
                 const seasonPools: Record<string, SheetChart[]> = {}
                 const seasonCounts: Record<string, number> = {}
                 const savedSlots = storedUltimateEdition?.finalsCharts.standard ?? []
@@ -1133,35 +1134,10 @@ export class Room extends DurableObject<Env> {
                 if (year && needsSeasonRandomization) {
                     for (const season of seasons) {
                         const seasonName = `${season.toUpperCase()} ${year}`
-                        const seasonCode = `${({ winter: 'W', spring: 'S', summer: 'U', fall: 'F' } as const)[season]}${year.slice(-2)}`
-                        const seasonEdition = allChampionshipEditions.find(
-                            edition => edition.name.trim().toUpperCase() === seasonName
-                                || edition.code.trim().toUpperCase() === seasonCode,
-                        )
-                        if (!seasonEdition) {
-                            seasonPools[season] = []
-                            seasonCounts[season] = 0
-                            continue
-                        }
-
-                        const groupCharts = seasonEdition.groupStage.enabled
-                            ? [...seasonEdition.groupStage.A, ...seasonEdition.groupStage.B]
-                            : [...seasonEdition.groupStage.A]
-                        const finals = seasonEdition.finalsCharts
-                        const finalCharts = finals.separateBrackets
-                            ? [...finals.upper, ...finals.middle, ...finals.lower]
-                            : finals.standard.length
-                                ? [...finals.standard]
-                                : [...finals.upper, ...finals.lower]
-                        const sourceCharts = [...groupCharts, ...finalCharts]
-                        const seen = new Set<string>()
+                        const sourceCharts = seasonalCharts(allChampionshipEditions, year, seasons.indexOf(season) + 1)
                         const seasonCandidates: SheetChart[] = []
 
                         for (const [index, chart] of sourceCharts.entries()) {
-                            const chartIdentity = [chart.id, chart.title, chart.url]
-                                .map(value => String(value ?? '').trim().toUpperCase())
-                                .join(' ')
-                            if (chartIdentity.includes('LOVED')) continue
                             const rawUrl = String(chart.url ?? '').trim()
                             if (!rawUrl) continue
                             try {
@@ -1169,9 +1145,6 @@ export class Room extends DurableObject<Env> {
                                 const match = parsed.pathname.match(/\/levels\/([^/]+)\/?$/i)
                                 const name = match ? decodeURIComponent(match[1]!) : ''
                                 if (!name) continue
-                                const key = `${parsed.origin.toLowerCase()}|${name.toLowerCase()}`
-                                if (seen.has(key)) continue
-                                seen.add(key)
                                 seasonCandidates.push({
                                     id: `${season.toUpperCase()}-${chart.id || index + 1}`,
                                     url: rawUrl,

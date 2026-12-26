@@ -33,3 +33,29 @@ assert.deepEqual(officialRoundPlays(edition,session,pick),[row])
 assert.ok(livePage(true).includes('Reveal song'))
 assert.ok(livePage(true).includes('ULTIMATE  /  SONG PICK'))
 console.log('Ultimate finals only, qualification permissions, six slots, real selection, animation, replay-only and results passed')
+
+const {livePickPool}=await import('../src/ultimate-pool.ts')
+const makeChart=(name,rating=32)=>({id:name,title:name,rating,url:'https://example.org/levels/'+name,jacketUrl:'/jacket/'+name})
+const seasons=['W','P','S','F'].map(k=>({
+ code:k+'27',groupStage:{enabled:true,A:[makeChart(k+'1'),makeChart('low',31),makeChart('LOVED')],B:[makeChart(k+'2'),makeChart(k+'1')]},
+ finalsCharts:{separateBrackets:true,upper:[makeChart(k+'3')],middle:[makeChart(k+'4')],lower:[makeChart(k+'5')]}
+}))
+for(const [i,prefix] of ['W','P','S','F'].entries()){
+ const candidates=livePickPool(seasons,edition,'F'+(i+1))
+ assert.deepEqual(candidates.map(x=>x.title),[1,2,3,4,5].map(v=>prefix+v))
+ assert.ok(candidates.every(c=>!('url' in c)))
+}
+const prior={...edition,finalsCharts:{standard:[makeChart('P1'),makeChart('P2')]}}
+assert.deepEqual(livePickPool(seasons,prior,'F2').map(x=>x.title),['P3','P4','P5'])
+for(const slot of [5,6]){
+ const selected={...edition.finalsCharts.standard[slot-1],previewUrl:'/sample'}
+ const data=new Map(),db={get:async k=>data.get(k),put:async(k,v)=>data.set(k,v),transaction:async f=>f(db)}
+ const emptySlots={...session,round:'F1',roundLabel:'F'+slot}
+ const show=await initializeBroadcast(db,{...initialBroadcast(emptySlots,90000,start),roundChart:selected},host)
+ const revealed=await changeBroadcast(db,host,show.revision,{type:'ultimate-pick',chart:selected},start)
+ assert.equal(revealed.session.scene,'new-music')
+ assert.equal(broadcastMusic(revealed).ultimateSlot,slot)
+ assert.equal(broadcastMusic(revealed).previewUrl,'/sample')
+ assert.deepEqual(livePickPool(seasons,edition,'F'+slot),[])
+}
+console.log('Seasonal draws, explicit slots, exclusions and direct Loved / Ultimate previews passed')

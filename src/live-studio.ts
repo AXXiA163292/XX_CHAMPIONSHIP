@@ -7,7 +7,7 @@ export function liveProgram(s:LiveSession):string {
 }
 export function liveStudio(s:LiveSession):string {
  const ready=s.handles.filter(h=>s.sources.some(x=>x.handle===h&&x.kind==='replay')).length
- return '<main class="live-studio">'+liveProgram(s)+'<section class="live-controls"><header>Replay Studio · '+ready+'/'+s.handles.length+' replays</header><nav>'+scenes.map(scene=>'<button type="button" data-live-scene="'+scene+'" aria-pressed="'+(s.scene===scene)+'">'+esc(scene.replace(/-/g,' '))+'</button>').join('')+'</nav><nav aria-label="Replay playback"><button type="button" data-live-playback="play">Play</button><button type="button" data-live-playback="pause">Pause</button><button type="button" data-live-playback="restart">Restart</button></nav><label><input type="checkbox" data-live-auto '+(s.automatic?'checked':'')+'> Automatic transitions</label><label>Music <input type="range" min="0" max="1" step=".01" value="'+s.musicVolume+'" data-live-music></label><div class="live-sources">'+s.sources.map(x=>'<article data-live-source="'+esc(x.id)+'"><strong>'+esc(x.handle)+'</strong> '+esc(x.kind)+'<button type="button" data-live-select="'+esc(x.id)+'" aria-pressed="'+s.slots.includes(x.id)+'">Show</button><label>Volume <input type="range" min="0" max="1" step=".01" value="'+x.volume+'" data-live-volume></label><label><input type="checkbox" data-live-mute '+(x.muted?'checked':'')+'> Mute</label><label>Offset (ms) <input type="number" min="-30000" max="30000" step="10" value="'+x.offsetMs+'" data-live-offset></label></article>').join('')+'</div></section></main>'
+ return '<main class="live-studio">'+liveProgram(s)+'<section class="live-controls"><header>Replay Studio · '+ready+'/'+s.handles.length+' replays</header><nav>'+scenes.map(scene=>'<button type="button" data-live-scene="'+scene+'" aria-pressed="'+(s.scene===scene)+'">'+esc(scene.replace(/-/g,' '))+'</button>').join('')+'</nav><nav aria-label="Replay playback"><button type="button" data-live-playback="play">Play</button><button type="button" data-live-playback="pause">Pause</button><button type="button" data-live-playback="restart">Restart</button></nav><label><input type="checkbox" data-live-auto '+(s.automatic?'checked':'')+'> Automatic transitions</label><div class="live-sources">'+s.sources.map(x=>'<article data-live-source="'+esc(x.id)+'"><strong>'+esc(x.handle)+'</strong> '+esc(x.kind)+'<button type="button" data-live-select="'+esc(x.id)+'" aria-pressed="'+s.slots.includes(x.id)+'">Show</button><label>Offset (ms) <input type="number" min="-30000" max="30000" step="10" value="'+x.offsetMs+'" data-live-offset></label></article>').join('')+'</div></section></main>'
 }
 export const liveStudioStyle=`
 :root{
@@ -17,7 +17,7 @@ color-scheme:light;
 --accent:#a34e79;--accent-soft:#f6dce9;--accent-light:#d69ab9;
 --pink:#a34e79;--discord:#5865f2;--sonolus:#343943;
 --success:#238b5b;--danger:#c94c58;
---display:'Red Hat Display',system-ui,sans-serif;--body:'Red Hat Display',system-ui,sans-serif;
+--display:'Space Grotesk','Red Hat Display',system-ui,sans-serif;--body:'DM Sans',system-ui,sans-serif;
 font-family:var(--body);color:var(--ink);background:var(--bg);
 font-synthesis:none;text-rendering:optimizeLegibility
 }
@@ -31,7 +31,7 @@ color-scheme:dark;
 html[data-theme="dark"][data-season="WINTER"]{--bg:#111d2b;--surface:#192a3d;--surface2:#22374e;--surface3:#2c4661;--ink:#e8f2fc;--muted:#9bb2c9;--line:#354e67;--accent:#6fa8f5;--accent-soft:#263e59;--accent-light:#a9ccf8;--pink:#6fa8f5}html[data-theme="dark"][data-season="SPRING"]{--bg:#142018;--surface:#1d2c20;--surface2:#293b2b;--surface3:#354d37;--ink:#e9f4e8;--muted:#a4bca1;--line:#3c5540;--accent:#8bc878;--accent-soft:#2b432d;--accent-light:#b3dfa4;--pink:#8bc878}html[data-theme="dark"][data-season="SUMMER"]{--bg:#21170f;--surface:#302015;--surface2:#40291b;--surface3:#553522;--ink:#fbefe4;--muted:#c09a7d;--line:#59402e;--accent:#ed8742;--accent-soft:#4b2d1d;--accent-light:#f3ae78;--pink:#ed8742}html[data-theme="dark"][data-season="FALL"]{--bg:#1d1515;--surface:#2a1d1b;--surface2:#382724;--surface3:#49312c;--ink:#f8ece6;--muted:#c5a69a;--line:#634238;--accent:#D56B55;--accent-soft:#482720;--accent-light:#e49a87;--pink:#D56B55}html[data-theme="dark"][data-season="ULTIMATE"]{--bg:#1b1525;--surface:#292039;--surface2:#382b4b;--surface3:#49385f;--ink:#f0e9fb;--muted:#b3a2ca;--line:#514064;--accent:#aa91e8;--accent-soft:#3c2d52;--accent-light:#c9b8f4;--pink:#aa91e8}
 
 *{box-sizing:border-box}
-:root{--display:'Red Hat Display',system-ui,sans-serif;--body:'Red Hat Display',system-ui,sans-serif}
+:root{--display:'Space Grotesk','Red Hat Display',system-ui,sans-serif;--body:'DM Sans',system-ui,sans-serif}
 body{margin:0;background:var(--bg);color:var(--ink);font:500 14px var(--body);min-height:100dvh}
 button,input,select{font:inherit;color:inherit}a{color:inherit;text-decoration:none}
 button,.live-button{background:var(--surface2);color:var(--ink);border:0;border-radius:7px;min-height:36px;padding:8px 12px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
@@ -63,4 +63,17 @@ input:not([type=checkbox]):not([type=range]),select{border:1px solid var(--line)
 
 .live-source-layer{position:fixed;left:0;top:0;width:640px;height:360px;opacity:0;pointer-events:none;z-index:-1;overflow:hidden}.live-source-layer>div{position:absolute;inset:0;width:640px;height:360px;overflow:hidden}.director-round{display:grid;gap:4px;background:var(--surface2);border-radius:12px;padding:12px}.director-round strong{font-size:18px}.director-progress{display:flex;gap:4px;overflow:auto;padding:2px 0}.director-progress span{white-space:nowrap;padding:7px 10px;border-radius:6px;background:var(--surface2);color:var(--muted);font-size:12px;font-weight:700}.director-progress span[data-active=true]{background:var(--accent);color:white}.director-progress span[data-done=true]{color:var(--ink)}.director-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.director-actions .primary{flex:1;min-height:44px;font-size:16px}.live-details{border-top:1px solid var(--line);padding-top:8px}.live-details summary{cursor:pointer;font-size:13px;font-weight:800;color:var(--muted);padding:4px 0 7px}.live-details[open]>div{margin-top:5px}.live-source p{color:var(--muted);overflow-wrap:anywhere}.live-source button[hidden]{display:none}
 .viewer-actions{display:flex;justify-content:center;gap:8px;padding:12px}.live-program:fullscreen{justify-content:center;background:#111827}.live-program:fullscreen canvas{max-height:100vh;object-fit:contain}.live-control-card{border-radius:14px;padding:14px}.live-source{border-radius:12px;padding:12px}.director-actions .primary{border-radius:10px}.test-pools label input{font-size:13px}.source-mix label{flex:1;min-width:90px}.director-progress span{border-radius:20px}.live-control-card h3{font-size:16px}.test-pools input{min-height:40px}.live-event-actions button{min-height:40px}.viewer-actions button{min-height:42px}
+
+.live-studio .live-controls{gap:14px}
+.live-wrap .live-panel,.live-studio .live-control-card{padding:clamp(12px,2vw,22px);border:1px solid var(--line);border-radius:16px;box-shadow:0 6px 20px #11193208;gap:12px}
+.live-wrap :is(h2,h3),.live-header strong,.director-round strong{font-family:var(--display);letter-spacing:-.03em}
+.live-studio .live-control-card h3,.live-wrap .live-panel h3{display:flex;align-items:center;gap:10px;font-size:19px;color:var(--ink);margin:0 0 4px}
+.live-studio .live-control-card h3::before,.live-wrap .live-panel h3::before{content:'';width:7px;height:20px;transform:skew(-14deg);background:var(--accent);box-shadow:4px 0 var(--accent-light);margin-right:4px}
+.director-progress{display:flex;gap:5px;flex-wrap:wrap}
+.director-progress span{padding:7px 10px;border-radius:6px;color:var(--ink);font-weight:700}
+.director-progress span[data-active=true]{background:var(--accent);color:white}
+.director-actions .live-button{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+.live-art-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr));gap:14px}
+.live-art-grid canvas{box-shadow:0 3px 12px #11193220}
+@media(max-width:440px){.live-art-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
 `
