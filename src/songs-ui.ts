@@ -1121,7 +1121,7 @@ async function editorJobs(){
  dialog.addEventListener('close',()=>clearInterval(timer));await refresh();if(dialog.isConnected)timer=setInterval(refresh,10000)
 }
 async function editorChartMetadata(bytes,source='auto'){
- const converter=await import('/chart-converter/converter.mjs?v=metadata1')
+ const converter=await import('/chart-converter/converter.mjs?v=metadata2')
  return converter.inspectChart(bytes,{source})
 }
 function editorAudioDuration(source){

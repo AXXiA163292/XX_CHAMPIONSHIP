@@ -6,8 +6,14 @@ export function convert(bytes,target,options={}){return readScore(bytes,target,o
 export function inspectChart(bytes,options={}){return readScore(bytes,null,options)}
 export function scoreMetadata(combo,score){
  let lo=null,hi=null;
- for(const n of score?.notes||[]){const bpm=Number(n.bpm);if(n.kind!=='Bpm'||!Number.isFinite(bpm)||bpm<=0)continue;lo=lo===null?bpm:Math.min(lo,bpm);hi=hi===null?bpm:Math.max(hi,bpm);}
- return {combo:Number.isSafeInteger(combo)&&combo>0?combo:null,bpm:lo===null?'':lo===hi?String(lo):lo+'–'+hi};
+ const bpms=new Set();
+ for(const n of score?.notes||[]){const bpm=Number(n.bpm);if(n.kind!=='Bpm'||!Number.isFinite(bpm)||bpm<=0)continue;bpms.add(bpm);lo=lo===null?bpm:Math.min(lo,bpm);hi=hi===null?bpm:Math.max(hi,bpm);}
+ // Only the metadata display changes. Check every tempo, not just the extremes.
+ const octaveOnly=lo!==null&&lo!==hi&&Array.from(bpms).every(bpm=>{
+  const exponent=Math.round(Math.log2(bpm/lo));
+  return Number.isFinite(exponent)&&lo*2**exponent===bpm;
+ });
+ return {combo:Number.isSafeInteger(combo)&&combo>0?combo:null,bpm:lo===null?'':lo===hi?String(lo):octaveOnly?lo+'*':lo+'–'+hi};
 }
 async function readScore(bytes,target,{source='auto',musicId=0}={}){
  const m=await engine(),alloc=[],owned=[];let score=0;
