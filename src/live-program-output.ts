@@ -589,6 +589,8 @@ function drawGameplay(ctx,s,base,accent){
  for(const tile of tiles){
   const source=tile.source
   tile.entry=livePlayers.get(source.id)
+  const broken=Number.isFinite(tile.entry?.comboBreakTime)&&Number(tile.entry?.player?.currentTime)>=tile.entry.comboBreakTime
+  if(tile.broken!==broken){tile.broken=broken;rebuild=true}
   tile.image=liveReplayCanvas(tile.entry)
   const im=tile.image,ratio=im?.width&&im.height?im.width/im.height:16/9
   if(tile.ratio!==ratio){tile.ratio=ratio;rebuild=true}
@@ -609,13 +611,12 @@ function drawGameplay(ctx,s,base,accent){
    const row=Math.floor(i/cols),count=Math.min(cols,tiles.length-row*cols)
    const x=640+(i%cols-(count-1)/2)*(cw+gap)-rw/2,y=72+row*(ch+gap)+(ch-rh-label)/2
    Object.assign(tile,{x,y,rw,rh})
-   surface(backdrop,x-2,y-2,rw+4,rh+label+4,base,12,accent)
+   const frameColor=tile.broken?base:accent
+   surface(backdrop,x-2,y-2,rw+4,rh+label+4,frameColor,12,tile.broken?accent:base)
    surface(backdrop,x,y,rw,rh,'#090d17',10)
-   surface(backdrop,x,y+rh,rw,label,base,10)
-   surface(backdrop,x+rw-49,y+rh+5,37,28,accent,9)
-   ptext(backdrop,String(i+1).padStart(2,'0'),x+rw-30,y+rh+19,17,base,'center',30,900)
+   surface(backdrop,x,y+rh,rw,label,frameColor,10)
    playerBadge(backdrop,source.handle,x+12,y+rh+4,30,accent)
-   ptext(backdrop,playerName(source.handle),x+rw/2,y+rh+19,22,'#fff','center',Math.max(1,rw-100))
+   ptext(backdrop,playerName(source.handle),x+rw/2,y+rh+19,22,tile.broken?'#fff':base,'center',Math.max(1,rw-88))
   }
   if(!tiles.length)ptext(backdrop,'Waiting for replays',w/2,h/2,38,'#242554','center')
   programFooter(backdrop,s,w,h)
