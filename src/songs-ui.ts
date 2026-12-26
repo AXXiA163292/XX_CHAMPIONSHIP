@@ -1016,6 +1016,69 @@ function renderPatterns(section,s,d,provided){
  if(grid.childElementCount)section.append(grid)
 }
 
+function renderSong(parent,s,row,initial){
+ const custom=songKind(s)==='custom',audio=sound(parent,s)
+ const chart=make('section','sb-block'),choices=make('div','sb-diffs sb-chart-picker'),body=make('div')
+ chart.append(make('h3','','Charts'),choices,body);parent.append(chart)
+ const patterns=make('section','sb-block sb-patterns');patterns.hidden=true
+ let destroy=()=>{}
+ stop=()=>{destroy();audio?.pause()}
+ function choose(d){
+  destroy();body.replaceChildren();renderPatterns(patterns,s,d);if(custom)songBanner(s,d)
+  for(const button of choices.children)button.setAttribute('aria-pressed',String(button.dataset.d===d))
+  const val=k=>s[d+k],tier=val('Judgment_en')||val('Judgment'),judgement=judgementMeta(tier,dataElements(s,d).some(e=>/individual differences?/i.test(e)))
+  const base=Number(val('Ranked'))
+  const modified=d==='ap'&&base>0?base*Math.pow(1+((39-base)/13)**2,1/13.06):0
+  const heading=make('div','sb-chart-heading'),links=make('div','sb-chart-links')
+  heading.append(chip(make('span','sb-chart-difficulty',names[d]+' Lvl.'+level(s,d)),d))
+  if(yes(val('StaffPick')))heading.append(make('b','','★ Staff Pick'))
+  const levelLink=custom?val('LevelLink'):sonolusSource()==='sekai'?val('LevelLink')||val('LevelLinkSbuga'):val('LevelLinkSbuga')||val('LevelLink')
+  if(safe(levelLink)){const copy=make('button','sb-chart-link');copy.type='button';copy.title='Copy Sonolus level link';copy.setAttribute('aria-label',copy.title);copy.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/></svg>';copy.onclick=async()=>{try{const raw=String(levelLink);const href=raw.startsWith('https://open.sonolus.com/')?raw:'https://open.sonolus.com/'+raw.replace(/^sonolus:/i,'https:');const ok=window.xxCopyText?await window.xxCopyText(href):await navigator.clipboard.writeText(href).then(()=>true);window.xxMediaNotice?.(ok?'Sonolus level link copied':'Could not copy link')}catch{window.xxMediaNotice?.('Could not copy link')}};links.append(copy)}
+  chartIconLink(links,custom?'Open chart page':'Open Sonolus',levelLink)
+  if(s.externalURL){links.append(externalDownload(s,d,''))}else if(val('LevelLink')||val('LevelLinkSbuga')){
+   const download=new URL(url(row,s.id),location.href);download.searchParams.set('chart',d);download.searchParams.set('downloadChart','1');download.searchParams.set('server',sonolusSource())
+   const filename=names[d].toLowerCase()+'.json.gz'
+   chartIconLink(links,'Download Sonolus chart',download.href,true)
+   const link=links.lastElementChild;link.download=filename;link.removeAttribute('target')
+   link.onclick=e=>{
+    e.preventDefault()
+    const zip=new URL(download);zip.searchParams.delete('downloadChart');zip.searchParams.set('exportAssets','one')
+    const options=[[names[d]+' chart (.json.gz)',download.href,filename,'application/gzip'],[names[d]+' assets (.zip)',zip.href,s.id+d+'.zip','application/zip']]
+    if(diffs(s).length>1){zip.searchParams.set('exportAssets','all');options.push(['Chart assets (.zip)',zip.href,s.id+'.zip','application/zip'])}
+    chartDownloadMenu(names[d],options)
+   }
+  }
+  if(links.childElementCount)heading.append(links)
+  body.append(heading)
+  facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',judgement.label,judgement.fallback],['39S',custom?'':Number(String(val('Constant')||'').replace(',','.'))>0?Number(String(val('Constant')).replace(',','.')).toFixed(1):(['ez','nm'].includes(d)?'':'–')],['XX!',val('Ranked')&&(modified||base).toFixed(modified?2:1)]])
+  judgementFootnotes(body,[judgement])
+  const elements=dataElements(s,d),tags=make('div','sb-element-tags');for(const element of new Set(elements))tags.append(btn(element,()=>openData(element),'sb-element-tag'))
+  data(body,[['Charters',val('Charters')],['Published',val('PublishedAt')],['Likes',val('Likes')],['Elements',elements.length?tags:null],['Comments',custom&&val('Comments')],['Comments',val('Comments_en')||(!custom&&val('Comments'))],['History',val('History_en')||val('History')]])
+  const player=make('div');body.append(player)
+  destroy=preview(player,s,d,s.externalEndpoint||url(row,s.id),audio)
+  if(!s.externalURL){const best=make('section','song-personal-best');best.hidden=true;body.append(best);window.xxRefreshSongPersonalBest=()=>{if(best.isConnected)window.xxRenderPersonalBest?.(best,s,kind,d)};window.xxRefreshSongPersonalBest()}
+
+  chartLeaderboard(body,s,d)
+  if(val('Description'))block(body,'Description').append(make('div','sb-prose',val('Description')))
+ }
+ for(const d of diffs(s))choices.append(chip(btn(level(s,d),()=>choose(d)),d))
+ if(diffs(s).length)choose(diffs(s).includes(initial)?initial:diffs(s)[0]); 
+ const info=block(parent,'Song information',true)
+ if(custom&&!s.externalURL)attachCustomEditor(info,s,()=>choices.querySelector('[aria-pressed=true]')?.dataset.d||diffs(s)[0]);
+ parent.insertBefore(info,chart);if(!diffs(s).length)chart.remove()
+ const released=firstRelease(s),customRelease=date(s.releasedAt)||date(s.publishedAt)||diffs(s).map(d=>date(s[d+'PublishedAt'])).filter(Boolean).sort()[0]||''
+ facts(info,[['BPM',s.bpm],['Game length',/^(?:null|undefined|-|0+(?::0+)*(?:\.0+)?)$/i.test(String(s.gameLength||'').trim())?'':s.gameLength],['Full length',s.fullLength],['Song ID',s.externalURL?(s.externalMeta?.matched?s.externalMeta.id:''):String(s.id).startsWith('tba-')?'':s.id],['Release',custom?(customRelease?new Date(customRelease+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}):''):released.day+(released.day&&released.server!=='jp'?' ('+released.server.toUpperCase()+')':'')]])
+ if(s.intro)info.append(make('p','sb-prose',s.intro))
+ data(info,[['Artist',s.displayCreatorArtist],['Composer',s.displayComposer],['Arranger',s.displayArranger],['Lyrics',s.displayLyricist],['Unit',s.unit],['Type',s.type],['Collaboration',s.musicCollaboration||s.musicCollaboration_jp],['Videos',[yes(s.has3dMv)&&'3D',yes(s.has2dMv)&&'2D',yes(s.hasOgMv||s.hasOgmv)&&'Original'].filter(Boolean).join(' · ')],['Exclusive to',s.exclusivity],['Japanese',s.title_jp],['Romaji',s.romanizedTitle],['English',s.title_en||s.translatedTitle],['Korean',s.title_kr],['Chinese',s.title_cn],['Taiwan',s.title_tc],['Published',s.publishedAt],['Released',s.releasedAt]])
+ const regions=['jp','en','tc','kr','cn'].map(k=>[k.toUpperCase(),s['game_'+k],date(s['apRelease_'+k])]).filter(r=>r.slice(1).some(Boolean))
+ if(regions.length){const append=regions.some(r=>r[2]);table(info,append?['Region','Release','APPEND']:['Region','Release'],append?regions:regions.map(r=>r.slice(0,2)),'sb-region-table')}
+ lyrics(parent,s)
+ if(s.trivia){const list=make('ul','sb-prose');list.style.cssText='list-style:disc;padding-left:1.4em;margin:0';for(const entry of window.xxPatterns.triviaTree(s.trivia)){const li=make('li','',entry.text);li.style.marginBottom='0.5em';if(entry.children.length){const nested=make('ul');nested.style.cssText='list-style:circle;padding-left:1.4em';for(const child of entry.children)nested.append(make('li','',child.text));li.append(nested)}list.append(li)}block(parent,'Trivia').append(list)}
+
+ parent.append(patterns)
+ const links=make('div','sb-actions');addLink(links,'Sekai Viewer',s.sekaiViewerUrl);addLink(links,'Fandom',s.fandomUrl);parent.append(links)
+}
+
 const customEditorRoot='/api/admin/custom-editor/'
 async function editorRequest(path,body){
  const response=await fetch(customEditorRoot+path,body===undefined?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
@@ -1120,68 +1183,6 @@ function updateCustomEditorButton(){
 updateCustomEditorButton()
 window.addEventListener('xx-page',e=>{if(e.detail==='songs')updateCustomEditorButton()})
 
-function renderSong(parent,s,row,initial){
- const custom=songKind(s)==='custom',audio=sound(parent,s)
- const chart=make('section','sb-block'),choices=make('div','sb-diffs sb-chart-picker'),body=make('div')
- chart.append(make('h3','','Charts'),choices,body);parent.append(chart)
- const patterns=make('section','sb-block sb-patterns');patterns.hidden=true
- let destroy=()=>{}
- stop=()=>{destroy();audio?.pause()}
- function choose(d){
-  destroy();body.replaceChildren();renderPatterns(patterns,s,d);if(custom)songBanner(s,d)
-  for(const button of choices.children)button.setAttribute('aria-pressed',String(button.dataset.d===d))
-  const val=k=>s[d+k],tier=val('Judgment_en')||val('Judgment'),judgement=judgementMeta(tier,dataElements(s,d).some(e=>/individual differences?/i.test(e)))
-  const base=Number(val('Ranked'))
-  const modified=d==='ap'&&base>0?base*Math.pow(1+((39-base)/13)**2,1/13.06):0
-  const heading=make('div','sb-chart-heading'),links=make('div','sb-chart-links')
-  heading.append(chip(make('span','sb-chart-difficulty',names[d]+' Lvl.'+level(s,d)),d))
-  if(yes(val('StaffPick')))heading.append(make('b','','★ Staff Pick'))
-  const levelLink=custom?val('LevelLink'):sonolusSource()==='sekai'?val('LevelLink')||val('LevelLinkSbuga'):val('LevelLinkSbuga')||val('LevelLink')
-  if(safe(levelLink)){const copy=make('button','sb-chart-link');copy.type='button';copy.title='Copy Sonolus level link';copy.setAttribute('aria-label',copy.title);copy.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/></svg>';copy.onclick=async()=>{try{const raw=String(levelLink);const href=raw.startsWith('https://open.sonolus.com/')?raw:'https://open.sonolus.com/'+raw.replace(/^sonolus:/i,'https:');const ok=window.xxCopyText?await window.xxCopyText(href):await navigator.clipboard.writeText(href).then(()=>true);window.xxMediaNotice?.(ok?'Sonolus level link copied':'Could not copy link')}catch{window.xxMediaNotice?.('Could not copy link')}};links.append(copy)}
-  chartIconLink(links,custom?'Open chart page':'Open Sonolus',levelLink)
-  if(s.externalURL){links.append(externalDownload(s,d,''))}else if(val('LevelLink')||val('LevelLinkSbuga')){
-   const download=new URL(url(row,s.id),location.href);download.searchParams.set('chart',d);download.searchParams.set('downloadChart','1');download.searchParams.set('server',sonolusSource())
-   const filename=names[d].toLowerCase()+'.json.gz'
-   chartIconLink(links,'Download Sonolus chart',download.href,true)
-   const link=links.lastElementChild;link.download=filename;link.removeAttribute('target')
-   link.onclick=e=>{
-    e.preventDefault()
-    const zip=new URL(download);zip.searchParams.delete('downloadChart');zip.searchParams.set('exportAssets','one')
-    const options=[[names[d]+' chart (.json.gz)',download.href,filename,'application/gzip'],[names[d]+' assets (.zip)',zip.href,s.id+d+'.zip','application/zip']]
-    if(diffs(s).length>1){zip.searchParams.set('exportAssets','all');options.push(['Chart assets (.zip)',zip.href,s.id+'.zip','application/zip'])}
-    chartDownloadMenu(names[d],options)
-   }
-  }
-  if(links.childElementCount)heading.append(links)
-  body.append(heading)
-  facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',judgement.label,judgement.fallback],['39S',custom?'':Number(String(val('Constant')||'').replace(',','.'))>0?Number(String(val('Constant')).replace(',','.')).toFixed(1):(['ez','nm'].includes(d)?'':'–')],['XX!',val('Ranked')&&(modified||base).toFixed(modified?2:1)]])
-  judgementFootnotes(body,[judgement])
-  const elements=dataElements(s,d),tags=make('div','sb-element-tags');for(const element of new Set(elements))tags.append(btn(element,()=>openData(element),'sb-element-tag'))
-  data(body,[['Charters',val('Charters')],['Published',val('PublishedAt')],['Likes',val('Likes')],['Elements',elements.length?tags:null],['Comments',custom&&val('Comments')],['Comments',val('Comments_en')||(!custom&&val('Comments'))],['History',val('History_en')||val('History')]])
-  const player=make('div');body.append(player)
-  destroy=preview(player,s,d,s.externalEndpoint||url(row,s.id),audio)
-  if(!s.externalURL){const best=make('section','song-personal-best');best.hidden=true;body.append(best);window.xxRefreshSongPersonalBest=()=>{if(best.isConnected)window.xxRenderPersonalBest?.(best,s,kind,d)};window.xxRefreshSongPersonalBest()}
-
-  chartLeaderboard(body,s,d)
-  if(val('Description'))block(body,'Description').append(make('div','sb-prose',val('Description')))
- }
- for(const d of diffs(s))choices.append(chip(btn(level(s,d),()=>choose(d)),d))
- if(diffs(s).length)choose(diffs(s).includes(initial)?initial:diffs(s)[0]); 
- const info=block(parent,'Song information',true)
- if(custom&&!s.externalURL)attachCustomEditor(info,s,()=>choices.querySelector('[aria-pressed=true]')?.dataset.d||diffs(s)[0]);
- parent.insertBefore(info,chart);if(!diffs(s).length)chart.remove()
- const released=firstRelease(s),customRelease=date(s.releasedAt)||date(s.publishedAt)||diffs(s).map(d=>date(s[d+'PublishedAt'])).filter(Boolean).sort()[0]||''
- facts(info,[['BPM',s.bpm],['Game length',/^(?:null|undefined|-|0+(?::0+)*(?:\.0+)?)$/i.test(String(s.gameLength||'').trim())?'':s.gameLength],['Full length',s.fullLength],['Song ID',s.externalURL?(s.externalMeta?.matched?s.externalMeta.id:''):String(s.id).startsWith('tba-')?'':s.id],['Release',custom?(customRelease?new Date(customRelease+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}):''):released.day+(released.day&&released.server!=='jp'?' ('+released.server.toUpperCase()+')':'')]])
- if(s.intro)info.append(make('p','sb-prose',s.intro))
- data(info,[['Artist',s.displayCreatorArtist],['Composer',s.displayComposer],['Arranger',s.displayArranger],['Lyrics',s.displayLyricist],['Unit',s.unit],['Type',s.type],['Collaboration',s.musicCollaboration||s.musicCollaboration_jp],['Videos',[yes(s.has3dMv)&&'3D',yes(s.has2dMv)&&'2D',yes(s.hasOgMv||s.hasOgmv)&&'Original'].filter(Boolean).join(' · ')],['Exclusive to',s.exclusivity],['Japanese',s.title_jp],['Romaji',s.romanizedTitle],['English',s.title_en||s.translatedTitle],['Korean',s.title_kr],['Chinese',s.title_cn],['Taiwan',s.title_tc],['Published',s.publishedAt],['Released',s.releasedAt]])
- const regions=['jp','en','tc','kr','cn'].map(k=>[k.toUpperCase(),s['game_'+k],date(s['apRelease_'+k])]).filter(r=>r.slice(1).some(Boolean))
- if(regions.length){const append=regions.some(r=>r[2]);table(info,append?['Region','Release','APPEND']:['Region','Release'],append?regions:regions.map(r=>r.slice(0,2)),'sb-region-table')}
- lyrics(parent,s)
- if(s.trivia){const list=make('ul','sb-prose');list.style.cssText='list-style:disc;padding-left:1.4em;margin:0';for(const entry of window.xxPatterns.triviaTree(s.trivia)){const li=make('li','',entry.text);li.style.marginBottom='0.5em';if(entry.children.length){const nested=make('ul');nested.style.cssText='list-style:circle;padding-left:1.4em';for(const child of entry.children)nested.append(make('li','',child.text));li.append(nested)}list.append(li)}block(parent,'Trivia').append(list)}
-
- parent.append(patterns)
- const links=make('div','sb-actions');addLink(links,'Sekai Viewer',s.sekaiViewerUrl);addLink(links,'Fandom',s.fandomUrl);parent.append(links)
-}
 
 
 let dataVersion=0
