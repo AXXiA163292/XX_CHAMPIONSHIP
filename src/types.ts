@@ -152,6 +152,10 @@ export type Env = {
         import('./championship.ts').Championship
     >
 
+    CUSTOM_EDITOR?: DurableObjectNamespace<import('./custom-editor.ts').CustomEditor>
+    UNCH_OAUTH_CLIENT_ID?: string
+    UNCH_OAUTH_CLIENT_SECRET?: string
+
     SONOLUS_ASSETS_BUCKET: R2Bucket
     COMMUNITY_BUCKET?: R2Bucket
 

@@ -4,7 +4,7 @@ import { previewScript } from './songs-preview.ts'
 export const songPage = `
 <section class="page hidden sb" id="songsPage">
 <div id="sbBrowse"><div class="sb-catalog-controls">
-<div class="page-heading"><h1>Songs</h1><span id="sbCount" role="status"></span></div>
+<div class="page-heading"><h1>Songs</h1><span id="sbCount" role="status"></span><button id="sbAdminCharts" type="button" hidden>Manage custom charts</button></div>
 <div class="rank-tabs" id="sbTabs"><button class="rank-tab" data-kind="all" style="flex:0 0 16%">All</button><button class="rank-tab active" data-kind="official">Official Charts</button><button class="rank-tab" data-kind="custom">Custom Charts</button></div>
 <div class="sb-tools">
 <div class="sb-query-wrap"><input id="sbQuery" type="search" aria-label="Search songs" placeholder="Search title, artist, vocalist or charter" autocomplete="off"></div><button type="button" id="sbClearQuery" aria-label="Paste search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2M9 2h6a1 1 0 0 1 1 1v3H8V3a1 1 0 0 1 1-1Z"/></svg></button>
@@ -37,6 +37,19 @@ export const songSettings = `
 </section>`
 
 export const songStyle = `${strategyStyle}
+
+.sb-editor-dialog{width:min(720px,94vw);max-height:88vh;overflow:auto;color:var(--ink);background:var(--surface);border:1px solid var(--surface2);border-radius:16px;padding:18px}
+.sb-editor-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sb-editor-heading h3{margin:0}.sb-editor-form,.sb-editor-list{display:grid;gap:10px}
+.sb-editor-dialog button,.sb-editor-dialog input,.sb-editor-dialog textarea{font:inherit;color:var(--ink);background:var(--surface2);border:0;border-radius:10px;padding:9px 12px}
+.sb-editor-dialog button{cursor:pointer}.sb-editor-dialog .sb-primary{background:var(--accent);color:white}
+.sb-editor-section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sb-editor-section h4{grid-column:1/-1;margin:10px 0 0}.sb-editor-field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.sb-editor-field textarea{min-height:90px;resize:vertical}.sb-editor-field input[type=checkbox],.sb-editor-check input{width:auto;align-self:start}
+.sb-editor-check{grid-column:1/-1;display:flex;align-items:center;gap:8px}.sb-editor-row{text-align:left;display:flex;flex-direction:column;gap:4px}
+.sb-editor-edit{float:right;margin-left:10px}.sb-editor-dialog p{overflow-wrap:anywhere}
+@media(max-width:500px){.sb-editor-section{grid-template-columns:1fr}}
+
 body:has(#songsPage:not(.hidden)) .hero:has(.has-song){display:block!important}
 body:has(#songsPage:not(.hidden)) .hero-banner.has-song img:not(.song-back){display:none}
 body:has(#songsPage.hidden) .hero-banner .song-back{display:none}
@@ -1002,6 +1015,111 @@ function renderPatterns(section,s,d,provided){
  }
  if(grid.childElementCount)section.append(grid)
 }
+
+const customEditorRoot='/api/admin/custom-editor/'
+async function editorRequest(path,body){
+ const response=await fetch(customEditorRoot+path,body===undefined?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+ const value=await response.json().catch(()=>({}))
+ if(!response.ok)throw Error(value.message||'Editor unavailable')
+ return value
+}
+async function editorAdmin(){
+ try{const response=await fetch('/api/auth/session',{cache:'no-store'});return response.ok&&(await response.json()).admin===true}catch{return false}
+}
+function editorDialog(title){
+ const el=make('dialog','panel sb-editor-dialog'),head=make('div','sb-editor-heading'),close=btn('Close',()=>el.close())
+ head.append(make('h3','',title),close);el.append(head);document.body.append(el);el.addEventListener('close',()=>el.remove());el.showModal();return el
+}
+async function editorList(selectInput){
+ const dialog=editorDialog('Custom charts · Admin'),status=make('p','','Loading charts…'),search=make('input'),list=make('div','sb-editor-list'),connection=make('div','sb-editor-heading')
+ search.placeholder='Search ID, song or charter';search.type='search';dialog.append(connection,search,status,list)
+ try{
+  const [data,auth]=await Promise.all([editorRequest('list'),editorRequest('status')])
+  if(!dialog.isConnected)return
+  const connect=btn(auth.connected?'Reconnect UnCh':'Connect UnCh',async()=>{try{location.href=(await editorRequest('connect',{})).url}catch(e){status.textContent=e.message}})
+  connection.append(make('span','',auth.connected?'UnCh connected':auth.configured?'UnCh not connected':'UnCh OAuth client ID required'),connect)
+  const rows=data.charts||[]
+  function paint(){
+   const q=search.value.toLowerCase().trim(),matches=rows.filter(r=>[r.id,r.title,r.artist,r.charter,r.input].join(' ').toLowerCase().includes(q))
+   status.textContent=matches.length+' charts · '+matches.filter(r=>r.ranked).length+' ranked'
+   list.replaceChildren()
+   for(const r of matches){
+    const button=btn('',()=>{dialog.close();openCustomEditor(r.row)},'sb-editor-row')
+    button.append(make('strong','',r.title||r.input),make('small','',[r.id,r.charter,r.difficulty,r.level,r.ranked?'Ranked':'Not ranked'].filter(Boolean).join(' · ')))
+    list.append(button)
+   }
+  }
+  search.oninput=paint
+  const match=selectInput&&rows.find(r=>String(r.input).replace(/\/+$/,'')===String(selectInput).replace(/\/+$/,''))
+  if(match){dialog.close();return openCustomEditor(match.row)}
+  paint()
+ }catch(e){status.textContent=e.message}
+}
+async function openCustomEditor(row){
+ const dialog=editorDialog('Edit custom chart'),status=make('p','','Loading chart…');dialog.append(status)
+ try{
+  const data=await editorRequest('row?row='+row)
+  if(!dialog.isConnected)return
+  const f=data.fields,remote=data.chart
+  dialog.querySelector('h3').textContent=f.title||'Edit custom chart'
+  status.textContent=data.warning||(!remote?'Connect UnCh to edit remote metadata. Sheet-owned fields remain editable.':'')
+  const form=make('form','sb-editor-form'),sheet={},metadata={},description={}
+  function section(title){const el=make('section','sb-editor-section');el.append(make('h4','',title));form.append(el);return el}
+  function field(parent,label,value,key,group,options={}){
+   const wrap=make('label','sb-editor-field');wrap.append(make('span','',label))
+   const input=make(options.long?'textarea':'input')
+   if(options.check){input.type='checkbox';input.checked=/^(true|1)$/i.test(String(value))}
+   else {if(!options.long)input.type='text';input.value=value==='-'?'':String(value??'')}
+   input.disabled=!!options.disabled
+   const old=options.check?input.checked:input.value
+   if(group)group[key]={input,old,check:!!options.check}
+   wrap.append(input);parent.append(wrap)
+  }
+  const main=section('Chart information')
+  field(main,'Song ID',f.id,'id',null,{disabled:true})
+  field(main,'Title',remote?.title??f.title,'title',metadata,{disabled:!remote})
+  field(main,'Artist',remote?.artists??f.artist,'artists',metadata,{disabled:!remote})
+  field(main,'Charter',remote?.charter??f.charter,'author',metadata,{disabled:!remote})
+  field(main,'Level',remote?.rating??f.playLevel,'rating',metadata,{disabled:!remote})
+  field(main,'Difficulty',remote?.difficulty??f.difficulty,'difficulty',metadata,{disabled:!remote})
+  field(main,'Ranked eligibility',f.Ranked,'Ranked',sheet,{check:true})
+  field(main,'Plus',f.IsPlus,'IsPlus',sheet,{check:true})
+  const details=section('Description metadata')
+  for(const [key,label,col] of [['combo','Note count','TotalNoteCount'],['bpm','BPM','bpm'],['length','Audio length (m:ss)','Length'],['judgment','Judgment (e.g. Appropriate*)','Judgement_en'],['elements','Elements','Elements_en']])field(details,label,data.description[key]||f[col],key,description)
+  const convert=make('input');convert.type='checkbox';const convertLabel=make('label','sb-editor-check');convertLabel.append(convert,make('span','','Convert missing lines into the UnCh description template'));convert.disabled=!remote;details.append(convertLabel)
+  const music=section('Song metadata')
+  for(const [key,label] of [['title_jp','Japanese title'],['title_en','English title'],['romanizedTitle','Romaji title'],['translatedTitle','Translated title'],['creatorArtist_en','Artist metadata'],['composer_en','Composer'],['arranger_en','Arranger'],['lyricist_en','Lyricist'],['unit','Unit'],['fullLength','Full length'],['type','Type'],['difficultyOverride','Difficulty override']])field(music,label,f[key],key,sheet)
+  const content=section('Lyrics and information')
+  for(const [key,label] of [['intro','Introduction'],['trivia','Trivia'],['japaneseLyrics','Japanese lyrics'],['romajiLyrics','Romaji lyrics'],['englishLyrics','English lyrics'],['koreanLyrics','Korean lyrics'],['romanjaLyrics','Romanja lyrics'],['pinyinLyrics','Pinyin lyrics'],['chineseLyrics','Chinese lyrics']])field(content,label,f[key],key,sheet,{long:true})
+  const footer=make('div','sb-editor-heading'),save=make('button','sb-primary','Save changes');save.type='submit';footer.append(save);form.append(footer);dialog.append(form)
+  const changed=group=>Object.fromEntries(Object.entries(group).flatMap(([k,x])=>{if(x.input.disabled)return [];const v=x.check?x.input.checked:x.input.value;return v===x.old?[]:[[k,v]]}))
+  form.onsubmit=async e=>{
+   e.preventDefault();save.disabled=true;status.textContent='Saving…'
+   try{
+    const result=await editorRequest('save',{row,input:f.input,version:data.version,remoteVersion:remote?.updated_at,sheet:changed(sheet),metadata:changed(metadata),description:changed(description),convert:convert.checked})
+    status.textContent='Saved. Catalog refresh required.';save.textContent='Saved'
+    for(const input of form.querySelectorAll('input,textarea,button'))input.disabled=true
+   }catch(e){status.textContent=e.message;save.disabled=false}
+  }
+ }catch(e){status.textContent=e.message}
+}
+function attachCustomEditor(info,s,d){
+ editorAdmin().then(ok=>{
+  if(!ok||!info.isConnected)return
+  const title=info.querySelector('h3');if(!title)return
+  const edit=btn('Edit',()=>editorList(s[d()+'LevelLink']),'sb-editor-edit')
+  edit.setAttribute('aria-label','Edit custom chart');title.append(edit)
+ })
+}
+function updateCustomEditorButton(){
+ const b=document.getElementById('sbAdminCharts')
+ if(!b)return
+ b.hidden=true
+ editorAdmin().then(ok=>{b.hidden=!ok;b.onclick=()=>editorList()})
+}
+updateCustomEditorButton()
+window.addEventListener('xx-page',e=>{if(e.detail==='songs')updateCustomEditorButton()})
+
 function renderSong(parent,s,row,initial){
  const custom=songKind(s)==='custom',audio=sound(parent,s)
  const chart=make('section','sb-block'),choices=make('div','sb-diffs sb-chart-picker'),body=make('div')
@@ -1050,6 +1168,7 @@ function renderSong(parent,s,row,initial){
  for(const d of diffs(s))choices.append(chip(btn(level(s,d),()=>choose(d)),d))
  if(diffs(s).length)choose(diffs(s).includes(initial)?initial:diffs(s)[0]); 
  const info=block(parent,'Song information',true)
+ if(custom&&!s.externalURL)attachCustomEditor(info,s,()=>choices.querySelector('[aria-pressed=true]')?.dataset.d||diffs(s)[0]);
  parent.insertBefore(info,chart);if(!diffs(s).length)chart.remove()
  const released=firstRelease(s),customRelease=date(s.releasedAt)||date(s.publishedAt)||diffs(s).map(d=>date(s[d+'PublishedAt'])).filter(Boolean).sort()[0]||''
  facts(info,[['BPM',s.bpm],['Game length',/^(?:null|undefined|-|0+(?::0+)*(?:\.0+)?)$/i.test(String(s.gameLength||'').trim())?'':s.gameLength],['Full length',s.fullLength],['Song ID',s.externalURL?(s.externalMeta?.matched?s.externalMeta.id:''):String(s.id).startsWith('tba-')?'':s.id],['Release',custom?(customRelease?new Date(customRelease+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}):''):released.day+(released.day&&released.server!=='jp'?' ('+released.server.toUpperCase()+')':'')]])

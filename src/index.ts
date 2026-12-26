@@ -49,6 +49,7 @@ export { Lobby } from './lobby.ts'
 export { Chat } from './chat.ts'
 export { Ranking } from './rankma-index.ts'
 export { Championship } from './championship.ts'
+export { CustomEditor } from './custom-editor.ts'
 import { handleForDiscordId, seasonById } from './ranking.ts'
 import { readChampionshipStore, writeChampionshipStore, normalizeChampionshipStore, readActiveChampionshipEditionNames, removeChampionshipQualificationChart } from './championship.ts'
 import { readUserDirectory, writeUserDirectory, normalizeUserDirectory } from './users.ts'
@@ -2026,6 +2027,13 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
 async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         const url = new URL(req.url)
         const path = url.pathname.replace(/\/+$/, '') || '/'
+        if(path.startsWith('/api/admin/custom-editor/')){
+            if(!await websiteAdminSession(req,env))return message(403,'Administrator only.')
+            const operation=path.slice('/api/admin/custom-editor/'.length)
+            if(!['status','connect','callback','list','row','save'].includes(operation))return message(404,'Unknown editor operation.')
+            if(!env.CUSTOM_EDITOR)return message(503,'Custom editor binding missing.')
+            return env.CUSTOM_EDITOR.get(env.CUSTOM_EDITOR.idFromName('admin-custom-editor')).fetch(req)
+        }
         if(path==='/api/admin/r2-tree'&&req.method==='GET'){
             if(!await websiteAdminSession(req,env))return message(403,'Administrator only.')
             const name=url.searchParams.get('bucket'),prefix=url.searchParams.get('prefix')||'',cursor=url.searchParams.get('cursor')||undefined

@@ -65,8 +65,8 @@ export async function googleSheetsRequest<T>(
     env: Env,
     path: string,
     init: RequestInit = {},
+    spreadsheetId = CHAMPIONSHIP_SPREADSHEET_ID,
 ): Promise<T> {
-    const spreadsheetId = CHAMPIONSHIP_SPREADSHEET_ID
     if (!spreadsheetId) throw new Error('GOOGLE_SHEETS_SPREADSHEET_ID is missing.')
     const read=!init.method||init.method.toUpperCase()==='GET'
     let response:Response

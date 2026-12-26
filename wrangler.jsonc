@@ -6,7 +6,9 @@
     "DISCORD_GUILD_ID": "1434551827017371720"
   },
   "main": "src/index.ts",
-  "build": {"command": "node scripts/prepare-watch-assets.mjs"},
+  "build": {
+    "command": "node scripts/prepare-watch-assets.mjs"
+  },
   "compatibility_date": "2026-01-01",
   "compatibility_flags": [
     "nodejs_compat"
@@ -14,7 +16,7 @@
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,
-    "redact_query_string": false,
+    "redact_query_string": true,
     "logs": {
       "enabled": true,
       "head_sampling_rate": 1,
@@ -27,7 +29,12 @@
       "persist": true
     }
   },
-  "services": [{"binding":"CLOUDFLARE_MONITOR","service":"xx-cloudflare"}],
+  "services": [
+    {
+      "binding": "CLOUDFLARE_MONITOR",
+      "service": "xx-cloudflare"
+    }
+  ],
   "durable_objects": {
     "bindings": [
       {
@@ -49,6 +56,10 @@
       {
         "name": "CHAMPIONSHIP",
         "class_name": "Championship"
+      },
+      {
+        "name": "CUSTOM_EDITOR",
+        "class_name": "CustomEditor"
       }
     ]
   },
@@ -80,6 +91,12 @@
       "new_sqlite_classes": [
         "Championship"
       ]
+    },
+    {
+      "tag": "v7",
+      "new_sqlite_classes": [
+        "CustomEditor"
+      ]
     }
   ],
   "r2_buckets": [
@@ -95,6 +112,11 @@
   "assets": {
     "directory": "./node_modules/.xx-watch-assets",
     "binding": "WATCH_ASSETS",
-    "run_worker_first": ["/*", "!/watch-runtime/*", "!/chart-converter/*", "!/studio-audio/*"]
+    "run_worker_first": [
+      "/*",
+      "!/watch-runtime/*",
+      "!/chart-converter/*",
+      "!/studio-audio/*"
+    ]
   }
 }
