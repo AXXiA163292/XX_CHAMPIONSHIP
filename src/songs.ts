@@ -501,11 +501,12 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
     for(const item of groups.values()){
         if(!eligible.has(item.id))continue
         for(const d of modes)if(!filled.has(item.id+':'+d))clearCustomDifficulty(item,d)
-        if(!rankedCustomOnly(item))continue
+        const clean=rankedCustomOnly(item)
+        if(!clean)continue
         const row:number=index.length+2
         if(row>=directorySize/8)throw Error('Custom catalog full')
-        index.push({...Object.fromEntries(Object.entries(item).filter(([k])=>summaryField(k))),row})
-        chunks[row]=encoder.encode(JSON.stringify(item))
+        index.push({...Object.fromEntries(Object.entries(clean).filter(([k])=>summaryField(k))),row})
+        chunks[row]=encoder.encode(JSON.stringify(clean))
     }
     return pack(index,chunks)
 }
