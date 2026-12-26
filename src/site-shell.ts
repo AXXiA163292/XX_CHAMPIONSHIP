@@ -11,6 +11,44 @@ startSelect.add(new Option('Last used tab','last'))
 startSelect.value=localStorage.getItem('xx.start')||'home'
 startSelect.onchange=()=>localStorage.setItem('xx.start',startSelect.value)
 function rememberProfile(){}
+function installAdminPlayerHold(card,handle){
+ const holdMs=450,moveLimit=12
+ let down=null,timer=null,held=false
+ const open=card.onclick
+ function cancel(){clearTimeout(timer);timer=null;down=null}
+ function activate(){
+  if(!down)return
+  cancel()
+  if(!state.admin||!card.isConnected)return
+  held=true
+  switchAdminPlayer(handle)
+ }
+ card.onpointerdown=e=>{
+  if(e.isPrimary===false||e.button!==0)return
+  cancel();held=false
+  if(!state.admin)return
+  down={id:e.pointerId,x:e.clientX,y:e.clientY,t:Date.now()}
+  timer=setTimeout(activate,holdMs)
+ }
+ card.onpointermove=e=>{if(down&&down.id===e.pointerId&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>moveLimit)cancel()}
+ card.onpointerleave=e=>{if(down&&down.id===e.pointerId)cancel()}
+ card.onpointercancel=e=>{if(down&&down.id===e.pointerId)cancel()}
+ card.onpointerup=e=>{
+  if(down&&down.id===e.pointerId){
+   if(Date.now()-down.t>=holdMs&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<=moveLimit)activate()
+   else cancel()
+  }
+  if(held)e.preventDefault()
+ }
+ card.oncontextmenu=e=>{if(state.admin){e.preventDefault();if(down&&Date.now()-down.t>=holdMs)activate()}}
+ card.ondragstart=e=>{if(state.admin)e.preventDefault()}
+ card.style.webkitTouchCallout='none'
+ card.style.userSelect='none'
+ card.onclick=e=>{
+  if(held){e.preventDefault();e.stopPropagation();held=false;return}
+  open?.(e)
+ }
+}
 let directoryLoading=false
 async function loadPublicDirectory(){
  if(directoryLoading)return
@@ -23,7 +61,7 @@ async function loadPublicDirectory(){
    const card=playerLink(u.handle,'','public-user-card'),img=make('img'),name=make('strong','',u.displayName)
    img.alt='';img.loading='lazy';if(u.avatar)img.src=u.avatar;else img.style.visibility='hidden'
    img.onerror=()=>{img.style.visibility='hidden'}
-   name.title=u.displayName;card.append(img,name);if(state.admin){let down=null,held=false;card.onpointerdown=e=>{held=false;if(e.button===0)down={x:e.clientX,y:e.clientY,t:Date.now(),id:e.pointerId};};card.onpointermove=e=>{if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>12)down=null;};card.onpointercancel=()=>{down=null;};card.oncontextmenu=e=>e.preventDefault();card.onpointerup=e=>{if(down&&down.id===e.pointerId&&Date.now()-down.t>=500){held=true;e.preventDefault();switchAdminPlayer(u.handle);}down=null;};const open=card.onclick;card.onclick=e=>{if(held){held=false;e.preventDefault();e.stopPropagation();return;}open(e);};}return card
+   name.title=u.displayName;card.append(img,name);installAdminPlayerHold(card,u.handle);return card
   }))
  }catch{root.textContent='Unable to load users.'}
  finally{directoryLoading=false}
