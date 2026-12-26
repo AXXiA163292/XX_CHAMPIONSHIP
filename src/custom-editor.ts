@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'
 import type { Env } from './types.ts'
-import {googleSheetsRequest} from './google-sheets.ts'
+import {googleSheetsRequest,CHAMPIONSHIP_SPREADSHEET_ID,championshipChartStorageRestricted} from './google-sheets.ts'
 import {CUSTOM_EDITOR_SHEET,SHEET_FIELDS,CREATION_SHEET_FIELDS,validSongId,DESCRIPTION_FIELDS,descriptionValues,updateDescription,unchChartId,sheetColumn,type DescriptionField} from './custom-editor-fields.ts'
 
 import {adminColumnPlan,adminColumnRows,buildAdminCatalog} from './custom-editor-catalog.ts'
@@ -14,6 +14,11 @@ type Tokens={access:string;refresh:string;expires:number}
 type OAuthState={state:string;verifier:string;expires:number}
 type SheetValue=string|number|boolean
 type Row=Record<string,string>
+const XX_ROW_OFFSET=1000000
+const isXX=(id:unknown)=>/^X/i.test(String(id??''))
+const sourceFor=(xx:boolean)=>xx?{id:CHAMPIONSHIP_SPREADSHEET_ID,tab:"'custom_XX!'!"}:{id:CUSTOM_EDITOR_SHEET,tab:'custom!'}
+const rowFor=(row:number)=>({xx:row>XX_ROW_OFFSET,row:row>XX_ROW_OFFSET?row-XX_ROW_OFFSET:row})
+const validRow=(value:unknown)=>typeof value==='number'&&Number.isSafeInteger(value)&&rowFor(value).row>=2&&rowFor(value).row<=50000
 
 type UploadJob={
  id:string;mode:'create'|'edit';status:'draft'|'queued'|'sending'|'registered'|'needs-sheet'|'complete'|'failed'|'uncertain';created:number;updated:number;next:number;
@@ -37,17 +42,19 @@ type Chart={id:string;title:string;artists:string|null;charter:string;rating:num
 class EditorError extends Error{constructor(public status:number,message:string){super(message)}}
 const fail=(status:number,message:string):never=>{throw new EditorError(status,message)}
 const rowRecord=(headers:SheetValue[],cells:SheetValue[]):Row=>Object.fromEntries(headers.map((h,i)=>[clean(h),clean(cells[i])]).filter(([h])=>h))
-async function sheetRanges(env:Env,ranges:string[],formula=false){
+async function sheetRanges(env:Env,ranges:string[],formula=false,xx=false){
+ const source=sourceFor(xx)
  const query=new URLSearchParams({valueRenderOption:formula?'FORMULA':'FORMATTED_VALUE'})
- for(const range of ranges)query.append('ranges','custom!'+range)
- return (await googleSheetsRequest<Batch>(env,'/values:batchGet?'+query,{},CUSTOM_EDITOR_SHEET)).valueRanges?.map(v=>v.values??[])??[]
+ for(const range of ranges)query.append('ranges',source.tab+range)
+ return (await googleSheetsRequest<Batch>(env,'/values:batchGet?'+query,{},source.id)).valueRanges?.map(v=>v.values??[])??[]
 }
-async function sheetRow(env:Env,row:number){
- const [header,cells]=await sheetRanges(env,['A1:DS1','A'+row+':DS'+row])
+async function sheetRow(env:Env,encoded:number){
+ const {xx,row}=rowFor(encoded)
+ const [header,cells]=await sheetRanges(env,['A1:DS1','A'+row+':DS'+row],false,xx)
  const headers=header?.[0]??[],values=cells?.[0]??[]
  if(!headers.includes('input')||!headers.includes('Ranked'))fail(502,'Custom sheet headers changed.')
  const fields=rowRecord(headers,values)
- if(!fields.input)fail(404,'Chart row not found.')
+ if(!fields.input||isXX(fields.id)!==xx)fail(404,'Chart row not found.')
  return {headers,fields,values}
 }
 async function version(values:SheetValue[]){return challenge(JSON.stringify(values))}
@@ -115,26 +122,31 @@ export class CustomEditor extends DurableObject<Env>{
  }
  private async registrationPlan(job:UploadJob){
   if(!job.songId)throw Error('Missing song ID.')
-  const [values]=await sheetRanges(this.env,['A1:C'])
+  const xx=isXX(job.songId),source=sourceFor(xx)
+  if(xx&&!await championshipChartStorageRestricted(this.env))fail(409,'Set XX! Google Sheets General access to Restricted before creating X charts.')
+  const [values]=await sheetRanges(this.env,['A1:C'],false,xx)
   if(!values?.length||clean(values[0][0])!=='id'||clean(values[0][2])!=='input')throw Error('Custom sheet column identity changed.')
   // A retry never calls UnCh again. Locate a matching existing row first.
   if(job.chartId&&values.slice(1).some(r=>unchChartId(clean(r[2]))===job.chartId||clean(r[2])===job.chartId))return []
   let row=2;for(let i=1;i<values.length;i++)if(clean(values[i][0])||clean(values[i][2]))row=i+2
-  const [headers,formulas]=await sheetRanges(this.env,['A1:DS1','A'+row+':DS'+row],true)
+  const [headers,formulas]=await sheetRanges(this.env,['A1:DS1','A'+row+':DS'+row],true,xx)
   if(clean(formulas?.[0]?.[0])||clean(formulas?.[0]?.[2]))throw Error('No safe empty source row.')
-  const updates:{range:string;values:SheetValue[][]}[]=[{range:'custom!A'+row,values:[[job.songId]]}]
-  if(job.chartId)updates.push({range:'custom!C'+row,values:[['https://untitledcharts.com/levels/UnCh-'+job.chartId]]})
+  const updates:{range:string;values:SheetValue[][]}[]=[{range:source.tab+'A'+row,values:[[job.songId]]}]
+  if(job.chartId){
+   updates.push({range:source.tab+'C'+row,values:[['https://untitledcharts.com/levels/UnCh-'+job.chartId]]})
+   if(xx)updates.push({range:source.tab+'D'+row+':M'+row,values:[[job.chartId,String(job.metadata.title??''),String(job.metadata.artists??''),String(job.metadata.author??''),Number(job.metadata.rating)||0,String(job.metadata.difficulty??''),String(job.metadata.description??''),'-','False','Unlisted']]})
+  }
   for(const [key,value] of Object.entries(job.sheet??{})){
    const index=(headers?.[0]??[]).findIndex(h=>clean(h)===key)
    if(index<0||!(CREATION_SHEET_FIELDS as readonly string[]).includes(key)||String(formulas?.[0]?.[index]??'').startsWith('='))throw Error('Cannot write creation field '+key+'.')
-   updates.push({range:'custom!'+sheetColumn(index)+row,values:[[value]]})
+   updates.push({range:source.tab+sheetColumn(index)+row,values:[[value]]})
   }
   return updates
  }
  private async register(job:UploadJob){
   if(!job.chartId)throw Error('Missing returned UnCh ID.')
   const data=await this.registrationPlan(job)
-  if(data.length)await googleSheetsRequest(this.env,'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'RAW',data})},CUSTOM_EDITOR_SHEET)
+  if(data.length)await googleSheetsRequest(this.env,'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'RAW',data})},sourceFor(isXX(job.songId)).id)
  }
  private async sendFiles(job:UploadJob){
   const metadata={...job.metadata}
@@ -227,7 +239,7 @@ export class CustomEditor extends DurableObject<Env>{
     if(!validSongId(b.songId))fail(400,'Enter a valid song ID.')
     try{job.metadata=normalizedCreate({...b.metadata,description:updateDescription(String(b.metadata?.description??''),b.description??{},true).text})}catch(e){fail(400,e instanceof Error?e.message:'Invalid metadata.')}
     // Preflight access to the destination before a remote creation.
-    const [rows]=await sheetRanges(this.env,['A1:DS1']);if(clean(rows?.[0]?.[0])!=='id'||clean(rows?.[0]?.[2])!=='input')fail(502,'Custom sheet headers changed.')
+    const [rows]=await sheetRanges(this.env,['A1:DS1'],false,isXX(b.songId));if(clean(rows?.[0]?.[0])!=='id'||clean(rows?.[0]?.[2])!=='input')fail(502,'Custom sheet headers changed.')
     job.sheet={}
     for(const [key,value] of Object.entries(b.sheet??{})){
      if(!(CREATION_SHEET_FIELDS as readonly string[]).includes(key)||!rows?.[0]?.some(h=>clean(h)===key))fail(400,'Unknown creation field: '+key)
@@ -235,9 +247,9 @@ export class CustomEditor extends DurableObject<Env>{
      job.sheet[key]=key==='Ranked'||key==='IsPlus'?/^(true|1)$/i.test(String(value)):String(value)
     }
     job.songId=b.songId
-    try{await this.registrationPlan(job)}catch(e){fail(409,e instanceof Error&&/^(Cannot write creation field |No safe empty source row|Custom sheet column identity changed)/.test(e.message)?e.message:'Could not prepare the custom sheet row.')}
+    try{await this.registrationPlan(job)}catch(e){if(e instanceof EditorError)throw e;fail(409,e instanceof Error&&/^(Cannot write creation field |No safe empty source row|Custom sheet column identity changed)/.test(e.message)?e.message:'Could not prepare the custom sheet row.')}
    }else if(b.mode==='edit'){
-    if(!Number.isSafeInteger(b.row)||Number(b.row)<2||Number(b.row)>50000)fail(400,'Invalid chart row.')
+    if(!validRow(b.row))fail(400,'Invalid chart row.')
     const row=await sheetRow(this.env,b.row!)
     if(row.fields.input!==b.input||!unchChartId(row.fields.input))fail(409,'Invalid UnCh chart.')
     const chart=await this.chart(row.fields.input)
@@ -306,23 +318,26 @@ export class CustomEditor extends DurableObject<Env>{
      return new Response(null,{status:303,headers:{Location:CALLBACK.replace('/api/admin/custom-editor/callback','/#songs/custom'),'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}})
     }
     if(path==='list'&&req.method==='GET'){
-     const [header]=await sheetRanges(this.env,['A1:DS1'])
-     const plan=adminColumnPlan(header?.[0]??[])
-     if(!plan.some(p=>p.key==='Ranked')||!plan.some(p=>p.key==='input'))fail(502,'Custom sheet headers changed.')
-     const values=await sheetRanges(this.env,plan.map(p=>p.range))
-     return respond({songs:buildAdminCatalog(adminColumnRows(plan,values))})
+     const sources=await Promise.all([false,true].map(async xx=>{
+      const [header]=await sheetRanges(this.env,['A1:DS1'],false,xx)
+      const plan=adminColumnPlan(header?.[0]??[])
+      if(!plan.some(p=>p.key==='Ranked')||!plan.some(p=>p.key==='input'))fail(502,'Custom sheet headers changed.')
+      const values=await sheetRanges(this.env,plan.map(p=>p.range),false,xx)
+      return adminColumnRows(plan,values).filter(r=>isXX(r.fields.id)===xx).map(r=>({...r,row:r.row+(xx?XX_ROW_OFFSET:0)}))
+     }))
+     return respond({songs:buildAdminCatalog(sources.flat())})
     }
     if(path==='row'&&req.method==='GET'){
      let row=Number(url.searchParams.get('row'))
      if(!row){
       const input=clean(url.searchParams.get('input')),id=clean(url.searchParams.get('id'))
       if(!input||!id)fail(400,'Missing chart identity.')
-      const [rows]=await sheetRanges(this.env,['A1:C'])
+      const xx=isXX(id),[rows]=await sheetRanges(this.env,['A1:C'],false,xx)
       const matches=(rows??[]).flatMap((cells,i)=>i>0&&clean(cells[0])===id&&clean(cells[2]).replace(/\/+$/,'')===input.replace(/\/+$/,'')?[i+1]:[])
       if(matches.length!==1)fail(409,'Chart row not uniquely identified. Show all custom charts and select it there.')
-      row=matches[0]
+      row=matches[0]+(xx?XX_ROW_OFFSET:0)
      }
-     if(!Number.isSafeInteger(row)||row<2||row>50000)fail(400,'Invalid row.')
+     if(!validRow(row))fail(400,'Invalid row.')
      const data=await sheetRow(this.env,row)
      let chart:Chart|null=null,warning=''
      if(unchChartId(data.fields.input)&&await this.ctx.storage.get('tokens'))try{chart=await this.chart(data.fields.input)}catch(e){warning=e instanceof EditorError?e.message:'UnCh unavailable.'}
@@ -330,7 +345,9 @@ export class CustomEditor extends DurableObject<Env>{
     }
     if(path==='save'&&req.method==='POST'){
      const b=await req.json<{row:number;input:string;version:string;sheet?:Record<string,unknown>;metadata?:Record<string,unknown>;description?:Partial<Record<DescriptionField,string>>;convert?:boolean;remoteVersion?:string}>()
-     if(!Number.isSafeInteger(b.row)||b.row<2||b.row>50000)fail(400,'Invalid row.')
+     if(!validRow(b.row))fail(400,'Invalid row.')
+     const {xx,row}=rowFor(b.row),source=sourceFor(xx)
+     if(xx&&!await championshipChartStorageRestricted(this.env))fail(409,'Set XX! Google Sheets General access to Restricted before editing X charts.')
      const current=await sheetRow(this.env,b.row)
      if(current.fields.input!==b.input||await version(current.values)!==b.version)fail(409,'Sheet changed. Reopen this chart before saving.')
      const changes:Record<string,unknown>={...b.sheet},meta:Record<string,unknown>={}
@@ -353,7 +370,7 @@ export class CustomEditor extends DurableObject<Env>{
       else for(const [k,v] of Object.entries(desc))changes[fallback[k as DescriptionField]]=v
      }
      // Never replace a spreadsheet formula (including non-XX metadata). Explicit manual fields only.
-     const formulas=Object.keys(changes).length?(await sheetRanges(this.env,['A'+b.row+':DS'+b.row],true))[0]?.[0]??[]:[]
+     const formulas=Object.keys(changes).length?(await sheetRanges(this.env,['A'+row+':DS'+row],true,xx))[0]?.[0]??[]:[]
      const updates=[]
      for(const [key,value] of Object.entries(changes)){
       if(!(SHEET_FIELDS as readonly string[]).includes(key))fail(400,'Field not editable: '+key)
@@ -361,17 +378,18 @@ export class CustomEditor extends DurableObject<Env>{
       if(i<0)fail(409,'Missing column '+key)
       if(String(formulas[i]??'').startsWith('='))fail(409,key+' is a formula. Use description conversion or the sheet manual override.')
       if(key==='id'&&!validSongId(value))fail(400,'Enter a valid song ID.')
+      if(key==='id'&&isXX(value)!==xx)fail(409,'Changing the X prefix requires moving the source row. Create the chart in the correct source or retain its prefix.')
       if(typeof value!=='string'&&typeof value!=='boolean')fail(400,'Invalid '+key)
       if(typeof value==='string'&&value.length>20000)fail(400,'Field too long.')
       const v=key==='Ranked'||key==='IsPlus'?/^(true|1)$/i.test(String(value)):value
       if(clean(v)===clean(current.fields[key]))continue
-      updates.push({range:'custom!'+sheetColumn(i)+b.row,values:[[v]]})
+      updates.push({range:source.tab+sheetColumn(i)+row,values:[[v]]})
      }
      if(Object.keys(meta).length){
       const form=new FormData();form.set('data',JSON.stringify(meta))
       await this.unch('/v1/charts/'+unch,{method:'PATCH',body:form})
      }
-     if(updates.length)try{await googleSheetsRequest(this.env,'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'RAW',data:updates})},CUSTOM_EDITOR_SHEET)}catch{fail(502,Object.keys(meta).length?'UnCh saved; Sheets failed. Reopen to retry sheet changes.':'Sheets update failed. No changes were confirmed.')}
+     if(updates.length)try{await googleSheetsRequest(this.env,'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'RAW',data:updates})},source.id)}catch{fail(502,Object.keys(meta).length?'UnCh saved; Sheets failed. Reopen to retry sheet changes.':'Sheets update failed. No changes were confirmed.')}
      return respond({ok:true,unchSaved:!!Object.keys(meta).length,sheetCells:updates.length,catalogRefreshRequired:true})
     }
     return respond({message:'Not found.'},404)

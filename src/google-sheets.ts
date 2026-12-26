@@ -31,7 +31,7 @@ async function accessToken(env: Env): Promise<string> {
     const now = Math.floor(Date.now() / 1000)
     const unsigned = encodeJson({ alg: 'RS256', typ: 'JWT' }) + '.' + encodeJson({
         iss: email,
-        scope: 'https://www.googleapis.com/auth/spreadsheets',
+        scope: 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.metadata.readonly',
         aud: 'https://oauth2.googleapis.com/token',
         iat: now,
         exp: now + 3600,
@@ -192,4 +192,13 @@ export async function deleteChampionshipSheetTabs(env: Env,names: string[]): Pro
     const byName=new Map(sheets.map(sheet=>[sheet.title,sheet.sheetId]))
     const requests=names.filter(name=>name!=='Index').flatMap(name=>{const sheetId=byName.get(name);return sheetId===undefined?[]:[{deleteSheet:{sheetId}}]})
     if(requests.length) await googleSheetsRequest(env,':batchUpdate',{method:'POST',body:JSON.stringify({requests})})
+}
+
+/** A hidden tab is not private. Verify file-level visibility before storing embargoed charts. */
+export async function championshipChartStorageRestricted(env:Env):Promise<boolean>{
+    const url='https://www.googleapis.com/drive/v3/files/'+CHAMPIONSHIP_SPREADSHEET_ID+'?fields=permissions(type,role,view),trashed&includePermissionsForView=published'
+    const response=await fetch(url,{headers:{Authorization:'Bearer '+await accessToken(env)},signal:AbortSignal.timeout(15000)})
+    if(!response.ok)return false
+    const result=await response.json<{trashed?:boolean;permissions?:{type?:string;role?:string;view?:string}[]}>()
+    return !result.trashed&&!!result.permissions?.length&&result.permissions.every(p=>p.type==='user'&&p.view!=='published')
 }

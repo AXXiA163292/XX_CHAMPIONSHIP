@@ -1251,7 +1251,7 @@ function buildAllCustomRanked(
     const pool: RankedCustomChart[] = []
 
     for (const row of rows) {
-        if (row.ranked.toLowerCase() !== 'true') continue
+        if (row.ranked.toLowerCase() !== 'true'||(/^X/i.test(row.id)&&row.privacy.toLowerCase()!=='public')) continue
 
         const diffLower =
             row.difficulty.trim().toLowerCase()

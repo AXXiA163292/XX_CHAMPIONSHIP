@@ -441,6 +441,7 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
     for(const row of source){
         const get=(k:string)=>row[columns.findIndex(name=>name.trim().toLowerCase()===k.toLowerCase())]?.trim()||''
         const id=get('id'),privacy=get('privacy'),desc=get('description')
+        if(/^X/i.test(id)&&privacy.toLowerCase()!=='public')continue
         const validTitle=(value:string)=>value&&!/^(?:-|N\/A|#.*|null|undefined)$/i.test(value)
         const title=[get('title'),get('title_en'),get('title_jp'),get('romanizedTitle')].find(validTitle)
         let item=groups.get(id)
