@@ -663,15 +663,15 @@ function standingsIntro(ctx,players,handles,elapsed,accent,seedTime=0){
   const nameH=Math.min(52,h*.25),scoreH=Math.min(118,h*.4),top=y+h-scoreH-nameH
   const size=Math.min(w*.75,top-y-4),roll=standingsRoll(elapsed,i)
   ctx.save();roundRect(ctx,x,y,w,h,Math.min(18,h*.1));ctx.clip()
-  surface(ctx,x,y,w,h,'#192334',0)
-  playerBadge(ctx,r.handle,x+(w-size)/2,y+2,size,accent)
-  surface(ctx,x,top,w,nameH,'#111b29',0)
+  surface(ctx,x,y,w,h,'#27272e',0)
+  playerBadge(ctx,r.handle,x+(w-size)/2,y+2,size,'#d4d4d8')
+  surface(ctx,x,top,w,nameH,'#18181d',0)
   ptext(ctx,playerName(r.handle),x+w/2,top+nameH/2,nameH*.59,'#fff','center',w-14,800)
-  surface(ctx,x,y+h-scoreH,w,scoreH,'#202d40',0)
+  surface(ctx,x,y+h-scoreH,w,scoreH,'#34343c',0)
   const label=roll===null?String(Math.round(r.pp)):roll
   const digits=label.padStart(5,'0'),step=Math.min((w-14)/digits.length,scoreH*.43)
   for(let j=0;j<digits.length;j++){
-   ptext(ctx,digits[j],x+w/2+(j-(digits.length-1)/2)*step,y+h-scoreH/2,step*1.42*(1+pulse*.18),j<digits.length-label.length?'#9998a8':accent,'center',step,900)
+   ptext(ctx,digits[j],x+w/2+(j-(digits.length-1)/2)*step,y+h-scoreH/2,step*1.42*(1+pulse*.18),j<digits.length-label.length?'#a1a1aa':'#f5b5d8','center',step,900)
   }
   ctx.globalAlpha=pulse*.85;ctx.fillStyle='#fff';ctx.fillRect(x,y+h-scoreH,w,scoreH)
   ctx.restore()
