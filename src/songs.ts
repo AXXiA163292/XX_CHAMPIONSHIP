@@ -437,6 +437,7 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
     const codes:Record<string,string>={easy:'ez',ez:'ez',normal:'nm',nm:'nm',hard:'hr',hr:'hr',expert:'ex',ex:'ex',master:'ms',ms:'ms',append:'ap',ap:'ap'}
     const filled=new Set<string>()
     const eligible=new Set<string>()
+    const describedSongFields=new Set<string>()
     for(const row of source){
         const get=(k:string)=>row[columns.findIndex(name=>name.trim().toLowerCase()===k.toLowerCase())]?.trim()||''
         const id=get('id'),privacy=get('privacy'),desc=get('description')
@@ -450,12 +451,17 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
         const validMetadata=(value:string)=>value && !/^(?:-|N\/A|#.*|null|undefined|0+(?::0+)*(?:\.0+)?)$/i.test(value)
         const described=(label:string)=>desc.match(new RegExp('(?:^|\\n)\\s*'+label+'\\s*[•:]\\s*([^\\r\\n]+)','i'))?.[1]?.trim()||''
         for(const [key,candidates] of Object.entries({
-            bpm:[get('bpm'),described('BPM')],
+            bpm:[described('BPM'),get('bpm')],
             gameLength:[described('Length'),get('gameLength'),get('Length')],
             releasedAt:[get('releasedAt')],
             publishedAt:[get('publishedAt'),get('publishedAt_unch')],
         })) {
-            if(!validMetadata(item[key]||'')){
+            const descriptionValue=key==='bpm'?described('BPM'):key==='gameLength'?described('Length'):''
+            const descriptionKey=id+':'+key
+            if(validMetadata(descriptionValue)&&!describedSongFields.has(descriptionKey)){
+                item[key]=descriptionValue
+                describedSongFields.add(descriptionKey)
+            }else if(!validMetadata(item[key]||'')){
                 const value=candidates.find(validMetadata)
                 if(value)item[key]=value
                 else delete item[key]
@@ -484,7 +490,7 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
         // The custom source calls this Judgement_en (with an extra e).
         // Keep matching metadata as a fallback, but never inherit a replaced chart's tier.
         const describedJudgment=(desc||item[d+'Description']||'').match(/(?:^|\r?\n)\s*Judg(?:e)?ment\s*[•:]\s*([^\r\n]+)/i)?.[1]?.trim()
-        const judgment=[get('Judgement_en'),get('Judgment_en'),get('Tier'),item[d+'Judgment_en'],item[d+'Judgment'],describedJudgment]
+        const judgment=[describedJudgment,get('Judgement_en'),get('Judgment_en'),get('Tier'),item[d+'Judgment_en'],item[d+'Judgment']]
             .find(value=>value&&judgmentConstant(30,value,d as 'hr'|'ex'|'ms'|'ap',false)!==null)
         if(judgment)item[d+'Judgment_en']=judgment.trim().replace(/\s*\*+$/,'*')
         else delete item[d+'Judgment_en']
@@ -496,7 +502,9 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
         }
         item[d+'Privacy']=privacy||'-'
         item[d+'RankedEligible']=String(explicitlyRanked)
-        const combo=desc.match(/combo\s*[•:]\s*(\d+)/i)?.[1]
+        const elements=desc.match(/(?:^|\r?\n)\s*Elements\s*[•:]\s*([^\r\n]+)/i)?.[1]?.trim()
+        if(elements&&elements!=='-')item[d+'Elements_en']=elements
+        const combo=desc.match(/(?:^|\r?\n)\s*combo\s*[•:]\s*(\d+)/i)?.[1]
         if(combo)item[d+'TotalNoteCount']=combo
         for(const key of ['jacketUrl','audioLink','audioPreLink'])if(get(key).startsWith('https://'))item[key] ||= get(key)
         item.displayCreatorArtist ||= get('artist')

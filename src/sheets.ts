@@ -283,6 +283,7 @@ export function parseCustomRows(values: string[][]): Row[] {
     const difficultyIndex = col('difficulty')
     const overrideIndex = col('difficultyoverride')
     const tierIndexes = ['judgement_en', 'judgment_en', 'tier'].map(col).filter(i => i >= 0)
+    const descriptionIndex=col('description')
     const plusIndex = col('isplus')
 
     return values
@@ -297,7 +298,7 @@ export function parseCustomRows(values: string[][]): Row[] {
             playLevel: playLevelIndex >= 0
                 ? normalizeId(cells[playLevelIndex]) : '',
             difficulty: [overrideIndex,difficultyIndex].map(i=>normalizeId(cells[i])).find(value=>value&&value!=='-') || '',
-            tier: tierIndexes.map(i => normalizeId(cells[i]).replace(/\*/g, '').trim()).find(t => t && !/^(?:-|N\/A|#.*)$/i.test(t)) || '',
+            tier: [normalizeId(cells[descriptionIndex]).match(/(?:^|\r?\n)\s*Judg(?:e)?ment\s*[•:]\s*([^\r\n]+)/i)?.[1]||''].map(t=>t.replace(/\*/g,'').trim()).find(t=>t&&judgmentConstant(30,t,'ms',false)!==null) || tierIndexes.map(i => normalizeId(cells[i]).replace(/\*/g, '').trim()).find(t => t && !/^(?:-|N\/A|#.*)$/i.test(t)) || '',
             isPlus: /^(true|1)$/i.test(normalizeId(cells[plusIndex])),
         }))
         .filter(row => row.id && row.input)

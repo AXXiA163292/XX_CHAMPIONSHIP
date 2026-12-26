@@ -34,3 +34,15 @@ assert.equal(parsed.difficulty,'APPEND')
 assert.equal(parsed.tier,'Top')
 assert.equal(parsed.isPlus,true)
 assert.equal(parsed.ranked,'TRUE')
+
+const sourceDescription=[['60010','https://example.test/one','true','Unlisted','server','master','32','https://cdn.untitledcharts.com/1','BPM • 180\nLength • 2:15\nJudgment • Appropriate*\nElements • Trill\nCombo • 1234','1000','Top*','Lower']]
+const descriptionBody=Buffer.from(buildCustomCatalogFromRows(judgmentNames,judgmentRaw,judgmentColumns,sourceDescription))
+const descriptionRow=JSON.parse(descriptionBody.subarray(65536,65536+descriptionBody.readUInt32LE(0)).toString())[0]
+assert.equal(descriptionRow.msJudgment_en,'Appropriate*')
+assert.equal(descriptionRow.msRanked,'32')
+assert.equal(descriptionRow.msTotalNoteCount,'1234')
+assert.equal(descriptionRow.msElements_en,'Trill')
+assert.equal(descriptionRow.bpm,'180')
+assert.equal(descriptionRow.gameLength,'2:15')
+const [described]=parseCustomRows([['id','input','serverId','privacy','difficulty','Judgement_en','description','Ranked'],['60010','https://untitledcharts.com/levels/test','server','Unlisted','MASTER','Top','Judgment • Appropriate*','TRUE']])
+assert.equal(described.tier,'Appropriate')
