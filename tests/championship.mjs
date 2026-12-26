@@ -46,6 +46,18 @@ assert.equal(parseSettings('type=rankedRoom&scoring=pp').scoring,'rankedMatch')
 const html=renderSitePage({base:'https://test',config:DEFAULT_SITE_CONFIG})
 for(const [,script] of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))new Script(script)
 assert.ok(!html.includes('/api/championship/revision'))
+const spotlightCode=html.slice(html.indexOf('function spotlightPhaseTiming('),html.indexOf('function updateChampionshipCountdowns('))
+const spotlightTiming=new Script(spotlightCode+';spotlightPhaseTiming').runInNewContext()
+const visibleEditions=new Script(spotlightCode+';championshipVisibleEditions').runInNewContext()
+const periods={spotlight:{startsAt:'2026-12-01T00:00:00Z',endsAt:'2026-12-26T00:00:00Z'},qualification:{startsAt:'2027-01-01T12:00:00Z'}}
+const start=Date.parse(periods.spotlight.startsAt),end=Date.parse(periods.spotlight.endsAt),close=Date.parse(periods.qualification.startsAt)
+for(const [time,phase,heading,deadline] of [[start-1,'before','Spotlight Submissions',start],[start,'submission','Submission deadline',end],[end-1,'submission','Submission deadline',end],[end,'voting','Spotlight Submissions',close],[close-1,'voting','Spotlight Submissions',close],[close,'closed','Spotlight Submissions',0]]){
+ const timing=spotlightTiming(periods,time)
+ assert.deepEqual([timing.phase,timing.heading,timing.deadline],[phase,heading,deadline])
+}
+const future={code:'future',periods:{spotlight:{startsAt:'2027-03-01T00:00:00Z'}}},upcoming={code:'upcoming',periods}
+assert.equal(visibleEditions([future,upcoming],start-1,false).map(e=>e.code).join(','),'upcoming')
+assert.equal(visibleEditions([future,upcoming],start-1,true).length,2)
 const difficultyCode=html.slice(html.indexOf('function resolveChampionshipDifficulty('),html.indexOf('function openChampionshipSong('))
 const difficultyLabel=new Script(difficultyCode+';formatChampionshipDifficultyLabel').runInNewContext()
 assert.equal(difficultyLabel('APPEND',29,{isPlus:true}),'APPEND Lvl.29+')
