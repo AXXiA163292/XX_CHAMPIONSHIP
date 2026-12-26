@@ -41,11 +41,11 @@ export const songStyle = `${strategyStyle}
 .sb-editor-dialog{width:min(720px,94vw);max-height:88vh;overflow:auto;color:var(--ink);background:var(--surface);border:1px solid var(--surface2);border-radius:16px;padding:18px}
 .sb-editor-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .sb-editor-heading h3{margin:0}.sb-editor-form,.sb-editor-list{display:grid;gap:10px}
-.sb-editor-dialog button,.sb-editor-dialog input,.sb-editor-dialog textarea{font:inherit;color:var(--ink);background:var(--surface2);border:0;border-radius:10px;padding:9px 12px}
+.sb-editor-dialog button,.sb-editor-dialog input,.sb-editor-dialog textarea,.sb-editor-dialog select{font:inherit;color:var(--ink);background:var(--surface2);border:0;border-radius:10px;padding:9px 12px}
 .sb-editor-dialog button{cursor:pointer}.sb-editor-dialog .sb-primary{background:var(--accent);color:white}
 .sb-editor-section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .sb-editor-section h4{grid-column:1/-1;margin:10px 0 0}.sb-editor-field{display:flex;flex-direction:column;gap:5px;min-width:0}
-.sb-editor-field textarea{min-height:90px;resize:vertical}.sb-editor-field input[type=checkbox],.sb-editor-check input{width:auto;align-self:start}
+.sb-editor-field input,.sb-editor-field select{min-width:0;max-width:100%;box-sizing:border-box}.sb-editor-field textarea{min-height:90px;resize:vertical}.sb-editor-field input[type=checkbox],.sb-editor-check input{width:auto;align-self:start}
 .sb-editor-check{grid-column:1/-1;display:flex;align-items:center;gap:8px}.sb-editor-row{text-align:left;display:flex;flex-direction:column;gap:4px}
 .sb-editor-edit{float:right;margin-left:10px}.sb-editor-dialog p{overflow-wrap:anywhere}
 @media(max-width:500px){.sb-editor-section{grid-template-columns:1fr}}
@@ -1093,6 +1093,108 @@ function editorDialog(title){
  const el=make('dialog','panel sb-editor-dialog'),head=make('div','sb-editor-heading'),close=btn('Close',()=>el.close())
  head.append(make('h3','',title),close);el.append(head);document.body.append(el);el.addEventListener('close',()=>el.remove());el.showModal();return el
 }
+
+async function editorJobs(){
+ const dialog=editorDialog('Chart uploads'),status=make('p','','Loading…'),list=make('div','sb-editor-list')
+ dialog.append(status,list)
+ let timer
+ const labels={draft:'Draft',queued:'Queued',sending:'Uploading to UnCh',registered:'Registering in Sheets','needs-sheet':'Sheet registration needed',complete:'Complete',failed:'Failed',uncertain:'Check UnCh before retrying'}
+ async function refresh(){
+  try{
+   const data=await editorRequest('jobs');if(!dialog.isConnected)return
+   status.textContent='Uploads are sent one at a time, with at least 60 seconds between file writes.'
+   list.replaceChildren()
+   for(const j of data.jobs||[]){
+    const card=make('div','sb-editor-row'),heading=make('strong','',(j.metadata.title||j.songId||j.input||'Chart')+' · '+(labels[j.status]||j.status))
+    card.append(heading)
+    if(j.error)card.append(make('small','',j.error))
+    if(j.chartId){const a=make('a','','Open on UnCh');a.href='https://untitledcharts.com/levels/UnCh-'+j.chartId;a.target='_blank';a.rel='noopener';card.append(a)}
+    if(['draft','queued','needs-sheet'].includes(j.status)){
+     const action=j.status==='needs-sheet'?'retry-sheet':'cancel-job'
+     card.append(btn(action==='retry-sheet'?'Retry Sheets':'Cancel',async()=>{try{await editorRequest(action,{id:j.id});await refresh()}catch(e){status.textContent=e.message}}))
+    }
+    list.append(card)
+   }
+   if(!list.childElementCount)list.append(make('p','','No uploads yet.'))
+  }catch(e){status.textContent=e.message}
+ }
+ dialog.addEventListener('close',()=>clearInterval(timer));await refresh();if(dialog.isConnected)timer=setInterval(refresh,10000)
+}
+async function openUploadEditor(mode,context={}){
+ const create=mode==='create',dialog=editorDialog(create?'New custom chart':'Replace chart files'),status=make('p','',''),form=make('form','sb-editor-form')
+ dialog.append(status,form)
+ function section(title){const el=make('section','sb-editor-section');el.append(make('h4','',title));form.append(el);return el}
+ function input(parent,label,value='',type='text',options=[]){
+  const wrap=make('label','sb-editor-field');wrap.append(make('span','',label))
+  const el=make(options.length?'select':type==='textarea'?'textarea':'input')
+  if(options.length){for(const [v,t] of options){const o=make('option','',t);o.value=v;el.append(o)}}else if(type!=='textarea')el.type=type
+  if(type!=='file')el.value=String(value??'')
+  wrap.append(el);parent.append(wrap);return el
+ }
+ const info=section('Chart information'),meta={},desc={},files={}
+ let songId;const original={}
+ if(create){
+  songId=input(info,'Song ID');songId.required=true
+  editorRequest('new-id').then(x=>{if(!songId.value)songId.value=x.id}).catch(e=>status.textContent=e.message)
+  meta.title=input(info,'Title');meta.artists=input(info,'Artist');meta.author=input(info,'Charter')
+  meta.rating=input(info,'Level','','number');meta.rating.min='1';meta.rating.max='999'
+  meta.difficulty=input(info,'Difficulty','master','text',['easy','normal','hard','expert','master','append','other'].map(x=>[x,x.toUpperCase()]))
+  meta.status=input(info,'Visibility','UNLISTED','text',[['UNLISTED','Unlisted'],['PRIVATE','Private']])
+  meta.description=input(info,'Additional description','','textarea')
+  for(const key of ['title','artists','author','rating'])meta[key].required=true
+ }else if(context.chart){
+  const c=context.chart;for(const [k,l,v] of [['title','Title',c.title],['artists','Artist',c.artists],['author','Charter',c.charter],['rating','Level',c.rating],['difficulty','Difficulty',c.difficulty]]){meta[k]=input(info,l,v);original[k]=meta[k].value}
+ }
+ const details=section('Description metadata')
+ for(const [k,l] of [['combo','Note count'],['bpm','BPM'],['length','Audio length (m:ss)'],['judgment','Judgment (e.g. Appropriate*)'],['elements','Elements']])desc[k]=input(details,l)
+ if(!create)status.textContent='Only selected files and filled description fields will change.'
+ const assets=section('Files')
+ for(const [k,l,accept] of [['jacket','Cover art','.png,.jpg,.jpeg,.webp'],['chart','Chart data','.sus,.usc,.gz,.json,.mmws,.ccmmws,.unchmmws,.nsld'],['audio','Full audio','.mp3'],['preview','Preview audio','.mp3'],['background','Background','.png']]){
+  const el=input(assets,l,'','file');el.accept=accept;el.required=create&&['jacket','chart','audio'].includes(k);files[k]=el
+ }
+ files.audio.onchange=()=>{
+  const file=files.audio.files[0];if(!file)return
+  const audio=document.createElement('audio'),url=URL.createObjectURL(file)
+  const release=()=>{audio.removeAttribute('src');audio.load();URL.revokeObjectURL(url)}
+  audio.preload='metadata';audio.onloadedmetadata=()=>{if(Number.isFinite(audio.duration)&&audio.duration>0&&files.audio.files[0]===file){const seconds=Math.round(audio.duration);desc.length.value=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')}release()};audio.onerror=release;audio.src=url
+ }
+ files.chart.onchange=async()=>{
+  const file=files.chart.files[0];if(!file||file.size>20971520)return
+  try{
+   let bpms=[]
+   if(file.name.toLowerCase().endsWith('.usc')){
+    const data=JSON.parse(await file.text());bpms=(data.usc?.objects||data.objects||[]).filter(x=>x.type==='bpm').map(x=>Number(x.bpm))
+   }else if(file.name.toLowerCase().endsWith('.sus')){
+    const data=await file.text();bpms=Array.from(data.matchAll(/^#BPM[0-9A-Z]{2}:\s*([0-9.]+)/gim),m=>Number(m[1]))
+   }
+   bpms=bpms.filter(n=>Number.isFinite(n)&&n>0);if(bpms.length&&files.chart.files[0]===file){const lo=Math.min(...bpms),hi=Math.max(...bpms);desc.bpm.value=lo===hi?String(lo):lo+'–'+hi}
+  }catch{}
+ }
+ const save=make('button','sb-primary',create?'Create chart':'Queue changes');save.type='submit';form.append(save)
+ let draft
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  const selected=Object.entries(files).filter(([k,el])=>el.files.length).map(([k,el])=>[k,el.files[0]])
+  if(!selected.length){status.textContent='Select at least one file.';return}
+  const reset=!create&&selected.some(([k])=>k==='chart'||k==='audio')
+  if(reset&&!confirm('Replacing chart data or full audio may reset the UnCh leaderboard and replays. Continue?'))return
+  save.disabled=true
+  try{
+   if(draft){await editorRequest('cancel-job',{id:draft});draft=undefined}
+   status.textContent='Preparing upload…'
+   const description=Object.fromEntries(Object.entries(desc).map(([k,el])=>[k,el.value.trim()]).filter(([k,v])=>v))
+   const metadata=Object.fromEntries(Object.entries(meta).filter(([k,el])=>create||el.value!==original[k]).map(([k,el])=>[k,el.value]))
+   const data=await editorRequest('draft',{mode,row:context.row,input:context.input,remoteVersion:context.remoteVersion,songId:songId?.value,metadata,description});draft=data.id
+   for(const [kind,file] of selected){
+    status.textContent='Staging '+file.name+'…'
+    const response=await fetch(customEditorRoot+'stage?'+new URLSearchParams({job:draft,kind,name:file.name,size:String(file.size)}),{method:'PUT',body:file})
+    const result=await response.json().catch(()=>({}));if(!response.ok)throw Error(result.message||'File staging failed.')
+   }
+   await editorRequest('submit-job',{id:draft,acceptReset:reset});draft=undefined;dialog.close();editorJobs()
+  }catch(e){status.textContent=e.message;save.disabled=false}
+ }
+}
+
 async function editorList(selectInput){
  const dialog=editorDialog('Custom charts · Admin'),status=make('p','','Loading charts…'),search=make('input'),list=make('div','sb-editor-list'),connection=make('div','sb-editor-heading')
  search.placeholder='Search ID, song or charter';search.type='search';dialog.append(connection,search,status,list)
@@ -1101,6 +1203,7 @@ async function editorList(selectInput){
   if(!dialog.isConnected)return
   const connect=btn(auth.connected?'Reconnect UnCh':'Connect UnCh',async()=>{try{location.href=(await editorRequest('connect',{})).url}catch(e){status.textContent=e.message}})
   connection.append(make('span','',auth.connected?'UnCh connected':auth.configured?'UnCh not connected':'UnCh OAuth client ID required'),connect)
+  const actions=make('div','sb-editor-heading');actions.append(btn('New chart',()=>openUploadEditor('create')),btn('Uploads',editorJobs));connection.after(actions)
   const rows=data.charts||[]
   function paint(){
    const q=search.value.toLowerCase().trim(),matches=rows.filter(r=>[r.id,r.title,r.artist,r.charter,r.input].join(' ').toLowerCase().includes(q))
@@ -1149,17 +1252,17 @@ async function openCustomEditor(row){
   field(main,'Plus',f.IsPlus,'IsPlus',sheet,{check:true})
   const details=section('Description metadata')
   for(const [key,label,col] of [['combo','Note count','TotalNoteCount'],['bpm','BPM','bpm'],['length','Audio length (m:ss)','Length'],['judgment','Judgment (e.g. Appropriate*)','Judgement_en'],['elements','Elements','Elements_en']])field(details,label,data.description[key]||f[col],key,description)
-  const convert=make('input');convert.type='checkbox';const convertLabel=make('label','sb-editor-check');convertLabel.append(convert,make('span','','Convert missing lines into the UnCh description template'));convert.disabled=!remote;details.append(convertLabel)
+  const convert=make('input');convert.type='checkbox';convert.checked=!!remote;const convertLabel=make('label','sb-editor-check');convertLabel.append(convert,make('span','','Convert missing lines into the UnCh description template'));convert.disabled=!remote;details.append(convertLabel)
   const music=section('Song metadata')
   for(const [key,label] of [['title_jp','Japanese title'],['title_en','English title'],['romanizedTitle','Romaji title'],['translatedTitle','Translated title'],['creatorArtist_en','Artist metadata'],['composer_en','Composer'],['arranger_en','Arranger'],['lyricist_en','Lyricist'],['unit','Unit'],['fullLength','Full length'],['type','Type'],['difficultyOverride','Difficulty override']])field(music,label,f[key],key,sheet)
   const content=section('Lyrics and information')
   for(const [key,label] of [['intro','Introduction'],['trivia','Trivia'],['japaneseLyrics','Japanese lyrics'],['romajiLyrics','Romaji lyrics'],['englishLyrics','English lyrics'],['koreanLyrics','Korean lyrics'],['romanjaLyrics','Romanja lyrics'],['pinyinLyrics','Pinyin lyrics'],['chineseLyrics','Chinese lyrics']])field(content,label,f[key],key,sheet,{long:true})
-  const footer=make('div','sb-editor-heading'),save=make('button','sb-primary','Save changes');save.type='submit';footer.append(save);form.append(footer);dialog.append(form)
+  const footer=make('div','sb-editor-heading'),save=make('button','sb-primary','Save changes');save.type='submit';footer.append(save);if(remote){const replace=btn('Replace files',()=>openUploadEditor('edit',{row,input:f.input,remoteVersion:remote.updated_at,chart:remote}));replace.type='button';footer.append(replace)}form.append(footer);dialog.append(form)
   const changed=group=>Object.fromEntries(Object.entries(group).flatMap(([k,x])=>{if(x.input.disabled)return [];const v=x.check?x.input.checked:x.input.value;return v===x.old?[]:[[k,v]]}))
   form.onsubmit=async e=>{
    e.preventDefault();save.disabled=true;status.textContent='Saving…'
    try{
-    const result=await editorRequest('save',{row,input:f.input,version:data.version,remoteVersion:remote?.updated_at,sheet:changed(sheet),metadata:changed(metadata),description:changed(description),convert:convert.checked})
+    const result=await editorRequest('save',{row,input:f.input,version:data.version,remoteVersion:remote?.updated_at,sheet:changed(sheet),metadata:changed(metadata),description:{...Object.fromEntries(Object.entries(description).filter(([k,x])=>convert.checked&&!data.description[k]&&x.input.value.trim()).map(([k,x])=>[k,x.input.value])),...changed(description)},convert:convert.checked})
     status.textContent='Saved. Catalog refresh required.';save.textContent='Saved'
     for(const input of form.querySelectorAll('input,textarea,button'))input.disabled=true
    }catch(e){status.textContent=e.message;save.disabled=false}

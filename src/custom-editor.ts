@@ -3,6 +3,8 @@ import type { Env } from './types.ts'
 import {googleSheetsRequest} from './google-sheets.ts'
 import {CUSTOM_EDITOR_SHEET,SHEET_FIELDS,DESCRIPTION_FIELDS,descriptionValues,updateDescription,unchChartId,sheetColumn,type DescriptionField} from './custom-editor-fields.ts'
 
+import {ASSETS,assetName,isAssetKind,nextCustomSongId,normalizedCreate,editableAssets,requiredAssets,multipartParts,type AssetKind,type StagedAsset} from './custom-editor-upload.ts'
+
 const API='https://api.untitledcharts.com'
 const CALLBACK='https://xx.axxia163292.workers.dev/api/admin/custom-editor/callback'
 const SCOPES='chart:read chart:metadata chart:edit chart:upload chart:visibility user:read'
@@ -11,6 +13,17 @@ type Tokens={access:string;refresh:string;expires:number}
 type OAuthState={state:string;verifier:string;expires:number}
 type SheetValue=string|number|boolean
 type Row=Record<string,string>
+
+type UploadJob={
+ id:string;mode:'create'|'edit';status:'draft'|'queued'|'sending'|'registered'|'needs-sheet'|'complete'|'failed'|'uncertain';created:number;updated:number;next:number;
+ songId?:string;input?:string;row?:number;remoteVersion?:string;metadata:Record<string,unknown>;assets:StagedAsset[];chartId?:string;error?:string
+}
+const jobKey=(id:string)=>'upload-job/'+id
+const stagedKey=(id:string,kind:AssetKind)=>'private/custom-editor-staging/'+id+'/'+kind
+const activeJob=(j:UploadJob)=>['draft','queued','sending','registered','needs-sheet'].includes(j.status)
+const jobId=(value:unknown)=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value)
+const fileCooldown=60000
+
 const fallback:Record<DescriptionField,string>={combo:'TotalNoteCount',bpm:'bpm',length:'Length',judgment:'Judgement_en',elements:'Elements_en'}
 const clean=(v:unknown)=>String(v??'').trim()
 const present=(v:unknown)=>{const s=clean(v);return s==='-'||/^#(?:N\/A|REF!|VALUE!|ERROR!)/.test(s)?'':s}
@@ -51,17 +64,33 @@ export class CustomEditor extends DurableObject<Env>{
   if(!x.access_token||!x.refresh_token)fail(502,'UnCh did not return valid tokens.')
   const t:Tokens={access:x.access_token!,refresh:x.refresh_token!,expires:Date.now()+1000*(Number(x.expires_in)||3600)}
   await this.ctx.storage.put('tokens',t)
-  await this.ctx.storage.setAlarm(Date.now()+7*DAY)
+  await this.ctx.storage.put('token-refresh-at',Date.now()+7*DAY)
+  await this.schedule()
   return t
  }
  private async token(force=false){
+  if(!this.env.UNCH_OAUTH_CLIENT_ID)fail(503,'UnCh OAuth client ID is not configured.')
   const t=await this.ctx.storage.get<Tokens>('tokens')
   if(!t)fail(409,'Connect Untitled Charts first.')
   if(!force&&t!.expires>Date.now()+120000)return t!.access
   return (await this.exchange(new URLSearchParams({grant_type:'refresh_token',refresh_token:t!.refresh}))).access
  }
  async alarm(){
-  await this.serialize(async()=>{if(!await this.ctx.storage.get('tokens'))return;try{await this.token(true)}catch{await this.ctx.storage.setAlarm(Date.now()+DAY)}})
+  await this.serialize(async()=>{
+   try{
+    const now=Date.now(),refresh=await this.ctx.storage.get<number>('token-refresh-at')
+    if(refresh&&refresh<=now){try{await this.token(true)}catch{await this.ctx.storage.put('token-refresh-at',now+DAY)}}
+    const jobs=await this.jobs()
+    for(const job of jobs){
+     if(job.status==='sending'){job.status='uncertain';job.error='Worker restarted during upload. Check UnCh before retrying.';await this.saveJob(job);await this.cleanup(job).catch(()=>{})}
+     else if(job.status==='draft'&&job.created+DAY<=now){job.status='failed';job.error='Draft expired.';await this.saveJob(job);await this.cleanup(job).catch(()=>{})}
+     else if(!activeJob(job)&&job.updated+7*DAY<=now)await this.ctx.storage.delete(jobKey(job.id))
+    }
+    const after=await this.ctx.storage.get<number>('file-write-after')||0
+    const next=jobs.find(j=>j.status==='registered'&&j.next<=now)||jobs.find(j=>j.status==='queued'&&j.next<=now&&after<=now)
+    if(next)await this.runUpload(next)
+   }finally{await this.schedule()}
+  })
  }
  private async unch(path:string,init:RequestInit={}){
   const t=await this.token()
@@ -70,10 +99,171 @@ export class CustomEditor extends DurableObject<Env>{
   return response
  }
  private async chart(input:string){const id=unchChartId(input);return id?await (await this.unch('/v1/charts/'+id)).json<Chart>():null}
+
+ private async getJob(id:unknown){if(!jobId(id))fail(400,'Unknown upload job.');const job=await this.ctx.storage.get<UploadJob>(jobKey(String(id)));if(!job)fail(404,'Upload job not found.');return job!}
+ private async jobs(){return [...(await this.ctx.storage.list<UploadJob>({prefix:'upload-job/'})).values()].sort((a,b)=>a.created-b.created)}
+ private async saveJob(job:UploadJob){job.updated=Date.now();await this.ctx.storage.put(jobKey(job.id),job)}
+ private async cleanup(job:UploadJob){await Promise.all(job.assets.map(a=>this.env.SONOLUS_ASSETS_BUCKET.delete(stagedKey(job.id,a.kind))))}
+ private async schedule(){
+  const jobs=await this.jobs(),now=Date.now(),after=await this.ctx.storage.get<number>('file-write-after')||0
+  const dates=jobs.flatMap(j=>j.status==='queued'||j.status==='registered'?[Math.max(now+100,j.next,j.status==='queued'?after:0)]:j.status==='draft'?[j.created+DAY]:j.status==='sending'?[now+1000]:activeJob(j)?[]:[j.updated+7*DAY])
+  const refresh=await this.ctx.storage.get<number>('token-refresh-at')
+  if(refresh)dates.push(refresh)
+  if(dates.length)await this.ctx.storage.setAlarm(Math.max(now+100,Math.min(...dates)))
+  else await this.ctx.storage.deleteAlarm()
+ }
+ private async register(job:UploadJob){
+  if(!job.chartId||!job.songId)throw Error('Missing returned UnCh ID.')
+  const [values]=await sheetRanges(this.env,['A1:C'])
+  if(!values?.length||clean(values[0][0])!=='id'||clean(values[0][2])!=='input')throw Error('Custom sheet column identity changed.')
+  const input='https://untitledcharts.com/levels/UnCh-'+job.chartId
+  // A retry never calls UnCh again. Locate a matching existing row first.
+  if(values.slice(1).some(r=>unchChartId(clean(r[2]))===job.chartId||clean(r[2])===job.chartId))return
+  let row=2;for(let i=1;i<values.length;i++)if(clean(values[i][0])||clean(values[i][2]))row=i+2
+  const [formulas]=await sheetRanges(this.env,['A'+row+':C'+row],true)
+  if(clean(formulas?.[0]?.[0])||clean(formulas?.[0]?.[2]))throw Error('No safe empty source row.')
+  await googleSheetsRequest(this.env,'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'RAW',data:[{range:'custom!A'+row,values:[[job.songId]]},{range:'custom!C'+row,values:[[input]]}]})},CUSTOM_EDITOR_SHEET)
+ }
+ private async sendFiles(job:UploadJob){
+  const metadata={...job.metadata}
+  if(job.mode==='edit')for(const a of job.assets)metadata[ASSETS[a.kind].flag]=true
+  const boundary='xx-upload-'+random(),parts=multipartParts(boundary,metadata,job.assets)
+  // Verify staging before starting an irreversible remote operation.
+  for(const a of job.assets){const obj=await this.env.SONOLUS_ASSETS_BUCKET.head(stagedKey(job.id,a.kind));if(!obj||obj.size!==a.size)throw new EditorError(409,'Staged file missing or changed.')}
+  const token=await this.token()
+  const stream=new FixedLengthStream(parts.length),writer=stream.writable.getWriter()
+  const produce=(async()=>{
+   try{
+    await writer.write(parts.start)
+    for(const {asset,header} of parts.files){
+     await writer.write(header)
+     const obj=await this.env.SONOLUS_ASSETS_BUCKET.get(stagedKey(job.id,asset.kind))
+     if(!obj)throw Error('Staged file missing.')
+     const reader=obj.body.getReader()
+     try{for(;;){const x=await reader.read();if(x.done)break;await writer.write(x.value)}}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
+     await writer.write(parts.newline)
+    }
+    await writer.write(parts.end)
+    await writer.close()
+   }catch(e){await writer.abort(e).catch(()=>{});throw e}
+  })()
+  try{
+   const response=await fetch(API+'/v1/charts'+(job.mode==='edit'?'/'+unchChartId(job.input!):''),{
+    method:job.mode==='create'?'POST':'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'multipart/form-data; boundary='+boundary},body:stream.readable,redirect:'error',signal:AbortSignal.timeout(180000)
+   })
+   if(!response.ok){await writer.abort().catch(()=>{});await produce.catch(()=>{});return response}
+   await produce
+   return response
+  }catch(e){await writer.abort().catch(()=>{});await produce.catch(()=>{});throw e}
+ }
+ private async runUpload(job:UploadJob){
+  if(job.status==='registered'){
+   try{await this.register(job);job.status='complete';job.error=undefined}catch{job.status='needs-sheet';job.error='UnCh uploaded successfully. Retry sheet registration; do not create another chart.'}
+   await this.saveJob(job);return
+  }
+  if(job.status!=='queued')return
+  if(job.mode==='edit'){
+   try{
+    const row=await sheetRow(this.env,job.row!)
+    if(row.fields.input!==job.input)throw Error()
+    const chart=await this.chart(job.input!)
+    if(!chart||chart.updated_at!==job.remoteVersion)throw Error()
+   }catch{job.status='failed';job.error='Chart changed or could not be verified. Reopen it before trying again.';await this.saveJob(job);await this.cleanup(job).catch(()=>{});return}
+  }
+  job.status='sending';await this.saveJob(job)
+  await this.ctx.storage.put('file-write-after',Date.now()+fileCooldown)
+  try{
+   const response=await this.sendFiles(job)
+   if(response.status===429){
+    const delay=Number(response.headers.get('Retry-After'))
+    job.status='queued';job.next=Date.now()+Math.max(fileCooldown,Number.isFinite(delay)?delay*1000:0);await this.ctx.storage.put('file-write-after',job.next);await this.saveJob(job);return
+   }
+   await this.ctx.storage.put('file-write-after',Date.now()+fileCooldown)
+   if(!response.ok){
+    job.status=response.status>=500?'uncertain':'failed'
+    job.error='UnCh returned HTTP '+response.status+(job.status==='uncertain'?'. Check your account before retrying.':'. Check permissions and file requirements.')
+   }else if(job.mode==='create'){
+    const chart=await response.json<{id?:string}>()
+    if(!chart.id||!/^[a-f0-9]{32}$/i.test(chart.id))throw Error('Missing new chart ID.')
+    // Persist the provider ID before touching Sheets, so a failed Sheet write is recoverable.
+    job.chartId=chart.id.toLowerCase();job.status='registered';job.next=Date.now();await this.saveJob(job)
+    await this.cleanup(job).catch(()=>{});await this.runUpload(job);return
+   }else {job.status='complete';job.error=undefined}
+  }catch(e){job.status=e instanceof EditorError?'failed':'uncertain';job.error=e instanceof EditorError?e.message:'Upload outcome unknown. Check UnCh before retrying.'}
+  await this.saveJob(job);await this.cleanup(job).catch(()=>{})
+ }
+ private async uploadRoutes(req:Request,url:URL,path:string){
+  if(path==='jobs'&&req.method==='GET'){
+   const jobs=await this.jobs();return respond({jobs:jobs.slice(-30).reverse()})
+  }
+  if(path==='new-id'&&req.method==='GET'){
+   const [rows]=await sheetRanges(this.env,['A1:A'])
+   const ids=[...(rows??[]).slice(1).map(r=>r[0]),...(await this.jobs()).filter(activeJob).map(j=>j.songId)]
+   return respond({id:nextCustomSongId(ids)})
+  }
+  if(path==='draft'&&req.method==='POST'){
+   if(!this.env.UNCH_OAUTH_CLIENT_ID||!await this.ctx.storage.get('tokens'))fail(409,'Connect UnCh before uploading.')
+   if((await this.jobs()).filter(activeJob).length>=8)fail(409,'Finish or cancel existing upload jobs first.')
+   const b=await req.json<{mode:'create'|'edit';songId?:string;metadata?:Record<string,unknown>;row?:number;input?:string;remoteVersion?:string;description?:Partial<Record<DescriptionField,string>>}>()
+   const id=random(),now=Date.now()
+   const job:UploadJob={id,mode:b.mode,status:'draft',created:now,updated:now,next:now,metadata:{},assets:[]}
+   if(b.mode==='create'){
+    if(typeof b.songId!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(b.songId))fail(400,'Enter a valid song ID.')
+    try{job.metadata=normalizedCreate({...b.metadata,description:updateDescription(String(b.metadata?.description??''),b.description??{},true).text})}catch(e){fail(400,e instanceof Error?e.message:'Invalid metadata.')}
+    // Preflight access to the destination before a remote creation.
+    const [rows]=await sheetRanges(this.env,['A1:C1']);if(clean(rows?.[0]?.[0])!=='id'||clean(rows?.[0]?.[2])!=='input')fail(502,'Custom sheet headers changed.')
+    job.songId=b.songId
+   }else if(b.mode==='edit'){
+    if(!Number.isSafeInteger(b.row)||Number(b.row)<2||Number(b.row)>50000)fail(400,'Invalid chart row.')
+    const row=await sheetRow(this.env,b.row!)
+    if(row.fields.input!==b.input||!unchChartId(row.fields.input))fail(409,'Invalid UnCh chart.')
+    const chart=await this.chart(row.fields.input)
+    if(!chart||chart.updated_at!==b.remoteVersion)fail(409,'Chart changed. Reopen it first.')
+    job.row=b.row;job.input=b.input;job.remoteVersion=b.remoteVersion
+    for(const [key,value] of Object.entries(b.metadata??{})){
+     if(!['title','artists','author','rating','difficulty'].includes(key))fail(400,'Invalid UnCh field.')
+     if(key==='rating'){if(!Number.isInteger(Number(value))||Number(value)<1||Number(value)>999)fail(400,'Invalid rating.');job.metadata[key]=Number(value)}
+     else{if(typeof value!=='string'||!value.trim()||value.length>50)fail(400,'Invalid '+key);job.metadata[key]=key==='difficulty'?String(value).trim().toLowerCase():String(value).trim();if(key==='difficulty'&&!['easy','normal','hard','expert','master','append','other'].includes(String(job.metadata[key])))fail(400,'Invalid difficulty.')}
+    }
+    if(Object.keys(b.description??{}).length){try{job.metadata.description=updateDescription(chart!.description??'',b.description??{},true).text}catch(e){fail(400,e instanceof Error?e.message:'Invalid description.')}}
+   }else fail(400,'Invalid upload mode.')
+   await this.saveJob(job);await this.schedule();return respond({id:job.id})
+  }
+  if(path==='stage'&&req.method==='PUT'){
+   const job=await this.getJob(url.searchParams.get('job')),kind=url.searchParams.get('kind')
+   if(job.status!=='draft')fail(409,'Upload job is no longer editable.')
+   if(!isAssetKind(kind)||!editableAssets(job.mode,kind!))fail(400,'Unsupported asset type.')
+   const k=kind as AssetKind;let name=''
+   try{name=assetName(k,url.searchParams.get('name')||'')}catch(e){fail(400,e instanceof Error?e.message:'Invalid file.')}
+   const size=Number(url.searchParams.get('size'))
+   if(!Number.isSafeInteger(size)||size<=0||size>ASSETS[k].max||!req.body)fail(413,'File missing or exceeds the UnCh size limit.')
+   const body=new FixedLengthStream(size)
+   try{await Promise.all([req.body!.pipeTo(body.writable),this.env.SONOLUS_ASSETS_BUCKET.put(stagedKey(job.id,k),body.readable)])}catch{await this.env.SONOLUS_ASSETS_BUCKET.delete(stagedKey(job.id,k)).catch(()=>{});job.assets=job.assets.filter(a=>a.kind!==k);await this.saveJob(job);fail(400,'File upload incomplete. Please retry.')}
+   job.assets=job.assets.filter(a=>a.kind!==k);job.assets.push({kind:k,name,size,type:'application/octet-stream'});await this.saveJob(job);return respond({ok:true})
+  }
+  if(['submit-job','cancel-job','retry-sheet'].includes(path)&&req.method==='POST'){
+   const {id,acceptReset}=await req.json<{id:string;acceptReset?:boolean}>(),job=await this.getJob(id)
+   if(path==='submit-job'){
+    if(job.status!=='draft'||!requiredAssets(job.mode,job.assets))fail(409,'Choose all required files first.')
+    if(job.mode==='edit'&&job.assets.some(a=>a.kind==='audio'||a.kind==='chart')&&acceptReset!==true)fail(400,'Confirm the UnCh leaderboard reset before replacing gameplay files.')
+    job.status='queued';job.next=Math.max(Date.now(),await this.ctx.storage.get<number>('file-write-after')||0)
+   }else if(path==='cancel-job'){
+    if(!['draft','queued'].includes(job.status))fail(409,'Upload already started.')
+    job.status='failed';job.error='Cancelled.';await this.cleanup(job).catch(()=>{})
+   }else {
+    if(job.status!=='needs-sheet'||!job.chartId)fail(409,'No failed sheet registration to retry.')
+    job.status='registered';job.next=Date.now()
+   }
+   await this.saveJob(job);await this.schedule();return respond({job})
+  }
+  return null
+ }
+
  async fetch(req:Request):Promise<Response>{
   return this.serialize(async()=>{
    try{
-    const url=new URL(req.url),path=url.pathname.split('/').pop()
+    const url=new URL(req.url),path=url.pathname.split('/').pop()||''
+    const upload=await this.uploadRoutes(req,url,path);if(upload)return upload
     if(path==='status'&&req.method==='GET')return respond({configured:!!this.env.UNCH_OAUTH_CLIENT_ID,connected:!!await this.ctx.storage.get('tokens')})
     if(path==='connect'&&req.method==='POST'){
      if(!this.env.UNCH_OAUTH_CLIENT_ID)fail(503,'Set the UNCH_OAUTH_CLIENT_ID Worker secret first.')
@@ -113,7 +303,7 @@ export class CustomEditor extends DurableObject<Env>{
      for(const [key,value] of Object.entries(b.metadata??{})){
       if(!['title','artists','author','rating','difficulty'].includes(key))fail(400,'Invalid UnCh field.')
       if(key==='rating'){if(!Number.isInteger(Number(value))||Number(value)<1||Number(value)>999)fail(400,'Invalid rating.');meta[key]=Number(value)}
-      else {if(typeof value!=='string'||!value.trim()||value.length>50)fail(400,'Invalid '+key);meta[key]=String(value).trim()}
+      else {if(typeof value!=='string'||!value.trim()||value.length>50)fail(400,'Invalid '+key);meta[key]=key==='difficulty'?String(value).trim().toLowerCase():String(value).trim();if(key==='difficulty'&&!['easy','normal','hard','expert','master','append','other'].includes(String(meta[key])))fail(400,'Invalid difficulty.')}
      }
      const desc=b.description??{}
      if(Object.keys(desc).some(k=>!(k in DESCRIPTION_FIELDS)))fail(400,'Invalid description field.')

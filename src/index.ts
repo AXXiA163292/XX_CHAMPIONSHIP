@@ -2027,10 +2027,13 @@ async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):P
 async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         const url = new URL(req.url)
         const path = url.pathname.replace(/\/+$/, '') || '/'
+        if(req.method==='GET'&&(path==='/integrations/untitledcharts'||path==='/api/admin/custom-editor/callback'&&!url.searchParams.has('state')&&!url.searchParams.has('code')&&!url.searchParams.has('error'))){
+            return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>XX! • Untitled Charts integration</title><style>:root{color-scheme:light dark}body{font:16px system-ui;margin:0;padding:24px;min-height:90vh;display:grid;place-items:center}main{max-width:540px;padding:24px;border:1px solid #8886;border-radius:20px}h1{font-size:30px}a{color:inherit}</style><main><h1>XX! × Untitled Charts</h1><p>XX! Championship uses Untitled Charts OAuth to let authorized administrators manage their own custom charts: edit chart metadata, upload assets and create new charts. The integration stores connected credentials server-side and never exposes them in the browser.</p><p>This is the OAuth redirect endpoint. A valid authorization is returned here after you connect from the admin chart editor. Visiting it directly does not grant access.</p><p><a href="/#songs/custom">Open XX! Championship</a></p></main></html>`,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer'}})
+        }
         if(path.startsWith('/api/admin/custom-editor/')){
             if(!await websiteAdminSession(req,env))return message(403,'Administrator only.')
             const operation=path.slice('/api/admin/custom-editor/'.length)
-            if(!['status','connect','callback','list','row','save'].includes(operation))return message(404,'Unknown editor operation.')
+            if(!['status','connect','callback','list','row','save','jobs','new-id','draft','stage','submit-job','cancel-job','retry-sheet'].includes(operation))return message(404,'Unknown editor operation.')
             if(!env.CUSTOM_EDITOR)return message(503,'Custom editor binding missing.')
             return env.CUSTOM_EDITOR.get(env.CUSTOM_EDITOR.idFromName('admin-custom-editor')).fetch(req)
         }

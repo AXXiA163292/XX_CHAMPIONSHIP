@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict'
+import {ASSETS,assetName,nextCustomSongId,normalizedCreate,editableAssets,requiredAssets,multipartParts} from '../src/custom-editor-upload.ts'
+assert.equal(nextCustomSongId(['60001','60006','100']), '60007')
+assert.equal(normalizedCreate({title:'T',artists:'A',author:'C',rating:32,difficulty:'MASTER',description:'Combo • 100'}).status,'UNLISTED')
+assert.equal(normalizedCreate({title:'T',artists:'A',author:'C',rating:'32',difficulty:'MASTER',description:'Combo • 100'}).difficulty,'master')
+assert.throws(()=>assetName('audio','file.wav'))
+assert.equal(assetName('audio','evil\r\n.mp3'),'audio.mp3')
+assert.equal(ASSETS.audio.max,52428800)
+const assets=['jacket','chart','audio'].map(kind=>({kind,name:kind+'.bin',size:3,type:'application/octet-stream'}))
+assert.ok(requiredAssets('create',assets))
+assert.ok(!requiredAssets('create',assets.slice(0,2)))
+assert.ok(editableAssets('edit','chart'))
+assert.ok(editableAssets('edit','audio'))
+assert.ok(requiredAssets('edit',[assets[2]]))
+const p=multipartParts('test-boundary',{title:'Example'},assets)
+assert.equal(p.length,p.start.length+p.files.reduce((n,f)=>n+f.header.length+f.asset.size+p.newline.length,0)+p.end.length)
+assert.equal(new TextDecoder().decode(p.end),'--test-boundary--\r\n')
+console.log('Custom editor upload constraints, song IDs and multipart length passed')
