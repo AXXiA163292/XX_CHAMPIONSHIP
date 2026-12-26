@@ -233,6 +233,21 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false,round='',standb
   shareLiveFiles(files,entry,broadcastId+'|'+round),
   (bundle?Promise.resolve(bundle.data):liveDownload('replay-data|'+files.replay.data,files.replay.data)).then(async blob=>{
    files.replay.data=new Uint8Array(await blob.arrayBuffer())
+   try{
+    const bytes=files.replay.data
+    const json=bytes[0]===31&&bytes[1]===139?await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text():new TextDecoder().decode(bytes)
+    const input=JSON.parse(json).inputs
+    if(Array.isArray(input?.time)&&Array.isArray(input?.judgment)&&input.time.length===input.judgment.length){
+     let time=0
+     entry.comboBreakTime=Infinity
+     for(let i=0;i<input.time.length;i++){
+      if(!Number.isFinite(input.time[i]))break
+      time+=input.time[i]
+      if(input.judgment[i]===0||input.judgment[i]===3){entry.comboBreakTime=time;break}
+     }
+    }
+   }catch{}
+
   })
  ])
  release();release=null
