@@ -87,3 +87,16 @@ export function catalogScore(item:ReturnType<ReturnType<typeof ratingIndex>>,sco
     const match=source.match(/^https:\/\/(?:sonolus\.(?:sbuga\.com|sekai\.best)|sekairush\.com)\/levels\/(?:music|sss|sekai-best|sekai-rush)-(\d+)(?:-\d+){0,2}-([a-z]+)$/)
     return !!match&&Number(match[1])===Number(item.chart)&&match[2].toUpperCase()===importDifficulties[d]
 }
+
+// XX! song IDs can change when a custom difficulty is regrouped. UnCh's
+// level URL is the stable identity. Never remap by title or note count alone.
+export function resolveCatalogScore(lookup:ReturnType<typeof ratingIndex>,score:Row){
+    const direct=lookup(score.chart,score.difficulty)
+    if(catalogScore(direct,score))return direct
+    if(!String(score.chart??'').startsWith('custom:')||score.kind&&score.kind!=='custom')return undefined
+    const source=normalizedLink(score.chartUrl)
+    if(!/^https:\/\/untitledcharts\.com\/levels\/unch-[a-f0-9]{32}$/.test(source))return undefined
+    const candidate=lookup(source,score.difficulty)
+    if(!candidate||candidate.kind!=='custom'||candidate.link!==source)return undefined
+    return catalogScore(candidate,{...score,chart:candidate.chart})?candidate:undefined
+}

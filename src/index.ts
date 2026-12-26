@@ -11,7 +11,7 @@ import {collectRoundReplay,collectQualificationHighlightPage} from './live-repla
 import {livePage} from './live-page.ts'
 import {matchesOfficialReplay,qualificationHighlightRecords,applyLiveTestPools,normalizeLiveTestPools,defaultLiveTestPools,type LiveTestPools,championshipLiveRound,championshipLiveEvents,editionLiveId,recordingLiveId,editionLivePlan,livePresentation,editionPhaseResults,officialRoundPlays,delayedReplayStart} from './live-championship.ts'
 import {broadcastHeatmap,broadcastStandings,broadcastMusic,broadcastResults,initialBroadcast,type BroadcastState,type BroadcastCommand} from './live-state.ts'
-import {chartRating,ratingIndex,catalogScore} from './chart-ratings.ts'
+import {chartRating,ratingIndex,catalogScore,resolveCatalogScore} from './chart-ratings.ts'
 import { readRatingComparison, listRatingComparisonUsers, communityRatingPage } from './rating-comparison.ts'
 import { recoverFavoriteRanks } from './favorite-ranking.ts'
 import { importScpScores } from './scp-run.ts'
@@ -1407,7 +1407,7 @@ async function scorePage(env:WorkerEnv,url:URL,bucket:R2Bucket,prefix:string,pub
         const first=page.objects[0]
         const cacheKey=catalogKey&&first&&page.objects.every(entry=>entry.etag)
             ?first.key.replace('/scores/','/score-pages-v1/'):''
-        const fingerprint=cacheKey?JSON.stringify([catalogKey,page.objects.map(entry=>[entry.key,entry.etag])]):''
+        const fingerprint=cacheKey?JSON.stringify(['stable-custom-id-v1',catalogKey,page.objects.map(entry=>[entry.key,entry.etag])]):''
         if(cacheKey){
             try{
                 const cached=await bucket.get(cacheKey)
@@ -1441,8 +1441,9 @@ async function scorePage(env:WorkerEnv,url:URL,bucket:R2Bucket,prefix:string,pub
                 const {lookup}=await personalRatingLookup(env,url,catalogKey)
                 for(const score of scores){
                     if(!score)continue
-                    const item=lookup(score.chart,score.difficulty),song=item?.song,d=item?.d
-                    if(!item||!song||!d||!catalogScore(item,score)){score.invalidChart=true;continue}
+                    const item=resolveCatalogScore(lookup,score),song=item?.song,d=item?.d
+                    if(!item||!song||!d){score.invalidChart=true;continue}
+                    score.chart=item.chart
                     score.title=song.displayTitle||item.chart
                     score.jacketUrl=song.jacketUrl||''
                     const rating=item.rating
@@ -1730,7 +1731,9 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             if(score.source!=='manual')return message(403,'Only manual scores can be changed.')
             if(req.method==='DELETE'){await bucket.delete(key);return json({ok:true})}
             const {lookup}=await personalRatingLookup(env,url)
-            if(!catalogScore(lookup(score.chart,score.difficulty),score))return message(404,'Chart unavailable.')
+            const resolved=resolveCatalogScore(lookup,score)
+            if(!resolved)return message(404,'Chart unavailable.')
+            score.chart=resolved.chart
             const raw=await req.text()
             if(raw.length>8192)return message(413,'Score too large.')
             let body:any
