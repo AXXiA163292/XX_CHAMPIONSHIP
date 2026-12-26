@@ -4,7 +4,7 @@ export function createScpMatcher(official:Row[],custom:Row[]){
     const customIndex=new Map<string,Map<number,{song:Row,d:string}|null>>(),officialIndex=new Map<string,{song:Row,d:string}>()
     for(const song of custom)for(const d of Object.keys(importDifficulties)){
         const link=normalizedLink(song[d+'LevelLink']),nc=Number(song[d+'TotalNoteCount'])
-        if(!(Number(song[d+'PlayLevel'])>0)||!Number.isSafeInteger(nc)||nc<=0||!link||String(song[d+'RankedEligible'])!=='true')continue
+        if(!(Number(song[d+'PlayLevel'])>0)||!Number.isSafeInteger(nc)||nc<=0||!link||!['true','false'].includes(String(song[d+'RankedEligible'])))continue
         let counts=customIndex.get(link);if(!counts)customIndex.set(link,counts=new Map())
         if(!counts.has(nc))counts.set(nc,{song,d})
         else {const prior=counts.get(nc);if(prior&&(String(prior.song.id)!==String(song.id)||prior.d!==d))counts.set(nc,null)}
