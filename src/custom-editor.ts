@@ -3,6 +3,7 @@ import type { Env } from './types.ts'
 import {googleSheetsRequest} from './google-sheets.ts'
 import {CUSTOM_EDITOR_SHEET,SHEET_FIELDS,CREATION_SHEET_FIELDS,validSongId,DESCRIPTION_FIELDS,descriptionValues,updateDescription,unchChartId,sheetColumn,type DescriptionField} from './custom-editor-fields.ts'
 
+import {adminColumnPlan,adminColumnRows,buildAdminCatalog} from './custom-editor-catalog.ts'
 import {ASSETS,assetName,isAssetKind,nextCustomSongId,normalizedCreate,editableAssets,requiredAssets,multipartParts,type AssetKind,type StagedAsset} from './custom-editor-upload.ts'
 
 const API='https://api.untitledcharts.com'
@@ -305,14 +306,23 @@ export class CustomEditor extends DurableObject<Env>{
      return new Response(null,{status:303,headers:{Location:CALLBACK.replace('/api/admin/custom-editor/callback','/#songs/custom'),'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}})
     }
     if(path==='list'&&req.method==='GET'){
-     const [basic,ranked]=await sheetRanges(this.env,['A1:M','DH1:DH'])
-     const headers=basic?.[0]??[]
-     if(clean(ranked?.[0]?.[0]).toLowerCase()!=='ranked')fail(502,'Ranked sheet column changed.')
-     const charts=(basic??[]).slice(1).flatMap((cells,i)=>{const f=rowRecord(headers,cells);return f.input?[{row:i+2,id:f.id,input:f.input,title:f.title,artist:f.artist,charter:f.charter,difficulty:f.difficulty,level:f.playLevel,privacy:f.privacy,ranked:/^true$/i.test(clean(ranked?.[i+1]?.[0]))}]:[]})
-     return respond({charts})
+     const [header]=await sheetRanges(this.env,['A1:DS1'])
+     const plan=adminColumnPlan(header?.[0]??[])
+     if(!plan.some(p=>p.key==='Ranked')||!plan.some(p=>p.key==='input'))fail(502,'Custom sheet headers changed.')
+     const values=await sheetRanges(this.env,plan.map(p=>p.range))
+     return respond({songs:buildAdminCatalog(adminColumnRows(plan,values))})
     }
     if(path==='row'&&req.method==='GET'){
-     const row=Number(url.searchParams.get('row'));if(!Number.isSafeInteger(row)||row<2||row>50000)fail(400,'Invalid row.')
+     let row=Number(url.searchParams.get('row'))
+     if(!row){
+      const input=clean(url.searchParams.get('input')),id=clean(url.searchParams.get('id'))
+      if(!input||!id)fail(400,'Missing chart identity.')
+      const [rows]=await sheetRanges(this.env,['A1:C'])
+      const matches=(rows??[]).flatMap((cells,i)=>i>0&&clean(cells[0])===id&&clean(cells[2]).replace(/\/+$/,'')===input.replace(/\/+$/,'')?[i+1]:[])
+      if(matches.length!==1)fail(409,'Chart row not uniquely identified. Show all custom charts and select it there.')
+      row=matches[0]
+     }
+     if(!Number.isSafeInteger(row)||row<2||row>50000)fail(400,'Invalid row.')
      const data=await sheetRow(this.env,row)
      let chart:Chart|null=null,warning=''
      if(unchChartId(data.fields.input)&&await this.ctx.storage.get('tokens'))try{chart=await this.chart(data.fields.input)}catch(e){warning=e instanceof EditorError?e.message:'UnCh unavailable.'}
