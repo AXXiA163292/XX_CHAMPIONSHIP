@@ -1060,7 +1060,7 @@ async function remoteLevelDetails(
 }
 
 const liveChartMetadataCache=new Map<string,{data:any;expiresAt:number}>()
-async function resolveChampionshipChartMetadata(chart: any): Promise<any> {
+async function resolveChampionshipChartMetadata(chart: any, budget={remaining:12}): Promise<any> {
     const rawUrl = String(chart?.url ?? '').trim()
     if (!rawUrl) return chart
     try {
@@ -1076,6 +1076,8 @@ async function resolveChampionshipChartMetadata(chart: any): Promise<any> {
         const cached=liveChartMetadataCache.get(endpoint)
         if(cached&&cached.expiresAt>Date.now())data=cached.data
         else{
+            if(budget.remaining<=0)return chart
+            budget.remaining--
             const response=await fetch(endpoint,{headers:{Accept:'application/json','Cache-Control':'no-cache'},signal:AbortSignal.timeout(8000)})
             if(!response.ok)return chart
             data=await response.json()
@@ -1121,16 +1123,20 @@ async function resolveChampionshipChartMetadata(chart: any): Promise<any> {
         ]
         const ratingValue = ratingCandidates.find((value: any) => {
             if (value === null || value === undefined || value === '') return false
-            const numeric = typeof value === 'object' ? Number(value.value ?? value.level ?? value.rating) : Number(value)
+            const numeric = Number(String(typeof value === 'object' ? value.value ?? value.level ?? value.rating : value).replace(/\+$/,''))
             return Number.isFinite(numeric) && numeric > 0
         })
         const parsedRating = ratingValue === undefined
             ? NaN
-            : Number(typeof ratingValue === 'object' ? ratingValue.value ?? ratingValue.level ?? ratingValue.rating : ratingValue)
-        const descriptionRating = description.match(/(?:^|\n)\s*(?:#LEVEL\s*:\s*|Level\s*(?:•|:|：|=)\s*|Lvl\.?\s*)(\d+(?:\.\d+)?)/i)
+            : Number(String(typeof ratingValue === 'object' ? ratingValue.value ?? ratingValue.level ?? ratingValue.rating : ratingValue).replace(/\+$/,''))
+        const descriptionRating = description.match(/(?:^|\n)\s*(?:#LEVEL\s*:\s*(?:#SEPARATOR_COLON\s*:\s*)?|Level\s*(?:•|:|：|=)\s*|Lvl\.?\s*)(\d+(?:\.\d+)?)(\s*\+)?/i)
         const rating = Number.isFinite(parsedRating) ? parsedRating : descriptionRating ? Number(descriptionRating[1]) : null
+        const plusTag=tags.map((tag:any)=>readText(typeof tag==='string'?tag:tag?.title??tag?.name??tag?.value)).some((tag:string)=>/^#?(?:level\s*[:=]?\s*)?\d+\+$/i.test(tag))
+        const plusValue=item.isPlus??item.level?.isPlus??item.difficulty?.isPlus
+        const isPlus=plusValue!==undefined?/^(true|1|yes)$/i.test(String(plusValue)):Boolean(descriptionRating?.[2]||plusTag||String(typeof ratingValue==='object'?ratingValue?.value??ratingValue?.level??ratingValue?.rating:ratingValue).endsWith('+')||Number.isFinite(parsedRating)&&parsedRating%1===0.5)
         const resolvedChart = {
             ...chart,
+            isPlus,
             title: itemTitle || chartTitle,
             artists: artists || chart.artists || '',
             author: author || chart.author || '',
@@ -1148,7 +1154,7 @@ async function resolveChampionshipChartMetadata(chart: any): Promise<any> {
                 const resolvedAlternate = await resolveChampionshipChartMetadata({
                     id: alternate.id || chart.id + '-alternate-' + index,
                     url: alternate.url,
-                })
+                },budget)
                 return {
                     ...alternate,
                     ...resolvedAlternate,
@@ -1158,7 +1164,7 @@ async function resolveChampionshipChartMetadata(chart: any): Promise<any> {
                 }
             }))
         } else if (Array.isArray(chart.alternateUrls) && chart.alternateUrls.length) {
-            resolvedChart.alternateCharts = await Promise.all(chart.alternateUrls.filter((url: string) => Boolean(String(url).trim())).slice(0, 2).map((url: string, index: number) => resolveChampionshipChartMetadata({ id: chart.id + '-alternate-' + index, url })))
+            resolvedChart.alternateCharts = await Promise.all(chart.alternateUrls.filter((url: string) => Boolean(String(url).trim())).slice(0, 2).map((url: string, index: number) => resolveChampionshipChartMetadata({ id: chart.id + '-alternate-' + index, url },budget)))
         }
         return resolvedChart
     } catch (error) {
@@ -1168,11 +1174,11 @@ async function resolveChampionshipChartMetadata(chart: any): Promise<any> {
 }
 
 // Refresh saved chart metadata without changing slot IDs, URLs or recorded results.
-async function refreshEditionChartMetadata(edition: ReturnType<typeof normalizeChampionshipStore>['editions'][number]) {
+async function refreshEditionChartMetadata(edition: ReturnType<typeof normalizeChampionshipStore>['editions'][number],budget:{remaining:number}) {
     const refresh = async (charts: typeof edition.qualification.A) => {
         const result: typeof charts = []
         // Sequential resolution reuses the existing short-lived endpoint cache for duplicate charts.
-        for (const chart of charts) result.push(chart.url ? await resolveChampionshipChartMetadata(chart) : chart)
+        for (const chart of charts) result.push(chart.url ? await resolveChampionshipChartMetadata(chart,budget) : chart)
         return result
     }
     edition.spotlightSubmissions = await refresh(edition.spotlightSubmissions || [])
@@ -2673,6 +2679,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const currentSession = await sessionOf(req, env, url)
             const currentHandle = currentSession?.user?.handle ?? ''
             const now = Date.now()
+            const metadataBudget={remaining:12}
             const editions = await Promise.all(store.editions.filter(edition => edition.active).map(async edition => {
                 const periods = edition.periods || {} as any
                 const testGroup = (id: string) => /^(XX!|XX!L)$/i.test(id)
@@ -2758,7 +2765,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     }
                 }
                 const resolveSet = async (set: any[]) => Promise.all((set || []).map(chart =>
-                    chart.url ? resolveChampionshipChartMetadata(chart) : chart,
+                    chart.url && (!chart.title||chart.isPlus===undefined||chart.alternateCharts?.some((alt:any)=>alt.url&&alt.isPlus===undefined)) ? resolveChampionshipChartMetadata(chart,metadataBudget) : chart,
                 ))
                 publicEdition.spotlightSubmissions = await resolveSet(edition.spotlightSubmissions||[])
                 if (publicEdition.qualification) {
@@ -2787,6 +2794,15 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 return publicEdition
             }))
             return json({ updatedAt: store.updatedAt, editions })
+        }
+
+        if (path === '/api/admin/championship/chart-metadata' && req.method === 'POST') {
+            if (!(await isWebsiteAdmin(req, env))) return message(403, 'Administrator only.')
+            const body=await req.json().catch(()=>null) as {urls?:unknown[]}|null
+            if(!Array.isArray(body?.urls)||body.urls.length>12||body.urls.some(url=>typeof url!=='string'||url.length>1000))return message(400,'Invalid chart metadata batch.')
+            const budget={remaining:12},charts=[]
+            for(const url of new Set(body.urls as string[])) charts.push(await resolveChampionshipChartMetadata({url},budget))
+            return json({charts})
         }
 
         if (path === '/api/admin/championship/chart-preview' && req.method === 'POST') {
@@ -2836,11 +2852,12 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if (store.editions.length !== body.editions.length) return message(400, 'Some editions have invalid or duplicate codes.')
             const baseUpdatedAt = typeof body.updatedAt === 'string' ? body.updatedAt : ''
             try {
+                const budget={remaining:12}
                 for (const edition of store.editions) {
-                    if (!edition.active) continue
+                    if (body.metadataRefreshed===true||budget.remaining<=0||!edition.active) continue
                     const end = Date.parse(edition.periods.finals.endsAt || '')
                     if (Number.isFinite(end) && end <= Date.now()) continue
-                    await refreshEditionChartMetadata(edition)
+                    await refreshEditionChartMetadata(edition,budget)
                 }
                 return json({ ok: true, ...(await writeChampionshipStore(env, store, baseUpdatedAt)) })
             }

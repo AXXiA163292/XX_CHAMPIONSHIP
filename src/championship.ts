@@ -73,6 +73,7 @@ export type ChampionshipChartAlternate = {
     author?: string
     difficulty?: string
     rating?: number | null
+    isPlus?: boolean
     description?: string
     noteCount?: number | null
     previewUrl?: string
@@ -90,6 +91,7 @@ export type ChampionshipChart = {
     author?: string
     difficulty?: string
     rating?: number | null
+    isPlus?: boolean
     description?: string
     noteCount?: number | null
     previewUrl?: string
@@ -228,6 +230,7 @@ const cleanChart = (
                 author: alternate.author,
                 difficulty: alternate.difficulty,
                 rating: alternate.rating,
+                isPlus: alternate.isPlus,
                 description: alternate.description,
                 noteCount: alternate.noteCount,
                 previewUrl: alternate.previewUrl,
@@ -255,6 +258,7 @@ const cleanChart = (
         author: cleanText(raw.author, 120),
         difficulty: cleanText(raw.difficulty, 24),
         rating,
+        ...(typeof raw.isPlus==='boolean'?{isPlus:raw.isPlus}:{}),
         description: cleanText(raw.description, 4000),
         noteCount,
         previewUrl: cleanText(raw.previewUrl, 1000),
@@ -1026,28 +1030,29 @@ const cellJson = <T>(value: string | undefined, fallback: T): T => { try { retur
 const cellNumber = (value: string | undefined): number | null => { if (!value?.trim()) return null; const n = Number(value); return Number.isFinite(n) ? n : null }
 
 const SECTION_HEADERS = {
-    charts:['Phase','Set','Bracket','Slot','ID','Title','URL','Jacket URL','Jacket Preview','Artists','Author','Difficulty','Rating','Description','Note Count','Preview URL','Alternate URLs JSON','Alternate Charts JSON'],
+    charts:['Phase','Set','Bracket','Slot','ID','Title','URL','Jacket URL','Jacket Preview','Artists','Author','Difficulty','Rating','Description','Note Count','Preview URL','Alternate URLs JSON','Alternate Charts JSON','Plus'],
     groups:['Group ID','Name','Set','Starts At','Ends At'],
     participants:['Handle','Display Name','Group ID','Skill','Finals Bracket'],
     results:['Handle','Result ID','Phase','Label','Value','Note','Updated At'],
     scores:['Handle','Chart ID','Difficulty','Note Count','PP','Great','Good','Miss','Combo'],
 } as const
 
-const CHART_CELL_FIELDS = ['id','title','url','jacketUrl','artists','author','difficulty','rating','description','noteCount','previewUrl','alternateUrls','alternateCharts'] as const
+const CHART_CELL_FIELDS = ['id','title','url','jacketUrl','artists','author','difficulty','rating','description','noteCount','previewUrl','alternateUrls','alternateCharts','isPlus'] as const
 const CHART_CELL_HEADERS = ['ID','Title','URL','Jacket URL','Artists','Author','Difficulty','Rating','Description','Note Count','Preview URL','Alternate URLs JSON','Alternate Charts JSON']
 
 function chartCells(chart:ChampionshipChart|undefined):(string|number|boolean)[]{
     if(!chart)return Array(CHART_CELL_FIELDS.length).fill('')
-    return [chart.id,chart.title,chart.url,chart.jacketUrl,chart.artists||'',chart.author||'',chart.difficulty||'',chart.rating??'',chart.description||'',chart.noteCount??'',chart.previewUrl||'',JSON.stringify(chart.alternateUrls||[]),JSON.stringify(chart.alternateCharts||[])]
+    return [chart.id,chart.title,chart.url,chart.jacketUrl,chart.artists||'',chart.author||'',chart.difficulty||'',chart.rating??'',chart.description||'',chart.noteCount??'',chart.previewUrl||'',JSON.stringify(chart.alternateUrls||[]),JSON.stringify(chart.alternateCharts||[]),chart.isPlus??'']
 }
 
-function chartFromCells(row:string[],start:number,slot:number):ChampionshipChart|null{
+function chartFromCells(row:string[],start:number,slot:number,width=CHART_CELL_FIELDS.length):ChampionshipChart|null{
     const value=(index:number)=>row[start+index]||''
-    if(!CHART_CELL_FIELDS.some((_,index)=>Boolean(value(index))))return null
+    if(!CHART_CELL_FIELDS.slice(0,width).some((_,index)=>Boolean(value(index))))return null
     return {
         id:value(0)||'chart-'+slot,title:value(1),url:value(2),jacketUrl:value(3),artists:value(4),author:value(5),difficulty:value(6),
         rating:cellNumber(value(7)),description:value(8),noteCount:cellNumber(value(9)),previewUrl:value(10),
         alternateUrls:cellJson(value(11),[]),alternateCharts:cellJson(value(12),[]),
+        ...(width>13&&value(13)!==''?{isPlus:value(13).toLowerCase()==='true'}:{}),
     }
 }
 
@@ -1115,6 +1120,7 @@ function readNewEditionSheet(code:string,rows:string[][]):ChampionshipEdition|nu
         const start=sectionStart(rows,name)
         if(start<0)return kind==='sets'?{A:[],B:[]}:{upper:[],middle:[],lower:[]}
         const header=start+1
+        const width=rows[header]?.[14]?.endsWith(' · Plus')?14:13
         const output:any=kind==='sets'?{A:[],B:[]}:{upper:[],middle:[],lower:[]}
         const end=rows.findIndex((row,index)=>index>header&&(['GROUP PHASE','FINALS','GROUPS'].includes(row[0]||'')))
         const stop=end<0?rows.length:end
@@ -1123,11 +1129,11 @@ function readNewEditionSheet(code:string,rows:string[][]):ChampionshipEdition|nu
             const slot=Number(String(row[0]||'').replace(/^[QF]/,''))
             if(!slot)continue
             if(kind==='sets'){
-                const a=chartFromCells(row,1,slot),b=chartFromCells(row,1+CHART_CELL_FIELDS.length,slot)
+                const a=chartFromCells(row,1,slot,width),b=chartFromCells(row,1+width,slot,width)
                 if(a)output.A[slot-1]=a
                 if(b)output.B[slot-1]=b
             }else{
-                const upper=chartFromCells(row,1,slot),middle=chartFromCells(row,1+CHART_CELL_FIELDS.length,slot),lower=chartFromCells(row,1+CHART_CELL_FIELDS.length*2,slot)
+                const upper=chartFromCells(row,1,slot,width),middle=chartFromCells(row,1+width,slot,width),lower=chartFromCells(row,1+width*2,slot,width)
                 if(upper)output.upper[slot-1]=upper
                 if(middle)output.middle[slot-1]=middle
                 if(lower)output.lower[slot-1]=lower
@@ -1140,7 +1146,7 @@ function readNewEditionSheet(code:string,rows:string[][]):ChampionshipEdition|nu
     const groupStage=chartSection('GROUP PHASE','sets')
     const finals=chartSection('FINALS','finals')
     const edition:any={
-        spotlightSubmissions:rows.filter(row=>row[0]==='Spotlight Submission').map((row,index)=>{const chart=chartFromCells(row,1,index+1);if(chart)chart.submissionType=row[14]==='custom'?'custom':'spotlight';return chart}).filter(Boolean),
+        spotlightSubmissions:rows.filter(row=>row[0]==='Spotlight Submission').map((row,index)=>{const width=['custom','spotlight'].includes(row[14]||'')?13:14;const chart=chartFromCells(row,1,index+1,width);if(chart)chart.submissionType=row[1+width]==='custom'?'custom':'spotlight';return chart}).filter(Boolean),
         code,name:rows[0][0]||'',theme:overview[3]||'',active:!['false','0','no'].includes((overview[5]||'true').toLowerCase()),
         createdAt:overview[7]||'',updatedAt:overview[9]||'',qualificationStandard:cellNumber(overview[15]),entryStandard:cellNumber(overview[17]),
         periods:{
