@@ -2724,8 +2724,11 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 const finalsMoment = finalsEndTimes.length ? Math.max(...finalsEndTimes) : NaN
                 const finalsEnded = Number.isFinite(finalsMoment) && now >= finalsMoment
                 const ultimateEdition = (/\bULTIMATE\b/i.test(String(edition.name || '')) && /20\d{2}/.test(String(edition.name || ''))) || String(edition.theme || '').trim().toUpperCase() === 'ULTIMATE'
+                const spotlightStart = Date.parse(periods.spotlight?.startsAt || '')
+                const themeVisible = isSpoilerAdmin || (Number.isFinite(spotlightStart) && now >= spotlightStart)
                 const publicEdition: any = {
                     ...edition,
+                    theme: themeVisible ? edition.theme : '',
                     rounds: isSpoilerAdmin ? edition.rounds : edition.rounds
                         .filter(row => row.group !== 'Q' && (!testGroup(row.group) || ownGroup === row.group))
                         .map(row => groupPhaseEnded ? row : {...row, song:'', jacketUrl:'', levelUrl:'', chartId:'', difficulty:'', rating:0, constant:0}),
