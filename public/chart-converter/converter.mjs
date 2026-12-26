@@ -1,8 +1,15 @@
 const formats={sus:'sus',usc:'usc',mmws:'mmws',ccmmws:'ccmmws',unchmmws:'unchmmws',nsld:'next_sekai',json:'next_sekai','json.gz':'next_sekai'};
 export const extensions=Object.keys(formats);
 let pending;
-function engine(){return pending??=(import('./rg.mjs?v=heap2').then(m=>m.default({locateFile:(name)=>new URL(name+'?v=heap2',import.meta.url).href})).catch(e=>{pending=null;throw e}));}
-export async function convert(bytes,target,{source='auto',musicId=0}={}){
+function engine(){return pending??=(import('./rg.mjs?v=metadata1').then(m=>m.default({locateFile:(name)=>new URL(name+'?v=metadata1',import.meta.url).href})).catch(e=>{pending=null;throw e}));}
+export function convert(bytes,target,options={}){return readScore(bytes,target,options)}
+export function inspectChart(bytes,options={}){return readScore(bytes,null,options)}
+export function scoreMetadata(combo,score){
+ let lo=null,hi=null;
+ for(const n of score?.notes||[]){const bpm=Number(n.bpm);if(n.kind!=='Bpm'||!Number.isFinite(bpm)||bpm<=0)continue;lo=lo===null?bpm:Math.min(lo,bpm);hi=hi===null?bpm:Math.max(hi,bpm);}
+ return {combo:Number.isSafeInteger(combo)&&combo>0?combo:null,bpm:lo===null?'':lo===hi?String(lo):lo+'–'+hi};
+}
+async function readScore(bytes,target,{source='auto',musicId=0}={}){
  const m=await engine(),alloc=[],owned=[];let score=0;
  const mem=n=>{const p=m._malloc(Math.max(n,1));if(!p)throw Error('Out of memory');alloc.push(p);return p};
  const str=s=>{const p=mem(m.lengthBytesUTF8(s)+1);m.stringToUTF8(s,p,m.lengthBytesUTF8(s)+1);return p};
@@ -13,8 +20,14 @@ export async function convert(bytes,target,{source='auto',musicId=0}={}){
   const out=mem(4),size=mem(4);
   let format=formats[source];
   if(source==='auto'){check(m._rg_detect(data,bytes.length,0,out));const p=ptr(out);owned.push(p);format=JSON.parse(m.UTF8ToString(p)).find(f=>Object.values(formats).includes(f));}
-  if(!format||!formats[target])throw Error('Unsupported chart format');
+  if(!format||(target!==null&&!formats[target]))throw Error('Unsupported chart format');
   check(m._rg_load(str(format),data,bytes.length,0,out,0));score=ptr(out);
+  if(target===null){
+   if(!m._rg_score_query||!m._rg_score_to_json)throw Error('Chart analyzer requires the updated converter.');
+   check(m._rg_score_query(score,str('combo_count'),0,out));let p=ptr(out);owned.push(p);const combo=JSON.parse(m.UTF8ToString(p));
+   check(m._rg_score_to_json(score,0,out));p=ptr(out);owned.push(p);
+   return scoreMetadata(combo,JSON.parse(m.UTF8ToString(p)));
+  }
   const options=formats[target]==='next_sekai'?{compressed:target!=='json'}:{};
   check(m._rg_export(str(formats[target]),score,str(JSON.stringify(options)),out,size,0));
   const p=ptr(out);owned.push(p);return m.HEAPU8.slice(p,p+ptr(size));

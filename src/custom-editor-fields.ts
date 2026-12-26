@@ -1,6 +1,8 @@
 // Admin custom metadata editing. Only the server may choose the spreadsheet and columns.
 export const CUSTOM_EDITOR_SHEET = '1Fpp_sJbGjuKxUAcWhZOM1YqHJJrUHTWE56lO4dthhak'
-export const SHEET_FIELDS = ['Ranked','title_jp','title_en','romanizedTitle','translatedTitle','intro','trivia','creatorArtist_en','lyricist_en','composer_en','arranger_en','unit','fullLength','gameLength','type','bpm','TotalNoteCount','Judgement_en','Elements_en','Length','IsPlus','romajiLyrics','japaneseLyrics','englishLyrics','koreanLyrics','romanjaLyrics','pinyinLyrics','chineseLyrics','difficultyOverride'] as const
+export const SHEET_FIELDS = ['id','Ranked','title_jp','title_en','romanizedTitle','translatedTitle','intro','trivia','creatorArtist_en','lyricist_en','composer_en','arranger_en','unit','fullLength','gameLength','type','bpm','TotalNoteCount','Judgement_en','Elements_en','Length','IsPlus','romajiLyrics','japaneseLyrics','englishLyrics','koreanLyrics','romanjaLyrics','pinyinLyrics','chineseLyrics','difficultyOverride'] as const
+export const CREATION_SHEET_FIELDS = SHEET_FIELDS.filter(k=>!['id','bpm','TotalNoteCount','Judgement_en','Elements_en','Length'].includes(k))
+export const validSongId=(value:unknown):value is string=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(value)
 export const DESCRIPTION_FIELDS = {combo:'Combo',bpm:'BPM',length:'Length',judgment:'Judgment',elements:'Elements'} as const
 export type DescriptionField = keyof typeof DESCRIPTION_FIELDS
 const patterns:Record<DescriptionField,RegExp> = {

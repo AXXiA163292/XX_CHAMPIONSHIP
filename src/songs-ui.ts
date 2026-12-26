@@ -44,7 +44,7 @@ export const songStyle = `${strategyStyle}
 .sb-editor-dialog button,.sb-editor-dialog input,.sb-editor-dialog textarea,.sb-editor-dialog select{font:inherit;color:var(--ink);background:var(--surface2);border:0;border-radius:10px;padding:9px 12px}
 .sb-editor-dialog button{cursor:pointer}.sb-editor-dialog .sb-primary{background:var(--accent);color:white}
 .sb-editor-section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.sb-editor-section h4{grid-column:1/-1;margin:10px 0 0}.sb-editor-field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.sb-editor-section summary{grid-column:1/-1;cursor:pointer}.sb-editor-section h4{grid-column:1/-1;margin:10px 0 0}.sb-editor-field{display:flex;flex-direction:column;gap:5px;min-width:0}
 .sb-editor-field input,.sb-editor-field select{min-width:0;max-width:100%;box-sizing:border-box}.sb-editor-field textarea{min-height:90px;resize:vertical}.sb-editor-field input[type=checkbox],.sb-editor-check input{width:auto;align-self:start}
 .sb-editor-check{grid-column:1/-1;display:flex;align-items:center;gap:8px}.sb-editor-row{text-align:left;display:flex;flex-direction:column;gap:4px}
 .sb-editor-edit{float:right;margin-left:10px}.sb-editor-dialog p{overflow-wrap:anywhere}
@@ -1120,6 +1120,20 @@ async function editorJobs(){
  }
  dialog.addEventListener('close',()=>clearInterval(timer));await refresh();if(dialog.isConnected)timer=setInterval(refresh,10000)
 }
+async function editorChartMetadata(bytes,source='auto'){
+ const converter=await import('/chart-converter/converter.mjs?v=metadata1')
+ return converter.inspectChart(bytes,{source})
+}
+function editorAudioDuration(source){
+ return new Promise((resolve,reject)=>{
+  const audio=document.createElement('audio');let settled=false
+  const finish=(error,value)=>{if(settled)return;settled=true;clearTimeout(timer);audio.onloadedmetadata=audio.onerror=null;audio.removeAttribute('src');audio.load();error?reject(error):resolve(value)}
+  const timer=setTimeout(()=>finish(Error('Audio duration could not be read.')),15000)
+  audio.preload='metadata';audio.onloadedmetadata=()=>{const seconds=Math.round(audio.duration);if(!Number.isFinite(seconds)||seconds<=0){finish(Error('Invalid audio duration.'));return}finish(null,Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'))};audio.onerror=()=>finish(Error('Audio duration could not be read.'));audio.src=source
+ })
+}
+const editorSongFields=[['title_jp','Japanese title'],['title_en','English title'],['romanizedTitle','Romaji title'],['translatedTitle','Translated title'],['creatorArtist_en','Artist metadata'],['composer_en','Composer'],['arranger_en','Arranger'],['lyricist_en','Lyricist'],['unit','Unit'],['fullLength','Full length'],['gameLength','Game length'],['type','Type'],['difficultyOverride','Difficulty override']]
+const editorTextFields=[['intro','Introduction'],['trivia','Trivia'],['japaneseLyrics','Japanese lyrics'],['romajiLyrics','Romaji lyrics'],['englishLyrics','English lyrics'],['koreanLyrics','Korean lyrics'],['romanjaLyrics','Romanja lyrics'],['pinyinLyrics','Pinyin lyrics'],['chineseLyrics','Chinese lyrics']]
 async function openUploadEditor(mode,context={}){
  const create=mode==='create',dialog=editorDialog(create?'New custom chart':'Replace chart files'),status=make('p','',''),form=make('form','sb-editor-form')
  dialog.append(status,form)
@@ -1131,7 +1145,7 @@ async function openUploadEditor(mode,context={}){
   if(type!=='file')el.value=String(value??'')
   wrap.append(el);parent.append(wrap);return el
  }
- const info=section('Chart information'),meta={},desc={},files={}
+ const info=section('Chart information'),meta={},desc={},files={},sheetFields={}
  let songId;const original={}
  if(create){
   songId=input(info,'Song ID');songId.required=true
@@ -1148,27 +1162,36 @@ async function openUploadEditor(mode,context={}){
  const details=section('Description metadata')
  for(const [k,l] of [['combo','Note count'],['bpm','BPM'],['length','Audio length (m:ss)'],['judgment','Judgment (e.g. Appropriate*)'],['elements','Elements']])desc[k]=input(details,l)
  if(!create)status.textContent='Only selected files and filled description fields will change.'
+ if(create){
+  const extra=make('details','sb-editor-section');extra.append(make('summary','','Additional song metadata'));form.append(extra)
+  sheetFields.Ranked=input(extra,'Ranked eligibility','','checkbox');sheetFields.IsPlus=input(extra,'Plus','','checkbox')
+  for(const [k,l] of editorSongFields)sheetFields[k]=input(extra,l)
+  for(const [k,l] of editorTextFields)sheetFields[k]=input(extra,l,'','textarea')
+ }
  const assets=section('Files')
  for(const [k,l,accept] of [['jacket','Cover art','.png,.jpg,.jpeg,.webp'],['chart','Chart data','.sus,.usc,.gz,.json,.mmws,.ccmmws,.unchmmws,.nsld'],['audio','Full audio','.mp3'],['preview','Preview audio','.mp3'],['background','Background','.png']]){
   const el=input(assets,l,'','file');el.accept=accept;el.required=create&&['jacket','chart','audio'].includes(k);files[k]=el
  }
+ let audioPending=Promise.resolve(),chartPending=Promise.resolve(),audioGeneration=0,chartGeneration=0,autoLength='',autoCombo='',autoBpm=''
  files.audio.onchange=()=>{
-  const file=files.audio.files[0];if(!file)return
-  const audio=document.createElement('audio'),url=URL.createObjectURL(file)
-  const release=()=>{audio.removeAttribute('src');audio.load();URL.revokeObjectURL(url)}
-  audio.preload='metadata';audio.onloadedmetadata=()=>{if(Number.isFinite(audio.duration)&&audio.duration>0&&files.audio.files[0]===file){const seconds=Math.round(audio.duration);desc.length.value=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')}release()};audio.onerror=release;audio.src=url
+  if(autoLength&&desc.length.value===autoLength)desc.length.value='';autoLength=''
+  const file=files.audio.files[0],generation=++audioGeneration;if(!file){audioPending=Promise.resolve();return}
+  const url=URL.createObjectURL(file),old=desc.length.value
+  audioPending=editorAudioDuration(url).then(value=>{if(generation===audioGeneration&&desc.length.value===old){desc.length.value=value;autoLength=value}}).catch(()=>{if(generation===audioGeneration)status.textContent='Audio length could not be detected. Enter it manually.'}).finally(()=>URL.revokeObjectURL(url))
  }
- files.chart.onchange=async()=>{
-  const file=files.chart.files[0];if(!file||file.size>20971520)return
-  try{
-   let bpms=[]
-   if(file.name.toLowerCase().endsWith('.usc')){
-    const data=JSON.parse(await file.text());bpms=(data.usc?.objects||data.objects||[]).filter(x=>x.type==='bpm').map(x=>Number(x.bpm))
-   }else if(file.name.toLowerCase().endsWith('.sus')){
-    const data=await file.text();bpms=Array.from(data.matchAll(/^#BPM[0-9A-Z]{2}:\s*([0-9.]+)/gim),m=>Number(m[1]))
-   }
-   bpms=bpms.filter(n=>Number.isFinite(n)&&n>0);if(bpms.length&&files.chart.files[0]===file){const lo=Math.min(...bpms),hi=Math.max(...bpms);desc.bpm.value=lo===hi?String(lo):lo+'–'+hi}
-  }catch{}
+ files.chart.onchange=()=>{
+  if(autoCombo&&desc.combo.value===autoCombo)desc.combo.value='';if(autoBpm&&desc.bpm.value===autoBpm)desc.bpm.value='';autoCombo=autoBpm=''
+  const file=files.chart.files[0],generation=++chartGeneration;if(!file||file.size>20971520){chartPending=Promise.resolve();return}
+  const oldCombo=desc.combo.value,oldBpm=desc.bpm.value
+  status.textContent='Analyzing chart…'
+  chartPending=(async()=>{
+   try{
+    const metrics=await editorChartMetadata(await file.arrayBuffer());if(generation!==chartGeneration)return
+    if(metrics.combo&&desc.combo.value===oldCombo){desc.combo.value=String(metrics.combo);autoCombo=desc.combo.value}
+    if(metrics.bpm&&desc.bpm.value===oldBpm){desc.bpm.value=metrics.bpm;autoBpm=metrics.bpm}
+    status.textContent=metrics.combo?'Chart analyzed.':'No reliable combo count. Enter it manually.'
+   }catch{if(generation===chartGeneration)status.textContent='Chart metadata could not be detected. Enter note count and BPM manually.'}
+  })()
  }
  const save=make('button','sb-primary',create?'Create chart':'Queue changes');save.type='submit';form.append(save)
  let draft
@@ -1181,10 +1204,15 @@ async function openUploadEditor(mode,context={}){
   save.disabled=true
   try{
    if(draft){await editorRequest('cancel-job',{id:draft});draft=undefined}
+   status.textContent='Analyzing selected files…';await Promise.all([audioPending,chartPending])
+   if(selected.some(([kind,file])=>files[kind].files[0]!==file))throw Error('Files changed during analysis. Press save again.')
+   if(selected.some(([k])=>k==='chart')&&!/^[1-9]\d*$/.test(desc.combo.value.trim()))throw Error('Enter the new chart note count.')
+   if(selected.some(([k])=>k==='audio')&&!/^\d+:[0-5]\d(?:\.\d+)?$/.test(desc.length.value.trim()))throw Error('Enter the full audio length (m:ss).')
    status.textContent='Preparing upload…'
    const description=Object.fromEntries(Object.entries(desc).map(([k,el])=>[k,el.value.trim()]).filter(([k,v])=>v))
    const metadata=Object.fromEntries(Object.entries(meta).filter(([k,el])=>create||el.value!==original[k]).map(([k,el])=>[k,el.value]))
-   const data=await editorRequest('draft',{mode,row:context.row,input:context.input,remoteVersion:context.remoteVersion,songId:songId?.value,metadata,description});draft=data.id
+   const sheet=Object.fromEntries(Object.entries(sheetFields).flatMap(([k,el])=>el.type==='checkbox'?(el.checked?[[k,true]]:[]):el.value.trim()?[[k,el.value]]:[]))
+   const data=await editorRequest('draft',{mode,row:context.row,input:context.input,remoteVersion:context.remoteVersion,songId:songId?.value,metadata,description,sheet});draft=data.id
    for(const [kind,file] of selected){
     status.textContent='Staging '+file.name+'…'
     const response=await fetch(customEditorRoot+'stage?'+new URLSearchParams({job:draft,kind,name:file.name,size:String(file.size)}),{method:'PUT',body:file})
@@ -1242,7 +1270,7 @@ async function openCustomEditor(row){
    wrap.append(input);parent.append(wrap)
   }
   const main=section('Chart information')
-  field(main,'Song ID',f.id,'id',null,{disabled:true})
+  field(main,'Song ID',f.id,'id',sheet)
   field(main,'Title',remote?.title??f.title,'title',metadata,{disabled:!remote})
   field(main,'Artist',remote?.artists??f.artist,'artists',metadata,{disabled:!remote})
   field(main,'Charter',remote?.charter??f.charter,'author',metadata,{disabled:!remote})
@@ -1252,15 +1280,27 @@ async function openCustomEditor(row){
   field(main,'Plus',f.IsPlus,'IsPlus',sheet,{check:true})
   const details=section('Description metadata')
   for(const [key,label,col] of [['combo','Note count','TotalNoteCount'],['bpm','BPM','bpm'],['length','Audio length (m:ss)','Length'],['judgment','Judgment (e.g. Appropriate*)','Judgement_en'],['elements','Elements','Elements_en']])field(details,label,data.description[key]||f[col],key,description)
+  if(remote?.files?.chart?.url||remote?.files?.music?.url){
+   const detect=btn('Detect from current files',async()=>{
+    detect.disabled=true;save.disabled=true;status.textContent='Analyzing current chart…'
+    const initial=Object.fromEntries(['combo','bpm','length'].map(k=>[k,description[k].input.value]))
+    const apply=(key,value)=>{if(value&&description[key].input.value===initial[key])description[key].input.value=String(value)}
+    const readChart=async()=>{if(!remote.files.chart?.url)return;const url=new URL(remote.files.chart.url);if(url.protocol!=='https:')throw Error('Invalid chart URL.');const response=await fetch(url,{credentials:'omit'});if(!response.ok)throw Error('Chart not accessible.');const length=Number(response.headers.get('Content-Length'));if(length>20971520)throw Error('Chart too large.');const bytes=await response.arrayBuffer();if(bytes.byteLength>20971520)throw Error('Chart too large.');const result=await editorChartMetadata(bytes,'json.gz');apply('combo',result.combo);apply('bpm',result.bpm)}
+    const readAudio=async()=>{if(!remote.files.music?.url)return;const url=new URL(remote.files.music.url);if(url.protocol!=='https:')throw Error('Invalid audio URL.');apply('length',await editorAudioDuration(url.href))}
+    const results=await Promise.allSettled([readChart(),readAudio()])
+    status.textContent=results.some(r=>r.status==='rejected')?'Some metadata could not be detected. Review the fields before saving.':'Metadata detected. Review and save.'
+    detect.disabled=false;save.disabled=false
+   });detect.type='button';details.append(detect)
+  }
   const convert=make('input');convert.type='checkbox';convert.checked=!!remote;const convertLabel=make('label','sb-editor-check');convertLabel.append(convert,make('span','','Convert missing lines into the UnCh description template'));convert.disabled=!remote;details.append(convertLabel)
   const music=section('Song metadata')
-  for(const [key,label] of [['title_jp','Japanese title'],['title_en','English title'],['romanizedTitle','Romaji title'],['translatedTitle','Translated title'],['creatorArtist_en','Artist metadata'],['composer_en','Composer'],['arranger_en','Arranger'],['lyricist_en','Lyricist'],['unit','Unit'],['fullLength','Full length'],['type','Type'],['difficultyOverride','Difficulty override']])field(music,label,f[key],key,sheet)
+  for(const [key,label] of editorSongFields)field(music,label,f[key],key,sheet)
   const content=section('Lyrics and information')
-  for(const [key,label] of [['intro','Introduction'],['trivia','Trivia'],['japaneseLyrics','Japanese lyrics'],['romajiLyrics','Romaji lyrics'],['englishLyrics','English lyrics'],['koreanLyrics','Korean lyrics'],['romanjaLyrics','Romanja lyrics'],['pinyinLyrics','Pinyin lyrics'],['chineseLyrics','Chinese lyrics']])field(content,label,f[key],key,sheet,{long:true})
+  for(const [key,label] of editorTextFields)field(content,label,f[key],key,sheet,{long:true})
   const footer=make('div','sb-editor-heading'),save=make('button','sb-primary','Save changes');save.type='submit';footer.append(save);if(remote){const replace=btn('Replace files',()=>openUploadEditor('edit',{row,input:f.input,remoteVersion:remote.updated_at,chart:remote}));replace.type='button';footer.append(replace)}form.append(footer);dialog.append(form)
   const changed=group=>Object.fromEntries(Object.entries(group).flatMap(([k,x])=>{if(x.input.disabled)return [];const v=x.check?x.input.checked:x.input.value;return v===x.old?[]:[[k,v]]}))
   form.onsubmit=async e=>{
-   e.preventDefault();save.disabled=true;status.textContent='Saving…'
+   e.preventDefault();if(sheet.id.input.value!==sheet.id.old&&!confirm('Changing the song ID moves this difficulty to a different song group in XX!. Continue?'))return;save.disabled=true;status.textContent='Saving…'
    try{
     const result=await editorRequest('save',{row,input:f.input,version:data.version,remoteVersion:remote?.updated_at,sheet:changed(sheet),metadata:changed(metadata),description:{...Object.fromEntries(Object.entries(description).filter(([k,x])=>convert.checked&&!data.description[k]&&x.input.value.trim()).map(([k,x])=>[k,x.input.value])),...changed(description)},convert:convert.checked})
     status.textContent='Saved. Catalog refresh required.';save.textContent='Saved'

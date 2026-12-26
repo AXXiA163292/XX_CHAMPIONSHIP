@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import type { Env } from './types.ts'
 import {googleSheetsRequest} from './google-sheets.ts'
-import {CUSTOM_EDITOR_SHEET,SHEET_FIELDS,DESCRIPTION_FIELDS,descriptionValues,updateDescription,unchChartId,sheetColumn,type DescriptionField} from './custom-editor-fields.ts'
+import {CUSTOM_EDITOR_SHEET,SHEET_FIELDS,CREATION_SHEET_FIELDS,validSongId,DESCRIPTION_FIELDS,descriptionValues,updateDescription,unchChartId,sheetColumn,type DescriptionField} from './custom-editor-fields.ts'
 
 import {ASSETS,assetName,isAssetKind,nextCustomSongId,normalizedCreate,editableAssets,requiredAssets,multipartParts,type AssetKind,type StagedAsset} from './custom-editor-upload.ts'
 
@@ -16,7 +16,7 @@ type Row=Record<string,string>
 
 type UploadJob={
  id:string;mode:'create'|'edit';status:'draft'|'queued'|'sending'|'registered'|'needs-sheet'|'complete'|'failed'|'uncertain';created:number;updated:number;next:number;
- songId?:string;input?:string;row?:number;remoteVersion?:string;metadata:Record<string,unknown>;assets:StagedAsset[];chartId?:string;error?:string
+ songId?:string;input?:string;row?:number;remoteVersion?:string;metadata:Record<string,unknown>;sheet?:Record<string,SheetValue>;descriptionFields?:DescriptionField[];assets:StagedAsset[];chartId?:string;error?:string
 }
 const jobKey=(id:string)=>'upload-job/'+id
 const stagedKey=(id:string,kind:AssetKind)=>'private/custom-editor-staging/'+id+'/'+kind
@@ -112,17 +112,28 @@ export class CustomEditor extends DurableObject<Env>{
   if(dates.length)await this.ctx.storage.setAlarm(Math.max(now+100,Math.min(...dates)))
   else await this.ctx.storage.deleteAlarm()
  }
- private async register(job:UploadJob){
-  if(!job.chartId||!job.songId)throw Error('Missing returned UnCh ID.')
+ private async registrationPlan(job:UploadJob){
+  if(!job.songId)throw Error('Missing song ID.')
   const [values]=await sheetRanges(this.env,['A1:C'])
   if(!values?.length||clean(values[0][0])!=='id'||clean(values[0][2])!=='input')throw Error('Custom sheet column identity changed.')
-  const input='https://untitledcharts.com/levels/UnCh-'+job.chartId
   // A retry never calls UnCh again. Locate a matching existing row first.
-  if(values.slice(1).some(r=>unchChartId(clean(r[2]))===job.chartId||clean(r[2])===job.chartId))return
+  if(job.chartId&&values.slice(1).some(r=>unchChartId(clean(r[2]))===job.chartId||clean(r[2])===job.chartId))return []
   let row=2;for(let i=1;i<values.length;i++)if(clean(values[i][0])||clean(values[i][2]))row=i+2
-  const [formulas]=await sheetRanges(this.env,['A'+row+':C'+row],true)
+  const [headers,formulas]=await sheetRanges(this.env,['A1:DS1','A'+row+':DS'+row],true)
   if(clean(formulas?.[0]?.[0])||clean(formulas?.[0]?.[2]))throw Error('No safe empty source row.')
-  await googleSheetsRequest(this.env,'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'RAW',data:[{range:'custom!A'+row,values:[[job.songId]]},{range:'custom!C'+row,values:[[input]]}]})},CUSTOM_EDITOR_SHEET)
+  const updates:{range:string;values:SheetValue[][]}[]=[{range:'custom!A'+row,values:[[job.songId]]}]
+  if(job.chartId)updates.push({range:'custom!C'+row,values:[['https://untitledcharts.com/levels/UnCh-'+job.chartId]]})
+  for(const [key,value] of Object.entries(job.sheet??{})){
+   const index=(headers?.[0]??[]).findIndex(h=>clean(h)===key)
+   if(index<0||!(CREATION_SHEET_FIELDS as readonly string[]).includes(key)||String(formulas?.[0]?.[index]??'').startsWith('='))throw Error('Cannot write creation field '+key+'.')
+   updates.push({range:'custom!'+sheetColumn(index)+row,values:[[value]]})
+  }
+  return updates
+ }
+ private async register(job:UploadJob){
+  if(!job.chartId)throw Error('Missing returned UnCh ID.')
+  const data=await this.registrationPlan(job)
+  if(data.length)await googleSheetsRequest(this.env,'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'RAW',data})},CUSTOM_EDITOR_SHEET)
  }
  private async sendFiles(job:UploadJob){
   const metadata={...job.metadata}
@@ -162,6 +173,9 @@ export class CustomEditor extends DurableObject<Env>{
    await this.saveJob(job);return
   }
   if(job.status!=='queued')return
+  if(job.mode==='create'){
+   try{await this.registrationPlan(job)}catch{job.status='failed';job.error='Sheet row is no longer writable. Reopen chart creation.';await this.saveJob(job);await this.cleanup(job).catch(()=>{});return}
+  }
   if(job.mode==='edit'){
    try{
     const row=await sheetRow(this.env,job.row!)
@@ -204,15 +218,23 @@ export class CustomEditor extends DurableObject<Env>{
   if(path==='draft'&&req.method==='POST'){
    if(!this.env.UNCH_OAUTH_CLIENT_ID||!await this.ctx.storage.get('tokens'))fail(409,'Connect UnCh before uploading.')
    if((await this.jobs()).filter(activeJob).length>=8)fail(409,'Finish or cancel existing upload jobs first.')
-   const b=await req.json<{mode:'create'|'edit';songId?:string;metadata?:Record<string,unknown>;row?:number;input?:string;remoteVersion?:string;description?:Partial<Record<DescriptionField,string>>}>()
+   const b=await req.json<{mode:'create'|'edit';songId?:string;metadata?:Record<string,unknown>;row?:number;input?:string;remoteVersion?:string;description?:Partial<Record<DescriptionField,string>>;sheet?:Record<string,unknown>}>()
    const id=random(),now=Date.now()
-   const job:UploadJob={id,mode:b.mode,status:'draft',created:now,updated:now,next:now,metadata:{},assets:[]}
+   if(Object.keys(b.description??{}).some(k=>!(k in DESCRIPTION_FIELDS)))fail(400,'Unknown description field.')
+   const job:UploadJob={id,mode:b.mode,status:'draft',created:now,updated:now,next:now,metadata:{},descriptionFields:Object.keys(b.description??{}) as DescriptionField[],assets:[]}
    if(b.mode==='create'){
-    if(typeof b.songId!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(b.songId))fail(400,'Enter a valid song ID.')
+    if(!validSongId(b.songId))fail(400,'Enter a valid song ID.')
     try{job.metadata=normalizedCreate({...b.metadata,description:updateDescription(String(b.metadata?.description??''),b.description??{},true).text})}catch(e){fail(400,e instanceof Error?e.message:'Invalid metadata.')}
     // Preflight access to the destination before a remote creation.
-    const [rows]=await sheetRanges(this.env,['A1:C1']);if(clean(rows?.[0]?.[0])!=='id'||clean(rows?.[0]?.[2])!=='input')fail(502,'Custom sheet headers changed.')
+    const [rows]=await sheetRanges(this.env,['A1:DS1']);if(clean(rows?.[0]?.[0])!=='id'||clean(rows?.[0]?.[2])!=='input')fail(502,'Custom sheet headers changed.')
+    job.sheet={}
+    for(const [key,value] of Object.entries(b.sheet??{})){
+     if(!(CREATION_SHEET_FIELDS as readonly string[]).includes(key)||!rows?.[0]?.some(h=>clean(h)===key))fail(400,'Unknown creation field: '+key)
+     if(typeof value!=='string'&&typeof value!=='boolean'||typeof value==='string'&&value.length>20000)fail(400,'Invalid '+key)
+     job.sheet[key]=key==='Ranked'||key==='IsPlus'?/^(true|1)$/i.test(String(value)):String(value)
+    }
     job.songId=b.songId
+    try{await this.registrationPlan(job)}catch(e){fail(409,e instanceof Error&&/^(Cannot write creation field |No safe empty source row|Custom sheet column identity changed)/.test(e.message)?e.message:'Could not prepare the custom sheet row.')}
    }else if(b.mode==='edit'){
     if(!Number.isSafeInteger(b.row)||Number(b.row)<2||Number(b.row)>50000)fail(400,'Invalid chart row.')
     const row=await sheetRow(this.env,b.row!)
@@ -245,6 +267,8 @@ export class CustomEditor extends DurableObject<Env>{
    const {id,acceptReset}=await req.json<{id:string;acceptReset?:boolean}>(),job=await this.getJob(id)
    if(path==='submit-job'){
     if(job.status!=='draft'||!requiredAssets(job.mode,job.assets))fail(409,'Choose all required files first.')
+    if(job.assets.some(a=>a.kind==='chart')&&(!job.descriptionFields?.includes('combo')||!descriptionValues(String(job.metadata.description??'')).combo))fail(400,'Enter the new chart note count.')
+    if(job.assets.some(a=>a.kind==='audio')&&(!job.descriptionFields?.includes('length')||!descriptionValues(String(job.metadata.description??'')).length))fail(400,'Enter the full audio length.')
     if(job.mode==='edit'&&job.assets.some(a=>a.kind==='audio'||a.kind==='chart')&&acceptReset!==true)fail(400,'Confirm the UnCh leaderboard reset before replacing gameplay files.')
     job.status='queued';job.next=Math.max(Date.now(),await this.ctx.storage.get<number>('file-write-after')||0)
    }else if(path==='cancel-job'){
@@ -326,6 +350,7 @@ export class CustomEditor extends DurableObject<Env>{
       const i=current.headers.findIndex(v=>clean(v)===key)
       if(i<0)fail(409,'Missing column '+key)
       if(String(formulas[i]??'').startsWith('='))fail(409,key+' is a formula. Use description conversion or the sheet manual override.')
+      if(key==='id'&&!validSongId(value))fail(400,'Enter a valid song ID.')
       if(typeof value!=='string'&&typeof value!=='boolean')fail(400,'Invalid '+key)
       if(typeof value==='string'&&value.length>20000)fail(400,'Field too long.')
       const v=key==='Ranked'||key==='IsPlus'?/^(true|1)$/i.test(String(value)):value
