@@ -11,16 +11,16 @@ export async function importSheetsScores(bucket:R2Bucket,handle:string,rows:unkn
         const r=raw as Row
         let reason='Invalid row format'
         const score=()=> {
-            if(!r||typeof r!=='object'||Array.isArray(r)||typeof r.chart!=='string'||typeof r.difficulty!=='string' )return null
+            if(!r||typeof r!=='object'||Array.isArray(r)||typeof r.difficulty!=='string')return null
             if(r.speed!==1){reason='Playback speed must be 1.00x';return null}
-            const item=lookup(r.chart,r.difficulty)
-            if(!item){reason='Chart or difficulty not found';return null}
-            if(!catalogScore(item,r)){reason=Number(r.noteCount)!==Number(item.song[item.d+'TotalNoteCount'])?'Chart note count mismatch (expected '+item.song[item.d+'TotalNoteCount']+')':'Chart identity or ranked eligibility mismatch';return null}
+            const keys=['noteCount','perfect','great','good','bad','miss','combo']
+            if(!keys.every(k=>typeof r[k]==='number'&&Number.isSafeInteger(r[k])&&Number(r[k])>=0)){reason='Missing or invalid judgement counts';return null}
+            const hasId=typeof r.chart==='string'&&Boolean(r.chart.trim()),item=hasId?lookup(r.chart,r.difficulty):lookup.byTitle(r.title,r.difficulty,r.noteCount)
+            if(!item){reason=hasId?'Chart or difficulty not found':'No unique song match for '+String(r.title??'').slice(0,200)+' · '+r.difficulty+' · '+r.noteCount+' notes';return null}
+            if(!catalogScore(item,hasId?r:{...r,chart:item.chart})){reason=Number(r.noteCount)!==Number(item.song[item.d+'TotalNoteCount'])?'Chart note count mismatch (expected '+item.song[item.d+'TotalNoteCount']+')':'Chart identity or ranked eligibility mismatch';return null}
             const {song,d,kind,chart,rating,link}=item
             const playedAt=Number(r.playedAt)
             if(!Number.isSafeInteger(playedAt)||playedAt<0||playedAt>Date.now()+60000){reason='Invalid replay timestamp';return null}
-            const keys=['noteCount','perfect','great','good','bad','miss','combo']
-            if(!keys.every(k=>typeof r[k]==='number'&&Number.isSafeInteger(r[k])&&Number(r[k])>=0)){reason='Missing or invalid judgement counts';return null}
             const noteCount=Number(r.noteCount),difficulty=String(r.difficulty)
             const values=personalScoreJudgements({rating,noteCount,difficulty},r)
             if(!values){reason='Judgements or combo do not match note count';return null}

@@ -19,3 +19,26 @@ assert.equal(out.unchanged,1)
 out=await importSheetsScores(bucket,'3227470',[example,{...example,perfect:76,great:24}],lookup)
 assert.equal([...objects.keys()].filter(k=>k.startsWith('personal/3227470/scores/')).length,1)
 console.log('Sheets imports retain source, exact-judgement deduplication, catalogue validation, unknown date and PB rules: PASS')
+import {Script} from 'node:vm'
+import {sheetPasteScript} from '../src/sheets-paste.ts'
+import {adminScoreImportPage} from '../src/admin-score-import-page.ts'
+const parsePaste=new Script(sheetPasteScript+';parseSheetsPaste').runInNewContext()
+new Script(adminScoreImportPage().match(/<script>([\s\S]*)<\/script>/)[1])
+for(const extra of [[],['N.Lv']]){
+ const header=['Song Name','','','Difficulty','Lvl',...extra,'Community','ID','Rating','','Detail','','','SPD','Date','Combo','Perfect','Great','Good','Bad','Miss']
+ const row=['32','F','snooze','MASTER','32',...extra.map(()=>32),'Top','No','32','32','SONOLUS','FINGERS','TABLET','1,00','18/12/2025','100','80','20','0','0','0']
+ const pasted=parsePaste([header,row].map(r=>r.join('\t')).join('\n'))
+ assert.equal(pasted[0].title,'snooze')
+ assert.equal(pasted[0].speed,1)
+ assert.equal(pasted[0].noteCount,100)
+ assert.equal(pasted[0].playedAt,Date.UTC(2025,11,18))
+ assert.equal(pasted[0].comment,'SONOLUS · FINGERS · TABLET')
+}
+const pasted=parsePaste('Song Name\t\t\tDifficulty\tSPD\tDate\tCombo\tPerfect\tGreat\tGood\tBad\tMiss\n32\tF\tSNOOZE\tMASTER\t1,00\t18/12/2025\t100\t80\t20\t0\t0\t0')
+out=await importSheetsScores(bucket,'163292',pasted,lookup)
+assert.equal(out.added,1)
+const ambiguous=ratingIndex([{id:'42',displayTitle:'snooze',msPlayLevel:32,msTotalNoteCount:100},{id:'43',displayTitle:'SNOOZE',msPlayLevel:32,msTotalNoteCount:100}],[])
+out=await importSheetsScores(bucket,'163292',pasted,ambiguous)
+assert.equal(out.rejected,1)
+assert.match(out.reasons[0],/No unique song match/)
+console.log('Pasted spreadsheet rows, variable headers, European dates and speed, safe title matching: PASS')
