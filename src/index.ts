@@ -1688,7 +1688,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                     const response=await getCatalog(true,id)
                     if(!response.ok)return message(response.status,'Custom chart unavailable.')
                     const song=await response.json<Record<string,unknown>>()
-                    if(String(song.id)!==id||!Number(song[d+'PlayLevel'])||!(song[d+'RankedEligible']===true||String(song[d+'RankedEligible'])==='true'))return message(404,'Custom chart unavailable.')
+                    if(String(song.id)!==id||!Number(song[d+'PlayLevel'])||!['true','false'].includes(String(song[d+'RankedEligible'])))return message(404,'Custom chart unavailable.')
                     const {lookup}=await personalRatingLookup(env,url)
                     if(!catalogScore(lookup('custom:'+id,importDifficulties[d]),{chart:'custom:'+id,chartUrl:song[d+'LevelLink'],noteCount:song[d+'TotalNoteCount']}))return message(404,'Custom chart unavailable.')
                     const result=await scanUnchScore(song,d,user.handle,page)
