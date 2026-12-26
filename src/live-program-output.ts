@@ -1242,11 +1242,19 @@ async function recordProgram(){
   const rec=videoRecorder(stream,programQuality===1080?10000000:programQuality===900?7500000:5000000)
   const suffix=session.recordingOnly&&session.stage==='group'?session.group||'':(session.recordingOnly||state.plan?.length===1)?({upper:'U',middle:'M',lower:'L'}[session.stage]||''):''
   const createdAt=Date.now(),name=(edition+suffix).replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,120)+'-'+createdAt
-  let index=0,write=Promise.resolve()
+  let index=0,write=Promise.resolve(),checkpoint=null
   rec.ondataavailable=event=>{
    if(!event.data.size)return
    const i=index++
-   write=write.then(()=>archiveChunk(name,i,event.data))
+   write=write.then(async()=>{
+    await archiveChunk(name,i,event.data)
+    // Keep already written segments discoverable even if Android closes the tab.
+    if(!i&&event.data.size>=12){
+     const format=await recordingFormat(event.data)
+     checkpoint={name:name+'.'+format,edition,createdAt,chunkKey:name,mime:'video/'+format,partial:true}
+     await archiveWrite(checkpoint)
+    }
+   })
    write.catch(error=>{programFailure='Recording storage error: '+error.message;if(rec.state==='recording')rec.stop()})
   }
   rec.onerror=e=>{programFailure=e.error?.message||'Recording interrupted'}
@@ -1254,12 +1262,14 @@ async function recordProgram(){
    recordingBusy=true;programRecording=false;programRecorder=null
    try{
     await write
-    const raw=await archiveChunks(name,rec.mimeType),format=await recordingFormat(raw)
+    const format=checkpoint?checkpoint.mime.split('/')[1]:await recordingFormat(await archiveChunks(name,rec.mimeType))
     const item={name:name+'.'+format,edition,createdAt,chunkKey:name,mime:'video/'+format}
-    const blob=raw.slice(0,raw.size,item.mime)
-    recordingDownloads.push({...item,blob,url:URL.createObjectURL(blob)})
+    recordingDownloads.push(item)
     await archiveWrite(item)
-   }catch(error){programFailure='Could not finish recording: '+error.message}
+   }catch(error){
+    if(checkpoint&&!recordingDownloads.some(item=>item.name===checkpoint.name))recordingDownloads.push(checkpoint)
+    programFailure='Could not finish recording: '+error.message
+   }
    finally{recordingBusy=false;if(!stopTransport)releaseProgram();if(state)render(state.session)}
   }
   rec.start(1000)

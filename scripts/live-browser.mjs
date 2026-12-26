@@ -151,6 +151,34 @@ try{
  assert.ok(file.suggestedFilename().endsWith('.'+sample.type))
  assert.equal(await file.failure(),null)
  console.log('Saved recording decoded',sample)
+ // A short, silent WAV exercises chart export without external media.
+ const wav=Buffer.alloc(44+32000)
+ wav.write('RIFF');wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8)
+ wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22)
+ wav.writeUInt32LE(8000,24);wav.writeUInt32LE(16000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34)
+ wav.write('data',36);wav.writeUInt32LE(wav.length-44,40)
+ await s.route('**/*artworkPreview=*',r=>r.fulfill({contentType:'audio/wav',body:wav}))
+ await s.route('**/*artworkJacket=*',r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#05ffff"/></svg>'}))
+ const reveal=await s.evaluate(async()=>{
+  const tile=document.createElement('div'),caption=document.createElement('span')
+  tile.append(caption);document.body.append(tile)
+  await exportArtworkVideo('test',{index:4,label:'F5',chart:{ultimateSlot:5,title:'Test',difficulty:'MASTER',rating:33}},caption)
+  const link=tile.querySelector('a')
+  if(!link)throw Error(caption.textContent)
+  const video=document.createElement('video'),canvas=document.createElement('canvas'),g=canvas.getContext('2d')
+  video.src=link.href;video.muted=true
+  const samples=[]
+  await new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>reject(Error('Chart export did not play')),10000)
+   video.ontimeupdate=()=>{g.drawImage(video,0,0,1,1);samples.push(g.getImageData(0,0,1,1).data.join(','))}
+   video.onended=()=>{clearTimeout(timer);resolve()}
+   video.play().catch(reject)
+  })
+  return {name:link.download,frames:new Set(samples).size}
+ })
+ assert.equal(reveal.name,'F5.mp4')
+ assert.ok(reveal.frames>1,'Expected an animated chart reveal')
+ console.log('Chart MP4 played with changing frames',reveal)
  assert.deepEqual(errors,[])
  console.log('Six visible replays from a nine-player pool, synchronized late join and Studio recording passed')
 }finally{await browser.close();clearInterval(room.timer)}

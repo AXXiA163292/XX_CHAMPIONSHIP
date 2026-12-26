@@ -2801,7 +2801,7 @@ function bindChampionshipPhaseHold(heading,edition,phase){
 function editionArtwork(edition,editable){
  var panel=make('div'),image=make('img'),code=encodeURIComponent(edition.code),url='/api/championship/artwork/'+code;
  panel.style.cssText='display:grid;gap:10px;margin:12px 0 18px';
- image.alt=edition.name+' artwork';image.loading='lazy';image.decoding='async';
+ image.alt=edition.name+' artwork';image.loading=editable?'eager':'lazy';image.decoding='async';
  image.style.cssText='width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;background:var(--season-accent)';
  panel.append(image);image.onerror=()=>{image.style.display='none';if(!editable)panel.style.display='none';};
  image.onload=()=>{image.style.display='block';if(editable)reset.hidden=false;};

@@ -1,3 +1,4 @@
+import {runInNewContext} from 'node:vm'
 import assert from 'node:assert/strict'
 import {gzipSync} from 'node:zlib'
 import {bestRankedImports, saveImportedScore, scanUnchScore, scoreFromReplay, qualificationLeaderboardPage, scanLiveLeaderboard} from '../src/score-import.ts'
@@ -63,5 +64,19 @@ try{
 const html=renderSitePage({base:'https://test.invalid',config:DEFAULT_SITE_CONFIG,hasSocialCard:false,hasIcon:false})
 assert.ok(!html.includes('score-jacket-title'));assert.ok(html.includes('id="personalScoreSearch"'))
 assert.ok(html.includes('id="personalImportRanked"'));assert.ok(html.includes('id="personalImportSonolus"'))
-assert.ok(html.includes("personalScoreCatalog.flatMap(song=>Object.keys(personalScoreModes)"))
+const importSource=html.match(/async function runScoreImport\(source\)\{[\s\S]*?\n\}/)?.[0]
+assert.ok(importSource)
+for(const kind of ['official','custom']){
+ const requests=[],catalog=[{id:'sample',msPlayLevel:32,apPlayLevel:33,exPlayLevel:0}]
+ const run=runInNewContext(importSource+';runScoreImport',{
+  personalAccount:{handle:'1'},personalImportJob:null,personalScoreCatalogKind:kind,
+  personalScoreCatalog:kind==='custom'?catalog:official,personalScoreModes:{ms:'MASTER',ap:'APPEND',ex:'EXPERT'},
+  $:()=>({}),renderScoreImportControls(){},loadPersonalScores(){},setTimeout:f=>f(),
+  async api(path){requests.push(new URL(path,'https://test.invalid'));return path.startsWith('/api/songs')?catalog:{done:true}}
+ })
+ await run('sonolus')
+ const reads=requests.filter(u=>u.pathname==='/api/songs')
+ assert.deepEqual(reads.map(u=>u.searchParams.get('kind')),kind==='custom'?[]:['custom'])
+ assert.deepEqual(requests.filter(u=>u.pathname==='/api/user/scores').map(u=>[u.searchParams.get('chart'),u.searchParams.get('difficulty')]),[['sample','ms'],['sample','ap']])
+}
 console.log('Ranked import best per canonical chart, exact handle, paginated Sonolus replay, timestamp, PP, idempotency and compact controls: PASS')

@@ -238,10 +238,9 @@ async function deleteArchiveChunks(name){const keys=await chunkOperation('readon
 async function archiveWrite(item){const db=await archiveDB();try{await new Promise((resolve,reject)=>{const tx=db.transaction('recordings','readwrite');tx.objectStore('recordings').put(item);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)})}finally{db.close()}}
 async function archiveLoad(){const db=await archiveDB();try{const items=await new Promise((resolve,reject)=>{const req=db.transaction('recordings').objectStore('recordings').getAll();req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});for(const item of items){
  if(recordingDownloads.some(x=>x.name===item.name))continue
- const blob=item.blob||await archiveChunks(item.chunkKey,item.mime)
- if(blob?.size)recordingDownloads.push({...item,blob,url:URL.createObjectURL(blob)})
+ if(item.blob?.size||item.chunkKey)recordingDownloads.push(item)
 }refreshRecordings()}finally{db.close()}}
-async function archiveDelete(item){const db=await archiveDB();try{await new Promise((resolve,reject)=>{const tx=db.transaction('recordings','readwrite');tx.objectStore('recordings').delete(item.name);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)});if(item.chunkKey)await deleteArchiveChunks(item.chunkKey);recordingDownloads.splice(recordingDownloads.indexOf(item),1);URL.revokeObjectURL(item.url);refreshRecordings()}finally{db.close()}}
+async function archiveDelete(item){const db=await archiveDB();try{await new Promise((resolve,reject)=>{const tx=db.transaction('recordings','readwrite');tx.objectStore('recordings').delete(item.name);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)});if(item.chunkKey)await deleteArchiveChunks(item.chunkKey);recordingDownloads.splice(recordingDownloads.indexOf(item),1);refreshRecordings()}finally{db.close()}}
 function refreshRecordings(){
  if(id.value&&!state)return
  if(state){render(state.session);return}
@@ -249,7 +248,34 @@ function refreshRecordings(){
  if(!archive){archive=node('section','');archive.className='live-panel';archive.id='localRecordings';program.after(archive)}
  archive.hidden=!recordingDownloads.length;archive.replaceChildren(node('h3','Recordings'));recordingControls(archive)
 }
-function recordingControls(parent){for(const item of recordingDownloads){const a=node('a','Download '+item.name.split('.').pop().toUpperCase()+' · '+item.edition+' · '+new Date(item.createdAt).toLocaleString('en-GB'));a.className='live-button';a.href=item.url;a.download=item.name;if(window.XXNativeArchive?.begin)a.onclick=e=>{e.preventDefault();if(pendingArchive)return;pendingArchive=item;window.XXNativeArchive.begin(item.name,item.blob.type)};const row=node('div','');row.className='director-actions';const remove=node('button','Delete local recording');remove.onclick=()=>{if(confirm('Delete this local recording?'))archiveDelete(item).catch(e=>status.textContent=e.message)};row.append(a,remove);parent.append(row)}}
+function recordingControls(parent){
+ for(const item of recordingDownloads){
+  const label='Download '+item.name.split('.').pop().toUpperCase()+' · '+item.edition+' · '+new Date(item.createdAt).toLocaleString('en-GB')+(item.partial?' · Partial':'')
+  const a=node('a',label),row=node('div',''),remove=node('button','Delete local recording')
+  row.className='director-actions';a.className='live-button';a.href='#'
+  a.onclick=async event=>{
+   event.preventDefault()
+   if(pendingArchive||remove.disabled)return
+   remove.disabled=true;a.textContent='Preparing download…'
+   try{
+    const blob=item.blob||await archiveChunks(item.chunkKey,item.mime)
+    if(!blob.size)throw Error('Recording unavailable')
+    if(window.XXNativeArchive?.begin){
+     if(pendingArchive)return
+     pendingArchive={name:item.name,blob}
+     window.XXNativeArchive.begin(item.name,blob.type)
+    }else{
+     const link=node('a','');link.href=URL.createObjectURL(blob);link.download=item.name
+     document.body.append(link);link.click();link.remove()
+     setTimeout(()=>URL.revokeObjectURL(link.href),60000)
+    }
+   }catch(error){status.textContent=error.message}
+   finally{remove.disabled=false;a.textContent=label}
+  }
+  remove.onclick=()=>{if(confirm('Delete this local recording?'))archiveDelete(item).catch(e=>status.textContent=e.message)}
+  row.append(a,remove);parent.append(row)
+ }
+}
 
 let artworkGalleryKey='',artworkGalleryPanel=null
 let artworkExportBusy=false
