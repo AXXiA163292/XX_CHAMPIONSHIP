@@ -458,16 +458,17 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
             }
         }
         }
-        if(get('ranked').toLowerCase()!=='true')continue
+        const explicitlyRanked=get('ranked').toLowerCase()==='true'
         if(!item||!get('serverId')||get('serverId')==='-'||
             /^\s*\[?archived/i.test(desc)||/custom tags:.*\barchive(?:d)?\b/i.test(desc))continue
         const mode=[get('difficultyOverride'),get('difficulty'),desc.match(/(?:^|\n)\s*Difficulty\s*[•:]\s*(\w+)/i)?.[1],
             desc.match(/Custom Tags:\s*(\w+)/i)?.[1]].find(x=>x&&x!=='-')
         const d=codes[mode?.toLowerCase()||'']
-        if(!d||!(Number(get('playLevel'))>0)||!get('input').startsWith('https://')||!get('levelData').startsWith('https://')||filled.has(id+':'+d))continue
+        if(!d||!(Number(get('playLevel'))>0)||!get('input').startsWith('https://')||!get('levelData').startsWith('https://')||(!explicitlyRanked&&filled.has(id+':'+d)))continue
+        if(explicitlyRanked&&item[d+'RankedEligible']==='true'&&filled.has(id+':'+d))continue
         if((item[d+'LevelLink']||'').replace(/\/+$/,'')!==get('input').replace(/\/+$/,''))clearCustomDifficulty(item,d)
         filled.add(id+':'+d)
-        eligible.add(id)
+        if(explicitlyRanked)eligible.add(id)
         const fields:Fields={LevelLink:'input',PlayLevel:'playLevel',ChartData:'levelData',Charters:'charter',
             Description:'description',StaffPick:'staffPick',Likes:'likes',Comments:'comments',PublishedAt:'publishedAt',
             TotalNoteCount:'TotalNoteCount',IsPlus:'isPlus',Elements_en:'Elements_en'}
@@ -490,7 +491,7 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
             item[d+'Ranked']=String(judgmentConstant(level,(item[d+'Judgment_en']||'').replace(/\*+$/,'').trim(),d,plus)??level+(plus?0.5:0))
         }
         item[d+'Privacy']=privacy||'-'
-        item[d+'RankedEligible']='true'
+        item[d+'RankedEligible']=String(explicitlyRanked)
         const combo=desc.match(/combo\s*[•:]\s*(\d+)/i)?.[1]
         if(combo)item[d+'TotalNoteCount']=combo
         for(const key of ['jacketUrl','audioLink','audioPreLink'])if(get(key).startsWith('https://'))item[key] ||= get(key)
@@ -519,7 +520,7 @@ export function rankedCustomOnly<T extends Record<string,string|number>>(item:T)
     const clean={...item}
     for(const d of modes){
         delete clean[d+'Constant']
-        if(clean[d+'RankedEligible']!=='true'||!(Number(clean[d+'PlayLevel'])>0)){clearCustomDifficulty(clean,d);continue}
+        if(!(Number(clean[d+'PlayLevel'])>0)||(clean[d+'RankedEligible']!=='true'&&!(clean[d+'RankedEligible']==='false'&&Number.isSafeInteger(Number(clean[d+'TotalNoteCount']))&&Number(clean[d+'TotalNoteCount'])>0))){clearCustomDifficulty(clean,d);continue}
         if(!clean[d+'Ranked']&&(d==='hr'||d==='ex'||d==='ms'||d==='ap')){
             const level=Number(clean[d+'PlayLevel']),plus=/^(true|1)$/i.test(String(clean[d+'IsPlus']))
             Object.assign(clean,{[d+'Ranked']:String(judgmentConstant(level,String(clean[d+'Judgment_en']||''),d,plus)??level+(plus?0.5:0))})
@@ -888,7 +889,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
                 return result
             }
             const ranked=rankedCustomOnly(data)
-            if(!ranked||!visible(ranked.id)||chart&&!ranked[chart+'RankedEligible'])return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}})
+            if(!ranked||!visible(ranked.id)||chart&&!Number(ranked[chart+'PlayLevel']))return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}})
             data=ranked
         }
         if((audioPreview||audioFull)&&!Array.isArray(data)){
