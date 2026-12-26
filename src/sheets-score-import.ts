@@ -9,22 +9,25 @@ export async function importSheetsScores(bucket:R2Bucket,handle:string,rows:unkn
     await progress(result)
     for(const raw of rows){
         const r=raw as Row
+        let reason='Invalid row format'
         const score=()=> {
-            if(!r||typeof r!=='object'||Array.isArray(r)||typeof r.chart!=='string'||typeof r.difficulty!=='string'||r.speed!==1)return null
+            if(!r||typeof r!=='object'||Array.isArray(r)||typeof r.chart!=='string'||typeof r.difficulty!=='string' )return null
+            if(r.speed!==1){reason='Playback speed must be 1.00x';return null}
             const item=lookup(r.chart,r.difficulty)
-            if(!item||!catalogScore(item,r))return null
+            if(!item){reason='Chart or difficulty not found';return null}
+            if(!catalogScore(item,r)){reason=Number(r.noteCount)!==Number(item.song[item.d+'TotalNoteCount'])?'Chart note count mismatch (expected '+item.song[item.d+'TotalNoteCount']+')':'Chart identity or ranked eligibility mismatch';return null}
             const {song,d,kind,chart,rating,link}=item
             const playedAt=Number(r.playedAt)
-            if(!Number.isSafeInteger(playedAt)||playedAt<0||playedAt>Date.now()+60000)return null
+            if(!Number.isSafeInteger(playedAt)||playedAt<0||playedAt>Date.now()+60000){reason='Invalid replay timestamp';return null}
             const keys=['noteCount','perfect','great','good','bad','miss','combo']
-            if(!keys.every(k=>typeof r[k]==='number'&&Number.isSafeInteger(r[k])&&Number(r[k])>=0))return null
+            if(!keys.every(k=>typeof r[k]==='number'&&Number.isSafeInteger(r[k])&&Number(r[k])>=0)){reason='Missing or invalid judgement counts';return null}
             const noteCount=Number(r.noteCount),difficulty=String(r.difficulty)
             const values=personalScoreJudgements({rating,noteCount,difficulty},r)
-            if(!values)return null
+            if(!values){reason='Judgements or combo do not match note count';return null}
             return {chart,kind,chartUrl:kind==='custom'?link:undefined,difficulty,title:String(song.displayTitle||chart),jacketUrl:String(song.jacketUrl||''),level:Number(song[d+'PlayLevel']),rating,noteCount,...values,playedAt,speed:1,source:'sheets',comment:String(r.comment||'').slice(0,1000)}
         }
         const parsed=score()
-        if(!parsed){result.rejected++;result.reasons.push('Row '+String(r?.row??result.processed+1)+': invalid or unrecognized score')}
+        if(!parsed){result.rejected++;result.reasons.push('Row '+String(r?.row??result.processed+1)+': '+reason)}
         else result[await saver.save(parsed)]++
         result.processed++
         if(result.processed%5===0)await progress(result)

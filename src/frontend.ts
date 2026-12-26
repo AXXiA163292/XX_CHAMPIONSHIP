@@ -902,7 +902,7 @@ setPage(b.getAttribute('data-page'));
 }));
 $('studioChartTab').onclick=()=>{pushPageRoute('#studio/chart');applySubroute('studio')};$('studioAudioTab').onclick=()=>{pushPageRoute('#studio/audio');applySubroute('studio')};
 let studioMode='file',studioDroppedFile=null;function studioModeSet(mode){studioMode=mode;$('studioLocalMode').setAttribute('aria-pressed',String(mode==='file'));$('studioLinkMode').setAttribute('aria-pressed',String(mode==='link'));$('studioDrop').hidden=mode!=='file';$('studioLinkInput').hidden=mode!=='link';$('studioStatus').textContent=''}$('studioLocalMode').onclick=()=>studioModeSet('file');$('studioLinkMode').onclick=()=>studioModeSet('link');$('studioFile').onchange=()=>{studioDroppedFile=null;$('studioFileName').textContent=$('studioFile').files[0]?.name||'Choose a chart'};$('studioDrop').ondragover=e=>e.preventDefault();$('studioDrop').ondrop=e=>{e.preventDefault();studioDroppedFile=e.dataTransfer.files[0]||null;$('studioFileName').textContent=studioDroppedFile?.name||'Choose a chart'};$('studioPaste').onclick=async()=>{try{$('studioURL').value=(await navigator.clipboard.readText()).trim()}catch{$('studioURL').focus()}};$('studioConvert').onclick=async()=>{const b=$('studioConvert'),s=$('studioStatus');b.disabled=true;s.textContent='Converting…';try{const m=await import('/chart-converter/converter.mjs'),f=studioMode==='file'?(studioDroppedFile||$('studioFile').files[0]):null,target=$('studioTarget').value,opts={source:$('studioSource').value,musicId:0};if(f){const data=await m.convert(await f.arrayBuffer(),target,opts),u=URL.createObjectURL(new Blob([data])),a=document.createElement('a');a.href=u;a.download=f.name.replace(/\\.json\\.gz$|\\.[^.]+$/i,'')+'.'+target;a.click();setTimeout(()=>URL.revokeObjectURL(u),30000)}else{if(studioMode==='file')throw Error('Choose a chart file first');const u=new URL($('studioURL').value);if(u.hostname!=='untitledcharts.com'||!/^\\/(sonolus\\/)?levels\\/UnCh-[\\w-]+\\/?$/.test(u.pathname))throw Error('Enter an UntitledCharts level URL');await m.downloadConverted('/api/songs?external='+encodeURIComponent(u.href)+'&downloadChart=1','chart.json.gz',target,opts)}s.textContent='Conversion complete'}catch(e){s.textContent=String(e)}finally{b.disabled=false}};
-function applySubroute(page){if(page==='studio'){const audio=location.hash.split('/')[1]!=='chart';if(audio)import('/studio-audio/editor.mjs?v=20261224-audio-proxy').then(m=>m.mount($('studioAudio'))).catch(e=>{$('studioAudio').textContent=String(e)});$('studioChart').classList.toggle('hidden',audio);$('studioAudio').classList.toggle('hidden',!audio);$('studioChartTab').classList.toggle('active',!audio);$('studioAudioTab').classList.toggle('active',audio);}
+function applySubroute(page){if(page==='studio'){const audio=location.hash.split('/')[1]!=='chart';if(audio)import('/studio-audio/editor.mjs?v=20261226-timeline-polish').then(m=>m.mount($('studioAudio'))).catch(e=>{$('studioAudio').textContent=String(e)});$('studioChart').classList.toggle('hidden',audio);$('studioAudio').classList.toggle('hidden',!audio);$('studioChartTab').classList.toggle('active',!audio);$('studioAudioTab').classList.toggle('active',audio);}
  var sub=location.hash.split('/')[1];
  if(page==='ranked'){var tab=['leaderboard','performances','calculator'].includes(sub)?sub:'leaderboard';if(state.rankTab!==tab)setRankTab(tab);}
  if(page==='championship'){var tab=sub==='results'?'results':'overview';var button=document.querySelector('[data-champ-tab="'+tab+'"]');if(button&&!button.classList.contains('active'))setChampTab(tab);}
@@ -1912,7 +1912,6 @@ $('personalScpFile').onchange=async function(){
  var bar=$('scpProgress');bar.hidden=false;bar.max=Math.max(1,overall);bar.value=doneCount;bar.setAttribute('aria-label','SCP upload');
  status.textContent=doneCount?'Resuming from replay '+(doneCount+1)+'…':'Reading SCP…';
  const active=()=>!job.cancelled&&personalAccount?.handle===viewer;
- let consecutiveSkipped=0;
  const transient=message=>Object.assign(Error(message),{retryable:true});
  async function upload(batch){
   if(!active())throw Error('Import paused. Select the same file to resume.');
@@ -1960,13 +1959,13 @@ $('personalScpFile').onchange=async function(){
   for(let attempt=alreadyFailed?1:0;attempt<2;attempt++){
    if(!active())throw Error('Import paused. Select the same file to resume.');
    if(attempt)await new Promise(r=>setTimeout(r,1000));
-   try{await upload(batch);consecutiveSkipped=0;return;}
-   catch(e){if(!active()||!e.retryable)throw e;if(doneCount>=batch.start+1){consecutiveSkipped=0;return;}error=e;}
+   try{await upload(batch);return;}
+   catch(e){if(!active()||!e.retryable)throw e;if(doneCount>=batch.start+1){return;}error=e;}
   }
   throw Error('Server unavailable while importing replay '+(batch.start+1)+'. Select the same file to resume without skipping it. '+error.message);
  }
  for await(const batch of archive.batches(40,doneCount)){
-  try{await upload(batch);checkpoint(true);consecutiveSkipped=0;}
+  try{await upload(batch);checkpoint(true);}
   catch(error){
    if(!active()||!error.retryable)throw error;
    if(doneCount>=batch.start+batch.count)continue;

@@ -49,7 +49,7 @@ export async function importScpScores(bytes:Uint8Array,unlimited:boolean,officia
             if(!['https://untitledcharts.com','https://sekairush.com','https://sonolus.sbuga.com','https://sonolus.sekai.best'].some(host=>source.replace(/\/(?:sonolus\/?)?$/,'')===host)){
                 reject(index,label,'Unsupported replay server: '+(source||'missing source'));return
             }
-            
+            if(!matchReplay(source,name)){reject(index,label,'Chart unavailable, unsupported or not ranked eligible: '+name);return}
             const configuration=await archive.configuration(replay)
             if(!isDefaultScpSpeed(configuration?.optionNames,configuration?.options,replay.level)){reject(index,label,'Playback speed must be 1.00x');return}
             const data=await archive.data(replay),r=data?.result,nc=Number(r?.totalCount)

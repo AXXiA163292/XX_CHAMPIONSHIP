@@ -1038,7 +1038,7 @@ const SECTION_HEADERS = {
 } as const
 
 const CHART_CELL_FIELDS = ['id','title','url','jacketUrl','artists','author','difficulty','rating','description','noteCount','previewUrl','alternateUrls','alternateCharts','isPlus'] as const
-const CHART_CELL_HEADERS = ['ID','Title','URL','Jacket URL','Artists','Author','Difficulty','Rating','Description','Note Count','Preview URL','Alternate URLs JSON','Alternate Charts JSON']
+const CHART_CELL_HEADERS = ['ID','Title','URL','Jacket URL','Artists','Author','Difficulty','Rating','Description','Note Count','Preview URL','Alternate URLs JSON','Alternate Charts JSON','Plus']
 
 function chartCells(chart:ChampionshipChart|undefined):(string|number|boolean)[]{
     if(!chart)return Array(CHART_CELL_FIELDS.length).fill('')
@@ -1120,7 +1120,7 @@ function readNewEditionSheet(code:string,rows:string[][]):ChampionshipEdition|nu
         const start=sectionStart(rows,name)
         if(start<0)return kind==='sets'?{A:[],B:[]}:{upper:[],middle:[],lower:[]}
         const header=start+1
-        const width=rows[header]?.[14]?.endsWith(' · Plus')?14:13
+        const width=rows[header]?.[14]?.endsWith(' · Plus')||rows.slice(header+1,header+7).some(row=>/^([QF])?\d+$/.test(row[0]||'')&&/^(true|false)$/i.test(row[14]||''))?14:13
         const output:any=kind==='sets'?{A:[],B:[]}:{upper:[],middle:[],lower:[]}
         const end=rows.findIndex((row,index)=>index>header&&(['GROUP PHASE','FINALS','GROUPS'].includes(row[0]||'')))
         const stop=end<0?rows.length:end
