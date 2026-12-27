@@ -180,3 +180,39 @@ reads.length=0
 await importScpScores(bytes,false,official,custom,indexedBucket,'123')
 assert.ok(reads.includes(key));assert.equal(JSON.parse(versioned.get(key).value).comment,'edited separately')
 console.log('Versioned metadata cache uses fresh ETags and avoids reading replay payloads again: PASS')
+
+// Holodori uses the same score store but has its own level IDs and engine layout.
+import {hololiveRows,hololiveConstant} from '../src/hololive.ts'
+import {ratingIndex,catalogScore} from '../src/chart-ratings.ts'
+assert.deepEqual([27,28,29,30].map(l=>hololiveConstant(l)),[29,30.6,32.3,34.2])
+const hs={id:'m0302',displayTitle:'Dead Ma’am’s Chest'}
+const hsource='https://sonolus.holodori.best'
+for(const [d,mode] of Object.entries({ez:'easy',nm:'normal',hr:'hard',ex:'expert'})){
+    hs[d+'PlayLevel']='29'
+    hs[d+'TotalNoteCount']='1242'
+    hs[d+'LevelLink']=hsource+'/levels/holodori-m0302-'+mode
+}
+const sheet=[Object.keys(hs),Object.values(hs)]
+const holo=hololiveRows(sheet)
+assert.equal(hololiveRows(sheet,[['id','exConstant'],['m0302','32,6']])[0].exRanked,'32.6')
+const hm=createScpMatcher(holo,[])
+assert.equal(hm(hsource,'holodori-m0302-expert',1241),null)
+assert.equal(hm('https://other.invalid','holodori-m0302-expert',1242),null)
+assert.equal(hm(hsource,'holodori-m0302-master',1242),null)
+const holostore=bucket(),files=new Map()
+function packed(value){
+    const bytes=gzipSync(JSON.stringify(value)),hash=createHash('sha1').update(bytes).digest('hex')
+    files.set('sonolus/repository/'+hash,bytes)
+    return {hash,url:'/sonolus/repository/'+hash}
+}
+const hitems=[1,1.1].map(speed=>({title:'HD',author:'Player#123',level:{source:hsource+'/sonolus',name:'holodori-m0302-expert',engine:{name:'holodori',version:13}},
+    configuration:packed({options:[speed,...Array(27).fill(0)]}),
+    data:packed({saveTime:Date.UTC(2026,10,1),result:{totalCount:1242,perfect:1242,great:0,good:0,miss:0,combo:1242}})}))
+files.set('sonolus/replays/list',JSON.stringify({items:hitems}))
+const report=await importScpScores(archive(files),false,holo,[],holostore,'123')
+assert.equal(report.added,1,JSON.stringify(report))
+assert.equal(report.rejected,1)
+assert.match(report.reasons[0],/speed/)
+const hscore=[...holostore.objects.values()].map(JSON.parse).find(s=>s.chart==='m0302')
+assert.equal(hscore.rating,32.3)
+assert.equal(catalogScore(ratingIndex(holo,[])(hs.exLevelLink,'EXPERT'),hscore),true)

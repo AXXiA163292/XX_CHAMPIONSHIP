@@ -1,3 +1,4 @@
+import {hololiveRows,hololiveConstant} from './hololive.ts'
 import type { CustomSongsMode, RankedVocalType } from './forms.ts'
 import type { Env, LevelItem } from './types.ts'
 
@@ -7,7 +8,7 @@ const METADATA_TAB = 'METADATA_RAW'
 const R2_LEVEL_LIST_KEY = 'server/level-list/index.json'
 const R2_PLAYLISTS_KEY = 'server/playlists/index.json'
 const R2_CONSTANTS_KEY = 'server/constants/index-v4.json'
-const R2_METADATA_ROWS_KEY = 'ranked-match/metadata-raw-v7.json'
+const R2_METADATA_ROWS_KEY = 'ranked-match/metadata-raw-v8.json'
 const REFRESH_CACHE_MS = 2 * 60 * 60 * 1000
 const rankedTierKey = (tier: RankedTier) =>
     `ranked-match/${tier.toUpperCase()}/pool.json`
@@ -63,7 +64,7 @@ export type SheetChart = {
     musicVocalIds?: number[]
     sekaiVocalVersion?: number
     isPlus?: boolean
-    metadataVersion?: 7
+    metadataVersion?: 7 | 8
 }
 
 export type EditionData = {
@@ -471,6 +472,7 @@ function projectMetadataRows(rows: string[][]): string[][] {
         `${diff}isplus`,
         `${diff}levellinksbuga`,
         `${diff}totalnotecount`,
+        `${diff}hololiveconstant`,
         `${diff}judgment`,
         `${diff}judgmenten`,
     ]),
@@ -521,14 +523,22 @@ async function getMetadataRows(
     }
 }
 
-    const [main,extra,community]=await Promise.all([
+    const [main,extra,community,holo,ratings]=await Promise.all([
         fetchSheet(CUSTOM_SHEET_ID,METADATA_TAB),
         fetchSheet(CUSTOM_SHEET_ID,XX_JUDGMENT_TAB).catch(()=>[]),
         fetchSheet(CUSTOM_SHEET_ID,'community').catch(()=>[]),
+        fetchSheet(CUSTOM_SHEET_ID,'hololive').catch(()=>[]),
+        fetchSheet(CUSTOM_SHEET_ID,'judgement_hololive').catch(()=>[]),
     ])
     const header=main.findIndex(row=>row.some(cell=>rankingCompactHeader(cell)==='displaytitle'))
     if(header>=0){fillCommunityJudgments(main[header],main.slice(header+1),community);fillMissingJudgments(main[header],main.slice(header+1),extra)}
     const rows=projectMetadataRows(main)
+    if(holo.length){
+        for(const d of ['hr','ex'])if(!rows[0].includes(d+'HololiveConstant'))rows[0].push(d+'HololiveConstant')
+        for(const song of hololiveRows(holo,ratings)){
+            rows.push(rows[0].map(k=>song[k.replace(/LevelLinkSbuga$/i,'LevelLink').replace(/HololiveConstant$/,'Ranked')]||''))
+        }
+    }
 
     if (env) {
         await writeBucketJson(env, R2_METADATA_ROWS_KEY, rows)
@@ -1142,7 +1152,8 @@ function officialRankedPoolFromSheet(
                 ? normalizeId(cells[plusCols[diff]]) : ''
             const isPlus = /^(true|1)$/i.test(plusRaw)
             const judgmentValue = judgmentConstant(level, judgment, diff, isPlus)
-            const constant = judgmentValue ?? (level + (isPlus ? 0.5 : 0))
+            const holo=chart.address==='https://sonolus.holodori.best'
+            const constant = holo ? hololiveConstant(level,cells[compactHeaders.indexOf(diff+'hololiveconstant')]) : judgmentValue ?? (level + (isPlus ? 0.5 : 0))
 
             const noteCol = noteCols[diff]
 
@@ -1155,6 +1166,7 @@ function officialRankedPoolFromSheet(
                     ? sheetNotes
                     : undefined
 
+            if(holo&&!noteCount)continue
             pool.push({
     ...chart,
     ...(displayTitle ? {displayTitle} : {}),
@@ -1169,7 +1181,7 @@ function officialRankedPoolFromSheet(
         ? normalizeId(cells[jacketUrlCol]) || null
         : null,
     musicVocalIds: vocalMetadata.musicVocalIds,
-    metadataVersion: 7,
+    metadataVersion: 8,
     ...(vocalMetadata.sekaiVocalVersion
         ? {sekaiVocalVersion: vocalMetadata.sekaiVocalVersion}
         : {}),
@@ -1338,7 +1350,7 @@ async function getRankedTierOfficialPool(
     if (
                 cached &&
         cached.every(c =>
-            c.metadataVersion === 7 &&
+            c.metadataVersion === 8 &&
             Object.prototype.hasOwnProperty.call(c, 'judgment') &&
             Object.prototype.hasOwnProperty.call(c, 'coverUrl') &&
             (

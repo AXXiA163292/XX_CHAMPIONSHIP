@@ -1770,7 +1770,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             const modes:Record<string,string>={EASY:'ez',NORMAL:'nm',HARD:'hr',EXPERT:'ex',MASTER:'ms',APPEND:'ap'}
             const mode=modes[difficulty]
             const custom=b.kind==='custom'
-            if(!mode||!(custom?/^[\w.-]{1,128}$/:/^\d+$/).test(chart)||!env.SONOLUS_ASSETS_BUCKET)return message(400,'Select a chart.')
+            if(!mode||!(custom?/^[\w.-]{1,128}$/:/^(?:\d+|m\d{4,})$/).test(chart)||!env.SONOLUS_ASSETS_BUCKET)return message(400,'Select a chart.')
             let replayUrl=''
             if(custom&&b.replayUrl){if(!replayEndpoint(b.replayUrl))return message(400,'Enter an UntitledCharts replay URL.');replayUrl=new URL(String(b.replayUrl)).href}
             const catalogUrl=new URL('/api/songs',url.origin)
@@ -3597,7 +3597,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     const handle=profile[1]!,account=await readPersonalAccount(env,handle)
                     return {path,title:account.displayName||handle,description:handle,image:account.customAvatar?url.origin+'/api/profile/'+handle+'/avatar':account.discordAvatar||fallback}
                 }
-                const match=path.match(/^\/songs\/(official|custom)\/([\w.-]+)$/)
+                const match=path.match(/^\/songs\/(official|custom|hololive)\/([\w.-]+)$/)
                 if(!match)return
                 const custom=match[1]==='custom',catalogUrl=new URL('/api/songs',url.origin)
                 catalogUrl.searchParams.set('kind',match[1]!)

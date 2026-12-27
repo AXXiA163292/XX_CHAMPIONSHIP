@@ -9,8 +9,13 @@ export function createScpMatcher(official:Row[],custom:Row[]){
         if(!counts.has(nc))counts.set(nc,{song,d})
         else {const prior=counts.get(nc);if(prior&&(String(prior.song.id)!==String(song.id)||prior.d!==d))counts.set(nc,null)}
     }
+    const hololive=new Map<string,{song:Row,d:string}>()
     const officialCharts=new Map<string,{song:Row,d:string}>()
     for(const song of official)for(const d of Object.keys(importDifficulties)){
+        if(song.hololive==='true'&&/^m\d{4,}$/.test(String(song.id))&&Number(song[d+'PlayLevel'])>0&&Number(song[d+'TotalNoteCount'])>0){
+            const name='holodori-'+song.id+'-'+importDifficulties[d].toLowerCase()
+            if(song[d+'LevelLink']==='https://sonolus.holodori.best/levels/'+name)hololive.set(name,{song,d})
+        }
         if(!/^\d+$/.test(String(song.id))||!(Number(song[d+'PlayLevel'])>0)||!(Number(song[d+'TotalNoteCount'])>0))continue
         const base=Number(song.id)+':'+d,key=base+':'+Number(song[d+'TotalNoteCount'])
         if(!officialCharts.has(base))officialCharts.set(base,{song,d})
@@ -21,6 +26,10 @@ export function createScpMatcher(official:Row[],custom:Row[]){
     try{u=new URL(source)}catch{return null}
     if(u.protocol!=='https:'||u.port||u.username||u.password||!['','/','/sonolus','/sonolus/'].includes(u.pathname)||u.search||u.hash||! /^[\w.-]{1,200}$/.test(name))return null
     const replayLink=u.origin+'/levels/'+name,link=normalizedLink(replayLink)
+    if(u.hostname==='sonolus.holodori.best'){
+        const entry=hololive.get(name)
+        return entry&&(noteCount===undefined||Number(entry.song[entry.d+'TotalNoteCount'])===noteCount)?{...entry,kind:'official',link:replayLink}:null
+    }
     if(u.hostname==='untitledcharts.com'){
         const counts=customIndex.get(link),entry=noteCount===undefined?(counts?[...counts.values()].find(Boolean):null):counts?.get(noteCount)
         return entry?{...entry,kind:'custom',link:replayLink}:null
@@ -43,6 +52,7 @@ export function isDefaultScpSpeed(names:unknown,options:unknown,level?:Row){
     if(Array.isArray(names)&&names.length)return names.length===options.length&&names.filter(n=>n==='#SPEED').length===1&&options[names.indexOf('#SPEED')]===1
     const engine=level?.engine as Row|undefined
     const source=String(level?.source??'').replace(/\/(?:sonolus\/?)?$/,'')
+    if(source==='https://sonolus.holodori.best'&&engine?.name==='holodori'&&engine.version===13&&options.length===28)return options[0]===1
     if(source==='https://sonolus.sekai.best'&&engine?.version===13){
         if(engine.name==='next-sekai'&&[23,25].includes(options.length))return options[0]===1
         if(engine.name==='pjsekai'&&options.length===23)return options[0]===1

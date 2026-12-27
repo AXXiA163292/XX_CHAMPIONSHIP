@@ -12,6 +12,11 @@ for(const kind of ['official','custom']){
  if(!Object.keys(stats).length)console.warn('::warning::No measured charts in this snapshot')
  // The ranked-only custom catalog may legitimately have far fewer than 200 songs.
  assert(index.length>(custom?0:700),'Unexpected empty or incomplete '+kind+' catalog')
+ if(!custom){
+  const hololive=index.filter(s=>s.hololive==='true'),dead=hololive.find(s=>s.id==='m0302')
+  console.log('Hololive',hololive.length,'songs',hololive.reduce((n,s)=>n+modes.filter(d=>s[d+'RankedEligible']==='true').length,0),'measured charts')
+  assert(hololive.length>=260&&dead?.exPlayLevel==='29'&&Number(dead.exTotalNoteCount)>0&&stats['m0302/ex']?.totalNoteCount===Number(dead.exTotalNoteCount),'Incomplete Hololive source')
+ }
  for(const song of index){
   const offset=song.row*8
   const start=body.readUInt32LE(offset),length=body.readUInt32LE(offset+4)

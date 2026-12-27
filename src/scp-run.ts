@@ -46,7 +46,7 @@ export async function importScpScores(bytes:Uint8Array,unlimited:boolean,officia
             const owner=structured==null||structured===''?legacy:String(structured)
             if((owner!==undefined&&!allowedHandles.has(owner))||(legacy!==undefined&&!allowedHandles.has(legacy))){reject(index,label,'Replay author handle does not match signed-in account');return}
             const source=String(replay?.level?.source||''),name=String(replay?.level?.name||'')
-            if(!['https://untitledcharts.com','https://sekairush.com','https://sonolus.sbuga.com','https://sonolus.sekai.best'].some(host=>source.replace(/\/(?:sonolus\/?)?$/,'')===host)){
+            if(!['https://sonolus.holodori.best','https://untitledcharts.com','https://sekairush.com','https://sonolus.sbuga.com','https://sonolus.sekai.best'].some(host=>source.replace(/\/(?:sonolus\/?)?$/,'')===host)){
                 reject(index,label,'Unsupported replay server: '+(source||'missing source'));return
             }
             if(!matchReplay(source,name)){reject(index,label,'Chart unavailable, unsupported or not ranked eligible: '+name);return}

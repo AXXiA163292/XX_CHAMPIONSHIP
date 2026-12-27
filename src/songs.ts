@@ -1,3 +1,4 @@
+import {hololiveRows,attachHololiveMetrics} from './hololive.ts'
 import {chartMeasurements,attachMeasurements,type Measurements} from './chart-metadata.ts'
 import { patternData, keywordText, translateSongPatterns } from './song-patterns.ts'
 import { isSongTitleField } from './song-search.ts'
@@ -115,7 +116,7 @@ async function metadata(custom:boolean, row:number) {
 }
 
 // Some score hosts redirect to their CDN. Never follow a redirect outside these asset hosts.
-const chartHosts = new Set(['storage.sekai.best','sonolus.sekai.best','sonolus.sbuga.com',
+const chartHosts = new Set(['sonolus.holodori.best','cdn.holodori.dev','storage.sekai.best','sonolus.sekai.best','sonolus.sbuga.com',
     'sbugaisthemostsbuga.sbuga.com','sbugasbugasbuga.sbuga.com','cdn.sbuga.com','untitledcharts.com','cdn.untitledcharts.com','cdn.sonolus.com','sekairush.com','asset3.pjsekai.moe','asset.pjsekai.moe'])
 export async function chartFetch(url:URL, remaining=2, range?:string):Promise<Response|null> {
     if (url.protocol!=='https:' || !chartHosts.has(url.hostname) || url.port || url.username || url.password) return null
@@ -129,7 +130,7 @@ export async function chartFetch(url:URL, remaining=2, range?:string):Promise<Re
     } catch { return null }
 }
 async function sonolusData(link:string,field:'cover'|'data'|'preview'|'bgm'='data') {
-    if (!/^https:\/\/(?:sonolus\.(?:sekai\.best|sbuga\.com)|untitledcharts\.com)\/levels\/[\w-]+\/?$/.test(link)) return null
+    if (!/^https:\/\/(?:sonolus\.(?:sekai\.best|sbuga\.com|holodori\.best)|untitledcharts\.com)\/levels\/[\w-]+\/?$/.test(link)) return null
     try {
         const endpoint=new URL(link.replace('/levels/','/sonolus/levels/'))
         const res=await chartFetch(endpoint)
@@ -217,7 +218,7 @@ async function resolveWatch(song:Fields,d:string,custom:boolean,server:string,or
         try{
             const endpoint=new URL(link.replace(/^sonolus:\/\//,'https://'))
             if(endpoint.protocol!=='https:'||endpoint.username||endpoint.password||endpoint.port||
-                !['untitledcharts.com','sonolus.sekai.best','sonolus.sbuga.com','sekairush.com'].includes(endpoint.hostname)||
+                !['sonolus.holodori.best','untitledcharts.com','sonolus.sekai.best','sonolus.sbuga.com','sekairush.com'].includes(endpoint.hostname)||
                 !/^\/(?:sonolus\/)?levels\/[\w-]+\/?$/.test(endpoint.pathname))continue
             endpoint.pathname=endpoint.pathname.replace(/^\/levels\//,'/sonolus/levels/').replace(/\/$/,'')
             endpoint.search='';endpoint.hash=''
@@ -421,6 +422,16 @@ export async function buildCatalog(){
         index.push({...item,id:item.id,row})
         chunks[row]=encoder.encode(JSON.stringify(item))
         seen.add(titleKey(title))
+    }
+    const [holo,ratings]=await Promise.all([csv('hololive',{}),csv('judgement_hololive',{}).catch(()=>[])])
+    for(const s of hololiveRows(holo,ratings)){
+        s.mv=s.mvUrl
+        const row=chunks.length
+        if(row>=directorySize/8)throw Error('Catalog directory full')
+        const summary=Object.fromEntries(Object.entries(s).filter(([k,v])=>v&&(summaryField(k)||k==='hololive'||k==='audioLink')))
+        index.push({...summary,id:s.id,row})
+        attachHololiveMetrics(s,table)
+        chunks[row]=encoder.encode(JSON.stringify(s))
     }
     chunks[1]=encoder.encode(JSON.stringify(table))
     return pack(index,chunks)
@@ -851,7 +862,7 @@ async function externalChart(url:URL,bucket?:R2Bucket){
 }
 export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:(id:string)=>boolean):Promise<Response> {
     if(url.searchParams.has('external'))return externalChart(url,bucket)
-    const kind = url.searchParams.get('kind')
+    const kind = url.searchParams.get('kind')==='hololive'?'official':url.searchParams.get('kind')
     const row = Number(url.searchParams.get('row') || 0)
     const id=url.searchParams.get('id')||''
     const cover=url.searchParams.get('cover')==='1'
@@ -878,7 +889,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
         const data=bucket?await snapshot(bucket,1,kind==='custom'):null
         return new Response(data?.body||'{}',{headers:{'Content-Type':'application/json','Cache-Control':data?'public, max-age=300':'no-store'}})
     }
-    const key = new Request(url.origin+'/api/songs?v=12'+(!chart&&!cover&&!audioPreview&&!audioFull&&!sorterVocals?'&judgmentScale='+JUDGMENT_SCALE_VERSION:'')+(audioFull?'&audioFull=1':'')+'&sorterVocals='+Number(sorterVocals)+'&vocalId='+encodeURIComponent(vocalId)+'&audioPreview='+Number(audioPreview)+'&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
+    const key = new Request(url.origin+'/api/songs?v=13'+(!chart&&!cover&&!audioPreview&&!audioFull&&!sorterVocals?'&judgmentScale='+JUDGMENT_SCALE_VERSION:'')+(audioFull?'&audioFull=1':'')+'&sorterVocals='+Number(sorterVocals)+'&vocalId='+encodeURIComponent(vocalId)+'&audioPreview='+Number(audioPreview)+'&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
     const cache = caches.default
     const visible=(_id:string)=>true
     try {

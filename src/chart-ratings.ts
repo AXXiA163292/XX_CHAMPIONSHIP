@@ -1,3 +1,4 @@
+import {hololiveConstant} from './hololive.ts'
 import { judgmentConstant } from './sheets.ts'
 import { calculatePP } from './pp.ts'
 
@@ -10,6 +11,7 @@ export function normalizedLink(value:unknown){
 export function chartRating(song:Row,d:string){
     const level=Number(song[d+'PlayLevel'])
     if(!(level>0&&level<=60))return NaN
+    if(song.hololive==='true')return hololiveConstant(level,song[d+'Ranked'])
     if(d!=='ms'&&d!=='ap'&&d!=='hr'&&d!=='ex')return level
     const plus=/^(true|1)$/i.test(String(song[d+'IsPlus']))
     const tier=String(song[d+'Judgment_en']||song[d+'Judgement_en']||song[d+'Judgment']||'')
@@ -82,6 +84,7 @@ export function catalogScore(item:ReturnType<ReturnType<typeof ratingIndex>>,sco
     if(!Number.isSafeInteger(notes)||notes<1||Number(score.noteCount)!==notes||Number(score.speed??1)!==1)return false
     const source=normalizedLink(score.chartUrl)
     if(kind==='custom')return ['true','false'].includes(String(song[d+'RankedEligible']))&&/^https:\/\/untitledcharts\.com\/levels\/[\w.-]+$/.test(link)&&(!source||source===link)
+    if(song.hololive==='true')return link==='https://sonolus.holodori.best/levels/holodori-'+item.chart+'-'+importDifficulties[d].toLowerCase()&&(!source||source===link)
     if(!/^\d+$/.test(item.chart))return false
     if(!source)return true
     const match=source.match(/^https:\/\/(?:sonolus\.(?:sbuga\.com|sekai\.best)|sekairush\.com)\/levels\/(?:music|sss|sekai-best|sekai-rush)-(\d+)(?:-\d+){0,2}-([a-z]+)$/)
