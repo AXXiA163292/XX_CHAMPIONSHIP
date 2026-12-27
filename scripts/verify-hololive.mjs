@@ -31,7 +31,8 @@ for(let n=0;;n++){
 }
 const url='https://holodori.best/songs/m0121'
 const page=await (await fetch(url)).text()
-const assets=[...page.matchAll(/src="([^"]+\.js)"/g)].map(m=>new URL(m[1],url)).filter(u=>u.origin===new URL(url).origin)
+console.log('html',page.length,page.slice(0,320),page.match(/.{0,60}\.js.{0,45}/g)?.slice(-12))
+const assets=[...page.matchAll(/src="([^"]+\.js[^"]*)"/g)].map(m=>new URL(m[1],url)).filter(u=>u.origin===new URL(url).origin)
 for(const asset of assets){
  const code=await (await fetch(asset)).text()
  console.log('Viewer',asset.href,code.length)
