@@ -292,6 +292,10 @@ async function syncLiveReplay(key,timeline,source,musicVolume=0){
  entry.busy=true
  try{
  const active=timeline.playing&&Date.now()+liveClockOffset>=timeline.anchorMs&&elapsedMs>=0&&chartTime>=0
+ // Let the engine render its natural ending before pausing or seeking.
+ if(position>=player.duration&&!player.paused&&player.currentTime>=player.duration-.25&&player.currentTime<player.duration&&entry.endWaitAt===undefined){entry.endWaitAt=performance.now();return}
+ if(position>=player.duration&&!player.paused&&entry.endWaitAt!==undefined&&performance.now()-entry.endWaitAt<350&&player.currentTime<player.duration)return
+ if(position<player.duration)entry.endWaitAt=undefined
  if((!active||position>=player.duration)&&!player.paused)player.pause()
  const drift=Math.abs(player.currentTime-position)
  const discontinuity=(entry.wasActive!==undefined&&entry.wasActive!==active)||entry.lastAnchor!==timeline.anchorMs||entry.lastPosition!==timeline.positionMs||entry.lastOffset!==source.offsetMs||entry.lastPlaying!==timeline.playing
