@@ -43,9 +43,11 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
   ctx.save()
   const dark=['#22374e','#2b432d','#4d3728','#4d3025'][music.ultimateSlot-1]
   ctx.fillStyle=ink;ctx.fillRect(0,0,1280,720)
-  ctx.fillStyle=tint;ctx.fillRect(0,37,1280,647)
-  ctx.fillStyle=ink;ctx.fillRect(0,37,1280,3);ctx.fillRect(0,681,1280,3)
-  ptext(ctx,'XX! CHAMPIONSHIP  /  '+theme[0],56,82,21,ink,'left',410,900)
+  ctx.fillStyle='#fff';ctx.fillRect(0,55,1280,610)
+   ctx.globalAlpha=.55;ctx.fillStyle=tint;ctx.fillRect(0,55,1280,610);ctx.globalAlpha=1
+  ctx.fillStyle=dark;ctx.fillRect(0,0,1280,55);ctx.fillRect(0,665,1280,55)
+  surface(ctx,45,22,510,66,ink,12)
+   ptext(ctx,theme[0]+' PICK',300,55,46,'#fff','center',480,900)
   ctx.save();ctx.translate(338,362);ctx.rotate(.09);ctx.fillStyle=ink;ctx.fillRect(-217,-217,434,434);ctx.restore()
   ctx.fillStyle='#fff';ctx.fillRect(106,128,458,458)
   if(jacket)imageCard(ctx,jacket,115,137,440,440,0)
@@ -1459,7 +1461,7 @@ function syncLiveBed(){
   if(s.scene!=='new-music')pickEnd=0
   clearStandingsAudio();playedCues.clear();cueScene=scene
  }
- if(age<1&&!['countdown','gameplay','song-pick','delay-wait'].includes(s.scene)&&!(s.scene==='new-music'&&state.music?.ultimateSlot<=4))liveCue('RESULT_TRANSITION_2',age)
+ if(age<1&&!['countdown','gameplay','song-pick','delay-wait','new-music'].includes(s.scene)&&!(s.scene==='new-music'&&state.music?.ultimateSlot<=4))liveCue('RESULT_TRANSITION_2',age)
  if(s.scene==='song-pick'){
   const duration=shuffleSeconds(),elapsed=age-Math.max(0,5-duration)
   if(!pickEnd&&(cueCache.get('MUSIC_SHUFFLE')?.buffer||age>=4.65)){
