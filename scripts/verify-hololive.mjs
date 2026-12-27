@@ -30,7 +30,8 @@ for(let n=0;;n++){
  }
 }
 const reference=await get('/api/songs?kind=hololive&id=m0121&row=2')
-assert.ok(Number(reference.chorusEnd)>Number(reference.chorusStart))
+const seconds=v=>Number(String(v).replace(',','.'))
+assert.ok(seconds(reference.chorusEnd)>seconds(reference.chorusStart))
 console.log('PSYCHO chorus',reference.chorusStart,reference.chorusEnd)
 for(const mode of ['ez','nm','hr','ex']){
  const r=await fetch(base+'/api/songs?kind=hololive&id=m0121&row=2&chart='+mode)

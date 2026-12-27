@@ -430,7 +430,7 @@ export async function buildCatalog(){
         s.mv=s.mvUrl
         const row=chunks.length
         if(row>=directorySize/8)throw Error('Catalog directory full')
-        const summary=Object.fromEntries(Object.entries(s).filter(([k,v])=>v&&(summaryField(k)||k==='hololive'||k==='audioLink')))
+        const summary=Object.fromEntries(Object.entries(s).filter(([k,v])=>v&&(summaryField(k)||k==='hololive'||k==='audioLink'||k==='chorusStart'||k==='chorusEnd')))
         index.push({...summary,id:s.id,row})
         attachHololiveMetrics(s,table)
         chunks[row]=encoder.encode(JSON.stringify(s))

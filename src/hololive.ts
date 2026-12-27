@@ -22,6 +22,7 @@ export function hololiveRows(rows:string[][],judgments:string[][]=[]){
         if(!/^m\d{4,}$/.test(s.id)||!s.displayTitle||s.id===s.displayTitle||seen.has(s.id))throw Error('Invalid Hololive song '+s.id)
         seen.add(s.id)
         s.hololive='true'
+        for(const key of ['chorusStart','chorusEnd'])s[key]=(s[key]||'').replace(',','.')
         s.releasedAt=s.releaseDate
         s.bpm=s.exBpmMin===s.exBpmMax?s.exBpmMin:s.exBpmMin+'–'+s.exBpmMax
         for(const [d,mode] of Object.entries(modes)){
