@@ -924,13 +924,15 @@ function sound(parent,s){
   const related=v.names||(same.length===1?same[0]:'')
   if(related)singers.set(v.src,related)
  }
+ const chorus=s.hololive&&s.audioLink?window.xxChorus(s):null
+ if(chorus)s.audioPreLink=s.audioLink.split('#')[0]+'#t='+chorus.start+','+chorus.end
  add('Full audio',s.audioLink);add('Preview',s.audioPreLink);if(s.audioLink&&!names.has(s.audioLink))names.set(s.audioLink,id+'_track.mp3');if(s.audioPreLink)names.set(s.audioPreLink,id+'_track_pre.mp3')
  const icons=make('div','sb-vocalists')
  if(!tracks.length){singerRow(icons,vocalists(s));if(icons.childElementCount){const box=make('div','sb-block');box.append(icons);parent.append(box)}return null}
  const first=(safe(s.audioLink)&&tracks.find(t=>t[0]===s.audioLink)?.[0])||tracks.find(t=>singers.has(t[0])&&!/full|フル/i.test(t[1]))?.[0]||tracks.find(t=>!/full|フル/i.test(t[1]))?.[0]||tracks[0][0]
  const el=make('div','sb-block'),menu=select(make('select'),tracks,first),audio=make('audio')
  audio.hidden=true;audio.preload='none';audio.dataset.downloadName=id+'_track.mp3';audio.addEventListener('play',()=>window.xxPauseMusicForPreview?.());menu.setAttribute('aria-label','Audio version')
- menu.onchange=()=>{const resume=audio.currentTime,playing=!audio.paused;audio.src=menu.value;audio.dataset.downloadName=names.get(menu.value)||id+'_track.mp3';if(resume>0)audio.currentTime=resume;if(playing)audio.play().catch(()=>{});singerRow(icons,singers.get(menu.value)||(!singers.size?vocalists(s):''))};menu.onchange()
+ menu.onchange=()=>{const resume=audio.currentTime,playing=!audio.paused;audio.src=menu.value;audio.dataset.downloadName=names.get(menu.value)||id+'_track.mp3';if(chorus)audio.currentTime=menu.value===s.audioPreLink?chorus.start:0;else if(resume>0)audio.currentTime=resume;if(playing)audio.play().catch(()=>{});singerRow(icons,singers.get(menu.value)||(!singers.size?vocalists(s):''))};menu.onchange()
  el.append(menu,audio,audioBar(audio,()=>names.get(menu.value)||id+'_track.mp3'),icons);parent.append(el);return audio
 }
 function chartIconLink(box,label,url,download=false){

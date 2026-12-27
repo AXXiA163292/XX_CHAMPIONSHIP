@@ -29,12 +29,14 @@ for(let n=0;;n++){
   await new Promise(resolve=>setTimeout(resolve,20000))
  }
 }
-const url='https://holodori.best/songs/m0121'
-const page=await (await fetch(url)).text()
-console.log('html',page.length,page.slice(0,320),page.match(/.{0,60}\.js.{0,45}/g)?.slice(-12))
-const assets=[...page.matchAll(/src="([^"]+\.js[^"]*)"/g)].map(m=>new URL(m[1],url)).filter(u=>u.origin===new URL(url).origin)
-for(const asset of assets){
- const code=await (await fetch(asset)).text()
- console.log('Viewer',asset.href,code.length)
- console.log([...code.matchAll(/.{0,65}(?:songs?[-.][\w-]+\.js|chart[^ ]{0,14}\.png|music_short_|music_preview_|\/charts?\/|chorusStart|\/songs\/\$).{0,80}/ig)].slice(-30).map(m=>m[0]))
+const reference=await get('/api/songs?kind=hololive&id=m0121&row=2')
+assert.ok(Number(reference.chorusEnd)>Number(reference.chorusStart))
+console.log('PSYCHO chorus',reference.chorusStart,reference.chorusEnd)
+for(const mode of ['ez','nm','hr','ex']){
+ const r=await fetch(base+'/api/songs?kind=hololive&id=m0121&row=2&chart='+mode)
+ assert.ok(r.ok,'Chart HTTP '+r.status)
+ const data=Buffer.from(await r.arrayBuffer())
+ const {gunzipSync}=await import('node:zlib')
+ const level=JSON.parse(data[0]===31?gunzipSync(data):data)
+ console.log(mode,level.entities.filter(e=>/^(Normal|Critical).*Note$/.test(e.archetype)).length,level.entities.find(e=>e.archetype==='NormalTailTraceNote')?.data.map(x=>x.name))
 }

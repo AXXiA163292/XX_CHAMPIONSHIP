@@ -58,6 +58,58 @@ window.xxMountPersonalReplay=function(host,id,publicHandle,externalReplay){
  }
  load();return dispose
 }
+async function drawHololiveChart(wrap,path,d,signal){
+ const response=await fetch(path+'&chart='+d,{signal})
+ if(!response.ok)throw Error('Missing chart')
+ const bytes=new Uint8Array(await response.arrayBuffer())
+ const source=bytes[0]===31&&bytes[1]===139?new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))):new Response(bytes)
+ const {entities}=await source.json()
+ if(signal.aborted)return
+ const notes=[],byId=new Map(),lines=[]
+ for(const e of entities){
+  const a=Object.fromEntries((e.data||[]).map(x=>[x.name,x.value??x.ref]))
+  const beat=Number(a['#BEAT']),lane=Number(a.lane),size=Number(a.size)
+  if(!Number.isFinite(beat))continue
+  if(e.archetype==='#BPM_CHANGE'||e.archetype==='SkillActivationLine')lines.push({beat,label:e.archetype==='#BPM_CHANGE'?a['#BPM']+' BPM':'Skill'})
+  if(!Number.isFinite(lane)||a.isFake)continue
+  const n={beat,lane,size:size>0?size:.5,type:e.archetype,prev:a.prev??a.previous}
+  if(e.name!=null)byId.set(e.name,n)
+  if(/^(Normal|Critical|Anchor).*Note$/.test(n.type))notes.push(n)
+ }
+ if(!notes.length)throw Error('Empty chart')
+ const bars=Math.ceil(notes.reduce((max,n)=>Math.max(max,n.beat),0)/4)+1
+ if(bars>1500)throw Error('Chart too long')
+ const body=make('div');body.style.cssText='display:flex;height:100%;width:max-content;gap:4px'
+ // Twelve lanes per column, read bottom to top and left to right.
+ for(let start=0;start<bars;start+=8){
+  const canvas=make('canvas');canvas.width=400;canvas.height=1440;canvas.style.cssText='height:100%;width:auto;flex:none'
+  const c=canvas.getContext('2d');c.scale(2,2)
+  const x=n=>110+13*n.lane,y=b=>688-(b-start*4)*20
+  c.fillStyle='#141b29';c.fillRect(0,0,200,720)
+  for(let i=0;i<=12;i++){c.fillStyle=i%3?'#212c40':'#36445a';c.fillRect(32+i*13,48,1,640)}
+  c.font='11px sans-serif'
+  for(let i=0;i<=32;i++){
+   const top=y(start*4+i);c.fillStyle=i%4?'#283449':'#546782';c.fillRect(32,top,156,1)
+   if(i%4===0){c.fillStyle='#c1cde0';c.fillText(String(start+i/4+1),3,top+4)}
+  }
+  c.save();c.beginPath();c.rect(32,48,156,640);c.clip()
+  for(const n of notes){
+   const prev=byId.get(n.prev);if(!prev)continue
+   c.beginPath();c.moveTo(x(prev),y(prev.beat));c.lineTo(x(n),y(n.beat));c.lineWidth=Math.min(prev.size,n.size)*20;c.strokeStyle='#45d4be70';c.stroke()
+  }
+  c.restore()
+  for(const n of notes){
+   if(n.beat<start*4||n.beat>=(start+8)*4||n.type==='AnchorNote')continue
+   const flick=n.type.includes('Flick'),tick=n.type.includes('Tick'),w=Math.min(156,n.size*26)-1,top=y(n.beat)
+   c.fillStyle=n.type.startsWith('Critical')?'#ffd66e':flick?'#ff8dbd':/Head|Tail|Tick/.test(n.type)?'#67e1bb':'#97cdff'
+   c.fillRect(x(n)-w/2,top-2,w,tick?2:5)
+   if(flick)c.fillText('↑',x(n)-3,top-4)
+  }
+  for(const l of lines)if(l.beat>=start*4&&l.beat<(start+8)*4){c.fillStyle='#f6d5ff';c.fillText(l.label,33,y(l.beat)-6)}
+  body.append(canvas)
+ }
+ wrap.replaceChildren(body)
+}
 function preview(parent,s,d,path,audio){
  const custom=kind==='custom'||!!s.externalURL
  const difficulty={ez:'easy',nm:'normal',hr:'hard',ex:'expert',ms:'master',ap:'append'}[d]
@@ -212,6 +264,17 @@ function preview(parent,s,d,path,audio){
   clear();activate('preview')
   const token=generation
   const wrap=make('div','sb-sheet sb-preview-box')
+  if(s.hololive){
+   const controller=new AbortController()
+   cleanup=()=>controller.abort()
+   wrap.append(make('div','sb-sheet-loading','Drawing chart…'));screen.append(wrap)
+   drawHololiveChart(wrap,path,d,controller.signal).catch(()=>{
+    if(token!==generation)return
+    message(wrap,'Chart data unavailable.',showFlat)
+    addLink(wrap,'Open Holodori','https://holodori.best/songs/'+s.id)
+   })
+   return
+  }
   const img=make('img'),label=make('div','sb-sheet-loading','Loading chart…')
   let index=0
   img.alt='Full chart · '+names[d];img.hidden=true
