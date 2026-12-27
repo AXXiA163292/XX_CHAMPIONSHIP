@@ -813,7 +813,7 @@ let advancing=false,nextAdvanceAt=0;if(studio)setInterval(async()=>{
    if(Number(s.round.slice(1))<state.roundCount)action={type:'next-round'};
    else action={type:'studio',action:{type:'scene',scene:'phase-results'}};
   }else if((s.scene==='phase-results'&&elapsed>=phasePresentation(state).duration||s.scene==='intermission')&&state.phaseComplete){
-   if((state.phaseIndex??0)+1<(state.plan?.length??0))action={type:'next-phase'};else{if(programRecorder?.state==='recording')programRecorder.stop();return}
+   if((state.phaseIndex??0)+1<(state.plan?.length??0))action={type:'next-phase'};else{if(elapsed>=phasePresentation(state).duration+15000&&programRecorder?.state==='recording')programRecorder.stop();return}
   }
   if(action){advancing=true;try{await command(action);nextAdvanceAt=Date.now()+3000}finally{advancing=false}return}
  }
