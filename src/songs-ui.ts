@@ -50,7 +50,7 @@ ${chartMetadataStyle}
 .sb-editor-field input,.sb-editor-field select{min-width:0;max-width:100%;box-sizing:border-box}.sb-editor-field textarea{min-height:90px;resize:vertical}.sb-editor-field input[type=checkbox],.sb-editor-check input{width:auto;align-self:start}
 .sb-editor-check{grid-column:1/-1;display:flex;align-items:center;gap:8px}.sb-editor-row{text-align:left;display:flex;flex-direction:column;gap:4px}
 .sb-inline-editor{scroll-margin-top:84px}.sb-info-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}.sb-info-heading h3{margin:0;min-width:0}.sb .sb-editor-edit{flex:0 0 auto;min-height:32px;padding:4px 12px;border-radius:10px}.sb-editor-dialog p{overflow-wrap:anywhere}
-#sbTabs .rank-tab,#communityPage .rank-tab{min-width:0;padding-inline:4px;white-space:normal;line-height:1.15}#sbTabs{align-items:stretch}@media(max-width:480px){#sbTabs .rank-tab{font-size:12px}}.sb .page-heading #sbCount{margin-left:auto;text-align:right;white-space:nowrap}.sb #sbAdminEye{flex:0 0 38px;width:38px;min-width:38px;min-height:38px;padding:0;border-radius:10px;display:grid;place-items:center;background:var(--surface2)}.sb #sbAdminEye[hidden],.sb-editor-actions[hidden],.sb #sbViewMode[hidden],.sb-inline-editor>[hidden],.sb-editing-song>[hidden]{display:none!important}.sb #sbAdminEye[aria-pressed=true]{background:var(--accent);color:white}.sb #sbTabs{align-items:center}.sb #sbTabs .rank-tab{min-width:0;white-space:nowrap;padding-inline:5px}.sb-editor-actions{display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap}.sb-editor-actions button{min-height:32px;padding:5px 10px}.sb-editor-actions small{margin-left:auto}
+#sbTabs .rank-tab,#communityPage .rank-tab,#metadataPage .rank-tab{min-width:0;padding-inline:4px;white-space:normal;line-height:1.15}#sbTabs{align-items:stretch}@media(max-width:480px){#sbTabs .rank-tab{font-size:12px}}.sb .page-heading #sbCount{margin-left:auto;text-align:right;white-space:nowrap}.sb #sbAdminEye{flex:0 0 38px;width:38px;min-width:38px;min-height:38px;padding:0;border-radius:10px;display:grid;place-items:center;background:var(--surface2)}.sb #sbAdminEye[hidden],.sb-editor-actions[hidden],.sb #sbViewMode[hidden],.sb-inline-editor>[hidden],.sb-editing-song>[hidden]{display:none!important}.sb #sbAdminEye[aria-pressed=true]{background:var(--accent);color:white}.sb #sbTabs{align-items:center}.sb #sbTabs .rank-tab{min-width:0;white-space:nowrap;padding-inline:5px}.sb-editor-actions{display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap}.sb-editor-actions button{min-height:32px;padding:5px 10px}.sb-editor-actions small{margin-left:auto}
 .sb-inline-editor .sb-editor-section{margin-top:8px}.sb-inline-editor .sb-editor-field{color:var(--ink)}.sb-inline-editor .sb-editor-field span{font-size:12px;color:var(--muted)}.sb-inline-editor .sb-editor-field input,.sb-inline-editor .sb-editor-field textarea{width:100%;font:inherit;color:var(--ink);background:var(--surface2);border:1px solid transparent;border-radius:10px;padding:9px;min-height:38px;box-sizing:border-box}.sb-inline-editor .sb-editor-field input[type=checkbox]{width:auto;min-height:0}.sb-inline-editor .sb-editor-field :disabled{opacity:.55}.sb-inline-editor .sb-editor-section{grid-template-columns:repeat(2,minmax(0,1fr))}.sb-inline-editor .sb-editor-section h4,.sb-inline-editor .sb-editor-field:has(textarea){grid-column:1/-1}.sb-inline-editor .sb-editor-footer{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}.sb-inline-editor .sb-editor-status:empty{display:none}.sb-inline-editor .sb-editor-heading{align-items:center}
 .sb-admin-jacket .score-jacket-level[data-diff=other]{background:var(--surface2);color:var(--ink)}.sb-admin-jacket .sb-jacket{width:100%;aspect-ratio:1;height:auto}.sb-admin-jacket .sb-jacket img{object-fit:cover}.sb-admin-jacket:focus-visible{outline:2px solid var(--accent)}
 @media(max-width:500px){.sb-editor-section{grid-template-columns:1fr}}
@@ -1492,12 +1492,12 @@ ${strategyScript}
 ${chartMetadataScript}
 const dataFilterMemory=new Map();let dataRenderedHash='',dataRenderedReady=false;
 async function renderData(){
- if(dataRenderedReady&&dataRenderedHash===location.hash&&document.getElementById('communityPage')?.childElementCount)return;
+ if(dataRenderedReady&&dataRenderedHash===location.hash&&document.getElementById(location.hash.startsWith('#metadata')?'metadataPage':'communityPage')?.childElementCount)return;
  dataRenderedHash=location.hash;dataRenderedReady=false;
  dataPatternObserver?.disconnect();dataPatternObserver=null
  const metadata=location.hash.split('/')[0]==='#metadata';const root=document.getElementById(metadata?'metadataPage':'communityPage'),token=++dataVersion
  if(!root)return
- const parts=location.hash.split('/'),source=['all','custom','hololive'].includes(parts[1])?parts[1]:'official',tab=metadata?'metadata':['patterns','strategy','metadata'].includes(parts[2])?parts[2]:'rankings',filterOpen=parts[2]==='filters'
+ const parts=location.hash.split('/'),source=['all','custom','hololive','official'].includes(parts[1])?parts[1]:metadata?'all':'official',tab=metadata?'metadata':['patterns','strategy','metadata'].includes(parts[2])?parts[2]:'rankings',filterOpen=parts[2]==='filters'
  let selected='';try{selected=decodeURIComponent(parts.slice(3).join('/'))}catch{}
  const navigate=(s,t)=>{songRoute((metadata?'#metadata/':'#community/')+s+'/'+t);renderData()}
  const filterKey=location.hash,saved=dataFilterMemory.get(filterKey)||{};
@@ -1508,7 +1508,7 @@ async function renderData(){
  for(const [key,title] of [['rankings','Tiers'],['patterns','Patterns'],['strategy','Strategy']])tabs.append(btn(title,()=>navigate(source,key),'rank-tab'+(tab===key?' active':'')))
  const controls=make('div','sb-block'),results=make('div','sb-block')
  root.append(switcher);if(!metadata)root.append(tabs);root.append(controls,results);results.textContent='Loading charts…'
- if(tab==='metadata'){await showMetadata(source,controls,results,token);return}
+ if(tab==='metadata'){await showMetadata(source,controls,results,token);if(token===dataVersion)dataRenderedReady=true;return}
  if(tab==='strategy'){if(source==='custom'||source==='hololive'){navigate('official','strategy');return}return strategyBrowser(controls,results,token,selected)}
  if(tab==='patterns'&&source==='hololive'){results.textContent='No Hololive patterns yet.';return}
  if(tab==='patterns'){renderPatternBrowser(source,controls,results,token);return}
