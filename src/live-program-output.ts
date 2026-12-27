@@ -929,9 +929,15 @@ function renderProgramFrame(){
    const winner=scores[0],art=livePortrait(winner.handle,true)
    if(art)fitImage(ctx,art,0,0,w,h,false)
    const shade=ctx.createLinearGradient(0,0,0,h);shade.addColorStop(0,'#0003');shade.addColorStop(.45,'#0000');shade.addColorStop(1,'#000b');ctx.fillStyle=shade;ctx.fillRect(0,0,w,h)
-   liveHeader(ctx,s,base,accent)
-   ptext(ctx,'WINNER',w/2,h*.75,88,'#ffdb75','center',1100,900)
-   ptext(ctx,winner.displayName||playerName(winner.handle),w/2,h*.86,48,'#fff','center',1100,900)
+   const age=elapsed-8000, reveal=calmMotion?.matches?1:Math.max(0,Math.min(1,(age-1800)/850)),ultimate=s.stage==='ultimate';
+   ctx.fillStyle='rgba(0,0,0,'+(.78*(1-reveal))+')';ctx.fillRect(0,0,w,h)
+   ptext(ctx,editionName(s),w/2,80,32,'#fff','center',1100,900)
+   ctx.save();ctx.globalAlpha=reveal;ctx.translate(w/2,h*.73);const scale=1+.22*(1-reveal);ctx.scale(scale,scale)
+   const gold=ctx.createLinearGradient(0,-65,0,65)
+   const stops=ultimate?['#fff2a5','#ff8ed2','#b77cf7','#fff0ff']:['#fff9c9','#c18a25','#ffeaa0','#fffbe7']
+   stops.forEach((c,i)=>gold.addColorStop(i/3,c))
+   ctx.font='900 120px Impact,"Arial Black",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';ctx.strokeStyle='#34263d';ctx.lineWidth=12;ctx.strokeText('WINNER',0,0,1100);ctx.strokeStyle=ultimate?'#fff':'#fff0ae';ctx.lineWidth=4;ctx.strokeText('WINNER',0,0,1100);ctx.fillStyle=gold;ctx.fillText('WINNER',0,0,1100);ctx.restore()
+   ctx.save();ctx.globalAlpha=calmMotion?.matches?1:Math.max(0,Math.min(1,(age-2700)/650));ptext(ctx,winner.displayName||playerName(winner.handle),w/2,h*.87,48,'#fff','center',1100,900);ctx.restore()
    sceneCut(ctx,s,accent);return
   }else{
   const columns=isResults?Math.max(1,shown.length):shown.length>6?2:1,rows=isResults?1:Math.min(6,Math.max(1,shown.length)),rh=isResults?522:Math.min(78,500/rows),rw=Math.min(isResults?(w-64)/6:w,(w-64)/columns)
