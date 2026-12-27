@@ -310,20 +310,20 @@ console.log('Rewind merging, legacy rows and bracket storage passed')
 }
 console.log('Live host lease, spectator inactivity, passive listing and 30-minute cleanup passed')
 
-// The badge uses the same normalized score as the ranking.
+// The badge uses the same weighted point total as the ranking.
 assert.ok(html.includes('finalResults.get(id)?.score'))
 assert.ok(html.includes("line('Weighted score'"))
 async function verifySpotlightSplit(){
  const pick=(id,points,weight=1)=>({id,points,weight})
  const ballot=(admin,...choices)=>({admin,choices})
  const cases=[
-  [[ballot(true,pick('A',40),pick('B',40)),ballot(false,pick('A',60),pick('B',60))],[50,50]],
-  [[ballot(true,pick('A',39)),...Array(20).fill(ballot(false,pick('B',39)))],[50,50]],
-  [[ballot(true,pick('A',26),pick('B',13)),ballot(false,pick('B',39))],[33.33,66.67]],
-  [[ballot(true,pick('A',39)),ballot(false,pick('A',26),pick('B',13,2))],[75,25]],
-  [[ballot(true,pick('A',39)),ballot(false,pick('A',39,2))],[100,0]],
-  [[ballot(false,pick('B',39))],[0,50]],
-  [[ballot(true,pick('A',39))],[50,0]],
+  [[ballot(true,pick('A',40),pick('B',40)),ballot(false,pick('A',60),pick('B',60))],[120,120]],
+  [[ballot(true,pick('A',39)),...Array(20).fill(ballot(false,pick('B',39)))],[780,780]],
+  [[ballot(true,pick('A',26),pick('B',13)),ballot(false,pick('B',39))],[26,52]],
+  [[ballot(true,pick('A',39)),ballot(false,pick('A',26),pick('B',13,2))],[78,26]],
+  [[ballot(true,pick('A',39)),ballot(false,pick('A',39,2))],[156,0]],
+  [[ballot(false,pick('B',39))],[0,39]],
+  [[ballot(true,pick('A',39))],[39,0]],
   [[],[0,0]]
  ]
  for(const [ballots,expected] of cases){
