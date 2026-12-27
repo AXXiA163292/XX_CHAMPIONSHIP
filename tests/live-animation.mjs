@@ -81,15 +81,15 @@ test('stage selection only changes gameplay and rotations cut directly',()=>{
 test('persistent 150 ms replay drift is corrected while a single slow frame is ignored',async()=>{
  const {liveRendererScript}=await import('../src/live-renderer.ts')
  let now=0
- const player={duration:90,currentTime:3.85,paused:false,seek:async t=>{player.currentTime=t}}
+ const player={duration:90,currentTime:-.15,paused:false,seek:async t=>{player.currentTime=t}}
  const livePlayers=new Map([['a',{player,lastAnchor:0,lastPosition:0,lastOffset:0,lastPlaying:true}]])
  const sync=runInNewContext(liveRendererScript.slice(liveRendererScript.indexOf('async function syncLiveReplay'))+';syncLiveReplay',{livePlayers,liveClockOffset:0,Date:{now:()=>now},performance:{now:()=>now}})
  const tick=()=>sync('a',{positionMs:0,anchorMs:0,playing:true},{offsetMs:0})
  await tick()
- assert.equal(player.currentTime,3.85)
- now=250;player.currentTime=4.10
+ assert.equal(player.currentTime,-.15)
+ now=250;player.currentTime=.10
  await tick()
- assert.equal(player.currentTime,4.25)
+ assert.equal(player.currentTime,.25)
 })
 
 test('KINGWORLD modified speeds are excluded from Live',async()=>{
@@ -101,17 +101,17 @@ test('short replays seek to their own final frame once and restart on director s
  const {liveRendererScript}=await import('../src/live-renderer.ts')
  let now=0
  const seeks=[]
- const player={duration:10,currentTime:9.99,paused:false,pause(){this.paused=true},play(){this.paused=false},seek:async t=>{seeks.push(t);player.currentTime=t}}
+ const player={duration:10,currentTime:9.5,paused:false,pause(){this.paused=true},play(){this.paused=false},seek:async t=>{seeks.push(t);player.currentTime=t}}
  const livePlayers=new Map([['a',{player,startTime:-4}]])
  const sync=runInNewContext(liveRendererScript.slice(liveRendererScript.indexOf('async function syncLiveReplay'))+';syncLiveReplay',{livePlayers,liveClockOffset:0,Date:{now:()=>now},performance:{now:()=>now}})
  const timeline={positionMs:0,anchorMs:0,playing:true}
- now=10000;await sync('a',timeline,{offsetMs:0})
- now=12000;await sync('a',timeline,{offsetMs:0})
+ now=14000;await sync('a',timeline,{offsetMs:0})
+ now=16000;await sync('a',timeline,{offsetMs:0})
  assert.deepEqual(seeks,[10])
  assert.equal(player.currentTime,10)
  assert.equal(player.paused,true)
  await sync('a',{positionMs:5000,anchorMs:now,playing:true},{offsetMs:0})
- assert.equal(player.currentTime,5)
+ assert.equal(player.currentTime,1)
  assert.equal(player.paused,false)
 })
 test('broadcast panels use rounded solid outlines and preserve full replay frames',()=>{
