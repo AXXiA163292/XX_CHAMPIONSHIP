@@ -115,6 +115,13 @@ async function drawHololiveChart(wrap,path,d,signal){
   for(const l of lines)if(l.beat>=start*4&&l.beat<(start+8)*4){c.fillStyle='#f6d5ff';c.fillText(l.label,33,y(l.beat)-6)}
   body.append(canvas)
  }
+ body.style.cursor='zoom-in'
+ body.tabIndex=0;body.setAttribute('role','button');body.setAttribute('aria-label','Expand 2D chart')
+ const expand=()=>{if(document.fullscreenElement===wrap){document.exitFullscreen?.();return}if(wrap.requestFullscreen)wrap.requestFullscreen().catch(()=>{});}
+ let down=null
+ body.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,scroll:wrap.scrollLeft}})
+ body.addEventListener('click',e=>{if(down&&(Math.abs(e.clientX-down.x)>8||Math.abs(e.clientY-down.y)>8||Math.abs(wrap.scrollLeft-down.scroll)>8))return;expand()})
+ body.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();expand()}})
  wrap.replaceChildren(body)
 }
 function preview(parent,s,d,path,audio){
