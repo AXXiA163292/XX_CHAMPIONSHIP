@@ -2157,7 +2157,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             for(let i=0;i<users.length;i+=16){
                 profiles.push(...await Promise.all(users.slice(i,i+16).map(async u=>{
                     const account=await readPersonalAccount(env,u.handle).catch(()=>null)
-                    return {handle:u.handle,displayName:account?.displayName||u.displayName||u.handle,avatar:profileAvatar(account||{},u.handle)}
+                    return {handle:u.handle,displayName:u.displayName||account?.displayName||u.handle,avatar:profileAvatar(account||{},u.handle)}
                 })))
             }
             return json({users:profiles})
