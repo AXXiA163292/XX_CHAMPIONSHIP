@@ -1,9 +1,11 @@
 import {metricFields,type Measurements} from './chart-metadata.ts'
 
+const judgmentOffsets:Record<string,number>={'top+':1.5,top:0.8,high:0.4,appropriate:0,lower:-0.4,'lastplace':-0.8,'lowest-':-1.5}
 const modes={ez:'easy',nm:'normal',hr:'hard',ex:'expert'}
 export function hololiveConstant(level:number,override?:unknown){
-    const value=Number(String(override??'').replace(',','.'))
-    return value>0&&value<=60?value:Math.round(level*(1.04+((level-23)/22)**2)*10)/10
+    const base=Math.round(level*(1.04+((level-23)/22)**2)*10)/10
+    const judgment=String(override??'').toLowerCase().replace(/\s+/g,'').replace(/−/g,'-')
+    return Math.round((base+(judgmentOffsets[judgment]??0))*10)/10
 }
 export function hololiveRows(rows:string[][],judgments:string[][]=[]){
     const [header,...body]=rows
@@ -13,7 +15,7 @@ export function hololiveRows(rows:string[][],judgments:string[][]=[]){
     const [keys,...values]=judgments
     if(keys?.includes('id'))for(const row of objects(keys,values)){
         for(const [d,mode] of Object.entries(modes)){
-            const value=row[d+'Constant']||([d,mode].includes(row.difficulty?.toLowerCase())?row.constant:'')
+            const value=Object.entries(row).find(([key])=>key.toLowerCase()===d+'judgment')?.[1]||([d,mode].includes(row.difficulty?.toLowerCase())?row.judgment:'')
             if(value)overrides.set(row.id+'/'+d,value)
         }
     }
