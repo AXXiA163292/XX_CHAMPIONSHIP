@@ -256,7 +256,9 @@ function gameplayReveal(ctx,age,accent){
   const q=Math.max(0,Math.min(1,(t-distance*.52)/.48))
   ctx.globalAlpha=1-q*q*(3-2*q)
   const inset=q*q*tile*.5
-  ctx.fillRect(col*tile+inset,row*tile+inset,tile-2*inset,tile-2*inset)
+  ctx.save();ctx.translate(inset,inset)
+  ctx.fillRect(col*tile,row*tile,tile-2*inset,tile-2*inset)
+  ctx.restore()
   if(q>0){ctx.strokeStyle='#ffffff80';ctx.lineWidth=2;ctx.strokeRect(col*tile+inset+3,row*tile+inset+3,Math.max(0,tile-2*inset-6),Math.max(0,tile-2*inset-6))}
  }
  ctx.restore()
@@ -744,7 +746,7 @@ function renderProgramFrame(){
   const isResults=s.scene!=='standings',allRows=(isResults?state.results:state.standings)||[]
   const scores=allRows
   const missing=(s.sources||[]).filter(src=>src.kind==='replay'&&!scores.some(r=>r.handle===src.handle)&&!s.replayExcluded?.includes(src.handle)).map(src=>({handle:src.handle,unavailable:true}))
-  const results=isResults?scores.concat(missing):scores,pageSize=isResults?6:12,elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())),winnerTime=!isResults&&s.stage!=='group'&&Number(s.round.slice(1))===state.roundCount&&scores.length?10000:0,boardAge=Math.max(0,elapsed-8000-winnerTime),page=isResults?Math.min(Math.floor(elapsed/${RESULT_PAGE_MS}),Math.max(0,Math.ceil(results.length/pageSize)-1)):Math.min(Math.floor(boardAge/8000),Math.max(0,Math.ceil(results.length/pageSize)-1)),shown=results.slice(page*pageSize,(page+1)*pageSize);pageTick(page)
+  const results=isResults?scores.concat(missing):scores,pageSize=isResults?6:12,elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())),winnerTime=!isResults&&s.stage!=='group'&&Number(s.round.slice(1))===state.roundCount&&scores.length?10000:0,boardAge=Math.max(0,elapsed-8000-winnerTime),page=isResults?Math.min(Math.floor(elapsed/${RESULT_PAGE_MS}),Math.max(0,Math.ceil(results.length/pageSize)-1)):Math.min(Math.floor(boardAge/8000),Math.max(0,Math.ceil(results.length/pageSize)-1)),shown=results.slice(page*pageSize,(page+1)*pageSize);if(typeof pageTick==='function')pageTick(page)
 
   ptext(ctx,isResults?'Round results':'Standings',w/2,90,36,'#fff','center',1100,800);
   if(!isResults&&results.length&&elapsed<8000&&!calmMotion?.matches){
@@ -809,7 +811,7 @@ function renderProgramFrame(){
    livePP(ctx,winner,all[0].players,w-45,h-104,46,'right',300,1,true)
    sceneCut(ctx,s,accent);return
   }
-  const page=pages[Math.min(pages.length-1,Math.floor(elapsed/8000))];pageTick(pages.indexOf(page))
+  const page=pages[Math.min(pages.length-1,Math.floor(elapsed/8000))];if(typeof pageTick==='function')pageTick(pages.indexOf(page))
   ptext(ctx,s.stage==='group'?'GROUP PHASE RESULTS':'FINALS RESULTS',w/2,104,40,'#fff','center');ptext(ctx,page.label,w/2,164,28,'#fff','center');for(const [i,r] of page.players.entries()){const y=205+i*52;surface(ctx,180,y,920,46,i%2?'#263040':'#202938',12,'#ffffff18');ptext(ctx,r.place,210,y+23,23,accent);playerBadge(ctx,r.handle,252,y+4,38,accent);ptext(ctx,r.displayName||playerName(r.handle),304,y+23,25,'#fff','left',575);livePP(ctx,r,all.find(g=>g.label===page.label)?.players||page.players,1065,y+23,25,'right',200,1,false)}
 
  }else if(s.scene==='countdown'&&Date.now()+liveClockOffset<(state.qualificationCountdown?.startsAt??(s.test?(state.sceneStartedAt??s.startsAt)+10000:s.startsAt))){
@@ -838,7 +840,7 @@ function renderProgramFrame(){
     distribution.push({kind:'distribution',columns:columns.map(g=>({...g,players:g.players.slice(j,j+8)})),offset:i})
   }
   const slides=[{kind:'overview'},{kind:'format'},...participantPages.map(g=>({kind:'group',group:g})),...distribution,...pages.filter(g=>/final|bracket/i.test(g.label)).map(g=>({kind:'group',group:g})),{kind:'finals'},{kind:'schedule'},...pools.map(pool=>({kind:'pool',pool})),...Array.from({length:Math.max(1,Math.ceil(rankings.length/6))},(_,i)=>({kind:'ranking',offset:i*6}))];
-  const slide=slides[Math.floor(slideElapsed/8000)%slides.length];pageTick(Math.floor(slideElapsed/8000))
+  const slide=slides[Math.floor(slideElapsed/8000)%slides.length];if(typeof pageTick==='function')pageTick(Math.floor(slideElapsed/8000))
   editionBackdrop(ctx,base,accent)
   broadcastPanel(ctx,36,45,820,465,base,accent)
   if(segment?.kind==='highlight'){
