@@ -3,14 +3,14 @@ export const chartMetadataStyle=`
 .cm-tools label{display:grid;gap:4px;min-width:0;font-size:12px;font-weight:700}
 .sb .cm-tools :is(input,select,button),.cm-pager button{min-width:0;width:100%;font:inherit;background:var(--surface2);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:9px;min-height:40px}
 .cm-wrap{overflow:auto;max-height:68vh;max-width:100%;border:1px solid var(--line);border-radius:12px;overscroll-behavior:contain}
-.sb .cm-table{width:100%;border-spacing:0;border-collapse:separate;white-space:nowrap;table-layout:auto;font-size:13px;font-variant-numeric:tabular-nums}
-.sb .cm-table :is(th,td){padding:10px;text-align:right;border:0;border-bottom:1px solid var(--line)}
+.sb .cm-table{width:max-content;min-width:100%;border-spacing:0;border-collapse:separate;white-space:nowrap;table-layout:auto;font-size:13px;font-variant-numeric:tabular-nums}
+.sb .cm-table :is(th,td){padding:10px;text-align:right;white-space:nowrap;word-break:normal;overflow-wrap:normal;min-width:90px;border:0;border-bottom:1px solid var(--line)}
 .cm-table th{position:sticky;top:0;z-index:2;background:var(--surface2)}
 .sb .cm-table :is(th,td):first-child{position:sticky;left:0;text-align:left;background:var(--surface);z-index:1;border-right:1px solid var(--line)}
 .sb .cm-table th:first-child{z-index:3;background:var(--surface2)}
-.sb .cm-table button{color:inherit;font:inherit;font-weight:700;background:transparent;padding:0;border:none;text-align:inherit;cursor:pointer}
+.sb .cm-table button{color:inherit;font:inherit;font-weight:700;background:transparent;padding:0;border:none;text-align:inherit;cursor:pointer;white-space:nowrap;word-break:normal;overflow-wrap:normal}
 .sb .cm-table [aria-sort],.cm-best{color:var(--accent);font-weight:bold}
-.cm-song{display:grid;gap:4px;width:clamp(128px,38vw,240px);white-space:normal;overflow-wrap:anywhere}
+.cm-song{display:grid;gap:4px;width:clamp(128px,30vw,240px);white-space:normal!important;overflow-wrap:anywhere}
 .cm-song small{font-weight:500;opacity:.8}
 .cm-pager,.cm-chips{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0;font-size:13px}
 .cm-pager button{width:auto}.cm-pager button:disabled{opacity:.45}
@@ -75,7 +75,7 @@ const cmMemory=new Map()
 async function showMetadata(source,controls,results,token){
  const key=location.hash,settings=cmMemory.get(key)||{sort:'songSeconds',dir:1,page:0}
  cmMemory.set(key,settings)
- const fields={title:'Song',songSeconds:'Song length',feverChanceSeconds:'Fever Chance',feverSeconds:'Fever',totalNoteCount:'Notes',level:'Level',lastNoteSeconds:'Last note',bpmMin:'Min BPM',bpmMax:'Max BPM',...noteLabels}
+ const fields={title:'Song',difficulty:'Difficulty',level:'Level',constant:'Constant',judgment:'Judgment',elements:'Elements',notesPerSecond:'Notes/s',artist:'Artist',songSeconds:'Song length',feverChanceSeconds:'Fever Chance',feverSeconds:'Fever',totalNoteCount:'Notes',lastNoteSeconds:'Last note',bpmMin:'Min BPM',bpmMax:'Max BPM',...noteLabels}
  for(const [k,v] of windows)for(const [part,text] of [['Start','start'],['End','end'],['Notes','notes'],['Weight','weight']])if(k!=='feverChance'||part!=='Weight')fields[k+part]=v+' '+text
  let rows=[]
  try{
@@ -83,7 +83,7 @@ async function showMetadata(source,controls,results,token){
    const [songs,stats]=await Promise.all([dataSongs(kind,source==='all'),get('/api/songs?kind='+kind+'&measurements=1').catch(()=>({}))])
    return songs.flatMap(s=>diffs(s).map(d=>{
     const m=stats[s.id+'/'+d]||{},bpm=Number(s.bpm)||null
-    return {...m,s,kind:s.hololive?'hololive':kind,d,title:s.displayTitle,level:Number(s[d+'PlayLevel'])+(yes(s[d+'IsPlus'])?.5:0),songSeconds:m.songSeconds??readDuration(s.gameLength),totalNoteCount:m.totalNoteCount??(Number(s[d+'TotalNoteCount'])||null),bpmMin:m.bpmMin??bpm,bpmMax:m.bpmMax??bpm,search:[s.id,s.displayTitle,s.title_jp,s.title_en,s.title_kr,s.title_tc,s.title_cn,s.title_id,s.searchAliases,s.romanizedTitle,s.displayCreatorArtist,s[d+'Charters']].join(' ').normalize('NFKC').toLowerCase()}
+    const duration=m.songSeconds??readDuration(s.gameLength),count=m.totalNoteCount??(Number(s[d+'TotalNoteCount'])||null),raw=s[d+'Ranked']||s[d+'Constant'];return {...m,difficulty:names[d],constant:raw&&Number.isFinite(Number(raw))?Number(raw):null,judgment:s[d+'Judgment_en']||s[d+'Judgment']||null,elements:dataElements(s,d).join(', ')||null,notesPerSecond:duration&&count?Math.round(count/duration*100)/100:null,artist:s.displayCreatorArtist||null,s,kind:s.hololive?'hololive':kind,d,title:s.displayTitle,level:Number(s[d+'PlayLevel'])+(yes(s[d+'IsPlus'])?.5:0),songSeconds:m.songSeconds??readDuration(s.gameLength),totalNoteCount:m.totalNoteCount??(Number(s[d+'TotalNoteCount'])||null),bpmMin:m.bpmMin??bpm,bpmMax:m.bpmMax??bpm,search:[s.id,s.displayTitle,s.title_jp,s.title_en,s.title_kr,s.title_tc,s.title_cn,s.title_id,s.searchAliases,s.romanizedTitle,s.displayCreatorArtist,s[d+'Charters']].join(' ').normalize('NFKC').toLowerCase()}
    }))
   }))
   rows=lists.flat()
@@ -110,7 +110,7 @@ async function showMetadata(source,controls,results,token){
   settings.page=Math.max(0,Math.min(pages-1,settings.page));prev.disabled=!settings.page;next.disabled=settings.page+1>=pages
   info.textContent=filtered.length+' charts'+(pages?' · '+(settings.page+1)+' / '+pages:'')
   if(!filtered.length){wrap.replaceChildren(make('p','sb-empty','No matching charts.'));return}
-  const keys=[...new Set(['title',k,'songSeconds','feverChanceSeconds','feverSeconds','totalNoteCount','level','lastNoteSeconds','bpmMin','bpmMax',...Object.keys(noteLabels),'feverChanceNotes','feverNotes','feverWeight'])]
+  const keys=Object.keys(fields)
   const table=make('table','cm-table'),header=table.createTHead().insertRow(),body=table.createTBody()
   table.setAttribute('aria-label','Song metadata')
   for(const field of keys){
