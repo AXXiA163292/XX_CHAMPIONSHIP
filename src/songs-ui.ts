@@ -667,7 +667,7 @@ function selectGameSong(next,index,scroll=false){
  if(!next)return;index=matches.findIndex(x=>x.s===next.s);if(index<0)return;const results=$('List').parentElement,top=results.scrollTop,changed=gameSong!==next.s||gameClosed
  if(gameSong!==next.s){
   const tick=window.xxSongTick??=new Audio('https://storage.pjsk.moe/storage/en/sound/menu/menu_common/SE_MUSIC_SCROLL.mp3')
-  tick.volume=.32;tick.currentTime=0;tick.play().catch(()=>{})
+  tick.volume=1;tick.currentTime=0;tick.play().catch(()=>{})
  }
  gameClosed=false;gameSong=next.s;gameDiff=next.ds[0]||'';try{localStorage.setItem('xx.songs.selected.'+kind,String(gameSong.id));localStorage.setItem('xx.songs.selected.'+songKind(gameSong),String(gameSong.id));localStorage.setItem('xx.songs.selected.all',String(gameSong.id))}catch{}playGameAudio()
  const list=$('List'),old=list.querySelector('[aria-pressed=true]')
