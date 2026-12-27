@@ -280,8 +280,8 @@ function refreshRecordings(){
 function recordingControls(parent){
  for(const item of recordingDownloads){
   const label='Download '+item.name.split('.').pop().toUpperCase()+' · '+item.edition+' · '+new Date(item.createdAt).toLocaleString('en-GB')+(item.partial?' · Partial':'')
-  const a=node('a',label),row=node('div',''),remove=node('button','Delete local recording')
-  row.className='director-actions';a.className='live-button';a.href='#'
+  const a=node('a',label),row=node('div',''),remove=node('button','');remove.title='Delete local recording';remove.setAttribute('aria-label',remove.title);remove.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/></svg>';remove.style.cssText='flex:0 0 40px;width:40px;padding:0;display:grid;place-items:center';
+  row.className='director-actions';row.style.cssText='display:flex;flex-wrap:nowrap;align-items:center;gap:8px';a.className='live-button';a.style.cssText='flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';a.href='#'
   a.onclick=async event=>{
    event.preventDefault()
    if(pendingArchive||remove.disabled)return
