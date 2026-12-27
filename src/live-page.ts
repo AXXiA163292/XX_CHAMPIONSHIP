@@ -471,7 +471,21 @@ if(['results','standings'].includes(s.scene)&&state.standings?.length){
  scenes.append(sections)
 }
 if(state.preparingAt!=null){
- const retry=node('button','Retry loading');retry.onclick=()=>{location.reload()};scenes.append(retry)
+ const retry=node('button','Retry loading');retry.onclick=()=>{
+  unlockPreview()
+  for(const [k,item] of cueCache)if(item.retry)cueCache.delete(k)
+  if(previewBuffer?.failed)resetPreviewBuffer()
+  if(!programJacket)programJacketKey=''
+  for(const [k,im] of countdownJackets)if(im.complete&&!im.naturalWidth)countdownJackets.delete(k)
+  if(qualificationActiveKey){
+   qualificationRecordsCache.delete(qualificationActiveKey)
+   qualificationActiveKey=''
+  }
+  for(const [key,e] of livePlayers)if(e.error&&sourceHosts.has(key)){
+   disposeLivePlayer(key);sourceHosts.get(key)?.remove();sourceHosts.delete(key)
+  }
+  syncStudioPlayers();updateProgramAudio()
+ };scenes.append(retry)
 }
 const hint=node('p','');hint.dataset.readyHint='1';scenes.append(hint);
 if(s.mode==='replay'&&s.scene==='gameplay'&&state.outroStartedAt===undefined){const playback=node('div','');playback.className='director-actions';const clock=node('strong','');clock.dataset.replayClock='1';const toggle=node('button',state.timeline.playing?'Pause':'Play');toggle.onclick=()=>command({type:'playback',playing:!state.timeline.playing});const restart=node('button','Restart replay');restart.onclick=()=>jumpTo({type:'playback',positionMs:0,playing:true});playback.append(clock,toggle,restart)
