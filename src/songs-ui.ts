@@ -1495,19 +1495,19 @@ async function renderData(){
  if(dataRenderedReady&&dataRenderedHash===location.hash&&document.getElementById('communityPage')?.childElementCount)return;
  dataRenderedHash=location.hash;dataRenderedReady=false;
  dataPatternObserver?.disconnect();dataPatternObserver=null
- const root=document.getElementById('communityPage'),token=++dataVersion
+ const metadata=location.hash.split('/')[0]==='#metadata';const root=document.getElementById(metadata?'metadataPage':'communityPage'),token=++dataVersion
  if(!root)return
- const parts=location.hash.split('/'),source=['all','custom','hololive'].includes(parts[1])?parts[1]:'official',tab=['patterns','strategy','metadata'].includes(parts[2])?parts[2]:'rankings',filterOpen=parts[2]==='filters'
+ const parts=location.hash.split('/'),source=['all','custom','hololive'].includes(parts[1])?parts[1]:'official',tab=metadata?'metadata':['patterns','strategy','metadata'].includes(parts[2])?parts[2]:'rankings',filterOpen=parts[2]==='filters'
  let selected='';try{selected=decodeURIComponent(parts.slice(3).join('/'))}catch{}
- const navigate=(s,t)=>{songRoute('#community/'+s+'/'+t);renderData()}
+ const navigate=(s,t)=>{songRoute((metadata?'#metadata/':'#community/')+s+'/'+t);renderData()}
  const filterKey=location.hash,saved=dataFilterMemory.get(filterKey)||{};
- const heading=make('div','page-heading');heading.append(make('h1','','Community'));root.replaceChildren(heading)
+ const heading=make('div','page-heading');heading.append(make('h1','',metadata?'Metadata':'Community'));root.replaceChildren(heading)
  const switcher=make('div','sb-data-source'),tabs=make('div','rank-tabs')
  if(tab==='rankings'){const toggle=btn('',()=>navigate(source,filterOpen?'rankings':'filters'),'sb-data-filter-toggle'+(filterOpen?' active':''));toggle.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg>';toggle.setAttribute('aria-label','Filters');toggle.setAttribute('aria-expanded',String(filterOpen));if(filterOpen)toggle.setAttribute('aria-controls','sbDataFilterFields');switcher.append(toggle)}
  for(const [key,title] of [['all','All'],['official','Project Sekai'],['custom','Custom'],['hololive','Hololive']]){const b=btn(title,()=>navigate(key,filterOpen?'filters':tab),'rank-tab'+(source===key?' active':''));b.setAttribute('aria-pressed',String(source===key));b.disabled=tab==='strategy'&&['custom','hololive'].includes(key);switcher.append(b)}
- for(const [key,title] of [['rankings','Tiers'],['patterns','Patterns'],['strategy','Strategy'],['metadata','Metadata']])tabs.append(btn(title,()=>navigate(source,key),'rank-tab'+(tab===key?' active':'')))
+ for(const [key,title] of [['rankings','Tiers'],['patterns','Patterns'],['strategy','Strategy']])tabs.append(btn(title,()=>navigate(source,key),'rank-tab'+(tab===key?' active':'')))
  const controls=make('div','sb-block'),results=make('div','sb-block')
- root.append(switcher,tabs,controls,results);results.textContent='Loading charts…'
+ root.append(switcher);if(!metadata)root.append(tabs);root.append(controls,results);results.textContent='Loading charts…'
  if(tab==='metadata'){await showMetadata(source,controls,results,token);return}
  if(tab==='strategy'){if(source==='custom'||source==='hololive'){navigate('official','strategy');return}return strategyBrowser(controls,results,token,selected)}
  if(tab==='patterns'&&source==='hololive'){results.textContent='No Hololive patterns yet.';return}
@@ -1570,7 +1570,7 @@ const sourceMenu=$('SonolusSource');sourceMenu.value=sonolusSource()==='sekai'?'
 window.xxStopSongMedia=(immediate=false)=>{stopSongPreview(immediate);pauseWatchPlayers();for(const audio of $('Detail').querySelectorAll('audio,video'))audio.pause()};function suspendSongPreviews(){if(gamePlayingAudio)gamePlayingAudio.loop=false;stopGameAudio();window.xxStopSongMedia(true)}function resumeGamePreview(){if(!document.hidden&&active&&game&&gameSong&&!gameClosed&&!openedId&&!$('Browse').classList.contains('hidden'))playGameAudio()}document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendSongPreviews();else resumeGamePreview()});window.addEventListener('pagehide',suspendSongPreviews);window.addEventListener('pageshow',resumeGamePreview);
 window.addEventListener('xx-catalog-preferences',()=>{delete pools.official;delete dataCatalog.official;delete pools.all;if(active&&(kind==='official'||kind==='all')&&!openedId)browse(kind);});
 window.addEventListener('xx-page',e=>{
- if(e.detail==='community')renderData();else{++dataVersion;dataPatternObserver?.disconnect();dataPatternObserver=null}
+ if(e.detail==='community'||e.detail==='metadata')renderData();else{++dataVersion;dataPatternObserver?.disconnect();dataPatternObserver=null}
  active=e.detail==='songs';syncGamePhone()
  if(active){
   const link=location.hash.split('/'),next=['all','official','custom','hololive'].includes(link[1])?link[1]:'official'
