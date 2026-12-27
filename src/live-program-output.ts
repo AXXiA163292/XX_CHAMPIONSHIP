@@ -1475,7 +1475,7 @@ function syncLiveBed(){
  const edition=s.edition[0],pair=liveTracks[edition]||liveTracks.W
  const countdown=s.scene==='countdown',startTime=countdownStart(state)
  const board=s.scene==='standings'&&state.standings?.length,finalBoard=board&&s.stage!=='group'&&Number(s.round.slice(1))===state.roundCount
- const winner=finalBoard&&age>=8;const winnerTail=s.scene==='phase-results'&&s.stage!=='group'&&liveBed?.winner===true; if(winnerTail)return;
+ const winnerTail=s.scene==='phase-results'&&s.stage!=='group';const winner=finalBoard&&age>=8||winnerTail;if(winnerTail&&liveBed?.winner===true&&liveBed.identity.startsWith(id.value+'/'))return;
  if(board)standingsAudio(ac,age)
  if(finalBoard&&age<8){cueBuffer(ac,pair[1]);livePortrait(state.standings[0].handle,true)}
  const role=winner?'secondary':countdown?(now<startTime?'primary':'secondary'):'theme'
@@ -1505,7 +1505,7 @@ function syncLiveBed(){
  const voice=ac.createBufferSource(),gain=ac.createGain(),[start,end]=loopRanges[key]
  voice.buffer=b;voice.loop=true;voice.loopStart=start;voice.loopEnd=end
  gain.gain.setValueAtTime(0,ac.currentTime);gain.gain.linearRampToValueAtTime(.26,ac.currentTime+.5);voice.connect(gain);gain.connect(cueBus)
- const seconds=winner?age-8:role==='primary'?0:role==='secondary'?(now-startTime)/1000:opening?age:0
+ const seconds=winner?(winnerTail?age:Math.max(0,age-8)):role==='primary'?0:role==='secondary'?(now-startTime)/1000:opening?age:0
  const offset=countdown||opening||winner?(seconds<2?0:seconds):start+(seconds%(end-start))
  const when=ac.currentTime+.01
  if(winner&&age<9)trackStandingsCue(liveCue('UI_RANK_STARTRANK',0,'winner',0,when))
