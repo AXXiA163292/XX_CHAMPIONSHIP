@@ -4,6 +4,7 @@ import type {PhotoChart} from './photo-score-matching.ts'
 let photoCatalogueCache:{key:string,rows:PhotoChart[]}|undefined
 import {mediaDownload} from './media-download.ts'
 import {liveArtCards} from './live-art-cards.ts'
+import {broadcastCard,broadcastCardImage,broadcastCharacterIcon,catalogueCard,twoStarCards,validCharacter,type BroadcastCard} from './live-card-selection.ts'
 import {importSheetsScores} from './sheets-score-import.ts'
 import {adminScoreImportPage} from './admin-score-import-page.ts'
 import {collectLiveReplay,serveLiveReplay} from './live-replay-snapshot.ts'
@@ -1370,7 +1371,10 @@ async function effectiveWebsiteUser(req:Request,env:WorkerEnv){
     if(!sub||sub.kind!=='admin-sub'||sub.actor!==actor.handle)return actor
     return (await readUserDirectory(env)).users.find(u=>u.handle===sub.handle)||null
 }
-type PersonalAccount = {resultArt?:number;resultArtCrop?:{x:number;y:number;size:number};customAvatar?:boolean;displayName?:string;discordAvatar?:string;settings?:Record<string,unknown>;favorites?:string[];songTiers?:Record<string,string>}
+type PersonalAccount = {liveCard?:BroadcastCard;resultArtCharacter?:number;resultArtCard?:number;resultArt?:number;resultArtCrop?:{x:number;y:number;size:number};customAvatar?:boolean;displayName?:string;discordAvatar?:string;settings?:Record<string,unknown>;favorites?:string[];songTiers?:Record<string,string>}
+function profileAvatar(account:PersonalAccount,handle:string){
+    return account.customAvatar?'/api/profile/'+handle+'/avatar':account.discordAvatar||broadcastCharacterIcon(account.liveCard,account.resultArtCharacter)||null
+}
 async function readPersonalAccount(env:WorkerEnv,handle:string):Promise<PersonalAccount>{
     const object=await env.COMMUNITY_BUCKET?.get('personal/'+handle+'/profile.json')
     return object?await object.json<PersonalAccount>():{}
@@ -1465,7 +1469,7 @@ async function publicProfile(env:WorkerEnv,url:URL,handle:string,scores:boolean)
     if(url.pathname.endsWith('/live-card')){
         const account=await readPersonalAccount(env,handle)
         const base='/api/profile/'+handle
-        return Response.json({avatar:account.customAvatar?base+'/avatar':account.discordAvatar||null,art:account.resultArt?base+'/result-art?v='+account.resultArt:null,...(account.resultArtCrop?{artCrop:account.resultArtCrop}:{})},{headers:{'Cache-Control':'private, max-age=900'}})
+        return Response.json({avatar:profileAvatar(account,handle),card:broadcastCardImage(account.liveCard,account.resultArtCharacter),art:account.resultArt?base+'/result-art?v='+account.resultArt:null,...(account.resultArtCrop?{artCrop:account.resultArtCrop}:{})},{headers:{'Cache-Control':'private, max-age=900'}})
     }
     if(url.pathname.endsWith('/result-art')){
         const object=await bucket.get('personal/'+handle+'/result-art.png')
@@ -1485,7 +1489,7 @@ async function publicProfile(env:WorkerEnv,url:URL,handle:string,scores:boolean)
         if(!score.replayUrl&&!score.uploadedReplay)return message(404,'Replay unavailable.')
         const account=await readPersonalAccount(env,handle)
         const fields=['id','chart','title','difficulty','level','pp','rating','grade','noteCount','perfect','great','good','bad','miss','combo','playedAt','jacketUrl']
-        return json({score:Object.fromEntries(fields.map(k=>[k,score[k]])),user:{handle,displayName:account.displayName||handle,avatar:account.customAvatar?'/api/profile/'+handle+'/avatar':account.discordAvatar||null}})
+        return json({score:Object.fromEntries(fields.map(k=>[k,score[k]])),user:{handle,displayName:account.displayName||handle,avatar:profileAvatar(account,handle)}})
     }
     if(scores&&url.searchParams.has('replay')){
             const id=url.searchParams.get('id')||''
@@ -1529,7 +1533,7 @@ async function publicProfile(env:WorkerEnv,url:URL,handle:string,scores:boolean)
         songTiers=Object.fromEntries(Object.entries(stored?.tierAssignments||account.songTiers||{}).filter(([key,tier])=>/^(official|custom):[^:]+$/.test(key)&&['SS','SSS'].includes(tier)))
     }
     return json({handle,displayName:account.displayName||target?.displayName||ranked?.name||handle,
-        ranked:ranked?{rank:ranked.rank,index:ranked.index}:null,shareScores:true,favorites,songTiers,avatar:account.customAvatar?'/api/profile/'+handle+'/avatar':account.discordAvatar||null})
+        ranked:ranked?{rank:ranked.rank,index:ranked.index}:null,shareScores:true,favorites,songTiers,avatar:profileAvatar(account,handle)})
 }
 
 async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:URL):Promise<Response|null>{
@@ -1830,6 +1834,8 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             await env.COMMUNITY_BUCKET.delete(key)
             delete account.resultArt
             delete account.resultArtCrop
+            delete account.resultArtCharacter
+            delete account.resultArtCard
         }else if(req.method==='PUT'){
             const limit=4500000
             if(!req.body||Number(req.headers.get('Content-Length')||0)>limit)return message(413,'Artwork too large.')
@@ -1840,6 +1846,9 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                 if(!crop||![crop.x,crop.y,crop.size].every(Number.isFinite)||crop.size<.1||crop.size>1||crop.x<0||crop.y<0||crop.x+crop.size*9/16>1.000001||crop.y+crop.size>1.000001)return message(400,'Invalid standing crop.')
                 crop={x:crop.x,y:crop.y,size:crop.size}
             }
+            const characterHeader=req.headers.get('X-Result-Art-Character'),cardHeader=req.headers.get('X-Result-Art-Card')
+            const character=characterHeader===null?undefined:Number(characterHeader),cardId=cardHeader===null?undefined:Number(cardHeader)
+            if(character!==undefined&&!validCharacter(character)||cardId!==undefined&&(character===undefined||!catalogueCard(character,cardId)))return message(400,'Invalid artwork character or card.')
             const reader=req.body.getReader(),bytes=new Uint8Array(limit)
             let size=0
             try{
@@ -1854,10 +1863,13 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             if(size<33||view.getUint32(0)!==0x89504e47||view.getUint32(4)!==0x0d0a1a0a||view.getUint32(12)!==0x49484452||!((view.getUint32(16)===960&&view.getUint32(20)===540)||(view.getUint32(16)===1280&&view.getUint32(20)===720)))return message(400,'Expected a 16:9 PNG (1280 × 720 or 960 × 540).')
             await env.COMMUNITY_BUCKET.put(key,bytes.subarray(0,size),{httpMetadata:{contentType:'image/png'}})
             account.resultArt=Date.now()
+            if(character!==undefined)account.resultArtCharacter=character;else delete account.resultArtCharacter
+            if(cardId!==undefined)account.resultArtCard=cardId;else delete account.resultArtCard
+            if(account.liveCard&&account.liveCard.character!==character)delete account.liveCard
             if(crop)account.resultArtCrop=crop;else delete account.resultArtCrop
         }else return message(405,'Method not allowed.')
         await env.COMMUNITY_BUCKET.put('personal/'+user.handle+'/profile.json',JSON.stringify(account))
-        return json({resultArt:account.resultArt||null,resultArtCrop:account.resultArtCrop||null})
+        return json({resultArt:account.resultArt||null,resultArtCrop:account.resultArtCrop||null,resultArtCharacter:account.resultArtCharacter||null,resultArtCard:account.resultArtCard||null,liveCard:account.liveCard||null})
     }
     if(path==='/api/user/avatar'){
         const key='personal/'+user.handle+'/avatar.png'
@@ -1886,7 +1898,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
     if(req.method==='GET'){
         const sorter=await env.COMMUNITY_BUCKET.get('personal/'+user.handle+'/sorter.json')
         if(sorter){const state=await sorter.json<{ranked?:string[];tierAssignments?:Record<string,string>}>();if(Array.isArray(state.ranked))account.favorites=recoverFavoriteRanks(state);if(state.tierAssignments&&typeof state.tierAssignments==='object'&&!Array.isArray(state.tierAssignments))account.songTiers=state.tierAssignments}
-        return json({...account,handle:user.handle,displayName:account.displayName||user.displayName,rankedMatch:user.rankedMatch,discordLinked:Boolean(user.discordId)})
+        return json({...account,avatar:profileAvatar(account,user.handle),handle:user.handle,displayName:account.displayName||user.displayName,rankedMatch:user.rankedMatch,discordLinked:Boolean(user.discordId)})
     }
     if(req.method!=='PATCH')return message(405,'Method not allowed.')
     if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
@@ -1908,7 +1920,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
         if(object){const state=await object.json<Record<string,unknown>>();state.ranked=account.favorites;state.current=null;state.lo=0;state.hi=0;delete state.undo;await env.COMMUNITY_BUCKET.put(key,JSON.stringify(state))}
     }
     await env.COMMUNITY_BUCKET.put('personal/'+user.handle+'/profile.json',JSON.stringify(account),{httpMetadata:{contentType:'application/json'}})
-    return json({...account,handle:user.handle,displayName:account.displayName||user.displayName,rankedMatch:user.rankedMatch,discordLinked:Boolean(user.discordId)})
+    return json({...account,avatar:profileAvatar(account,user.handle),handle:user.handle,displayName:account.displayName||user.displayName,rankedMatch:user.rankedMatch,discordLinked:Boolean(user.discordId)})
 }
 async function discordAuthRoute(req:Request,env:WorkerEnv,path:string,url:URL):Promise<Response|null>{
     const redirect=(location:string,cookies:string[]=[])=>{
@@ -2145,7 +2157,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             for(let i=0;i<users.length;i+=16){
                 profiles.push(...await Promise.all(users.slice(i,i+16).map(async u=>{
                     const account=await readPersonalAccount(env,u.handle).catch(()=>null)
-                    return {handle:u.handle,displayName:account?.displayName||u.displayName||u.handle,avatar:account?.customAvatar?'/api/profile/'+u.handle+'/avatar':account?.discordAvatar||null}
+                    return {handle:u.handle,displayName:account?.displayName||u.displayName||u.handle,avatar:profileAvatar(account||{},u.handle)}
                 })))
             }
             return json({users:profiles})
@@ -2181,7 +2193,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         if(path==='/api/live-art/cards'&&req.method==='GET'){
             const character=Number(url.searchParams.get('character'))
             if(!Number.isInteger(character)||character<1||character>26)return message(400,'Choose a character.')
-            return Response.json((liveArtCards[character]||[]).filter(card=>card[6]<=Date.now()),{headers:{'Cache-Control':'public, max-age=3600'}})
+            return Response.json((url.searchParams.get('rarity')==='2'?twoStarCards(character):(liveArtCards[character]||[]).filter(card=>card[6]<=Date.now())),{headers:{'Cache-Control':'public, max-age=3600'}})
         }
         if (path === '/api/leaderboard/replay' && req.method === 'GET') {
             const id=url.searchParams.get('id')||''
@@ -2979,6 +2991,31 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             } catch (error) {
                 return message(503, error instanceof Error ? error.message : 'Google Sheets storage check failed.')
             }
+        }
+
+        if(path==='/api/admin/user-live-card'){
+            if(!await isWebsiteAdmin(req,env))return message(403,'Administrator only.')
+            const handle=url.searchParams.get('handle')||''
+            if(!/^[0-9]{1,24}$/.test(handle)||!(await readUserDirectory(env)).users.some(u=>u.handle===handle))return message(404,'User unavailable.')
+            if(!env.COMMUNITY_BUCKET)return message(503,'Profile storage unavailable.')
+            const account=await readPersonalAccount(env,handle)
+            const details=()=>({hasArt:!!account.resultArt,artCharacter:account.resultArtCharacter||null,artCard:account.resultArtCard||null,card:broadcastCard(account.liveCard,account.resultArtCharacter)})
+            if(req.method==='GET')return json(details())
+            if(req.method!=='PUT')return message(405,'Method not allowed.')
+            let body:any
+            try{body=await req.json()}catch{return message(400,'Invalid card selection.')}
+            if(!body||!Object.hasOwn(body,'card'))return message(400,'Choose a card or remove it.')
+            if(body.card===null){delete account.liveCard}
+            else{
+                const identified=account.resultArtCharacter||(account.resultArt&&validCharacter(body.artCharacter)?body.artCharacter:undefined)
+                if(account.resultArt&&!identified)return message(400,'Identify the character in the existing Display Art first.')
+                const selection=broadcastCard(body.card,identified)
+                if(!selection)return message(400,'Choose a released two-star card of the Display Art character.')
+                account.liveCard=selection
+                if(account.resultArt&&identified)account.resultArtCharacter=identified
+            }
+            await env.COMMUNITY_BUCKET.put('personal/'+handle+'/profile.json',JSON.stringify(account),{httpMetadata:{contentType:'application/json'}})
+            return json(details())
         }
 
         if (path === '/api/admin/users' && req.method === 'GET') {

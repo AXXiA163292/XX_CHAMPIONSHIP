@@ -156,3 +156,17 @@ test('MP4 must contain complete metadata and media boxes',async()=>{
  await assert.rejects(format(new Blob([ftyp,moov,mdat.slice(0,10)])),/Incomplete MP4/)
  assert.equal(await format(new Blob([ftyp,moov,mdat])),'mp4')
 })
+
+test('broadcast card selections accept only released two-star cards of the identified character',async()=>{
+ const {broadcastCard,twoStarCards,broadcastCharacterIcon,broadcastCardImage}=await import('../src/live-card-selection.ts')
+ const {liveArtCards}=await import('../src/live-art-cards.ts')
+ const card=twoStarCards(1)[0],selection={character:1,id:card[0]}
+ assert.deepEqual(broadcastCard(selection,1),selection)
+ assert.deepEqual(broadcastCard(selection),selection)
+ assert.equal(broadcastCard(selection,2),null)
+ const trained=liveArtCards[1].find(c=>c[3])
+ assert.equal(broadcastCard({character:1,id:trained[0]}),null)
+ assert.equal(broadcastCard(selection,1,card[6]-1),null)
+ assert.ok(broadcastCharacterIcon(selection).endsWith('chr_ts_1.png'))
+ assert.ok(broadcastCardImage(selection).endsWith('_normal.png'))
+})

@@ -515,10 +515,10 @@ function livePortrait(handle,art=false){
     entry.avatar=portraitImage(info.avatar)
     entry.avatar.addEventListener?.('load',()=>{for(const img of document.querySelectorAll('.branch-member img'))if(img.dataset.handle===key)img.src=entry.avatar.src})
    }
-   entry.artUrl=info.art;entry.artCrop=info.artCrop;if(entry.artUrl)entry.art=portraitImage(entry.artUrl)
+   entry.artUrl=info.art;entry.card=info.card?portraitImage(info.card):null;if(entry.wantArt&&entry.artUrl)entry.art=portraitImage(entry.artUrl)
   }).catch(()=>{if(cardImages.get(key)===entry)entry.loadedAt=Date.now()-870000}).finally(()=>{entry.resolved=true})
  }
- if(art&&entry.artUrl&&!entry.art)entry.art=portraitImage(entry.artUrl)
+ if(art){entry.wantArt=true;if(entry.artUrl&&!entry.art)entry.art=portraitImage(entry.artUrl)}
  return art?loadedPortrait(entry.art):loadedPortrait(entry.avatar)||loadedPortrait(defaultPortrait)
 }
 function playerBadge(ctx,handle,x,y,size,accent){
@@ -536,11 +536,10 @@ function phasePresentation(snapshot){
  return {all,pages,winners,duration:pages.length*8000}
 }
 function drawStandingArt(ctx,handle,x,y,w,h){
- const art=livePortrait(handle,true)
- if(!art)return false
- const crop=cardImages.get(String(handle))?.artCrop||{x:7/32,y:0,size:1}
- const iw=art.naturalWidth,ih=art.naturalHeight,side=crop.size*ih,d=Math.min(w,h)
- ctx.drawImage(art,crop.x*iw,crop.y*ih,side,side,x+(w-d)/2,y+(h-d)/2,d,d)
+ livePortrait(handle)
+ const card=loadedPortrait(cardImages.get(String(handle))?.card)
+ if(!card){const avatar=livePortrait(handle);if(avatar)fitImage(ctx,avatar,x,y,w,h,false);return !!avatar}
+ fitImage(ctx,card,x,y,w,h,false)
  return true
 }
 function resultPanel(ctx,r,x,y,w,h,rank,accent,base,reveal,peers){
@@ -766,7 +765,7 @@ function standingsIntro(ctx,players,handles,elapsed,accent,seedTime=0){
   const size=Math.min(w*.75,top-y-4),roll=standingsRoll(elapsed,i)
   ctx.save();roundRect(ctx,x,y,w,h,Math.min(18,h*.1));ctx.clip()
   surface(ctx,x,y,w,h,'#27272e',0)
-  playerBadge(ctx,r.handle,x+(w-size)/2,y+2,size,'#d4d4d8')
+  if(!drawStandingArt(ctx,r.handle,x+(w-size)/2,y+2,size,size))playerBadge(ctx,r.handle,x+(w-size)/2,y+2,size,'#d4d4d8')
   surface(ctx,x,top,w,nameH,'#18181d',0)
   ptext(ctx,playerName(r.handle),x+w/2,top+nameH/2,nameH*.59,'#fff','center',w-14,800)
   surface(ctx,x,y+h-scoreH,w,scoreH,'#34343c',0)
@@ -808,6 +807,7 @@ function sectionReady(){
   if(entry&&!entry.resolved)ready=false
   if(entry?.avatar)images.push(entry.avatar)
   if(art&&entry?.art)images.push(entry.art)
+  if(!art&&entry?.card)images.push(entry.card)
  }
  const cover=(url,key,alternative)=>{
   if(!url)return
@@ -857,7 +857,7 @@ function sectionReady(){
  }else{
   if(!(s.scene==='delay-wait'&&state.announcementComplete))sounds.push(theme)
   if(s.scene==='groups'&&artPending)ready=false
-  for(const h of s.handles)portrait(h,s.scene==='results')
+  for(const h of s.handles)portrait(h)
  }
  if(age<1000&&!['gameplay','countdown','song-pick','delay-wait'].includes(s.scene))sounds.push('RESULT_TRANSITION_2')
  if(state.music?.jacketUrl&&!programJacket)ready=false
@@ -889,7 +889,7 @@ function renderProgramFrame(){
  
  if(state.session!==livePortrait.session){
   livePortrait.session=state.session
-  for(const handle of s.handles)livePortrait(handle,s.scene==='round-wait'||s.scene==='results')
+  for(const handle of s.handles)livePortrait(handle)
  }
  if(finalsOpening(s)){
   editionBackdrop(ctx,base,accent)

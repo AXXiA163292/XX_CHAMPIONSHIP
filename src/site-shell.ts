@@ -60,12 +60,42 @@ async function editPublicDirectoryUser(handle){
  form.append(title)
  const name=field('Display name',''),discord=field('Discord UID',''),ranked=field('Ranked Match','','checkbox')
  discord.inputMode='numeric';ranked.style.width='22px'
+ const liveField=make('fieldset'),legend=make('legend','','Live card · 2★'),character=make('select'),grid=make('div'),cardStatus=make('p'),clear=make('button','button small','Remove card')
+ liveField.style.cssText='min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;gap:8px'
+ grid.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;max-height:240px;overflow:auto'
+ cardStatus.style.cssText='margin:0;font-size:12px';clear.type='button';character.setAttribute('aria-label','Card character')
+ character.append(new Option('Choose character',''));artCharacters.forEach((v,i)=>character.append(new Option(v,String(i+1))))
+ liveField.append(legend,character,cardStatus,grid,clear);form.append(liveField)
+ let liveInfo=null,selected=null,cardDirty=false,cardRequest=0
+ function publishSelection(){
+  clear.disabled=!selected
+  for(const button of grid.querySelectorAll('button'))button.setAttribute('aria-pressed',String(Number(button.dataset.id)===selected?.id&&Number(character.value)===selected?.character))
+  cardStatus.textContent=selected?'Selected two-star card #'+selected.id:liveInfo?.hasArt&&!liveInfo.artCharacter?'Identify the character in the existing Display Art.':'Choose a two-star card.'
+ }
+ async function loadTwoStarChoices(){
+  const request=++cardRequest,char=Number(character.value);grid.replaceChildren()
+  if(!char){publishSelection();return}
+  cardStatus.textContent='Loading cards…'
+  try{
+   const cards=await api('/api/live-art/cards?character='+char+'&rarity=2')
+   if(request!==cardRequest||!dialog.open)return
+   for(const card of cards){
+    const button=make('button','art-game-card'),img=make('img');button.type='button';button.dataset.id=String(card[0]);button.title=card[2];button.setAttribute('aria-label',card[2]);button.style.cssText='padding:3px;min-width:0;border-radius:8px'
+    img.src=artCardThumb(card,false);img.loading='lazy';img.alt=card[2];img.style.cssText='display:block;width:100%;aspect-ratio:1;object-fit:contain';button.append(img)
+    button.onclick=()=>{selected={character:char,id:card[0]};cardDirty=true;publishSelection()}
+    grid.append(button)
+   }
+   publishSelection()
+  }catch(err){if(request===cardRequest)cardStatus.textContent=err.message||'Cards unavailable.'}
+ }
+ character.onchange=()=>{if(selected?.character!==Number(character.value)){selected=null;cardDirty=true}loadTwoStarChoices()}
+ clear.onclick=()=>{selected=null;cardDirty=true;publishSelection()}
  const actions=make('div');actions.style.cssText='display:flex;justify-content:flex-end;gap:8px';cancel.type='button';save.type='submit';save.disabled=true;actions.append(cancel,save);form.append(status,actions);dialog.append(form);document.body.append(dialog)
  cancel.onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove());dialog.showModal();status.textContent='Loading…'
  try{
-  const data=await api('/api/admin/users'),user=(data.users||[]).find(u=>String(u.handle)===String(handle))
+  const [data,cardInfo]=await Promise.all([api('/api/admin/users'),api('/api/admin/user-live-card?handle='+encodeURIComponent(handle))]),user=(data.users||[]).find(u=>String(u.handle)===String(handle))
   if(!user)throw Error('User is not in the registered directory.')
-  name.value=user.displayName||'';discord.value=user.discordId||'';ranked.checked=user.rankedMatch!==false;status.textContent='';save.disabled=false
+  name.value=user.displayName||'';discord.value=user.discordId||'';ranked.checked=user.rankedMatch!==false;liveInfo=cardInfo;selected=cardInfo.card;character.value=String(cardInfo.artCharacter||selected?.character||'');character.disabled=!!cardInfo.artCharacter;loadTwoStarChoices();status.textContent='';save.disabled=false
   form.onsubmit=async e=>{
    e.preventDefault();if(!state.admin||save.disabled)return
    const uid=discord.value.trim();if(uid&&!/^[0-9]{1,32}$/.test(uid)){status.textContent='Discord UID must contain digits only.';return}
@@ -75,6 +105,7 @@ async function editPublicDirectoryUser(handle){
     if(!users.some(u=>String(u.handle)===String(handle)))throw Error('User no longer exists.')
     if(uid&&users.some(u=>String(u.handle)!==String(handle)&&String(u.discordId||'')===uid))throw Error('Discord UID already exists.')
     const next=users.map(u=>String(u.handle)===String(handle)?{...u,displayName:name.value.trim(),discordId:uid,rankedMatch:ranked.checked}:u)
+    if(cardDirty)await api('/api/admin/user-live-card?handle='+encodeURIComponent(handle),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({card:selected,artCharacter:Number(character.value)||null})})
     await api('/api/admin/users',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({users:next})})
     publicDirectoryPromise=null;publicDirectoryAt=0;dialog.close();loadPublicDirectory()
    }catch(err){status.textContent=err.message||'Could not save user.';save.disabled=false}

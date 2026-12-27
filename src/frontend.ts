@@ -1050,8 +1050,8 @@ $('personalName').replaceChildren(playerLink(a.handle,a.displayName));
 
 $('personalHandle').textContent='#'+a.handle;
 $('personalNameInput').value=a.displayName;$('personalAvatarReset').classList.toggle('hidden',!a.customAvatar||!a.discordLinked);
-$('personalAvatar').hidden=!a.discordAvatar&&!a.customAvatar;
-if(a.customAvatar)$('personalAvatar').src='/api/user/avatar?v='+Date.now();else if(a.discordAvatar)$('personalAvatar').src=a.discordAvatar;
+$('personalAvatar').hidden=!a.avatar&&!a.discordAvatar&&!a.customAvatar;
+if(a.customAvatar)$('personalAvatar').src='/api/user/avatar?v='+Date.now();else if(a.avatar||a.discordAvatar)$('personalAvatar').src=a.avatar||a.discordAvatar;
 $('personalHomeName').replaceChildren(playerLink(a.handle,a.displayName));
 $('personalHomeSummary').textContent='';$('personalHomeSummary').classList.add('hidden');
 renderFavoriteOverview();
@@ -1270,7 +1270,7 @@ function renderArt(account){
  if(account.resultArt)image.src='/api/profile/'+account.handle+'/result-art?v='+account.resultArt
  else image.removeAttribute('src')
 }
-let artBitmap=null,artEditorAccount=null,artCrop=null
+let artBitmap=null,artEditorAccount=null,artCrop=null,artEditorSource=null
 function artCropRect(w,h,ratio,zoom,x,y){
  const cw=Math.min(w,h*ratio)/zoom,ch=cw/ratio
  return {x:(w-cw)*x,y:(h-ch)*y,w:cw,h:ch}
@@ -1321,12 +1321,12 @@ $('matchArtCrop').onclick=async()=>{
  }catch(e){$('artEditorStatus').textContent=e.message}
  finally{button.disabled=false}
 }
-async function openArtEditor(file,crop,owner=personalAccount,thumb=null){
+async function openArtEditor(file,crop,owner=personalAccount,thumb=null,source=null){
  if(!owner||owner!==personalAccount)return
  if(file.size>12000000)throw Error('Choose an image under 12 MB.')
  const bitmap=await createImageBitmap(file)
  if(owner!==personalAccount){bitmap.close();return}
- artBitmap?.close();artBitmap=bitmap;artEditorAccount=owner
+ artBitmap?.close();artBitmap=bitmap;artEditorAccount=owner;artEditorSource=source
  for(const id of ['artZoom','artSquareZoom'])$(id).value=1
  for(const id of ['artX','artY','artSquareX','artSquareY'])$(id).value=.5
  if(crop){
@@ -1337,15 +1337,16 @@ async function openArtEditor(file,crop,owner=personalAccount,thumb=null){
  $('artGameCrop').hidden=!thumb;if(thumb)$('artGameCropImage').src=thumb;else $('artGameCropImage').removeAttribute('src');$('artEditorStatus').textContent='';updateArtPreview();$('artEditor').showModal()
 }
 for(const id of ['artZoom','artX','artY','artSquareZoom','artSquareX','artSquareY'])$(id).oninput=updateArtPreview
-$('artEditor').addEventListener('close',()=>{artBitmap?.close();artBitmap=null;artEditorAccount=null})
+$('artEditor').addEventListener('close',()=>{artBitmap?.close();artBitmap=null;artEditorAccount=null;artEditorSource=null})
 $('cancelArt').onclick=()=>$('artEditor').close()
 async function updateArt(body,crop,account=personalAccount){
  if(!account||account!==personalAccount)return
  const buttons=['chooseArt','browseArt','editArtCrop','removeArt','saveArt','cancelArt'].map($)
  buttons.forEach(b=>b.disabled=true)
  try{
-  const saved=await api('/api/user/result-art',body?{method:'PUT',body,headers:{'Content-Type':'image/png','X-Result-Art-Crop':JSON.stringify(crop)}}:{method:'DELETE'})
-  if(account===personalAccount){account.resultArt=saved.resultArt;account.resultArtCrop=saved.resultArtCrop;renderArt(account)}
+  const headers={'Content-Type':'image/png','X-Result-Art-Crop':JSON.stringify(crop)};if(artEditorSource?.character){headers['X-Result-Art-Character']=String(artEditorSource.character);if(artEditorSource.id)headers['X-Result-Art-Card']=String(artEditorSource.id)}
+  const saved=await api('/api/user/result-art',body?{method:'PUT',body,headers}:{method:'DELETE'})
+  if(account===personalAccount){account.resultArt=saved.resultArt;account.resultArtCrop=saved.resultArtCrop;account.resultArtCharacter=saved.resultArtCharacter;account.resultArtCard=saved.resultArtCard;account.liveCard=saved.liveCard;renderArt(account)}
   $('artStatus').textContent=body?'Artwork saved.':'Artwork removed.'
   if($('artEditor').open)$('artEditor').close()
  }catch(error){$(body?'artEditorStatus':'artStatus').textContent=error.message}
@@ -1361,7 +1362,7 @@ $('saveArt').onclick=async()=>{
 }
 $('chooseArt').onclick=()=>$('resultArtFile').click()
 $('resultArtFile').onchange=async e=>{const file=e.target.files[0];try{if(file)await openArtEditor(file)}catch(error){$('artStatus').textContent=error.message}finally{e.target.value=''}}
-$('editArtCrop').onclick=async()=>{const owner=personalAccount;try{const r=await fetch($('resultArtImage').src);if(!r.ok)throw Error('Artwork unavailable.');await openArtEditor(await r.blob(),owner.resultArtCrop,owner)}catch(e){$('artStatus').textContent=e.message}}
+$('editArtCrop').onclick=async()=>{const owner=personalAccount;try{const r=await fetch($('resultArtImage').src);if(!r.ok)throw Error('Artwork unavailable.');await openArtEditor(await r.blob(),owner.resultArtCrop,owner,null,{character:owner.resultArtCharacter,id:owner.resultArtCard})}catch(e){$('artStatus').textContent=e.message}}
 $('removeArt').onclick=()=>updateArt(null)
 const artCharacters=['Ichika Hoshino','Saki Tenma','Honami Mochizuki','Shiho Hinomori','Minori Hanasato','Haruka Kiritani','Airi Momoi','Shizuku Hinomori','Kohane Azusawa','An Shiraishi','Akito Shinonome','Toya Aoyagi','Tsukasa Tenma','Emu Otori','Nene Kusanagi','Rui Kamishiro','Kanade Yoisaki','Mafuyu Asahina','Ena Shinonome','Mizuki Akiyama','Hatsune Miku','Kagamine Rin','Kagamine Len','Megurine Luka','MEIKO','KAITO']
 let artCards=[],artCardLoaded=0,artCardLimit=24,artBrowseRequest=0
@@ -1379,7 +1380,7 @@ async function chooseGameCard(card,trained,button){
   if(!$('artCardBrowser').open||owner!==personalAccount||request!==artBrowseRequest)return
   if(!image)throw Error('Full artwork unavailable. Try another card or upload an image.')
   $('artCardBrowser').close()
-  if(artAvatarMode){var thumb=await fetch(artCardThumb(card,trained));if(!thumb.ok)throw Error('Card thumbnail unavailable');var bitmap=await createImageBitmap(await thumb.blob()),canvas=document.createElement('canvas');canvas.width=canvas.height=256;canvas.getContext('2d').drawImage(bitmap,0,0,256,256);bitmap.close();var blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));await api('/api/user/avatar',{method:'PUT',headers:{'Content-Type':'image/png'},body:blob});await loadPersonalAccount();}else await openArtEditor(image,null,owner,artCardThumb(card,trained))
+  if(artAvatarMode){var thumb=await fetch(artCardThumb(card,trained));if(!thumb.ok)throw Error('Card thumbnail unavailable');var bitmap=await createImageBitmap(await thumb.blob()),canvas=document.createElement('canvas');canvas.width=canvas.height=256;canvas.getContext('2d').drawImage(bitmap,0,0,256,256);bitmap.close();var blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));await api('/api/user/avatar',{method:'PUT',headers:{'Content-Type':'image/png'},body:blob});await loadPersonalAccount();}else await openArtEditor(image,null,owner,artCardThumb(card,trained),{character:Number(card[1].match(/^res(\d+)_/)[1]),id:card[0]})
  }catch(e){$('artCardStatus').textContent=e.message;$('artStatus').textContent=e.message}
  finally{button.disabled=false}
 }
