@@ -30,10 +30,16 @@ for(const season of [now,past]){
  sql.exec("INSERT INTO players VALUES (?,0,'1','A',1,1,0,'[1,1]',1.9,1)",season.id)
  sql.exec("INSERT INTO performances(id,season,generation,handle,name,title,chart_key,difficulty,rating,base_constant,source,pp,grade,tier,played_at,won,perfect,great,good,miss,combo,total_count) VALUES(?,?,0,'1','A','test',?,'MASTER',20,20,'rating',1,'AP','master',?,1,100,0,0,0,100,100)",season.id,season.id,key,season.startsAt+1)
 }
+// A scale change must invalidate the persisted sync even if catalog ETags did not change.
+sql.exec('INSERT INTO rating_sync VALUES (?,?)',now.id,[now.id,version,version].join('|'))
 await ranking.refreshRatings()
 const pp=rating=>calculatePP({rating,noteCount:100,perfect:100,combo:100,great:0,good:0,bad:0,miss:0,difficulty:'MASTER'}).pp
 assert.equal((await ranking.leaderboard()).players[0].index,Math.trunc(pp(33.3)*1.9))
 assert.equal((await ranking.leaderboard(past.id)).players[0].index,1)
+song.msJudgment_en='Top+';version='top-plus'
+await ranking.refreshRatings()
+assert.equal((await ranking.bestPerformances('1',now.id)).performances[0].baseConstant,33.9)
+assert.equal((await ranking.leaderboard()).players[0].index,Math.trunc(pp(33.9)*1.9))
 song.msJudgment_en='Lower';version='v2'
 await ranking.refreshRatings()
 for(const season of [now,past]){

@@ -6,7 +6,7 @@ const METADATA_TAB = 'METADATA_RAW'
 
 const R2_LEVEL_LIST_KEY = 'server/level-list/index.json'
 const R2_PLAYLISTS_KEY = 'server/playlists/index.json'
-const R2_CONSTANTS_KEY = 'server/constants/index-v2.json'
+const R2_CONSTANTS_KEY = 'server/constants/index-v3.json'
 const R2_METADATA_ROWS_KEY = 'ranked-match/metadata-raw-v7.json'
 const REFRESH_CACHE_MS = 2 * 60 * 60 * 1000
 const rankedTierKey = (tier: RankedTier) =>
@@ -891,17 +891,28 @@ const canonicalMusicId = (value: string) => {
         : id.toLowerCase()
 }
 
+// Increment when judgment offsets change to invalidate derived PP and metadata caches.
+export const JUDGMENT_SCALE_VERSION = '2'
+
 export function judgmentConstant(level: number, judgment: string, diff: OfficialDiff, isPlus: boolean): number | null {
     const aliases: Record<string, string> = {appro: 'appropriate', low: 'lower', lp: 'last place'}
     const raw = normalizeId(judgment).replace(/\*/g, '').trim().toLowerCase()
     const key = aliases[raw] ?? raw
     const offsets: Record<string, number> = diff === 'ms' || diff === 'ap'
         ? isPlus
-            ? {'top+': 2.0, top: 1.3, high: 0.9, unclear: 0.7, appropriate: 0.5, lower: 0.1, 'last place': -0.3, 'lowest-': -1.0}
-            : {'top+': 1.5, top: 0.8, high: 0.4, unclear: 0.2, appropriate: 0, lower: -0.4, 'last place': -0.8, 'lowest-': -1.5}
-        : {'top+': 1.5, top: 0.8, high: 0.5, unclear: 0.4, appropriate: 0.2, lower: -0.1, 'last place': -0.4, 'lowest-': -1}
+            ? {'top+': 1.9, top: 1.3, high: 0.9, unclear: 0.7, appropriate: 0.5, lower: 0.1, 'last place': -0.3, 'lowest-': -1.0}
+            : {'top+': 1.4, top: 0.8, high: 0.4, unclear: 0.2, appropriate: 0, lower: -0.4, 'last place': -0.8, 'lowest-': -1.5}
+        : {'top+': 1.4, top: 0.8, high: 0.5, unclear: 0.4, appropriate: 0.2, lower: -0.1, 'last place': -0.4, 'lowest-': -1}
     const offset = offsets[key]
     return offset === undefined ? null : Math.round((level + offset) * 10) / 10
+}
+
+export function currentPoolConstant<T extends SheetChart>(chart: T): T {
+    if (chart.constantSource !== 'judgment' || !chart.difficulty || !chart.judgment || !(Number(chart.playLevel) > 0)) return chart
+    const diff = OFFICIAL_DIFFS.find(d => OFFICIAL_DIFF_NAMES[d] === chart.difficulty)
+    if (!diff) return chart
+    const constant = judgmentConstant(Number(chart.playLevel), chart.judgment, diff, chart.isPlus === true)
+    return constant === null || chart.constant === constant ? chart : {...chart, constant}
 }
 
 function inRange(
@@ -1336,7 +1347,7 @@ async function getRankedTierOfficialPool(
             ),
         )
     ) {
-        return cached
+        return cached.map(currentPoolConstant)
     }
 
     const metaRows = await getMetadataRows(env)
@@ -1388,7 +1399,7 @@ async function getRankedCustomPool(
         ).catch(console.warn)
     }
 
-    return filterCustomRankedForTier(cached, tier)
+    return filterCustomRankedForTier(cached, tier).map(currentPoolConstant)
 }
 
 export async function pickRankedLevel(

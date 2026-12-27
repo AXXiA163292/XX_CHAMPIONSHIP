@@ -1,5 +1,6 @@
 import { ratingIndex, revalue } from './chart-ratings.ts'
 import { snapshot } from './songs.ts'
+import { JUDGMENT_SCALE_VERSION } from './sheets.ts'
 import { DurableObject } from 'cloudflare:workers'
 import type { Env } from './types.ts'
 import {
@@ -115,7 +116,7 @@ export class Ranking extends DurableObject<Env> {
         const season=seasonAt().id
         const heads=await Promise.all(['official','custom'].map(k=>bucket.head('songs/'+k+'-v1.bin')))
         if(heads.some(h=>!h))return
-        const version=[season,...heads.map(h=>h?.etag)].join('|')
+        const version=[season,JUDGMENT_SCALE_VERSION,...heads.map(h=>h?.etag)].join('|')
         if(this.version===version){this.checkedAt=Date.now();return}
         const catalogs=await Promise.all([false,true].map(async (custom,i)=>{
             const index=await snapshot(bucket,0,custom,heads[i]!.etag)

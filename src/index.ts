@@ -24,6 +24,7 @@ import {
     TOURNAMENT_HOST_HANDLE,
 } from './config.ts'
 import {
+    JUDGMENT_SCALE_VERSION,
     getCustomLevelPage,
     getCustomLevels,
     getPlaylists,
@@ -1379,7 +1380,7 @@ let personalRatingCache:{key:string;lookup:ReturnType<typeof ratingIndex>;custom
 async function personalCatalogVersion(env:WorkerEnv){
     const bucket=env.SONOLUS_ASSETS_BUCKET!
     const versions=await Promise.all(['songs/official-v1.bin','songs/custom-v1.bin'].map(key=>bucket.head(key)))
-    return versions.every(Boolean)?JSON.stringify(versions.map(object=>object!.etag)):''
+    return versions.every(Boolean)?JSON.stringify([JUDGMENT_SCALE_VERSION,...versions.map(object=>object!.etag)]):''
 }
 async function personalRatingLookup(env:WorkerEnv,url:URL,knownKey?:string){
     const bucket=env.SONOLUS_ASSETS_BUCKET!

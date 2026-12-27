@@ -1,6 +1,6 @@
 import { patternData, keywordText, translateSongPatterns } from './song-patterns.ts'
 import { isSongTitleField } from './song-search.ts'
-import { CUSTOM_SHEET_ID, parseCSV, judgmentConstant, fillMissingJudgments, fillCommunityJudgments, XX_JUDGMENT_TAB } from './sheets.ts'
+import { CUSTOM_SHEET_ID, parseCSV, judgmentConstant, JUDGMENT_SCALE_VERSION, fillMissingJudgments, fillCommunityJudgments, XX_JUDGMENT_TAB } from './sheets.ts'
 
 type Fields = Record<string, string>
 type CatalogEntry = {id:string,row:number,[key:string]:string|number}
@@ -535,9 +535,10 @@ export function rankedCustomOnly<T extends Record<string,string|number>>(item:T)
     for(const d of modes){
         delete clean[d+'Constant']
         if(!(Number(clean[d+'PlayLevel'])>0)||(clean[d+'RankedEligible']!=='true'&&!(clean[d+'RankedEligible']==='false'&&Number.isSafeInteger(Number(clean[d+'TotalNoteCount']))&&Number(clean[d+'TotalNoteCount'])>0))){clearCustomDifficulty(clean,d);continue}
-        if(!clean[d+'Ranked']&&(d==='hr'||d==='ex'||d==='ms'||d==='ap')){
+        if(d==='hr'||d==='ex'||d==='ms'||d==='ap'){
             const level=Number(clean[d+'PlayLevel']),plus=/^(true|1)$/i.test(String(clean[d+'IsPlus']))
-            Object.assign(clean,{[d+'Ranked']:String(judgmentConstant(level,String(clean[d+'Judgment_en']||''),d,plus)??level+(plus?0.5:0))})
+            const constant=judgmentConstant(level,String(clean[d+'Judgment_en']||clean[d+'Judgment']||''),d,plus)
+            if(constant!==null||!clean[d+'Ranked'])Object.assign(clean,{[d+'Ranked']:String(constant??level+(plus?0.5:0))})
         }
     }
     return modes.some(d=>clean[d+'RankedEligible']==='true'&&Number(clean[d+'PlayLevel'])>0)?clean:null
@@ -858,7 +859,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
     if(watch&&(!chart||!id||cover||watch!=='manifest'&&!watchFields.includes(watch as WatchField)))return new Response(null,{status:400})
     if ((kind!=='official' && kind!=='custom') || !Number.isInteger(row) || row<0 || row===1 || row>10000 ||
         (chart && (!row || !modes.includes(chart)))) return new Response(null,{status:400})
-    const key = new Request(url.origin+'/api/songs?v=11'+(audioFull?'&audioFull=1':'')+'&sorterVocals='+Number(sorterVocals)+'&vocalId='+encodeURIComponent(vocalId)+'&audioPreview='+Number(audioPreview)+'&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
+    const key = new Request(url.origin+'/api/songs?v=11'+(!chart&&!cover&&!audioPreview&&!audioFull&&!sorterVocals?'&judgmentScale='+JUDGMENT_SCALE_VERSION:'')+(audioFull?'&audioFull=1':'')+'&sorterVocals='+Number(sorterVocals)+'&vocalId='+encodeURIComponent(vocalId)+'&audioPreview='+Number(audioPreview)+'&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
     const cache = caches.default
     const visible=(_id:string)=>true
     try {
