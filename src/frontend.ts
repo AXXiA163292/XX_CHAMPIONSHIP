@@ -1453,15 +1453,22 @@ window.xxGameVocalInfo=async(kind,song)=>{const key=sorterKey(song.hololive?'off
 window.xxPlayFullSong=(kind,song)=>{const key=sorterKey(song.hololive?'official':kind,song);if(!sorterCatalog.has(key))sorterCatalog.set(key,{kind:song.hololive?'official':kind,song});favoritePlay(key,true);};
 window.xxStopSorterPreview=sorterStop;function stopBackgroundPreviews(){sorterStop(true);window.xxStopSongMedia?.(true);for(const audio of xxFadingPreviews){clearInterval(audio._xxFadeTimer);audio._xxFadeTimer=null;audio.loop=false;audio.pause();audio.volume=1;}xxFadingPreviews.clear();}document.addEventListener('visibilitychange',()=>{if(document.hidden)stopBackgroundPreviews()});window.addEventListener('pagehide',stopBackgroundPreviews);window.xxGamePreview=async(kind,song,step=0)=>{if(song.hololive)kind='official';const key=sorterKey(song.hololive?'official':kind,song);if(!sorterCatalog.has(key))sorterCatalog.set(key,{kind:song.hololive?'official':kind,song});return await sorterPlay(key,step,true)||null;};window.addEventListener('xx-page',e=>{if(e.detail!=='home'&&!(e.detail==='songs'&&sorterAudio?._xxListPreview))sorterStop();});
 function sorterKey(kind,s){return kind+':'+String(s.id||s.row)+':'+encodeURIComponent(s.displayTitle||'');}
+const xxCatalogRequests=new Map();
+async function xxPublicCatalog(source){
+ const url='/api/songs?v=6&kind='+source;
+ if(xxCatalogRequests.has(url))return xxCatalogRequests.get(url);
+ const task=(async()=>{try{return await api(url)}catch(error){if(source==='custom'||typeof caches==='undefined')throw error;const hit=await (await caches.open('xx-public-catalog-v1')).match(url);if(hit)return hit.json();throw error}})();
+ xxCatalogRequests.set(url,task);try{const rows=await task;if(source!=='custom'&&Array.isArray(rows)&&typeof caches!=='undefined'){caches.open('xx-public-catalog-v1').then(cache=>cache.put(url,new Response(JSON.stringify(rows),{headers:{'Content-Type':'application/json'}}))).catch(()=>{});}return rows;}finally{xxCatalogRequests.delete(url)}
+}
 async function sorterLoad(kind){
  const sources=kind==='all'?['official','custom','hololive']:[kind];
  const lists=await Promise.all(sources.map(async source=>{
-  const rows=await api('/api/songs?v=6&kind='+source);
+  const rows=await xxPublicCatalog(source);
   if(!Array.isArray(rows))throw Error('Catalog unavailable');
   const storage=source==='hololive'?'official':source;
   const keys=rows.filter(s=>source==='hololive'?s.hololive:!s.hololive).map(song=>{
    const key=sorterKey(storage,song),old=sorterCatalog.get(key);
-   if(old)old.song=song;else sorterCatalog.set(key,{kind:storage,song});
+   if(old){if(JSON.stringify(old.song)!==JSON.stringify(song)){old.versionTracks=null;old.tracksPromise=null;}old.song=song;}else sorterCatalog.set(key,{kind:storage,song});
    return key;
   });
   const result=sorterIndexAliases(source,keys);favoriteIndexVocalists(keys);return result;
