@@ -1,4 +1,19 @@
 export const songCoverScript=String.raw`
+const xxCoverPending=new Map(),xxCoverMemory=new Map();
+async function xxCachedCover(url){
+ if(xxCoverMemory.has(url))return xxCoverMemory.get(url);
+ if(xxCoverPending.has(url))return xxCoverPending.get(url);
+ const task=(async()=>{
+  if(typeof caches==='undefined'||typeof fetch==='undefined')return url;
+  try{
+   const cache=await caches.open('xx-public-covers-v1'),hit=await cache.match(url);
+   let response=hit;
+   if(!response){response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer'});if(!response.ok||!String(response.headers.get('Content-Type')).startsWith('image/'))return url;await cache.put(url,response.clone()).catch(()=>{});const keys=await cache.keys();for(const key of keys.slice(0,Math.max(0,keys.length-1800)))await cache.delete(key);}
+   const blob=await response.blob();if(!blob.size)return url;
+   const object=URL.createObjectURL(blob);xxCoverMemory.set(url,object);return object;
+  }catch{return url;}
+ })();xxCoverPending.set(url,task);try{return await task}finally{xxCoverPending.delete(url)}
+}
 window.xxSongCover={set(img,song,kind,unknown){
  const direct=String(song.jacketUrl||''),urls=[];
  if(/^https:\/\//i.test(direct)&&!/unknownalbumart/i.test(direct))urls.push(direct);
@@ -7,6 +22,11 @@ window.xxSongCover={set(img,song,kind,unknown){
  let index=0;
  img.referrerPolicy='no-referrer';
  img.onerror=()=>{index++;if(index<urls.length)img.src=urls[index];else img.onerror=null;};
- if(urls.length)img.src=urls[0];
+ if(urls.length){
+  const first=urls[0];img.src=first;
+  if(typeof caches!=='undefined'&&typeof IntersectionObserver!=='undefined'){
+   const observer=new IntersectionObserver(entries=>{if(!entries.some(e=>e.isIntersecting))return;observer.disconnect();xxCachedCover(first).then(src=>{if(index===0&&img.getAttribute('src')===first&&src!==first&&!img.complete)img.src=src;});},{rootMargin:'400px'});observer.observe(img);
+  }
+ }
 }};
 `
