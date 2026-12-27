@@ -253,7 +253,7 @@ function beginScene(s){
  const key=id.value+'/'+s.scene+'/'+state.sceneStartedAt+countdownKey+(s.scene==='new-music'&&introPosition()>=15?'/round-status':'')
  if(key===cutKey)return
  previousFrame=null
- if((cutKey||s.scene==='gameplay')&&!calmMotion?.matches&&!['heatmap','song-pick'].includes(s.scene)){
+ if(!(s.scene==='new-music'&&state.music?.ultimateSlot<=4)&&(cutKey||s.scene==='gameplay')&&!calmMotion?.matches&&!['heatmap','song-pick'].includes(s.scene)){
   previousFrame=document.createElement('canvas')
   previousFrame.width=1280;previousFrame.height=720
   previousFrame.getContext('2d').drawImage(programCanvas,0,0,1280,720)
@@ -350,13 +350,14 @@ function drawSeasonReel(ctx,s,elapsed){
  for(const c of pool.slice(1))if(!countdownJackets.has(c.jacketUrl)){
   const im=new Image();im.crossOrigin='anonymous';im.src=c.jacketUrl;countdownJackets.set(c.jacketUrl,im)
  }
- const t=Math.min(1,elapsed/(shuffleSeconds()*1000))
+ const t=Math.min(1,elapsed/Math.max(5000,shuffleSeconds()*1000))
  const available=pool.slice(1).map(c=>countdownJackets.get(c.jacketUrl)).filter(im=>im?.naturalWidth)
  if(programJacket)available.push(programJacket)
- const selected=t>=1||calmMotion?.matches?programJacket:available[Math.floor(elapsed/105)%available.length]||programJacket
+ const rolling=Math.max(0,elapsed-Math.max(0,5000-shuffleSeconds()*1000))
+ const selected=t>=1||calmMotion?.matches?programJacket:available[Math.floor(rolling/105)%available.length]||programJacket
  ctx.fillStyle='#fff';ctx.fillRect(0,0,1280,720)
  ctx.save();ctx.translate(640,360)
- const size=calmMotion?.matches?458:t<1?428:458+14*Math.exp(-(elapsed-shuffleSeconds()*1000)/150)
+ const size=calmMotion?.matches?458:t<1?428:458+14*Math.exp(-(elapsed-Math.max(5000,shuffleSeconds()*1000))/150)
  ctx.shadowBlur=34;ctx.shadowColor=color+'44';ctx.fillStyle=light
  ctx.fillRect(-size/2-9,-size/2-9,size+18,size+18);ctx.shadowBlur=0
  if(selected)imageCard(ctx,selected,-size/2,-size/2,size,size,0)
@@ -1070,6 +1071,7 @@ function stopPreviewVoice(){
  const voice=previewBuffer?.voice
  if(!voice)return
  previewBuffer.voice=null
+ if(previewBuffer.result){previewBuffer.result.stop();previewBuffer.result=null}
  try{voice.source.stop()}catch{}
  voice.source.disconnect();voice.gain.disconnect()
 }
@@ -1156,7 +1158,7 @@ function preparePreviewBuffer(context){
  }).then(bytes=>context.decodeAudioData(bytes)).then(async buffer=>{
   if(clip!==previewBuffer)return
   try{
-   const response=s.stage==='ultimate'?null:await fetch(programAsset('full'),{signal:clip.controller.signal});
+   const response=await fetch(programAsset('full'),{signal:clip.controller.signal});
    if(response?.ok){const full=await context.decodeAudioData(await response.arrayBuffer());const start=matchPreviewStart(full,buffer);if(start!==null){const length=Math.min(Math.floor(40*full.sampleRate),full.length-Math.round(start*full.sampleRate));if(length>0){const segment=context.createBuffer(full.numberOfChannels,length,full.sampleRate);for(let ch=0;ch<full.numberOfChannels;ch++)segment.copyToChannel(full.getChannelData(ch).subarray(Math.round(start*full.sampleRate),Math.round(start*full.sampleRate)+length),ch);buffer=segment;clip.matched=true}}}
   }catch{}
   if(clip!==previewBuffer)return
@@ -1169,8 +1171,8 @@ function preparePreviewBuffer(context){
  return clip
 }
 function syncPreviewBuffer(){
- const s=state?.session
- if(!s||s.scene!=='new-music'||!state.music?.previewUrl){
+ const s=state?.session,picking=s?.scene==='song-pick'
+ if(!s||(!picking&&s.scene!=='new-music')||!state.music?.previewUrl){
   stopPreviewVoice()
   if(!s||s.scene==='gameplay')resetPreviewBuffer()
   return false
@@ -1181,18 +1183,24 @@ function syncPreviewBuffer(){
  const clip=preparePreviewBuffer(context)
  if(clip.failed)return false
  if(!clip.buffer||context.state!=='running'){stopPreviewVoice();return true}
- const offset=introPosition(),now=context.currentTime,end=clip.buffer.duration
+ const offset=picking?0:introPosition(),now=context.currentTime,end=clip.buffer.duration
  if(!end){stopPreviewVoice();return true}
  const output=programAudio?programMix:context.destination
  const voice=clip.voice
+ if(voice?.pick&&!picking){voice.scene=state.sceneStartedAt;voice.pick=false}
  if(voice&&(voice.output!==output||voice.scene!==state.sceneStartedAt))stopPreviewVoice()
  if(!clip.voice){
   const source=context.createBufferSource(),gain=context.createGain()
   source.buffer=clip.buffer;source.loop=false
   source.connect(gain);gain.connect(output)
-  source.start(now,Math.min(offset,end))
-  clip.voice={source,gain,output,context,origin:now-offset,scene:state.sceneStartedAt}
+  const seasonal=s.stage==='ultimate'&&/^F[1-4]$/.test(s.roundLabel||s.round)
+  if(picking&&!pickEnd)return true
+  const when=seasonal?Math.max(now+.015,pickEnd||0):now
+  if(seasonal)clip.result=liveCue('MUSIC_SHUFFLE_RESULT',0,'result',0,when)
+  source.start(when,Math.min(offset,end))
+  clip.voice={source,gain,output,context,origin:when-offset,scene:state.sceneStartedAt,pick:picking}
  }
+ if(picking&&!clip.result&&clip.voice.origin>now)clip.result=liveCue('MUSIC_SHUFFLE_RESULT',0,'result',0,clip.voice.origin)
  clip.voice.gain.gain.value=(programAudio||soundEnabled?s.musicVolume:0)*previewFade(clip.buffer)
  return true
 }
@@ -1220,15 +1228,15 @@ function transitionSpan(){
  return Math.min(8000,Math.max(6000,(cueCache.get('MUSIC_TRANSITION')?.buffer?.duration||0)*1000))
 }
 function shuffleSeconds(){return cueCache.get('MUSIC_SHUFFLE')?.buffer?.duration||4.65}
-function pickerDurationMs(){return Math.max(5000,1000*(shuffleSeconds()+(cueCache.get('MUSIC_SHUFFLE_RESULT')?.buffer?.duration||1)))}
-let scheduledPick=null
-function liveCue(key,age=0,token=key,delay=0){
+function pickerDurationMs(){return Math.max(5000,shuffleSeconds()*1000)}
+let pickEnd=0
+function liveCue(key,age=0,token=key,delay=0,at=null){
  if(!cueBus||playedCues.has(token))return
  const ac=cueBus.context,b=cueBuffer(ac,key)
  if(!b||age<0||age>=b.duration||ac.state!=='running')return
  playedCues.add(token)
  const v=ac.createBufferSource(),g=ac.createGain()
- v.buffer=b;g.gain.value=.45;v.connect(g);g.connect(cueBus);v.start(ac.currentTime+delay,age);return v
+ v.buffer=b;g.gain.value=.45;v.connect(g);g.connect(cueBus);v.start(at??ac.currentTime+delay,age);return v
 }
 function pageTick(page){
  const k=cutKey+'/'+page
@@ -1247,16 +1255,17 @@ function syncLiveBed(){
  cueBus.gain.value=programMix||soundEnabled?s.musicVolume??1:0
  const scene=id.value+'/'+s.scene+'/'+state.sceneStartedAt
  if(scene!==cueScene){
-  if(scheduledPick){scheduledPick.stop();scheduledPick=null}
+  if(s.scene!=='new-music')pickEnd=0
   playedCues.clear();cueScene=scene
  }
- if(age<1&&!['gameplay','song-pick'].includes(s.scene))liveCue('RESULT_TRANSITION_2',age)
+ if(age<1&&!['gameplay','song-pick'].includes(s.scene)&&!(s.scene==='new-music'&&state.music?.ultimateSlot<=4))liveCue('RESULT_TRANSITION_2',age)
  if(s.scene==='song-pick'){
-  const duration=shuffleSeconds()
-  if(age<duration)liveCue('MUSIC_SHUFFLE',age)
-  if((playedCues.has('MUSIC_SHUFFLE')||age>=duration)&&!scheduledPick){
-   scheduledPick=liveCue('MUSIC_SHUFFLE_RESULT',Math.max(0,age-duration),'result',Math.max(0,duration-age))
+  const duration=shuffleSeconds(),elapsed=age-Math.max(0,5-duration)
+  if(!pickEnd&&(cueCache.get('MUSIC_SHUFFLE')?.buffer||age>=4.65)){
+   pickEnd=ac.currentTime+Math.max(0,duration-elapsed)
+   if(elapsed<duration)liveCue('MUSIC_SHUFFLE',Math.max(0,elapsed),'shuffle',0,Math.max(ac.currentTime,pickEnd-duration))
   }
+  if(pickEnd&&(!state.music?.previewUrl||previewBuffer?.failed))liveCue('MUSIC_SHUFFLE_RESULT',0,'result',0,pickEnd)
  }
  if(s.scene==='gameplay'&&state.timeline?.playing){
   const t=state.timeline,pos=t.positionMs+Math.max(0,now-t.anchorMs),until=-(pos+transitionSpan())/1000
