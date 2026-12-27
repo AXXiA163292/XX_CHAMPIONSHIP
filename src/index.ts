@@ -2193,7 +2193,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         if(path==='/api/live-art/cards'&&req.method==='GET'){
             const character=Number(url.searchParams.get('character'))
             if(!Number.isInteger(character)||character<1||character>26)return message(400,'Choose a character.')
-            return Response.json((url.searchParams.get('rarity')==='2'?twoStarCards(character):(liveArtCards[character]||[]).filter(card=>card[6]<=Date.now())),{headers:{'Cache-Control':'public, max-age=3600'}})
+            return Response.json((url.searchParams.get('rarity')==='2'?twoStarCards(character):(liveArtCards[character]||[]).filter(card=>card[6]<=Date.now()&&card[3])),{headers:{'Cache-Control':'public, max-age=3600'}})
         }
         if (path === '/api/leaderboard/replay' && req.method === 'GET') {
             const id=url.searchParams.get('id')||''
