@@ -580,8 +580,8 @@ async function command(command){
   const destination=command.action?.type==='scene'?command.action.scene:''
   const crossing=command.type==='qualification-seek'&&((command.positionMs<0)!==(Date.now()+liveClockOffset<countdownStart(state))||command.positionMs===900000)
   const fadeTarget=scene==='countdown'&&(destination||crossing)?(Date.now()+liveClockOffset<countdownStart(state)?'primary':'secondary'):
-   (destination==='new-music'||command.type==='ultimate-pick'||command.type==='next-round'||command.type==='next-phase')&&scene!=='song-pick'?'theme':''
-  if(fadeTarget&&state.bedFade?.target!==fadeTarget&&(!crossing||!command.positionMs||command.positionMs===900000)){
+   (destination==='new-music'||scene==='delay-wait'&&(command.type==='advance'||destination==='gameplay')||command.type==='ultimate-pick'||command.type==='next-round'||command.type==='next-phase')&&scene!=='song-pick'?'theme':''
+  if(fadeTarget&&state.bedFade?.target!==fadeTarget){
    await request('PATCH',{revision:state.revision,command:{type:'bed-fade',target:fadeTarget,duration:1200}})
    await refresh(g)
    await new Promise(resolve=>setTimeout(resolve,1250))

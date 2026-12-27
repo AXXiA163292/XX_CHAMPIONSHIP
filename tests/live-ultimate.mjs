@@ -31,7 +31,21 @@ const row={id:'match',handle:'1',group:'ultimate',mode:'pp',kind:'tournament',ch
 edition.rounds=[row,{...row,group:'X'}]
 assert.deepEqual(officialRoundPlays(edition,session,pick),[row])
 assert.ok(livePage(true).includes('Reveal song'))
-assert.ok(livePage(true).includes('ULTIMATE  /  SONG PICK'))
+const html=livePage(true)
+const reel=html.slice(html.indexOf('function drawSeasonReel'),html.indexOf('function seasonDrift'))
+const drawn=[],winner={naturalWidth:512},other={naturalWidth:512}
+const draw=Function('state','chartThemes','countdownJackets','shuffleSeconds','programJacket','calmMotion','imageCard',reel+';return drawSeasonReel')(
+ {music:{title:'Winner',pickPool:[{jacketUrl:'other'}]}},[['WINTER','#2869ad','#c3e3ff']],new Map([['other',other]]),()=>2,winner,null,(_,image)=>drawn.push(image))
+const ctx={save(){},restore(){},translate(){},fillRect(){}}
+for(const ms of [0,105,2000])draw(ctx,{round:'F1'},ms)
+assert.equal(drawn[0],other)
+assert.equal(drawn[1],winner)
+assert.equal(drawn[2],winner)
+const {applyLiveTestPools,normalizeLiveTestPools}=await import('../src/live-championship.ts')
+const extras=['Loved','Ultimate'].map(key=>'https://untitledcharts.com/levels/UnCh-'+key)
+const custom=applyLiveTestPools(edition,normalizeLiveTestPools({finals:['','','','',...extras]}))
+assert.deepEqual(custom.finalsCharts.standard.slice(4).map(c=>c.url),extras)
+assert.ok(html.includes('id="testF5"')&&html.includes('id="testF6"'))
 console.log('Ultimate finals only, qualification permissions, six slots, real selection, animation, replay-only and results passed')
 
 const {livePickPool}=await import('../src/ultimate-pool.ts')
@@ -57,5 +71,19 @@ for(const slot of [5,6]){
  assert.equal(broadcastMusic(revealed).ultimateSlot,slot)
  assert.equal(broadcastMusic(revealed).previewUrl,'/sample')
  assert.deepEqual(livePickPool(seasons,edition,'F'+slot),[])
+ const skipped=await changeBroadcast(db,host,revealed.revision,{type:'skip-intro'},start+500)
+ assert.equal(skipped.session.scene,'delay-wait');assert.ok(skipped.announcementComplete)
 }
 console.log('Seasonal draws, explicit slots, exclusions and direct Loved / Ultimate previews passed')
+
+{
+ const dbData=new Map(),db={get:async k=>dbData.get(k),put:async(k,v)=>dbData.set(k,v),transaction:async f=>f(db)}
+ let show=await initializeBroadcast(db,initialBroadcast({...session,test:true,scene:'countdown'},90000,start),host)
+ show=await changeBroadcast(db,host,show.revision,{type:'qualification-countdown',highlights:[]},start)
+ assert.equal(show.qualificationCountdown.startsAt,start+60000)
+ show=await changeBroadcast(db,host,show.revision,{type:'bed-fade',target:'primary',duration:3000},start+57000)
+ assert.deepEqual(show.bedFade,{target:'primary',duration:3000})
+ show=await changeBroadcast(db,host,show.revision,{type:'qualification-seek',positionMs:0},start+58000)
+ assert.equal(show.bedFade,undefined)
+ assert.equal(show.qualificationCountdown.startsAt,start+58000)
+}

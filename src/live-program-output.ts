@@ -1284,7 +1284,7 @@ function syncLiveBed(){
   }
   return
  }
- if(liveBed&&!liveBed.fading)return
+ if(liveBed&&!liveBed.fading&&(!opening||liveBed.opening))return
  stopBed()
  const next=role==='primary'?pair[1]:edition==='U'?174:147
  for(const cached of cueCache.keys())if(typeof cached==='number'&&cached!==key&&cached!==next)cueCache.delete(cached)
@@ -1294,10 +1294,10 @@ function syncLiveBed(){
  const voice=ac.createBufferSource(),gain=ac.createGain(),[start,end]=loopRanges[key]
  voice.buffer=b;voice.loop=true;voice.loopStart=start;voice.loopEnd=end
  gain.gain.value=.26;voice.connect(gain);gain.connect(cueBus)
- const seconds=role==='secondary'?(now-startTime)/1000:role==='primary'&&s.test?Math.max(0,60+(now-startTime)/1000):age
- const offset=countdown||opening?(seconds<2?0:seconds):start
+ const seconds=role==='theme'&&!opening?0:role==='secondary'?(now-startTime)/1000:role==='primary'&&s.test?Math.max(0,60+(now-startTime)/1000):age
+ const offset=countdown||opening?(seconds<2?0:seconds):start+(seconds%(end-start))
  voice.start(0,offset<end?offset:start+(offset-start)%(end-start))
- liveBed={key,identity,voice,gain}
+ liveBed={key,identity,voice,gain,opening}
 }
 function updateProgramAudio(){
  syncLiveBed()
