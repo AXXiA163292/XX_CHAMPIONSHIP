@@ -675,11 +675,15 @@ export class Championship extends DurableObject<Env> {
         return result
     }
 
-    async spotlightBallot(code:string, voter:string, ballot?:{id:string;points:number;weight:number}[], admin=false){
+    async spotlightBallot(code:string, voter:string, ballot?:{id:string;points:number;weight:number}[], admin=false, legacyVoter=''){
         return this.serialize(async()=>{
             const key='spotlight-ballots:'+code
             const ballots=await this.state.storage.get<Record<string,{admin:boolean;choices:{id:string;points:number;weight:number}[]}>>(key)||{}
-            if(ballot){ballots[voter]={admin,choices:ballot};await this.state.storage.put(key,ballots)}
+            // Migrate old Discord-keyed ballots to the stable Sonolus identity without double-counting.
+            const legacy=legacyVoter!==voter&&legacyVoter?ballots[legacyVoter]:undefined
+            if(legacy){if(!ballots[voter])ballots[voter]=legacy;delete ballots[legacyVoter]}
+            if(ballot)ballots[voter]={admin,choices:ballot}
+            if(legacy||ballot)await this.state.storage.put(key,ballots)
             return ballots[voter]?.choices||[]
         })
     }
