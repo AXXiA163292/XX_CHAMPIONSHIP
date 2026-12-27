@@ -23,9 +23,9 @@ window.xxSongCover={set(img,song,kind,unknown){
  img.referrerPolicy='no-referrer';
  img.onerror=()=>{index++;if(index<urls.length)img.src=urls[index];else img.onerror=null;};
  if(urls.length){
-  const first=urls[0];img.src=first;
-  if(typeof caches!=='undefined'&&typeof IntersectionObserver!=='undefined'){
-   const observer=new IntersectionObserver(entries=>{if(!entries.some(e=>e.isIntersecting))return;observer.disconnect();xxCachedCover(first).then(src=>{if(index===0&&img.getAttribute('src')===first&&src!==first&&!img.complete)img.src=src;});},{rootMargin:'400px'});observer.observe(img);
+  const first=urls[0];img.src=xxCoverMemory.get(first)||first;
+  if(!xxCoverMemory.has(first)&&typeof caches!=='undefined'&&typeof IntersectionObserver!=='undefined'){
+   const observer=new IntersectionObserver(entries=>{if(!entries.some(e=>e.isIntersecting))return;observer.disconnect();xxCachedCover(first).then(src=>{if(index===0&&img.getAttribute('src')===first&&src!==first&&(!img.complete||!img.naturalWidth))img.src=src;});},{rootMargin:'400px'});observer.observe(img);
   }
  }
 }};
