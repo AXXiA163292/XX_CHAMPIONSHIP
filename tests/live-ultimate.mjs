@@ -87,3 +87,14 @@ console.log('Seasonal draws, explicit slots, exclusions and direct Loved / Ultim
  assert.equal(show.bedFade,undefined)
  assert.equal(show.qualificationCountdown.startsAt,start+58000)
 }
+
+{
+ const dbData=new Map(),db={get:async k=>dbData.get(k),put:async(k,v)=>dbData.set(k,v),transaction:async f=>f(db)}
+ let show=await initializeBroadcast(db,{...initialBroadcast({...session,round:'F6',scene:'results'},90000,start),roundCount:6},host)
+ show=await changeBroadcast(db,host,show.revision,{type:'standings-seek',positionMs:8000,prepare:true},start)
+ assert.equal(show.preparingAt,start)
+ await assert.rejects(changeBroadcast(db,host,show.revision,{type:'section-ready',at:start-1},start+5000),/Section changed/)
+ show=await changeBroadcast(db,host,show.revision,{type:'section-ready',at:start},start+5000)
+ assert.equal(show.preparingAt,undefined)
+ assert.equal(start+5000-show.sceneStartedAt,8000)
+}

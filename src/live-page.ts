@@ -66,7 +66,7 @@ const gridPlans=new WeakMap()
 function rotatingSession(s,aheadMs=0,steps=0,raw=false){
  s=branchSession(s)
  if(s.scene!=='gameplay'||!state)return s;
- const t=state.timeline,p=Math.max(0,Math.min(1,(t.positionMs+(t.playing?Math.max(0,Date.now()+liveClockOffset+aheadMs-t.anchorMs):0))/Math.max(1,t.durationMs)));
+ const t=state.preparingAt!=null?{...state.timeline,playing:false}:state.timeline,p=Math.max(0,Math.min(1,(t.positionMs+(t.playing?Math.max(0,Date.now()+liveClockOffset+aheadMs-t.anchorMs):0))/Math.max(1,t.durationMs)));
  const tenth=Math.floor(p*10+1e-8)
  const step=Math.min(9,tenth+steps)
  let plans=gridPlans.get(s)
@@ -459,19 +459,29 @@ function render(s){program.replaceChildren();const p=node('section','');p.classN
 function details(parent,label,key){const d=node('details','');d.className='live-details';d.open=openDetails.has(key);d.append(node('summary',label));d.ontoggle=()=>{if(d.open)openDetails.add(key);else openDetails.delete(key)};parent.append(d);return d}
 const roundInfo=node('div','');roundInfo.className='director-round';roundInfo.append(node('strong',editionName(s)+' · '+(s.stage==='group'?'Group '+(s.group||''):s.stage.toUpperCase())+' · '+roundName(s)+(state.roundChart?.title?' · '+state.roundChart.title:'')));const ready=node('p','');ready.dataset.roundStatus='1';const lag=node('p','');lag.dataset.showDelay='1';roundInfo.append(ready,lag);scenes.append(roundInfo);
 const sceneRow=node('div','');sceneRow.className='director-progress';const order=[...(s.scene==='countdown'?['countdown']:[]),'groups',...(s.scene==='delay-wait'?['delay-wait']:[]),...(s.stage==='ultimate'&&/^F[1-4]$/.test(s.roundLabel||s.round)?['song-pick']:[]),'new-music','gameplay','heatmap','results','standings'];if(Number(s.round.slice(1))===state.roundCount)order.push('phase-results');for(const scene of order){const step=node('span',sceneNames[scene]);if(scene==='groups'&&s.stage!=='group')step.dataset.finalPhase='1';if(scene==='new-music')step.dataset.announcement='1';step.dataset.active=String(s.scene===scene);step.dataset.done=String(order.indexOf(scene)<order.indexOf(s.scene));sceneRow.append(step)}scenes.append(sceneRow);
-const action=directorNext(s),actions=node('div','');actions.className='director-actions';if(action){const nextButton=node('button',action.label);nextButton.className='primary';nextButton.dataset.nextGate=action.gate||'';nextButton.onclick=()=>command(action.action);actions.append(nextButton)
- if(s.scene==='new-music'){const skip=node('button','Skip song intro');skip.onclick=()=>command({type:'skip-intro'});actions.append(skip)}
+const action=directorNext(s),actions=node('div','');actions.className='director-actions';if(action){const nextButton=node('button',action.label);nextButton.className='primary';nextButton.dataset.nextGate=action.gate||'';nextButton.onclick=()=>jumpTo(action.action);actions.append(nextButton)
+ if(s.scene==='new-music'){const skip=node('button','Skip song intro');skip.onclick=()=>jumpTo({type:'skip-intro'});actions.append(skip)}
  }else actions.append(node('strong',state.phaseComplete?'Replay show complete':'Use scene controls to continue'));
-const auto=node('input','');auto.type='checkbox';auto.checked=s.automatic;auto.onchange=()=>command({type:'studio',action:{type:'automatic',enabled:auto.checked}});const autoLabel=node('label','Automatic transitions ');autoLabel.append(auto);actions.append(autoLabel);scenes.append(actions);showQualificationCountdownControls(scenes);
+const auto=node('input','');auto.type='checkbox';auto.checked=s.automatic;auto.onchange=()=>command({type:'studio',action:{type:'automatic',enabled:auto.checked}});const autoLabel=node('label','Automatic transitions ');autoLabel.append(auto);actions.append(autoLabel);scenes.append(actions);showQualificationCountdownControls(scenes)
+if(['results','standings'].includes(s.scene)&&state.standings?.length){
+ const sections=node('div','');sections.className='director-actions'
+ const section=(name,positionMs)=>{const b=node('button',name);b.onclick=()=>jumpTo({type:'standings-seek',positionMs});sections.append(b)}
+ const final=s.stage!=='group'&&Number(s.round.slice(1))===state.roundCount
+ section('Digit roll',0);if(final)section('Winner',8000);section('Standings table',final?18000:8000)
+ scenes.append(sections)
+}
+if(state.preparingAt!=null){
+ const retry=node('button','Retry loading');retry.onclick=()=>{location.reload()};scenes.append(retry)
+}
 const hint=node('p','');hint.dataset.readyHint='1';scenes.append(hint);
-if(s.mode==='replay'&&s.scene==='gameplay'&&state.outroStartedAt===undefined){const playback=node('div','');playback.className='director-actions';const clock=node('strong','');clock.dataset.replayClock='1';const toggle=node('button',state.timeline.playing?'Pause':'Play');toggle.onclick=()=>command({type:'playback',playing:!state.timeline.playing});const restart=node('button','Restart replay');restart.onclick=()=>command({type:'playback',positionMs:0,playing:true});playback.append(clock,toggle,restart)
+if(s.mode==='replay'&&s.scene==='gameplay'&&state.outroStartedAt===undefined){const playback=node('div','');playback.className='director-actions';const clock=node('strong','');clock.dataset.replayClock='1';const toggle=node('button',state.timeline.playing?'Pause':'Play');toggle.onclick=()=>command({type:'playback',playing:!state.timeline.playing});const restart=node('button','Restart replay');restart.onclick=()=>jumpTo({type:'playback',positionMs:0,playing:true});playback.append(clock,toggle,restart)
  if(s.test){
   const seek=node('input','');seek.type='range';seek.min='0';seek.max=String(state.timeline.durationMs);seek.step='100'
   seek.dataset.testSeek='1';seek.setAttribute('aria-label','Seek all test replays');seek.style.cssText='flex:1 0 100%;width:100%;touch-action:pan-y'
   seek.value=String(Math.max(0,state.timeline.positionMs))
   seek.oninput=()=>{seek.dataset.dragging='1';const sec=Math.floor(Number(seek.value)/1000);clock.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')}
   seek.onpointercancel=()=>{delete seek.dataset.dragging}
-  seek.onchange=async()=>{seek.disabled=true;try{await command({type:'playback',positionMs:Number(seek.value),playing:state.timeline.playing})}finally{delete seek.dataset.dragging;seek.disabled=false}}
+  seek.onchange=async()=>{seek.disabled=true;try{await jumpTo({type:'playback',positionMs:Number(seek.value),playing:state.timeline.playing})}finally{delete seek.dataset.dragging;seek.disabled=false}}
   playback.append(seek)
  }
  scenes.append(playback)}
@@ -572,6 +582,7 @@ async function refreshState(g){
   if(studio&&e.httpStatus===404&&id.value.startsWith('test-')){try{const key='xx.live.testShows';localStorage.setItem(key,JSON.stringify(JSON.parse(localStorage.getItem(key)||'[]').filter(x=>x!==id.value)))}catch{}clearTimeout(timer);generation++}
  }
 }
+function jumpTo(action){unlockPreview();return command({...action,prepare:true})}
 let commandBusy=false
 async function command(command){
  if(!state||commandBusy)return
@@ -616,15 +627,15 @@ function showQualificationCountdownControls(root){
  slider.dataset.preShow='1';slider.syncClock=()=>{
   if(document.activeElement!==slider&&!slider.matches(':active')){slider.value=String(Date.now()+liveClockOffset-schedule.startsAt);show()}
  }
- show();slider.oninput=show;slider.onchange=()=>command({type:'qualification-seek',positionMs:Number(slider.value)})
+ show();slider.oninput=show;slider.onchange=()=>jumpTo({type:'qualification-seek',positionMs:Number(slider.value)})
  const restart=node('button','Restart'),skip=node('button','Skip countdown')
- restart.onclick=()=>command({type:'qualification-seek',positionMs:0})
- skip.onclick=()=>command({type:'qualification-seek',positionMs:900000})
+ restart.onclick=()=>jumpTo({type:'qualification-seek',positionMs:0})
+ skip.onclick=()=>jumpTo({type:'qualification-seek',positionMs:900000})
  panel.append(label,slider,restart,skip);root.append(panel)
  const chapters=node('div','');chapters.className='director-actions';
  const jump=(title,position,parent=chapters)=>{
   const b=node('button',title);b.type='button';b.dataset.showMs=String(position)
-  b.onclick=()=>command({type:'qualification-seek',positionMs:position});parent.append(b)
+  b.onclick=()=>jumpTo({type:'qualification-seek',positionMs:position});parent.append(b)
  }
  jump('Starting soon',-60000);jump('Countdown',0);jump('End countdown',900000);root.append(chapters)
  const {slides}=countdownSlides(s),now=Date.now()+liveClockOffset-schedule.startsAt
@@ -708,7 +719,7 @@ function qualificationReplayTimeline(schedule,segment,elapsed){
  return {anchorMs:schedule.startsAt+segment.startMs,positionMs:playing?0:durationMs,playing,durationMs};
 }
 function syncQualificationPlayers(){
- const schedule=state?.qualificationCountdown,now=Date.now()+liveClockOffset,elapsed=now-(schedule?.startsAt??now),segment=state?.session.scene==='countdown'?schedule?.segments.find(x=>x.kind==='highlight'&&elapsed>=x.startMs&&elapsed<x.endMs):null;
+ const schedule=state?.qualificationCountdown,now=state?.preparingAt??(Date.now()+liveClockOffset),elapsed=now-(schedule?.startsAt??now),segment=state?.session.scene==='countdown'?schedule?.segments.find(x=>x.kind==='highlight'&&elapsed>=x.startMs&&elapsed<x.endMs):null;
  const key=segment?id.value+':'+segment.id:'';
  if(key!==qualificationActiveKey){
   qualificationActiveKey=key;qualificationRoster=[];
@@ -727,6 +738,7 @@ function syncQualificationPlayers(){
  }
  if(!segment)return false;
  const timeline=qualificationReplayTimeline(schedule,segment,elapsed);
+ if(state.preparingAt!=null)timeline.playing=false;
  const fade=Math.max(0,Math.min(1,(elapsed-segment.startMs)/1000));
  for(const source of qualificationRoster)void syncLiveReplay(source.id,timeline,source,source.id.endsWith(':music')&&(!programStream||programReplayInputs.has(source.id))?state.session.musicVolume*fade:0);
  return true;
@@ -749,7 +761,7 @@ function syncStudioPlayers(){
  for(const source of state.session.sources){
   if(!active.has(source.id)){const e=livePlayers.get(source.id);if(e?.player){e.lastAnchor=undefined;e.player.bgmVolume=0;if(!e.player.paused)e.player.pause()}continue}
   const audible=(studio||viewerStarted)&&source.id===musicKey&&(!programStream||programReplayInputs.has(source.id))
-  void syncLiveReplay(source.id,state.timeline,source,audible?s.musicVolume:0)
+  void syncLiveReplay(source.id,state.preparingAt==null?state.timeline:{...state.timeline,playing:false},source,audible&&state.preparingAt==null?s.musicVolume:0)
  }
 }
 if(studio){
@@ -758,6 +770,10 @@ if(studio){
 setInterval(syncStudioPlayers,75)
 let advancing=false,nextAdvanceAt=0;if(studio)setInterval(async()=>{
  if(!studio||advancing||commandBusy||!state||state.session.mode!=='replay')return;
+ if(state.preparingAt!=null){
+  if(sectionReady())await command({type:'section-ready',at:state.preparingAt})
+  return
+ }
  const s=state.session,t=state.timeline,now=Date.now()+liveClockOffset,elapsed=now-(state.sceneStartedAt||now);
  const ready=replayReady(s),scheduled=!!state.replayStartAt&&!s.test&&!s.recordingOnly,announceReady=scheduled?now>=state.replayStartAt-25000:s.test||s.recordingOnly||ready,showDue=scheduled&&now>=state.replayStartAt&&hasOpeningReplay(s);
  if(['countdown','groups','delay-wait','song-pick','new-music'].includes(s.scene)&&!state.durationKnown){

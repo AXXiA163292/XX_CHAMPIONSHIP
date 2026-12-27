@@ -323,12 +323,13 @@ function sceneCut(ctx,s,accent){
 }
 
 const editionColors={U:['#30213e','#b9a2f5'],W:['#22374e','#a9ccf8'],P:['#2b432d','#b3dfa4'],S:['#4d3728','#ffd09d'],F:['#4d3025','#e7a18e']}
-let artworkEdition='',liveArtwork=null
+let artworkEdition='',liveArtwork=null,artPending=false
 function loadEditionArtwork(code){
  if(code===artworkEdition)return
- artworkEdition=code;liveArtwork=null
+ artworkEdition=code;liveArtwork=null;artPending=true
  const art=new Image()
- art.onload=()=>{if(artworkEdition===code)liveArtwork=art}
+ art.onload=()=>{if(artworkEdition===code){liveArtwork=art;artPending=false}}
+ art.onerror=()=>{if(artworkEdition===code)artPending=false}
  art.src='/api/championship/artwork/'+encodeURIComponent(code)
 }
 function editionBackdrop(ctx,base,accent){
@@ -384,7 +385,7 @@ function drawSeasonReel(ctx,s,elapsed){
  const selected=(t>=1||calmMotion?.matches?programJacket:available[Math.floor(rolling/105)%available.length])||programJacket||available[0]
  ctx.fillStyle='#30213e';ctx.fillRect(0,0,1280,720)
  if(typeof seasonDrift==='function')seasonDrift(ctx,'#b9a2f5')
- if(!selected)return
+ if(!selected){fullWait(ctx,s);return}
  ctx.save();ctx.translate(640,360)
  const size=458
  ctx.shadowBlur=34;ctx.shadowColor=color+'44';ctx.fillStyle=light
@@ -492,7 +493,7 @@ function livePortrait(handle,art=false){
     entry.avatar.addEventListener?.('load',()=>{for(const img of document.querySelectorAll('.branch-member img'))if(img.dataset.handle===key)img.src=entry.avatar.src})
    }
    entry.artUrl=info.art;entry.artCrop=info.artCrop;if(entry.artUrl)entry.art=portraitImage(entry.artUrl)
-  }).catch(()=>{if(cardImages.get(key)===entry)entry.loadedAt=Date.now()-870000})
+  }).catch(()=>{if(cardImages.get(key)===entry)entry.loadedAt=Date.now()-870000}).finally(()=>{entry.resolved=true})
  }
  if(art&&entry.artUrl&&!entry.art)entry.art=portraitImage(entry.artUrl)
  return art?loadedPortrait(entry.art):loadedPortrait(entry.avatar)||loadedPortrait(defaultPortrait)
@@ -770,8 +771,90 @@ function countdownSlides(s){
   const slides=[{kind:'overview'},{kind:'format'},...participantPages.map(g=>({kind:'group',group:g})),...distribution,...pages.filter(g=>/final|bracket/i.test(g.label)).map(g=>({kind:'group',group:g})),{kind:'finals'},{kind:'schedule'},...pools.map(pool=>({kind:'pool',pool})),...Array.from({length:Math.max(1,Math.ceil(rankings.length/6))},(_,i)=>({kind:'ranking',offset:i*6}))];
  return {slides,groups,format,rankings,presentation,stages}
 }
+function sectionReady(){
+ const s=state.session,ac=programAudio||previewContext,at=state.preparingAt
+ if(!ac||ac.state!=='running'||document.fonts?.status==='loading')return false
+ const age=at-state.sceneStartedAt,pair=liveTracks[s.edition[0]]||liveTracks.W
+ const theme=s.edition[0]==='U'?174:147
+ const sounds=[],images=[],players=[]
+ let ready=true
+ updateJacket();loadEditionArtwork(s.edition)
+ const portrait=(h,art=false)=>{
+  livePortrait(h,art)
+  const entry=cardImages.get(String(h))
+  if(entry&&!entry.resolved)ready=false
+  if(entry?.avatar)images.push(entry.avatar)
+  if(art&&entry?.art)images.push(entry.art)
+ }
+ const cover=(url,key,alternative)=>{
+  if(!url)return
+  let im=countdownJackets.get(key)
+  if(!im){
+   im=new Image();im.crossOrigin='anonymous'
+   if(alternative)im.onerror=()=>{im.onerror=null;im.src=alternative}
+   im.src=url;countdownJackets.set(key,im)
+  }
+  images.push(im)
+ }
+ if(s.scene==='countdown'){
+  const schedule=state.qualificationCountdown
+  if(!schedule)return !artPending&&!!cueBuffer(ac,pair[0])
+  const elapsed=at-schedule.startsAt,part=schedule.segments.find(v=>elapsed>=v.startMs&&elapsed<v.endMs)
+  if(artPending)ready=false
+  if(part?.kind==='highlight'){
+   if(qualificationActiveKey!==id.value+':'+part.id||!qualificationRoster.length)return false
+   players.push(...qualificationRoster.map(r=>r.id))
+  }else{
+   sounds.push(elapsed<0?pair[0]:pair[1])
+   if(part){
+    const {slides}=countdownSlides(s),slide=slides[Math.floor((elapsed-part.startMs)/8000)%slides.length]
+    for(const c of slide.pool?.charts||[])cover(c.jacketUrl,'countdown-jacket:'+c.jacketUrl)
+   }
+  }
+ }else if(s.scene==='gameplay'){
+  if(state.timeline.positionMs<0)sounds.push('AREA_TRANSITION_SEKAI')
+  const grid=rotatingSession(s,0,0,true)
+  players.push(...grid.slots)
+  const music=programMusicKey(s);if(music)players.push(music)
+  if(!players.length)ready=false
+ }else if(s.scene==='new-music'||s.scene==='song-pick'){
+  if(state.music?.previewUrl&&!preparePreviewBuffer(ac).buffer)ready=false
+  if(s.scene==='song-pick'){
+   sounds.push('MUSIC_SHUFFLE','MUSIC_SHUFFLE_RESULT')
+   for(const [index,c] of (state.music?.pickPool||[]).entries())cover(c.jacketUrl,c.jacketUrl,programAsset('candidate')+'&candidate='+index)
+  }
+ }else if(s.scene==='standings'){
+  const winner=s.stage!=='group'&&Number(s.round.slice(1))===state.roundCount&&state.standings?.length&&age>=8000&&age<18000
+  if(winner){sounds.push(pair[1],'UI_RANK_STARTRANK');portrait(state.standings[0].handle,true)}
+  else{
+   sounds.push(theme)
+   if(age<5000&&!calmMotion?.matches)sounds.push('RESULT_COMBO_COUNT_UP','UI_RANK_GAUGE_MAX')
+   for(const r of (state.standings||[]).slice(0,12))portrait(r.handle)
+  }
+ }else{
+  if(!(s.scene==='delay-wait'&&state.announcementComplete))sounds.push(theme)
+  if(s.scene==='groups'&&artPending)ready=false
+  for(const h of s.handles)portrait(h,s.scene==='results')
+ }
+ if(age<1000&&!['gameplay','countdown','song-pick','delay-wait'].includes(s.scene))sounds.push('RESULT_TRANSITION_2')
+ if(state.music?.jacketUrl&&!programJacket)ready=false
+ for(const key of sounds)if(!cueBuffer(ac,key))ready=false
+ for(const key of players){
+  const entry=livePlayers.get(key)
+  if(!entry?.player||entry.error||entry.busy||entry.lastAnchor===undefined||!liveReplayCanvas(entry))ready=false
+ }
+ return ready&&images.every(im=>im.complete)
+}
+function fullWait(ctx,s){
+ const [base,accent]=editionColors[s.edition[0]]||editionColors.U
+ ctx.save();ctx.fillStyle=base;ctx.fillRect(0,0,1280,720)
+ ctx.textAlign='center';ctx.textBaseline='middle'
+ ctx.font='900 387px "FOT-Rodin ProN","FOT-Rodin Pro","Arial Black",sans-serif'
+ ctx.fillStyle=accent;centeredWait(ctx,640,360,1152);ctx.fillStyle='#ffffff88';centeredWait(ctx,640,360,1152);ctx.restore()
+}
 function renderProgramFrame(){
  if(!programCtx||!state)return;const ctx=programCtx,w=1280,h=720,s=state.session,scale=programCanvas.width/w;ctx.setTransform(scale,0,0,scale,0,0);
+ if(state.preparingAt!=null){fullWait(ctx,s);return}
  if(s.scene==='countdown'&&Date.now()+liveClockOffset<countdownStart(state)){
   const track=(liveTracks[s.edition[0]]||liveTracks.W)[0]
   if(liveBed?.key!==track||liveBed.voice.context.state!=='running'){
@@ -924,7 +1007,7 @@ function renderProgramFrame(){
   if(segment?.kind==='highlight'){
    ptext(ctx,'QUALIFICATION HIGHLIGHTS',446,72,25,base,'center',780);
    const roster=qualificationRoster.slice(0,4),count=roster.length,cols=count===1?1:2,rows=Math.ceil(count/cols),tileW=count===1?650:rows>1?310:384,tileH=tileW*9/16;
-   if(!count)ptext(ctx,'Preparing replays…',446,270,28,base,'center');
+   if(!count||roster.some(r=>!liveReplayCanvas(livePlayers.get(r.id)))){fullWait(ctx,s);return}
    for(const [i,source] of roster.entries()){
     const row=Math.floor(i/cols),inRow=Math.min(cols,count-row*cols),x=446-(inRow*tileW+(inRow-1)*12)/2+(i%cols)*(tileW+12),hh=tileH,y=95+(410-rows*(hh+26))/2+row*(hh+26);
     const image=liveReplayCanvas(livePlayers.get(source.id))
@@ -1305,9 +1388,7 @@ function stopBed(){
  const {voice,gain}=liveBed,now=voice.context.currentTime
  gain.gain.cancelScheduledValues(now);gain.gain.setTargetAtTime(0,now,.025);voice.stop(now+.15);liveBed=null
 }
-function transitionSpan(){
- return Math.min(8000,Math.max(6000,(cueCache.get('MUSIC_TRANSITION')?.buffer?.duration||0)*1000))
-}
+function transitionSpan(){return 6000}
 function shuffleSeconds(){return cueCache.get('MUSIC_SHUFFLE')?.buffer?.duration||4.65}
 function pickerDurationMs(){return Math.max(5000,shuffleSeconds()*1000)}
 let pickEnd=0
@@ -1324,6 +1405,28 @@ function pageTick(page){
  if(cuePage&&cuePage!==k&&cuePage.startsWith(cutKey+'/'))liveCue('UI_SCROLL',0,k)
  cuePage=k
 }
+const standingsVoices=new Set()
+function clearStandingsAudio(){
+ for(const v of standingsVoices){try{v.stop()}catch{}}
+ standingsVoices.clear()
+}
+function trackStandingsCue(v){
+ if(v){standingsVoices.add(v);v.onended=()=>standingsVoices.delete(v)}
+}
+function standingsAudio(ac,age){
+ if(calmMotion?.matches)return
+ const now=ac.currentTime
+ if(age<5&&!playedCues.has('digits')){
+  const b=cueBuffer(ac,'RESULT_COMBO_COUNT_UP')
+  if(b&&ac.state==='running'){
+   const v=ac.createBufferSource(),g=ac.createGain()
+   v.buffer=b;v.loop=true;g.gain.value=.45;v.connect(g);g.connect(cueBus)
+   v.start(now+Math.max(0,.5-age),Math.max(0,age-.5)%b.duration)
+   v.stop(now+5-age);trackStandingsCue(v);playedCues.add('digits')
+  }
+ }
+ if(age<5.5)trackStandingsCue(liveCue('UI_RANK_GAUGE_MAX',Math.max(0,age-5),'lock',0,now+Math.max(0,5-age)))
+}
 function syncLiveBed(){
  const ac=programAudio||previewContext
  if(!state||!ac||(!studio&&!viewerStarted)){stopBed();if(cueBus)cueBus.gain.value=0;return}
@@ -1331,13 +1434,13 @@ function syncLiveBed(){
  const output=programMix||ac.destination
  if(!cueBus||cueBus.context!==ac||cueBus.target!==output){
   stopBed();cueBus?.disconnect();cueBus=ac.createGain();cueBus.connect(output);cueBus.target=output
-  for(const key of ['RESULT_TRANSITION_2','UI_SCROLL','MUSIC_TRANSITION','MUSIC_SHUFFLE','MUSIC_SHUFFLE_RESULT'])cueBuffer(ac,key)
+  for(const key of ['RESULT_TRANSITION_2','UI_SCROLL','RESULT_COMBO_COUNT_UP','UI_RANK_GAUGE_MAX','UI_RANK_STARTRANK','AREA_TRANSITION_SEKAI','MUSIC_SHUFFLE','MUSIC_SHUFFLE_RESULT'])cueBuffer(ac,key)
  }
  cueBus.gain.value=programMix||soundEnabled?s.musicVolume??1:0
  const scene=id.value+'/'+s.scene+'/'+state.sceneStartedAt
  if(scene!==cueScene){
   if(s.scene!=='new-music')pickEnd=0
-  playedCues.clear();cueScene=scene
+  clearStandingsAudio();playedCues.clear();cueScene=scene
  }
  if(age<1&&!['countdown','gameplay','song-pick','delay-wait'].includes(s.scene)&&!(s.scene==='new-music'&&state.music?.ultimateSlot<=4))liveCue('RESULT_TRANSITION_2',age)
  if(s.scene==='song-pick'){
@@ -1350,13 +1453,17 @@ function syncLiveBed(){
  }
  if(s.scene==='gameplay'&&state.timeline?.playing){
   const t=state.timeline,pos=t.positionMs+Math.max(0,now-t.anchorMs),until=-(pos+transitionSpan())/1000
-  if(pos<0&&until<.25)liveCue('MUSIC_TRANSITION',Math.max(0,-until),'preroll',Math.max(0,until))
+  if(pos<0&&until<.25)liveCue('AREA_TRANSITION_SEKAI',Math.max(0,-until),'preroll',Math.max(0,until))
  }
  const schedule=s.scene==='countdown'&&state.qualificationCountdown
  const part=schedule&&schedule.segments.find(x=>now>=schedule.startsAt+x.startMs&&now<schedule.startsAt+x.endMs)
  const edition=s.edition[0],pair=liveTracks[edition]||liveTracks.W
  const countdown=s.scene==='countdown',startTime=countdownStart(state)
- const role=countdown?(now<startTime?'primary':'secondary'):'theme'
+ const board=s.scene==='standings'&&state.standings?.length,finalBoard=board&&s.stage!=='group'&&Number(s.round.slice(1))===state.roundCount
+ const winner=finalBoard&&age>=8&&age<18
+ if(board)standingsAudio(ac,age)
+ if(finalBoard&&age<8){cueBuffer(ac,pair[1]);livePortrait(state.standings[0].handle,true)}
+ const role=winner?'secondary':countdown?(now<startTime?'primary':'secondary'):'theme'
  const opening=s.scene==='groups'&&s.stage!=='group'&&Number(s.round.slice(1))===1
  const preview=s.scene==='new-music'&&!!state.music?.previewUrl||s.scene==='delay-wait'&&state.announcementComplete
  const occupied=part?.kind==='highlight'||s.scene==='gameplay'||preview||s.scene==='song-pick'
@@ -1375,17 +1482,19 @@ function syncLiveBed(){
  }
  if(liveBed&&!liveBed.fading&&(!opening||liveBed.opening))return
  stopBed()
- const next=role==='primary'?pair[1]:edition==='U'?174:147
+ const next=role==='primary'||finalBoard&&age<8?pair[1]:edition==='U'?174:147
  for(const cached of cueCache.keys())if(typeof cached==='number'&&cached!==key&&cached!==next)cueCache.delete(cached)
  const b=cueBuffer(ac,key)
  if(!b||ac.state!=='running')return
- if(countdown)cueBuffer(ac,next)
+ if(countdown||winner)cueBuffer(ac,next)
  const voice=ac.createBufferSource(),gain=ac.createGain(),[start,end]=loopRanges[key]
  voice.buffer=b;voice.loop=true;voice.loopStart=start;voice.loopEnd=end
  gain.gain.setValueAtTime(0,ac.currentTime);gain.gain.linearRampToValueAtTime(.26,ac.currentTime+.5);voice.connect(gain);gain.connect(cueBus)
- const seconds=role==='primary'?0:role==='secondary'?(now-startTime)/1000:opening?age:0
- const offset=countdown||opening?(seconds<2?0:seconds):start+(seconds%(end-start))
- voice.start(0,offset<end?offset:start+(offset-start)%(end-start))
+ const seconds=winner?age-8:role==='primary'?0:role==='secondary'?(now-startTime)/1000:opening?age:0
+ const offset=countdown||opening||winner?(seconds<2?0:seconds):start+(seconds%(end-start))
+ const when=ac.currentTime+.01
+ if(winner&&age<9)trackStandingsCue(liveCue('UI_RANK_STARTRANK',0,'winner',0,when))
+ voice.start(when,offset<end?offset:start+(offset-start)%(end-start))
  liveBed={key,identity,voice,gain,opening}
  if(role==='primary'){
   nextFrameAt=0
@@ -1393,6 +1502,13 @@ function syncLiveBed(){
  }
 }
 function updateProgramAudio(){
+ if(state?.preparingAt!=null){
+  clearStandingsAudio();stopBed();stopPreviewVoice();releaseLocalIntro()
+  if(programSong)programSong.audio.pause()
+  if(cueBus)cueBus.gain.value=0
+  if(!studio&&viewerStarted)sectionReady()
+  return
+ }
  syncLiveBed()
  const buffered=syncPreviewBuffer()
  if(buffered){if(localIntro)releaseLocalIntro()}else updateLocalIntro()
@@ -1424,7 +1540,7 @@ function updateProgramAudio(){
  else if(segment&&highlightSource){const timeline=qualificationReplayTimeline(schedule,segment,elapsed);syncFallbackSong(entry,{...timeline,positionMs:timeline.positionMs+highlightSource.offsetMs},Date.now()+liveClockOffset)}else syncFallbackSong(entry,state.timeline,Date.now()+liveClockOffset)
 }
 function setupProgram(){if(programStream)return programStream;if(!programCanvas.captureStream||!window.AudioContext)throw Error('Recording requires canvas capture and Web Audio.');programAudio=previewContext||new AudioContext();previewContext=null;programMix=programAudio.createGain();programMonitor=programAudio.createGain();programMonitor.gain.value=soundEnabled?1:0;const destination=programAudio.createMediaStreamDestination();programMix.connect(destination);programMix.connect(programMonitor);programMonitor.connect(programAudio.destination);programCanvas.width=programQuality*16/9;programCanvas.height=programQuality;renderProgramFrame();releaseLocalIntro();programStream=programFps===60?programCanvas.captureStream(60):programCanvas.captureStream(30);for(const track of destination.stream.getAudioTracks())programStream.addTrack(track);programAudio.resume().catch(()=>{});return programStream}
-function releaseProgram(){stopBed();cueBus?.disconnect();cueBus=null;resetPreviewBuffer();for(const key of programReplayInputs.keys())releaseReplayAudio(key);if(programSong){stopIntro(programSong);programSong.source.disconnect();programSong.gain.disconnect();programSong=null;programSongKey=''}programStream?.getTracks().forEach(t=>t.stop());programStream=null;programAudio?.close().catch(()=>{});programAudio=programMix=programMonitor=null}
+function releaseProgram(){clearStandingsAudio();stopBed();cueBus?.disconnect();cueBus=null;resetPreviewBuffer();for(const key of programReplayInputs.keys())releaseReplayAudio(key);if(programSong){stopIntro(programSong);programSong.source.disconnect();programSong.gain.disconnect();programSong=null;programSongKey=''}programStream?.getTracks().forEach(t=>t.stop());programStream=null;programAudio?.close().catch(()=>{});programAudio=programMix=programMonitor=null}
 let recordingBusy=false
 async function recordProgram(){
  if(recordingBusy)return
@@ -1491,7 +1607,7 @@ function programControls(parent){
  if(programRecording)row.append(node('span','Recording · '+(programRecorder.mimeType.includes('mp4')?'MP4':'WebM')))
  if(programFailure){const error=node('p',programFailure);error.style.color='var(--danger)';row.append(error)}parent.append(row);recordingControls(parent)
 }
-let autoRecordingKey='',autoRecordingStarting=false;if(studio)setInterval(async()=>{if(!state||autoRecordingStarting)return;const s=state.session,ended=state.phaseComplete&&(state.phaseIndex??0)+1>=(state.plan?.length??1);if(ended&&s.scene==='phase-results'){if(programRecorder?.state==='recording'&&Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())>=phasePresentation(state).duration)programRecorder?.stop();return}if(programRecording||recordingBusy||autoRecordingKey===id.value||s.scene==='countdown'&&!s.test&&s.startsAt>Date.now()+liveClockOffset+30000)return;autoRecordingStarting=true;try{await recordProgram();if(programRecording)autoRecordingKey=id.value}finally{autoRecordingStarting=false}},1000);document.addEventListener('pointerdown',()=>{programAudio?.resume().catch(()=>{});for(const entry of programReplayInputs.values())if(entry.audio.context.state==='suspended')entry.audio.context.resume().catch(()=>{});if(introBlocked){introBlocked=false;if(programSong)programSong.attempted=false;updateProgramAudio()}},{passive:true});
+let autoRecordingKey='',autoRecordingStarting=false;if(studio)setInterval(async()=>{if(!state||state.preparingAt!=null||autoRecordingStarting)return;const s=state.session,ended=state.phaseComplete&&(state.phaseIndex??0)+1>=(state.plan?.length??1);if(ended&&s.scene==='phase-results'){if(programRecorder?.state==='recording'&&Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())>=phasePresentation(state).duration)programRecorder?.stop();return}if(programRecording||recordingBusy||autoRecordingKey===id.value||s.scene==='countdown'&&!s.test&&s.startsAt>Date.now()+liveClockOffset+30000)return;autoRecordingStarting=true;try{await recordProgram();if(programRecording)autoRecordingKey=id.value}finally{autoRecordingStarting=false}},1000);document.addEventListener('pointerdown',()=>{programAudio?.resume().catch(()=>{});for(const entry of programReplayInputs.values())if(entry.audio.context.state==='suspended')entry.audio.context.resume().catch(()=>{});if(introBlocked){introBlocked=false;if(programSong)programSong.attempted=false;updateProgramAudio()}},{passive:true});
 // Use a moving deadline so one late refresh doesn't push every following frame back.
 // Stills only need a heartbeat, but scene and transition changes draw immediately.
 function framePeriod(scene,elapsed,transition,fps,animatedBackdrop=false){

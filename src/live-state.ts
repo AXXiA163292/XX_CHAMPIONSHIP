@@ -8,11 +8,11 @@ export type LiveResult={handle:string;pp:number;perfect:number;great:number;good
 export type LivePhase={stage:LiveStage;group:string;startsAt:number;endsAt:number;roundCount:number}
 export type LivePresentation={songPools?:{label:string;charts:{title:string;jacketUrl:string;difficulty:string;rating:number|null}[]}[];qualificationResults?:{handle:string;displayName:string;pp:number}[];title:string;theme:string;groups:{label:string;players:string[];startsAt:number}[];format:{label:string;rounds:number;startsAt:number}[]}
 export type LivePhaseResults={label:string;players:{handle:string;pp:number;displayName:string}[]}
-export type BroadcastState={bedFade?:{target:string;duration:number};qualificationCountdown?:{segments:QualificationCountdownSegment[];startsAt:number};countdownUntil?:number;testPools?:LiveTestPools;testMode?:string;testHandles?:string[];plan?:LivePhase[];phaseIndex?:number;presentation?:LivePresentation;phaseResults?:LivePhaseResults[];phaseComplete?:boolean;announcementComplete?:boolean;roundComplete?:boolean;durationKnown?:boolean;durationEstimated?:boolean;replayStartAt?:number;roundCount?:number;officialResults?:LiveResult[];session:LiveSession;timeline:LiveTimeline;revision:number;replays?:Record<string,RoundReplay>;roundChart?:ChampionshipChart & {pickPool?:Pick<ChampionshipChart,'title'|'jacketUrl'|'difficulty'|'rating'|'isPlus'>[]};roundEndsAt?:number;sceneStartedAt?:number;outroStartedAt?:number;priorPoints?:Record<string,number>}
+export type BroadcastState={preparingAt?:number;bedFade?:{target:string;duration:number};qualificationCountdown?:{segments:QualificationCountdownSegment[];startsAt:number};countdownUntil?:number;testPools?:LiveTestPools;testMode?:string;testHandles?:string[];plan?:LivePhase[];phaseIndex?:number;presentation?:LivePresentation;phaseResults?:LivePhaseResults[];phaseComplete?:boolean;announcementComplete?:boolean;roundComplete?:boolean;durationKnown?:boolean;durationEstimated?:boolean;replayStartAt?:number;roundCount?:number;officialResults?:LiveResult[];session:LiveSession;timeline:LiveTimeline;revision:number;replays?:Record<string,RoundReplay>;roundChart?:ChampionshipChart & {pickPool?:Pick<ChampionshipChart,'title'|'jacketUrl'|'difficulty'|'rating'|'isPlus'>[]};roundEndsAt?:number;sceneStartedAt?:number;outroStartedAt?:number;priorPoints?:Record<string,number>}
 function ultimateScene(session:LiveSession) {
  return session.stage==='ultimate' && /^F[1-4]$/.test(session.roundLabel??session.round) ? 'song-pick' as const : 'new-music' as const
 }
-export type BroadcastCommand={type:'qualification-countdown';highlights:QualificationHighlightTiming[]}|{type:'skip-intro'}|{type:'bed-fade';target:string;duration:number}|{type:'qualification-seek';positionMs:number}|{type:'ultimate-pick';chart:ChampionshipChart}|{type:'studio';action:StudioAction;officialResults?:LiveResult[];phaseResults?:LivePhaseResults[]}|{type:'playback';playing?:boolean;positionMs?:number}|{type:'duration';durationMs:number;replayStartAt?:number;estimated?:boolean}|{type:'advance';officialResults?:LiveResult[];allowIncomplete?:boolean}|{type:'next-round'|'next-phase';next:BroadcastState}
+export type BroadcastCommand={prepare?:boolean}&({type:'section-ready';at:number}|{type:'standings-seek';positionMs:number}|{type:'qualification-countdown';highlights:QualificationHighlightTiming[]}|{type:'skip-intro'}|{type:'bed-fade';target:string;duration:number}|{type:'qualification-seek';positionMs:number}|{type:'ultimate-pick';chart:ChampionshipChart}|{type:'studio';action:StudioAction;officialResults?:LiveResult[];phaseResults?:LivePhaseResults[]}|{type:'playback';playing?:boolean;positionMs?:number}|{type:'duration';durationMs:number;replayStartAt?:number;estimated?:boolean}|{type:'advance';officialResults?:LiveResult[];allowIncomplete?:boolean}|{type:'next-round'|'next-phase';next:BroadcastState})
 export interface BroadcastStorage {
  get<T>(key:string):Promise<T|undefined>
  put<T>(key:string,value:T):Promise<void>
@@ -49,7 +49,25 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  if(state.revision!==revision)throw Error('Broadcast changed; refresh state')
  let {session,timeline,outroStartedAt}=state
  if((command.type==='studio'||command.type==='advance')&&command.officialResults)session={...session,replayExcluded:command.officialResults.filter(r=>r.grade==='X').map(r=>r.handle)}
+ const preparingAt=command.prepare&&actor===session.host?now:undefined
  switch(command.type){
+ case 'section-ready': {
+  if(actor!==session.host||state.preparingAt===undefined||state.preparingAt!==command.at)throw Error('Section changed')
+  const delay=Math.max(0,now-state.preparingAt)
+  const countdown=session.scene==='countdown'&&state.qualificationCountdown
+  const next:BroadcastState={...state,preparingAt:undefined,revision:revision+1,
+   sceneStartedAt:(state.sceneStartedAt??state.preparingAt)+delay,
+   ...(countdown?{qualificationCountdown:{...countdown,startsAt:countdown.startsAt+delay},countdownUntil:countdown.startsAt+delay+QUALIFICATION_COUNTDOWN_MS}:{}),
+   ...(session.scene==='gameplay'?{timeline:{...timeline,anchorMs:now,revision:timeline.revision+1}}:{})}
+  await tx.put(key,next);return next
+ }
+ case 'standings-seek': {
+  if(actor!==session.host||!['results','standings'].includes(session.scene)||!broadcastStandings(state).length)throw Error('Standings unavailable')
+  const final=session.stage!=='group'&&Number(session.round.slice(1))===state.roundCount
+  if(![0,8000,...(final?[18000]:[])].includes(command.positionMs))throw Error('Invalid standings section')
+  const next:BroadcastState={...state,preparingAt,bedFade:undefined,session:{...session,scene:'standings'},sceneStartedAt:now-command.positionMs,revision:revision+1}
+  await tx.put(key,next);return next
+ }
  case 'qualification-countdown': {
  if(actor!==session.host||session.scene!=='countdown')throw Error('Countdown configuration unavailable')
  const segments=qualificationCountdownTimeline(command.highlights)
@@ -69,12 +87,12 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  case 'qualification-seek': {
  if(actor!==session.host||session.scene!=='countdown'||!state.qualificationCountdown||!Number.isFinite(command.positionMs))throw Error('Countdown seeking unavailable')
  const startsAt=now-Math.max(-60000,Math.min(QUALIFICATION_COUNTDOWN_MS,command.positionMs))
- const next={...state,bedFade:undefined,qualificationCountdown:{segments:state.qualificationCountdown?.segments??qualificationCountdownTimeline([]),startsAt},countdownUntil:startsAt+QUALIFICATION_COUNTDOWN_MS,revision:revision+1}
+ const next={...state,preparingAt,bedFade:undefined,qualificationCountdown:{segments:state.qualificationCountdown?.segments??qualificationCountdownTimeline([]),startsAt},countdownUntil:startsAt+QUALIFICATION_COUNTDOWN_MS,revision:revision+1}
  await tx.put(key,next);return next
  }
  case 'ultimate-pick': {
  if(actor!==session.host||session.stage!=='ultimate'||session.mode!=='replay'||!['countdown','groups','delay-wait','song-pick','intermission'].includes(session.scene)||command.chart.id!==state.roundChart?.id||!command.chart.url)throw Error('Invalid Ultimate pick')
- const next={...state,bedFade:undefined,session:{...session,scene:ultimateScene(session)},sceneStartedAt:now,revision:revision+1}
+ const next={...state,preparingAt,bedFade:undefined,session:{...session,scene:ultimateScene(session)},sceneStartedAt:now,revision:revision+1}
  await tx.put(key,next);return next
  }
  case 'studio':
@@ -104,7 +122,7 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  }else if(state.plan&&!state.roundComplete||next.session.stage!==session.stage||next.session.group!==session.group||Number(next.session.round.slice(1))!==Number(session.round.slice(1))+1)throw Error('Invalid next round')
  const priorPoints=phaseChange?Object.fromEntries(next.session.handles.map(h=>[h,0])):Object.fromEntries([...new Set([...Object.keys(state.priorPoints??{}),...session.handles,...next.session.handles])].map(h=>[h,(state.priorPoints?.[h]??0)+(roundResults(state).find(r=>r.handle===h)?.pp??0)]))
  const nextScene=phaseChange?'countdown':(next.session.test||session.recordingOnly||next.replayStartAt&&now>=next.replayStartAt-25000)?ultimateScene(next.session):'delay-wait'
- const updated:BroadcastState={...next,sceneStartedAt:now,countdownUntil:phaseChange?Math.max(next.session.startsAt,now+60000):undefined,testPools:state.testPools,testMode:state.testMode,testHandles:state.testHandles,plan:state.plan,phaseIndex:(state.phaseIndex??0)+(phaseChange?1:0),presentation:state.presentation,priorPoints,revision:revision+1,session:{...next.session,scene:nextScene,displayNames:phaseChange?next.session.displayNames:{...session.displayNames,...next.session.displayNames},recordingOnly:session.recordingOnly,automatic:session.automatic,musicVolume:session.musicVolume,bufferMs:session.bufferMs,mode:'replay' as const}}
+ const updated:BroadcastState={...next,preparingAt,sceneStartedAt:now,countdownUntil:phaseChange?Math.max(next.session.startsAt,now+60000):undefined,testPools:state.testPools,testMode:state.testMode,testHandles:state.testHandles,plan:state.plan,phaseIndex:(state.phaseIndex??0)+(phaseChange?1:0),presentation:state.presentation,priorPoints,revision:revision+1,session:{...next.session,scene:nextScene,displayNames:phaseChange?next.session.displayNames:{...session.displayNames,...next.session.displayNames},recordingOnly:session.recordingOnly,automatic:session.automatic,musicVolume:session.musicVolume,bufferMs:session.bufferMs,mode:'replay' as const}}
  await tx.put(key,updated);return updated
  }
  case 'duration':
@@ -131,7 +149,7 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  if(session.scene==='gameplay'&&state.session.scene!=='gameplay'&&session.mode==='replay'&&!timeline.playing)timeline=updateTimeline(timeline,now,{positionMs:-LIVE_REPLAY_PREROLL_MS,playing:true})
  if(session.scene!=='gameplay'&&timeline.playing)timeline=updateTimeline(timeline,now,{playing:false})
  const officialResults=(command.type==='studio'||command.type==='advance')?command.officialResults??state.officialResults:state.officialResults
- const next={...state,bedFade:session.scene===state.session.scene?state.bedFade:undefined,outroStartedAt:session.scene==='gameplay'?outroStartedAt:undefined,announcementComplete:state.announcementComplete||state.session.scene==='new-music'&&session.scene!=='new-music',officialResults,durationEstimated:command.type==='duration'?!!command.estimated:state.durationEstimated,replayStartAt:command.type==='duration'?command.replayStartAt:state.replayStartAt,durationKnown:command.type==='duration'?true:command.type==='studio'&&command.action.type==='slots'&&session.mode==='replay'&&session.scene!=='gameplay'?false:state.durationKnown,roundComplete:['results','standings'].includes(session.scene)||state.roundComplete,phaseComplete:session.scene==='phase-results'||state.phaseComplete,phaseResults:command.type==='studio'?command.phaseResults??state.phaseResults:state.phaseResults,session,timeline,sceneStartedAt:session.scene===state.session.scene?state.sceneStartedAt:now,revision:revision+1}
+ const next={...state,preparingAt:session.scene!==state.session.scene||command.type==='playback'?preparingAt:state.preparingAt,bedFade:session.scene===state.session.scene?state.bedFade:undefined,outroStartedAt:session.scene==='gameplay'?outroStartedAt:undefined,announcementComplete:state.announcementComplete||state.session.scene==='new-music'&&session.scene!=='new-music',officialResults,durationEstimated:command.type==='duration'?!!command.estimated:state.durationEstimated,replayStartAt:command.type==='duration'?command.replayStartAt:state.replayStartAt,durationKnown:command.type==='duration'?true:command.type==='studio'&&command.action.type==='slots'&&session.mode==='replay'&&session.scene!=='gameplay'?false:state.durationKnown,roundComplete:['results','standings'].includes(session.scene)||state.roundComplete,phaseComplete:session.scene==='phase-results'||state.phaseComplete,phaseResults:command.type==='studio'?command.phaseResults??state.phaseResults:state.phaseResults,session,timeline,sceneStartedAt:session.scene===state.session.scene?state.sceneStartedAt:now,revision:revision+1}
  await tx.put(key,next)
  return next
  })
