@@ -398,10 +398,10 @@ function drawSeasonReel(ctx,s,elapsed){
 function seasonDrift(ctx,accent){
  const type=state?.session?.edition?.[0]||'W',time=calmMotion?.matches?0:(Date.now()+liveClockOffset)%3600000/1000
  const dark=editionColors[type]?.[0]||accent
- ctx.save();ctx.beginPath();ctx.rect(0,62,1280,590);ctx.clip();
+ ctx.save();ctx.beginPath();ctx.rect(0,0,1280,720);ctx.clip();
  for(let i=0;i<32;i++){
   const r=[15,29,52,19,88,36,64,118][i%8]
-  ctx.save();ctx.translate((i*457+time*(4+i%4))%1540-130,30+i*157%680+30*Math.sin(time*.09+i))
+  ctx.save();ctx.translate(r+4+(i*457+time*(4+i%4))%(1280-2*r-8),r+4+(i*157+30*Math.sin(time*.09+i)+720)%(720-2*r-8))
   ctx.rotate(i*2.7+time*(i%2?.014:-.021));ctx.scale(r,r)
   ctx.globalAlpha=(state.session.scene==='gameplay'?.55:1)*(i%3===0?.52:i%3===1?.18:.36)
   ctx.strokeStyle=ctx.fillStyle=i%3===0?'#fff':i%3===1?dark:accent
