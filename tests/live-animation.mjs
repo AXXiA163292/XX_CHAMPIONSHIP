@@ -17,7 +17,8 @@ function frame(){
 test('white frame precedes outward gameplay tiles',()=>{
  const draw=runInNewContext(script.slice(script.indexOf('function gameplayReveal'),script.indexOf('function sceneCut'))+';gameplayReveal',{previousFrame:{}})
  const at=ms=>{const {ctx,calls}=frame();draw(ctx,ms,'#abcdff');return calls}
- assert.equal(at(325).find(c=>c.key==='fillRect').alpha,.5)
+ assert.ok(at(160).filter(c=>c.key==='fillRect').some(c=>c.alpha>0&&c.alpha<1))
+ assert.ok(at(325).filter(c=>c.key==='fillRect').every(c=>c.alpha===1))
  assert.equal(at(650).filter(c=>c.key==='fillRect').length,16*9)
  const tiles=at(800).filter(c=>c.key==='fillRect');const center=tiles.find(c=>c.args[0]===560&&c.args[1]===320),edge=tiles.find(c=>c.args[0]===0&&c.args[1]===0)
  assert.ok(center.alpha<edge.alpha)
@@ -120,7 +121,7 @@ test('broadcast panels use rounded solid outlines and preserve full replay frame
  assert.ok(!script.includes('function drawFinishedReplay('))
  assert.ok(!script.includes('presentation.theme'))
  assert.ok(script.includes("ctx.drawImage(im,x,y,rw,rh)"))
- assert.ok(script.includes("if(!replayFinished(livePlayers.get(source.id)))return"))
+
 })
 
 test('positive replay offsets cannot start a player during the intro',async()=>{
@@ -132,4 +133,14 @@ test('positive replay offsets cannot start a player during the intro',async()=>{
  const tick=()=>sync('a',{positionMs:-8000,anchorMs:0,playing:true},{offsetMs:250})
  for(now of [0,4000,7999]){await tick();assert.equal(player.paused,true);assert.equal(player.currentTime,-4)}
  now=8000;await tick();assert.equal(player.paused,false);assert.equal(player.currentTime,-3.75)
+})
+
+test('outro is drawn for a scored player even when its replay engine is delayed',()=>{
+ const titles=[]
+ const draw=runInNewContext(script.slice(script.indexOf('function replayOverlay'),script.indexOf('function programFooter'))+';replayOverlay',{
+  state:{outroStartedAt:1000,timeline:{},results:[{handle:'A',grade:'FC'}]},Date:{now:()=>2000},liveClockOffset:0,
+  livePlayers:new Map(),replayResultGrade:grade=>grade==='FC'?{title:'FULL COMBO'}:null,replayTitleCard:(_ctx,_x,_y,_w,_h,title)=>titles.push(title)
+ })
+ draw(frame().ctx,{id:'a',handle:'A'},0,0,640,360,'#fff')
+ assert.deepEqual(titles,['FULL COMBO'])
 })

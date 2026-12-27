@@ -46,8 +46,8 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
   ctx.fillStyle='#fff';ctx.fillRect(0,55,1280,610)
    ctx.globalAlpha=.55;ctx.fillStyle=tint;ctx.fillRect(0,55,1280,610);ctx.globalAlpha=1
   ctx.fillStyle=dark;ctx.fillRect(0,0,1280,55);ctx.fillRect(0,665,1280,55)
-  surface(ctx,45,22,510,66,ink,12)
-   ptext(ctx,theme[0]+' PICK',300,55,46,'#fff','center',480,900)
+  surface(ctx,45,13,565,84,ink,16)
+   ptext(ctx,theme[0]+' PICK',327,55,60,'#fff','center',535,900)
   ctx.save();ctx.translate(338,362);ctx.rotate(.09);ctx.fillStyle=ink;ctx.fillRect(-217,-217,434,434);ctx.restore()
   ctx.fillStyle='#fff';ctx.fillRect(106,128,458,458)
   if(jacket)imageCard(ctx,jacket,115,137,440,440,0)
@@ -266,7 +266,7 @@ function beginScene(s){
  const key=id.value+'/'+s.scene+'/'+state.sceneStartedAt+countdownKey+(finalsOpening(s)?'/opening':'')+(s.scene==='new-music'&&introPosition()>=15?'/round-status':'')
  if(key===cutKey)return
  previousFrame=null
- if((cutKey||s.scene==='gameplay')&&!calmMotion?.matches){
+ if(s.scene!=='countdown'&&(cutKey||s.scene==='gameplay')&&!calmMotion?.matches){
   previousFrame=document.createElement('canvas')
   previousFrame.width=1280;previousFrame.height=720
   previousFrame.getContext('2d').drawImage(programCanvas,0,0,1280,720)
@@ -277,14 +277,17 @@ function gameplayReveal(ctx,age,accent){
  if(age>=1100)return
  ctx.save()
  ctx.fillStyle='#fff'
- if(age<650){
-  ctx.drawImage(previousFrame,0,0)
-  const t=Math.min(1,age/650)
-  ctx.globalAlpha=t*t*(3-2*t)
-  ctx.fillRect(0,0,1280,720)
+ if(age<320){
+  if(previousFrame)ctx.drawImage(previousFrame,0,0)
+  for(let row=0;row<9;row++)for(let col=0;col<16;col++){
+   const delay=((row*7+col*3)%5)*18
+   const t=Math.max(0,Math.min(1,(age-delay)/248))
+   ctx.globalAlpha=t*t*(3-2*t)
+   ctx.fillRect(col*80,row*80,80,80)
+  }
   ctx.restore();return
  }
- const t=(age-800)/300,tile=80
+ const t=Math.max(0,(age-650)/450),tile=80
  for(let row=0;row<9;row++)for(let col=0;col<16;col++){
   const distance=Math.hypot(col*tile+tile/2-640,row*tile+tile/2-360)/710
   const q=Math.max(0,Math.min(1,(t-distance*.52)/.48))
@@ -526,7 +529,8 @@ function drawStandingArt(ctx,handle,x,y,w,h){
 }
 function resultPanel(ctx,r,x,y,w,h,rank,accent,base,reveal,peers){
  const aw=w-8,ah=Math.min(aw,h*.43),top=y+ah+4
- surface(ctx,x,y,w,h,base,16,accent)
+ const fullCombo=['FULL COMBO','ALL PERFECT'].includes(replayResultGrade(r.grade)?.title),panelColor=fullCombo?accent:base,textColor=fullCombo?base:'#fff'
+ surface(ctx,x,y,w,h,panelColor,16,fullCombo?base:accent)
  ctx.save();roundRect(ctx,x,y,w,h,16);ctx.clip()
  surface(ctx,x+4,y+4,aw,ah,base,10)
  ctx.save();roundRect(ctx,x+4,y+4,aw,ah,10);ctx.clip();drawStandingArt(ctx,r.handle,x+4,y+4,aw,ah);ctx.restore()
@@ -536,14 +540,14 @@ function resultPanel(ctx,r,x,y,w,h,rank,accent,base,reveal,peers){
  if(r.unavailable){ptext(ctx,'Score unavailable',x+w/2,top+21,18,'#ffffff','center',w-16);ctx.restore();return}
  livePP(ctx,r,peers,x+w/2,top+21,Math.min(32,w*.16),'center',w-12,reveal,false)
  playerBadge(ctx,r.handle,x+8,top+48,38,accent)
- ptext(ctx,playerName(r.handle),x+52,top+67,Math.min(27,w*.13),'#fff','left',w-60,900)
+ ptext(ctx,playerName(r.handle),x+52,top+67,Math.min(27,w*.13),textColor,'left',w-60,900)
  const fields=[['PERFECT',r.perfect,'#89f4ea'],['GREAT',r.great,'#f1a3e4'],['GOOD',r.good,'#9cc3ff'],['BAD',r.bad,'#9be9c1'],['MISS',r.miss,'#ffffff'],['COMBO',r.combo,'#ffffff']]
  const step=(y+h-top-100)/6
  for(const [i,[name,value,col]] of fields.entries()){
   const yy=top+94+(i+.5)*step
   if(i%2===0)surface(ctx,x+7,yy-step/2+2,w-14,step-4,'#ffffff18',5)
-  ptext(ctx,name,x+13,yy,Math.min(17,w*.085),col,'left',w*.55,800)
-  ptext(ctx,value??0,x+w-13,yy,Math.min(23,w*.115),'#fff','right',w*.36,900)
+  ptext(ctx,name,x+13,yy,Math.min(17,w*.085),fullCombo?base:col,'left',w*.55,800)
+  ptext(ctx,value??0,x+w-13,yy,Math.min(23,w*.115),textColor,'right',w*.36,900)
  }
  ctx.restore()
 }
@@ -617,7 +621,6 @@ function fadeReplayBlack(ctx,x,y,w,h,elapsed,duration){
 function replayOverlay(ctx,source,x,y,w,h,accent){
  const now=Date.now()+liveClockOffset,t=state.timeline
  if(state.outroStartedAt!==undefined){
-  if(!livePlayers.get(source.id)?.player)return
   const revealElapsed=Math.max(0,now-state.outroStartedAt)
   const result=(state.results||[]).find(r=>String(r.handle)===String(source.handle)),grade=replayResultGrade(result?.grade)
   if(grade&&revealElapsed<${LIVE_OUTRO_VISUAL_MS}){ctx.save();ctx.globalAlpha=Math.max(0,Math.min(1,(${LIVE_OUTRO_VISUAL_MS}-revealElapsed)/350));replayTitleCard(ctx,x,y,w,h,grade.title,grade.color,grade.secondary,revealElapsed/${LIVE_OUTRO_VISUAL_MS});ctx.restore()}
@@ -625,7 +628,7 @@ function replayOverlay(ctx,source,x,y,w,h,accent){
  }
  if(t.positionMs>=0)return
  const position=t.positionMs+(t.playing?Math.max(0,now-t.anchorMs):0)
- const introMs=position+${LIVE_REPLAY_PREROLL_MS}-(typeof transitionSpan==='function'?Math.max(0,${LIVE_REPLAY_PREROLL_MS}-transitionSpan())+600:0)
+ const introMs=position+${LIVE_REPLAY_PREROLL_MS}-(typeof transitionSpan==='function'?Math.max(0,${LIVE_REPLAY_PREROLL_MS}-transitionSpan())+1000:0)
  const u=(introMs-1000)/${LIVE_INTRO_VISUAL_MS}
  if(introMs<0||u>=1)return
  ctx.save();ctx.globalAlpha=calmMotion?.matches?1:Math.min(1,(1-u)*4)
@@ -860,10 +863,7 @@ function renderProgramFrame(){
  if(!programCtx||!state)return;const ctx=programCtx,w=1280,h=720,s=state.session,scale=programCanvas.width/w;ctx.setTransform(scale,0,0,scale,0,0);
  if(state.preparingAt!=null){fullWait(ctx,s);return}
  if(s.scene==='countdown'&&Date.now()+liveClockOffset<countdownStart(state)){
-  const track=(liveTracks[s.edition[0]]||liveTracks.W)[0]
-  if(liveBed?.key!==track||liveBed.voice.context.state!=='running'){
-   ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);return
-  }
+  // The opening artwork is visible even before the browser unlocks audio.
  }
  updateJacket()
  if(s.scene==='new-music'&&state.music?.previewUrl&&!previewBuffer?.voice&&!localIntro?.started&&!programSong?.started)return
@@ -936,6 +936,7 @@ function renderProgramFrame(){
    standingsIntro(ctx,shown.slice(0,8),shown.slice(0,8).map(r=>r.handle),elapsed,accent,state.sceneStartedAt??0)
   }else if(winnerTime&&elapsed>=8000&&elapsed<8000+winnerTime){
    const winner=scores[0],art=livePortrait(winner.handle,true)
+   editionBackdrop(ctx,base,accent)
    if(art)fitImage(ctx,art,0,0,w,h,false)
    const shade=ctx.createLinearGradient(0,0,0,h);shade.addColorStop(0,'#0003');shade.addColorStop(.45,'#0000');shade.addColorStop(1,'#000b');ctx.fillStyle=shade;ctx.fillRect(0,0,w,h)
    const age=elapsed-8000, reveal=calmMotion?.matches?1:Math.max(0,Math.min(1,(age-1800)/850)),ultimate=s.stage==='ultimate';
@@ -1026,7 +1027,7 @@ function renderProgramFrame(){
   if(segment?.kind==='highlight'){
    ptext(ctx,'QUALIFICATION HIGHLIGHTS',446,72,25,base,'center',780);
    const roster=qualificationRoster.slice(0,4),count=roster.length,cols=count===1?1:2,rows=Math.ceil(count/cols),tileW=count===1?650:rows>1?310:384,tileH=tileW*9/16;
-   if(!count||roster.some(r=>!liveReplayCanvas(livePlayers.get(r.id)))){fullWait(ctx,s);return}
+   if(!count)ptext(ctx,'Preparing replays…',446,270,28,base,'center',700)
    for(const [i,source] of roster.entries()){
     const row=Math.floor(i/cols),inRow=Math.min(cols,count-row*cols),x=446-(inRow*tileW+(inRow-1)*12)/2+(i%cols)*(tileW+12),hh=tileH,y=95+(410-rows*(hh+26))/2+row*(hh+26);
     const image=liveReplayCanvas(livePlayers.get(source.id))
@@ -1392,6 +1393,8 @@ const liveTracks={W:[134,133],P:[135,138],S:[157,146],F:[131,154],U:[152,171]}
 const loopRanges={131:[10.285896,75.005],133:[4.579125,61.468021],134:[8.661625,75.638375],135:[14.210125,96.161313],138:[6.846125,54.846146],146:[10.708792,55.016333],147:[14.797292,97.604313],152:[6.663313,76.136979],154:[17.0595,76.136417],157:[8.030896,93.357979],171:[10.096438,72.535479],174:[5.442646,93.214083]}
 const cueCache=new Map()
 let liveBed=null,cueScene='',cuePage='',cueBus=null,playedCues=new Set()
+const transitionVoices=new Set()
+function clearTransitionAudio(){for(const voice of transitionVoices){try{voice.stop()}catch{}}transitionVoices.clear()}
 function cueBuffer(ac,key){
  if(!cueCache.has(key)){
   const url=typeof key==='number'?'/watch-runtime/bgm/'+key+'.mp3':'https://storage.pjsk.moe/storage/en/sound/menu/menu_common/SE_'+key+'.mp3'
@@ -1418,7 +1421,7 @@ function liveCue(key,age=0,token=key,delay=0,at=null){
  if(!b||age<0||age>=b.duration||ac.state!=='running')return
  playedCues.add(token)
  const v=ac.createBufferSource(),g=ac.createGain()
- v.buffer=b;g.gain.value=.45;v.connect(g);g.connect(cueBus);v.start(at??ac.currentTime+delay,age);return v
+ v.buffer=b;g.gain.value=.45;v.connect(g);g.connect(cueBus);v.start(at??ac.currentTime+delay,age);if(['RESULT_TRANSITION_2','UI_SCROLL','AREA_TRANSITION_SEKAI'].includes(key)){transitionVoices.add(v);v.addEventListener('ended',()=>transitionVoices.delete(v),{once:true})}return v
 }
 function pageTick(page){
  const k=cutKey+'/'+page
@@ -1460,7 +1463,7 @@ function syncLiveBed(){
  const scene=id.value+'/'+s.scene+'/'+state.sceneStartedAt
  if(scene!==cueScene){
   if(s.scene!=='new-music')pickEnd=0
-  clearStandingsAudio();playedCues.clear();cueScene=scene
+  clearStandingsAudio();clearTransitionAudio();playedCues.clear();cueScene=scene
  }
  if(age<1&&!['countdown','gameplay','song-pick','delay-wait','new-music'].includes(s.scene)&&!(s.scene==='new-music'&&state.music?.ultimateSlot<=4))liveCue('RESULT_TRANSITION_2',age)
  if(s.scene==='song-pick'){
