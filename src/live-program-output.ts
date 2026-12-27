@@ -380,7 +380,7 @@ function drawSeasonReel(ctx,s,elapsed){
  const t=Math.min(1,elapsed/Math.max(5000,shuffleSeconds()*1000))
  const available=pool.slice(1).map(c=>countdownJackets.get(c.jacketUrl)).filter(im=>im?.naturalWidth)
  if(programJacket)available.push(programJacket)
- const rolling=elapsed+Math.floor(elapsed/Math.max(1,available.length*105))*105
+ const rolling=elapsed
  const selected=(t>=1||calmMotion?.matches?programJacket:available[Math.floor(rolling/105)%available.length])||programJacket||available[0]
  ctx.fillStyle='#30213e';ctx.fillRect(0,0,1280,720)
  if(typeof seasonDrift==='function')seasonDrift(ctx,'#b9a2f5')
@@ -1213,7 +1213,7 @@ async function prepareQualificationCountdown(retry=false){
    }catch(e){console.warn('Qualification audio',chart.id,e)}
   }
   const span=h=>h.chartDurationMs-Math.max(0,h.previewStartMs-1000)+4200
-  while(highlights.reduce((ms,h)=>ms+span(h),0)>840000){
+  while(highlights.reduce((ms,h)=>ms+span(h),0)>900000){
    const longest=Math.max(...highlights.map(span))
    highlights.splice(highlights.findIndex(h=>span(h)===longest),1)
   }

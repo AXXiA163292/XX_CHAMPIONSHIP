@@ -122,3 +122,14 @@ test('broadcast panels use rounded solid outlines and preserve full replay frame
  assert.ok(script.includes("ctx.drawImage(im,x,y,rw,rh)"))
  assert.ok(script.includes("if(!replayFinished(livePlayers.get(source.id)))return"))
 })
+
+test('positive replay offsets cannot start a player during the intro',async()=>{
+ const {liveRendererScript}=await import('../src/live-renderer.ts')
+ let now=0
+ const player={duration:90,currentTime:-4,paused:true,seek:async t=>{player.currentTime=t},play(){player.paused=false}}
+ const livePlayers=new Map([['a',{player,startTime:-4}]])
+ const sync=runInNewContext(liveRendererScript.slice(liveRendererScript.indexOf('async function syncLiveReplay'))+';syncLiveReplay',{livePlayers,liveClockOffset:0,Date:{now:()=>now},performance:{now:()=>now}})
+ const tick=()=>sync('a',{positionMs:-8000,anchorMs:0,playing:true},{offsetMs:250})
+ for(now of [0,4000,7999]){await tick();assert.equal(player.paused,true);assert.equal(player.currentTime,-4)}
+ now=8000;await tick();assert.equal(player.paused,false);assert.equal(player.currentTime,.25)
+})
