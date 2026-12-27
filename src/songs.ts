@@ -596,7 +596,8 @@ function genuineCatalogChange(from:{level:string,judgment:string,constant:string
     const judgment=(v:string)=>String(v||'').replace(/\*/g,'').trim().toLowerCase()
     const a=judgment(from.judgment),b=judgment(to.judgment)
     const valid=(v:string)=>!!v&&v!=='-'&&v!=='n/a'
-    if(from.level===to.level&&valid(a)!==valid(b))return false
+    if(from.level===to.level&&valid(a)&&!valid(b))return false
+    if(!valid(a)&&valid(b))return true
     const constant=(v:string)=>String(v||'').trim().replace(',','.')
     return from.level!==to.level||(valid(a)&&valid(b)&&a!==b)||(constant(from.constant)!==constant(to.constant)&&Number(constant(from.constant))!==Number(constant(to.constant)))
 }
@@ -610,7 +611,7 @@ function catalogChanges(before:CatalogEntry[],after:CatalogEntry[]){
             if(!(Number(old[d+'PlayLevel'])>0&&Number(song[d+'PlayLevel'])>0))continue
             const values=(s:CatalogEntry)=>({level:String(s[d+'PlayLevel'])+(/^(true|1)$/i.test(String(s[d+'IsPlus']))?'+':''),judgment:String(s[d+'Judgment_en']||s[d+'Judgment']||''),constant:String(s[d+'Constant']||s[d+'Ranked']||'')})
             const from=values(old),to=values(song)
-            if(genuineCatalogChange(from,to))changes.push({id:song.id,title:song.displayTitle,d,from,to})
+            if(genuineCatalogChange(from,to))changes.push({id:song.id,title:song.displayTitle,d,from,to,hololive:!!song.hololive})
         }
     }
     return changes
