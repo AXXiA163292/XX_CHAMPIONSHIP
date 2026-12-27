@@ -93,6 +93,6 @@ export const strategyStyle=`
 .xx-method small{display:block;color:var(--muted);margin:5px 0}
 .sb button.xx-guide-image{display:block;width:100%;margin-top:8px;padding:0;max-height:55vh;overflow:auto;background:transparent;cursor:zoom-in}
 .xx-guide-image img{display:block;width:100%;height:auto}
-#dataPage>.rank-tabs{display:flex;overflow:auto;gap:4px}
-#dataPage>.rank-tabs button{flex:1 0 auto;padding:9px 7px;font-size:12px}
+#communityPage>.rank-tabs{display:flex;overflow:auto;gap:4px}
+#communityPage>.rank-tabs button{flex:1 0 auto;padding:9px 7px;font-size:12px}
 `

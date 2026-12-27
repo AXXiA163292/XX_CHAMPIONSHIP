@@ -1,3 +1,4 @@
+import {chartMeasurements,attachMeasurements,type Measurements} from './chart-metadata.ts'
 import { patternData, keywordText, translateSongPatterns } from './song-patterns.ts'
 import { isSongTitleField } from './song-search.ts'
 import { CUSTOM_SHEET_ID, parseCSV, judgmentConstant, JUDGMENT_SCALE_VERSION, fillMissingJudgments, fillCommunityJudgments, XX_JUDGMENT_TAB } from './sheets.ts'
@@ -341,7 +342,13 @@ async function patternCatalog(){
     return (song:Fields)=>[song.displayTitle,song.title_jp,song.title_en,song.romanizedTitle,song.translatedTitle].map(x=>map.get(key(x))).find(Boolean)||{}
 }
 
+async function measurements(kind:string){
+    // Split by source to avoid making the regular song index larger.
+    try{return chartMeasurements(await csv('CHART_METADATA',{range:'A1:BE',tq:"select * where A = '"+kind+"'"}))}
+    catch(error){console.warn('Optional measurements unavailable',error);return new Map<string,Measurements>()}
+}
 export async function buildCatalog(){
+    const lookup=await measurements('official'),table:Record<string,Measurements>={}
     const patterns=await patternCatalog().catch(error=>{console.warn('Optional patterns unavailable',error);return (_song:Fields)=>({})})
     const dates=new Map<string,Fields>()
     for(const region of regions){
@@ -382,6 +389,7 @@ export async function buildCatalog(){
         if(!item)continue
         if(i+2>=directorySize/8)throw Error('Catalog directory full')
         const detail=record(names,row,false,true)
+        if(detail)attachMeasurements(Object.assign(detail,notes.get(item.id)||{}),false,lookup,table)
         index.push({...item,...dates.get(item.id),...notes.get(item.id),id:item.id,row:i+2})
         chunks[i+2]=encoder.encode(JSON.stringify({...detail,...dates.get(item.id),...notes.get(item.id),...patterns(detail||item)}))
     }
@@ -414,6 +422,7 @@ export async function buildCatalog(){
         chunks[row]=encoder.encode(JSON.stringify(item))
         seen.add(titleKey(title))
     }
+    chunks[1]=encoder.encode(JSON.stringify(table))
     return pack(index,chunks)
 }
 
@@ -422,10 +431,11 @@ export async function buildCatalog(){
 export async function buildCustomCatalog(){
     const [names,...raw]=await csv('CUSTOM_METADATA_RAW',{})
     const [columns,...source]=await csv('custom',{})
-    return buildCustomCatalogFromRows(names,raw,columns,source)
+    return buildCustomCatalogFromRows(names,raw,columns,source,await measurements('custom'))
 }
 
-export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns:string[],source:string[][]){
+export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns:string[],source:string[][],lookup=new Map<string,Measurements>()){
+    const table:Record<string,Measurements>={}
     if(!columns.some(name=>name.trim().toLowerCase()==='ranked'))throw Error('Missing custom ranked column')
     const groups=new Map<string,Fields>()
     for(const row of raw){
@@ -506,7 +516,10 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
         const elements=desc.match(/(?:^|\r?\n)\s*Elements\s*[•:]\s*([^\r\n]+)/i)?.[1]?.trim()
         if(elements&&elements!=='-')item[d+'Elements_en']=elements
         const combo=desc.match(/(?:^|\r?\n)\s*combo\s*[•:]\s*(\d+)/i)?.[1]
-        if(combo)item[d+'TotalNoteCount']=combo
+        const measured=lookup.get(['custom',id,d,get('levelData').split('/').pop()].join('/'))
+        if(measured?.totalNoteCount)item[d+'TotalNoteCount']=String(measured.totalNoteCount)
+        else if(combo)item[d+'TotalNoteCount']=combo
+        if(measured?.bpmMin&&(!item.bpm||item.bpm==='-'))item.bpm=measured.bpmMin===measured.bpmMax?String(measured.bpmMin):measured.bpmMin+'–'+measured.bpmMax
         for(const key of ['jacketUrl','audioLink','audioPreLink'])if(get(key).startsWith('https://'))item[key] ||= get(key)
         item.displayCreatorArtist ||= get('artist')
     }
@@ -519,8 +532,10 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
         const row:number=index.length+2
         if(row>=directorySize/8)throw Error('Custom catalog full')
         index.push({...Object.fromEntries(Object.entries(clean).filter(([k])=>summaryField(k))),row})
+        attachMeasurements(clean,true,lookup,table)
         chunks[row]=encoder.encode(JSON.stringify(clean))
     }
+    chunks[1]=encoder.encode(JSON.stringify(table))
     return pack(index,chunks)
 }
 
@@ -859,7 +874,11 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
     if(watch&&(!chart||!id||cover||watch!=='manifest'&&!watchFields.includes(watch as WatchField)))return new Response(null,{status:400})
     if ((kind!=='official' && kind!=='custom') || !Number.isInteger(row) || row<0 || row===1 || row>10000 ||
         (chart && (!row || !modes.includes(chart)))) return new Response(null,{status:400})
-    const key = new Request(url.origin+'/api/songs?v=11'+(!chart&&!cover&&!audioPreview&&!audioFull&&!sorterVocals?'&judgmentScale='+JUDGMENT_SCALE_VERSION:'')+(audioFull?'&audioFull=1':'')+'&sorterVocals='+Number(sorterVocals)+'&vocalId='+encodeURIComponent(vocalId)+'&audioPreview='+Number(audioPreview)+'&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
+    if(url.searchParams.get('measurements')==='1'){
+        const data=bucket?await snapshot(bucket,1,kind==='custom'):null
+        return new Response(data?.body||'{}',{headers:{'Content-Type':'application/json','Cache-Control':data?'public, max-age=300':'no-store'}})
+    }
+    const key = new Request(url.origin+'/api/songs?v=12'+(!chart&&!cover&&!audioPreview&&!audioFull&&!sorterVocals?'&judgmentScale='+JUDGMENT_SCALE_VERSION:'')+(audioFull?'&audioFull=1':'')+'&sorterVocals='+Number(sorterVocals)+'&vocalId='+encodeURIComponent(vocalId)+'&audioPreview='+Number(audioPreview)+'&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
     const cache = caches.default
     const visible=(_id:string)=>true
     try {

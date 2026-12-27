@@ -6,7 +6,10 @@ for(const kind of ['official','custom']){
  const custom=kind==='custom'
  const body=Buffer.from(await (custom?buildCustomCatalog():buildCatalog()))
  const index=JSON.parse(body.subarray(65536,65536+body.readUInt32LE(0)).toString())
- console.log('Catalog',kind,index.length,body.length)
+ const start=body.readUInt32LE(8),size=body.readUInt32LE(12)
+ const stats=JSON.parse(body.subarray(start,start+size))
+ console.log('Catalog',kind,index.length,body.length,'measured charts',Object.keys(stats).length)
+ if(!Object.keys(stats).length)console.warn('::warning::No measured charts in this snapshot')
  // The ranked-only custom catalog may legitimately have far fewer than 200 songs.
  assert(index.length>(custom?0:700),'Unexpected empty or incomplete '+kind+' catalog')
  for(const song of index){

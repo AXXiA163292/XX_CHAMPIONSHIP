@@ -576,7 +576,7 @@ select{color-scheme:light dark;background-color:var(--surface2);color:var(--ink)
 <section class="join-section"><div><h2>XX! Community</h2><p>Join the community and play through Sonolus.</p></div><div class="join-actions"><a class="button brand-link-icon discord" id="discordButton" href="${escapeHtml(config.discordUrl)}" target="_blank" rel="noopener" aria-label="Discord" title="Discord"><img src="https://cdn.simpleicons.org/discord/FFFFFF" alt=""></a><a class="button brand-link-icon sonolus" href="${escapeHtml(sonolusUrl)}" target="_blank" rel="noopener" aria-label="Sonolus" title="Sonolus"><img src="https://sonolus.com/icon.png" alt=""></a></div></section>
 </section>
 ${songPage}
-<section id="dataPage" class="page sb hidden"></section>
+<section id="communityPage" class="page sb hidden"></section>
 <section class="page hidden" id="rankedPage">
 <div class="page-heading"><div class="ranked-header-row"><div><h1>Ranked Match</h1><p>Season rankings and ranked performances.</p></div><select id="rankSeason" class="season-inline-select" aria-label="Ranked season"><option value="">Loading...</option></select></div></div>
 <div class="rank-tabs" id="rankTabs"><button class="rank-tab active" type="button" data-rank-tab="leaderboard">Standings</button><button class="rank-tab" type="button" data-rank-tab="performances">Top performances</button><button class="rank-tab" type="button" data-rank-tab="calculator">PP calculator</button></div>
@@ -622,7 +622,7 @@ ${songSettings}
 <button class="bottom-tab" type="button" data-page="news"><span class="tab-icon"><svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.6"><path d="M2 3h13v14H2zM15 7h3v10h-3M5 7h7M5 10h7M5 13h4"/></svg></span><span>News</span></button>
 <button class="bottom-tab" type="button" data-page="championship"><span class="tab-icon">✦</span><span>Championship</span></button>
 <button class="bottom-tab" type="button" data-page="songs"><span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15V6"/><path d="M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/><path d="M3 6h12M3 12h9M3 18h9"/></svg></span><span>Song List</span></button>
-<button class="bottom-tab" type="button" data-page="data"><span class="tab-icon"><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M2 18V9h4v9zm6 0V2h4v16zm6 0V6h4v12z"/></svg></span><span>Data</span></button>
+<button class="bottom-tab" type="button" data-page="community"><span class="tab-icon"><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M2 18V9h4v9zm6 0V2h4v16zm6 0V6h4v12z"/></svg></span><span>Community</span></button>
 <button class="bottom-tab" type="button" data-page="ranked"><span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10v7a5 5 0 0 1-10 0zM7 5H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4M12 15v5m-5 0h10"/></svg></span><span>Ranked</span></button>
 <button class="bottom-tab" type="button" data-page="scores"><span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="6"/><path d="M8.21 13.89 7 22l5-3 5 3-1.21-8.12"/></svg></span><span>Scores</span></button>
 <button class="bottom-tab" type="button" data-page="users"><span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v2"/></svg></span><span>Users</span></button>
@@ -863,7 +863,9 @@ ${shellScript}
 function setPage(page,fromHistory=false){
  document.body.classList.toggle('xx-studio-page',page==='studio');
 if(page==='music')page='favorites';
-if(!['home','news','scores','favorites','championship','songs','data','users','ranked','studio','settings'].includes(page))page='home';
+if(page==='data')page='community';
+if(location.hash.split('/')[0]==='#data')history.replaceState(history.state||{},'',location.hash.replace(/^#data/,'#community'));
+if(!['home','news','scores','favorites','championship','songs','community','users','ranked','studio','settings'].includes(page))page='home';
 if(currentPage===page){if(fromHistory){if(page==='favorites'&&location.hash==='#favorites')history.replaceState(history.state||{},'','#music');pageHashes[page]=location.hash;applySubroute(page);window.dispatchEvent(new CustomEvent('xx-page',{detail:page}));}return;}
 var previous=currentPage;
 if(previous){pagePositions[previous]=window.scrollY;if(!fromHistory)pageHashes[previous]=location.hash;}
@@ -882,7 +884,7 @@ $('usersPage').classList.toggle('hidden',page!=='users');
 $('newsPage').classList.toggle('hidden',page!=='news');
 
 $('songsPage').classList.toggle('hidden',page!=='songs');
-$('dataPage').classList.toggle('hidden',page!=='data');
+$('communityPage').classList.toggle('hidden',page!=='community');
 window.dispatchEvent(new CustomEvent('xx-page',{detail:page}));
 $('rankedPage').classList.toggle('hidden',page!=='ranked');$('studioPage').classList.toggle('hidden',page!=='studio');
 $('championshipPage').classList.toggle('hidden',page!=='championship');
@@ -3450,8 +3452,9 @@ updateHeader();
 });
 safeRun('init-page',function(){
 var initialPage=String(location.hash||(startSelect.value==='last'?localStorage.getItem('xx.lastPage'):startSelect.value)||'home').replace('#','').split('/')[0];
+if(initialPage==='data')initialPage='community';
 if(initialPage==='music')initialPage='favorites';
-if(['home','news','scores','favorites','championship','songs','data','users','ranked','studio','settings'].indexOf(initialPage)===-1)initialPage='home';
+if(['home','news','scores','favorites','championship','songs','community','users','ranked','studio','settings'].indexOf(initialPage)===-1)initialPage='home';
 setPage(initialPage,true);
 });
 function profilePath(){var parts=location.pathname.split('/');return parts[1]==='profile'&&/^[0-9]{1,24}$/.test(parts[2])?parts[2]:null;}

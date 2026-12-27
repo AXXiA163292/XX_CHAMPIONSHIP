@@ -5,6 +5,7 @@ drawer.onclick=e=>{if(e.target===drawer||e.target.closest('button'))drawer.close
 drawer.addEventListener('close',()=>menuButton.setAttribute('aria-expanded','false'))
 menuButton.addEventListener('click',()=>menuButton.setAttribute('aria-expanded','true'))
 $('quickSettings').onclick=()=>setPage('settings')
+for(const key of ['xx.start','xx.lastPage'])if(localStorage.getItem(key)==='data')localStorage.setItem(key,'community')
 const startSelect=$('startPage')
 for(const tab of drawer.querySelectorAll('[data-page]'))startSelect.add(new Option(tab.lastElementChild.textContent,tab.dataset.page))
 startSelect.add(new Option('Last used tab','last'))
