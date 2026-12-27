@@ -319,6 +319,8 @@ export async function replayRoute(url:URL,raw:unknown){
 // Node builds the snapshot off the Worker, which reads just the requested range.
 const catalogKey=(custom:boolean)=>custom?'songs/custom-v1.bin':'songs/official-v1.bin'
 const directorySize=65536
+// Separate read-only views keep the Worker from decoding the combined ranking index.
+const holoIndexSlot=directorySize/8-1,holoMetricsSlot=holoIndexSlot-1
 const regions=['jp','en','tc','kr','cn']
 
 async function patternCatalog(){
@@ -433,6 +435,9 @@ export async function buildCatalog(){
         attachHololiveMetrics(s,table)
         chunks[row]=encoder.encode(JSON.stringify(s))
     }
+    if(chunks.length>holoMetricsSlot)throw Error('Catalog directory full')
+    chunks[holoIndexSlot]=encoder.encode(JSON.stringify(index.filter(s=>s.hololive)))
+    chunks[holoMetricsSlot]=encoder.encode(JSON.stringify(Object.fromEntries(Object.entries(table).filter(([id])=>/^m[0-9]+\//.test(id)))))
     chunks[1]=encoder.encode(JSON.stringify(table))
     return pack(index,chunks)
 }
@@ -862,7 +867,8 @@ async function externalChart(url:URL,bucket?:R2Bucket){
 }
 export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:(id:string)=>boolean):Promise<Response> {
     if(url.searchParams.has('external'))return externalChart(url,bucket)
-    const kind = url.searchParams.get('kind')==='hololive'?'official':url.searchParams.get('kind')
+    const holo=url.searchParams.get('kind')==='hololive'
+    const kind = holo?'official':url.searchParams.get('kind')
     const row = Number(url.searchParams.get('row') || 0)
     const id=url.searchParams.get('id')||''
     const cover=url.searchParams.get('cover')==='1'
@@ -883,8 +889,17 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
     if(downloadChart&&(!chart||!id||watch||preview||cover||audioPreview||audioFull||sorterVocals))return new Response(null,{status:400})
     if(preview&&(preview!=='1'||kind!=='custom'||!chart||!id||watch||cover))return new Response(null,{status:400})
     if(watch&&(!chart||!id||cover||watch!=='manifest'&&!watchFields.includes(watch as WatchField)))return new Response(null,{status:400})
-    if ((kind!=='official' && kind!=='custom') || !Number.isInteger(row) || row<0 || row===1 || row>10000 ||
+    if ((kind!=='official' && kind!=='custom') || !Number.isInteger(row) || row<0 || row===1 || row>=holoMetricsSlot ||
         (chart && (!row || !modes.includes(chart)))) return new Response(null,{status:400})
+    if(holo){
+        if(row&&!/^m[0-9]{4,}$/.test(id))return new Response(null,{status:400})
+        if(!row){
+            const slot=url.searchParams.get('measurements')==='1'?holoMetricsSlot:holoIndexSlot
+            const view=bucket?await snapshot(bucket,slot,false):null
+            if(!view)return new Response(null,{status:503})
+            return new Response(view.body,{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=300'}})
+        }
+    }
     if(url.searchParams.get('measurements')==='1'){
         const data=bucket?await snapshot(bucket,1,kind==='custom'):null
         return new Response(data?.body||'{}',{headers:{'Content-Type':'application/json','Cache-Control':data?'public, max-age=300':'no-store'}})

@@ -13,7 +13,10 @@ for(const kind of ['official','custom']){
  // The ranked-only custom catalog may legitimately have far fewer than 200 songs.
  assert(index.length>(custom?0:700),'Unexpected empty or incomplete '+kind+' catalog')
  if(!custom){
+  const view=slot=>JSON.parse(body.subarray(body.readUInt32LE(slot*8),body.readUInt32LE(slot*8)+body.readUInt32LE(slot*8+4)))
   const hololive=index.filter(s=>s.hololive==='true'),dead=hololive.find(s=>s.id==='m0302')
+  assert.deepEqual(view(8191),hololive)
+  assert.deepEqual(view(8190)['m0302/ex'],stats['m0302/ex'])
   console.log('Hololive',hololive.length,'songs',hololive.reduce((n,s)=>n+modes.filter(d=>s[d+'RankedEligible']==='true').length,0),'measured charts')
   assert(hololive.length>=260&&dead?.exPlayLevel==='29'&&Number(dead.exTotalNoteCount)>0&&stats['m0302/ex']?.totalNoteCount===Number(dead.exTotalNoteCount),'Incomplete Hololive source')
  }
@@ -43,6 +46,20 @@ for(const kind of ['official','custom']){
   const detail=await (await fetch(base+'&row='+sample.row+'&id='+encodeURIComponent(sample.id))).json()
   assert(detail.game_jp===sample.game_jp && detail.displayTitle===sample.displayTitle)
   if(custom)assert(hasRankedChart(detail))
+  if(!custom){
+   const ref=songs.find(s=>s.id==='m0302')
+   if(ref){
+    const row=await (await fetch(base+'&row='+ref.row+'&id=m0302')).json()
+    assert.equal(row.exLevelLink,'https://sonolus.holodori.best/levels/holodori-m0302-expert')
+    assert.equal(row.exRanked,ref.exRanked)
+    console.log('Live reference',row.displayTitle,row.exPlayLevel,row.exTotalNoteCount,row.exRanked)
+   }
+   const app=await fetch('https://xx.axxia163292.workers.dev/songs/hololive/m0302')
+   const source=await app.text()
+   console.log('Hololive app route',app.status,'tab present',source.includes('data-kind="hololive"'))
+   const list=await fetch('https://xx.axxia163292.workers.dev/api/songs?kind=hololive')
+   console.log('Hololive API',list.status,list.ok?(await list.json()).length:0)
+  }
   console.log('Live index and song detail verified',songs.length,sample.game_jp)
  }
 }
