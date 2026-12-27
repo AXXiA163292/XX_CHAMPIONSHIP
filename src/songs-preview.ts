@@ -278,7 +278,7 @@ function preview(parent,s,d,path,audio){
    drawHololiveChart(wrap,path,d,controller.signal).catch(()=>{
     if(token!==generation)return
     message(wrap,'Chart data unavailable.',showFlat)
-    addLink(wrap,'Open Holodori','https://holodori.best/songs/'+s.id)
+    addLink(wrap,'Open Hololive','https://holodori.best/songs/'+s.id)
    })
    return
   }
