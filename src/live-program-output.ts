@@ -617,7 +617,7 @@ function fadeReplayBlack(ctx,x,y,w,h,elapsed,duration){
 function replayOverlay(ctx,source,x,y,w,h,accent){
  const now=Date.now()+liveClockOffset,t=state.timeline
  if(state.outroStartedAt!==undefined){
-  if(!replayFinished(livePlayers.get(source.id)))return
+  if(!livePlayers.get(source.id)?.player)return
   const revealElapsed=Math.max(0,now-state.outroStartedAt)
   const result=(state.results||[]).find(r=>String(r.handle)===String(source.handle)),grade=replayResultGrade(result?.grade)
   if(grade&&revealElapsed<${LIVE_OUTRO_VISUAL_MS}){ctx.save();ctx.globalAlpha=Math.max(0,Math.min(1,(${LIVE_OUTRO_VISUAL_MS}-revealElapsed)/350));replayTitleCard(ctx,x,y,w,h,grade.title,grade.color,grade.secondary,revealElapsed/${LIVE_OUTRO_VISUAL_MS});ctx.restore()}
@@ -654,7 +654,7 @@ function programFooter(ctx,s,w,h){
 let gameFrame=null,portraitRevision=0
 function replayFinished(entry){
  const player=entry?.player;
- return !!player&&player.paused&&Number.isFinite(player.duration)&&player.currentTime>=player.duration-.075;
+ return !!player&&Number.isFinite(player.duration)&&player.duration>0&&player.currentTime>=player.duration-.35;
 }
 function drawGameplay(ctx,s,base,accent){
  s=typeof rotatingSession==='function'?rotatingSession(s):s;
@@ -1030,13 +1030,14 @@ function renderProgramFrame(){
    for(const [i,source] of roster.entries()){
     const row=Math.floor(i/cols),inRow=Math.min(cols,count-row*cols),x=446-(inRow*tileW+(inRow-1)*12)/2+(i%cols)*(tileW+12),hh=tileH,y=95+(410-rows*(hh+26))/2+row*(hh+26);
     const image=liveReplayCanvas(livePlayers.get(source.id))
-    surface(ctx,x-2,y-2,tileW+4,hh+26,accent,10,base)
+    const fullCombo=['FULL COMBO','ALL PERFECT'].includes(replayResultGrade(source.grade)?.title);const tileColor=fullCombo?accent:base;
+    surface(ctx,x-2,y-2,tileW+4,hh+26,tileColor,10,base)
     ctx.save();roundRect(ctx,x,y,tileW,hh,8);ctx.clip();ctx.fillStyle='#090d17';ctx.fillRect(x,y,tileW,hh)
     if(image?.width&&image.height){const dw=hh*image.width/image.height;ctx.drawImage(image,x+(tileW-dw)/2,y,dw,hh)}else{ctx.save();ctx.font='900 36px "FOT-Rodin ProN","Arial Black",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=accent;centeredWait(ctx,x+tileW/2,y+hh/2,tileW*.9);ctx.restore()}
     const outro=elapsed-(segment.endMs-4200),grade=replayResultGrade(source.grade);
-    if(outro>=0&&grade&&replayFinished(livePlayers.get(source.id))){ctx.save();ctx.globalAlpha=Math.max(0,Math.min(1,(4200-outro)/350));replayTitleCard(ctx,x,y,tileW,hh,grade.title,grade.color,grade.secondary,outro/4200);ctx.restore()}
-    fadeReplayBlack(ctx,x,y,tileW,hh,outro,4200);ctx.restore()
-    ptext(ctx,source.displayName||playerName(source.handle),x+tileW/2,y+hh+11,17,base,'center',tileW-12);
+    if(outro>=0&&grade){ctx.save();ctx.globalAlpha=Math.max(0,Math.min(1,(4200-outro)/350));replayTitleCard(ctx,x,y,tileW,hh,grade.title,grade.color,grade.secondary,outro/4200);ctx.restore()}
+    ctx.restore()
+    ptext(ctx,source.displayName||playerName(source.handle),x+tileW/2,y+hh+11,17,fullCombo?base:'#fff','center',tileW-12);
    }
   }else if(slide.kind==='distribution'){
    ptext(ctx,'GROUP DISTRIBUTION',446,94,34,base,'center',760)
