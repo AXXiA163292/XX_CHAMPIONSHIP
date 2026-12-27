@@ -895,6 +895,13 @@ function renderProgramFrame(){
   return
  }
  gameFrame=null
+ if(s.scene==='phase-results'&&state.phaseComplete&&(state.phaseIndex??0)+1>=(state.plan?.length??1)&&Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())>=phasePresentation(state).duration){
+  editionBackdrop(ctx,base,accent)
+  ctx.fillStyle='#0006';ctx.fillRect(0,0,w,h)
+  ptext(ctx,editionName(s),w/2,100,48,'#fff','center',1100,900)
+  ptext(ctx,'Thanks for participating!',w/2,590,54,'#fff','center',1150,900)
+  return
+ }
  if(resultScene){
   const g=ctx.createLinearGradient(0,0,w,h);g.addColorStop(0,base);g.addColorStop(1,'#141526')
   ctx.fillStyle=g;ctx.fillRect(0,0,w,h);starField(ctx,accent);seasonDrift(ctx,accent);liveHeader(ctx,s,base,accent)
@@ -1615,7 +1622,7 @@ function programControls(parent){
  if(programRecording)row.append(node('span','Recording · '+(programRecorder.mimeType.includes('mp4')?'MP4':'WebM')))
  if(programFailure){const error=node('p',programFailure);error.style.color='var(--danger)';row.append(error)}parent.append(row);recordingControls(parent)
 }
-let autoRecordingKey='',autoRecordingStarting=false;if(studio)setInterval(async()=>{if(!state||state.preparingAt!=null||autoRecordingStarting)return;const s=state.session,ended=state.phaseComplete&&(state.phaseIndex??0)+1>=(state.plan?.length??1);if(ended&&s.scene==='phase-results'){if(programRecorder?.state==='recording'&&Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())>=phasePresentation(state).duration)programRecorder?.stop();return}if(programRecording||recordingBusy||autoRecordingKey===id.value||s.scene==='countdown'&&!s.test&&s.startsAt>Date.now()+liveClockOffset+30000)return;autoRecordingStarting=true;try{await recordProgram();if(programRecording)autoRecordingKey=id.value}finally{autoRecordingStarting=false}},1000);document.addEventListener('pointerdown',()=>{programAudio?.resume().catch(()=>{});for(const entry of programReplayInputs.values())if(entry.audio.context.state==='suspended')entry.audio.context.resume().catch(()=>{});if(introBlocked){introBlocked=false;if(programSong)programSong.attempted=false;updateProgramAudio()}},{passive:true});
+let autoRecordingKey='',autoRecordingStarting=false;if(studio)setInterval(async()=>{if(!state||state.preparingAt!=null||autoRecordingStarting)return;const s=state.session,ended=state.phaseComplete&&(state.phaseIndex??0)+1>=(state.plan?.length??1);if(ended&&s.scene==='phase-results'){if(programRecorder?.state==='recording'&&Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())>=phasePresentation(state).duration+15000)programRecorder?.stop();return}if(programRecording||recordingBusy||autoRecordingKey===id.value||s.scene==='countdown'&&!s.test&&s.startsAt>Date.now()+liveClockOffset+30000)return;autoRecordingStarting=true;try{await recordProgram();if(programRecording)autoRecordingKey=id.value}finally{autoRecordingStarting=false}},1000);document.addEventListener('pointerdown',()=>{programAudio?.resume().catch(()=>{});for(const entry of programReplayInputs.values())if(entry.audio.context.state==='suspended')entry.audio.context.resume().catch(()=>{});if(introBlocked){introBlocked=false;if(programSong)programSong.attempted=false;updateProgramAudio()}},{passive:true});
 // Use a moving deadline so one late refresh doesn't push every following frame back.
 // Stills only need a heartbeat, but scene and transition changes draw immediately.
 function framePeriod(scene,elapsed,transition,fps,animatedBackdrop=false){
