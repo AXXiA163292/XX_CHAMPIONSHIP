@@ -145,11 +145,11 @@ function syncSourceHosts(s){
  for(const [key,host] of sourceHosts)if(!wanted.has(key)){
   const e=livePlayers.get(key)
   if(s.scene==='gameplay'&&e?.player&&!e.error&&!e.ownsMusic&&state.session.sources.some(x=>x.id===key)){
-   e.parkedAt??=Date.now();e.player.bgmVolume=0;e.player.pause();e.lastAnchor=undefined;parked.push([key,host,e.parkedAt])
+   e.parkedAt??=Date.now();e.player.bgmVolume=0;parked.push([key,host,e.parkedAt])
   }else{disposeLivePlayer(key);host.remove();sourceHosts.delete(key)}
  }
  parked.sort((a,b)=>b[2]-a[2])
- for(const [key,host] of parked.slice(2)){disposeLivePlayer(key);host.remove();sourceHosts.delete(key)}
+ // Keep already loaded background replays synchronized until the round ends.
  for(const key of wanted){const e=livePlayers.get(key);if(e)e.parkedAt=undefined}
  // Size hidden renderers to the output grid instead of drawing nine full-size previews.
  const count=Math.min(6,Math.max(s.slots.length,s.handles.filter(h=>!s.replayExcluded?.includes(h)).length))
@@ -773,7 +773,7 @@ function syncStudioPlayers(){
   for(const key of rotatingSession(state.session,0,1).slots.filter(key=>!active.has(key)).slice(0,2))active.add(key)
  }
  for(const source of state.session.sources){
-  if(!active.has(source.id)){const e=livePlayers.get(source.id);if(e?.player){e.lastAnchor=undefined;e.player.bgmVolume=0;if(!e.player.paused)e.player.pause()}continue}
+  if(!active.has(source.id)&&!livePlayers.get(source.id)?.player)continue
   const audible=(studio||viewerStarted)&&source.id===musicKey&&(!programStream||programReplayInputs.has(source.id))
   void syncLiveReplay(source.id,state.preparingAt==null?state.timeline:{...state.timeline,playing:false},source,audible&&state.preparingAt==null?s.musicVolume:0)
  }
