@@ -992,7 +992,7 @@ function renderProgramFrame(){
    sceneCut(ctx,s,accent);return
   }
   const page=pages[Math.min(pages.length-1,Math.floor(elapsed/8000))];if(typeof pageTick==='function')pageTick(pages.indexOf(page))
-  ptext(ctx,s.stage==='group'?'GROUP PHASE RESULTS':'FINALS RESULTS',w/2,104,40,'#fff','center');ptext(ctx,page.label,w/2,164,28,'#fff','center');for(const [i,r] of page.players.entries()){const y=205+i*52;surface(ctx,180,y,920,46,i%2?'#263040':'#202938',12,'#ffffff18');ptext(ctx,r.place,210,y+23,23,accent);playerBadge(ctx,r.handle,252,y+4,38,accent);ptext(ctx,r.displayName||playerName(r.handle),304,y+23,25,'#fff','left',575);livePP(ctx,r,all.find(g=>g.label===page.label)?.players||page.players,1065,y+23,25,'right',200,1,false)}
+  ptext(ctx,s.stage==='group'?'GROUP PHASE RESULTS':'FINALS RESULTS',w/2,104,40,'#fff','center');ptext(ctx,page.label,w/2,164,28,'#fff','center');for(const [i,r] of page.players.entries()){const y=205+i*52;surface(ctx,180,y,920,46,i%2?'#263040':'#202938',12,'#ffffff18');ptext(ctx,r.place,210,y+23,23,accent);playerBadge(ctx,r.handle,252,y+4,38,accent);const bracket=String(page.label).toLowerCase(),title=r.place===1?(s.stage==='ultimate'?'XX! Ultimate Champion':bracket.includes('middle')?'XX! Challenger':bracket.includes('upper')||s.stage==='upper'?'XX! Champion':''):'';ptext(ctx,r.displayName||playerName(r.handle),304,y+(title?14:23),25,'#fff','left',575);if(title)ptext(ctx,title,304,y+34,16,'#ffe28a','left',575,800);livePP(ctx,r,all.find(g=>g.label===page.label)?.players||page.players,1065,y+23,25,'right',200,1,false)}
 
  }else if(s.scene==='countdown'&&Date.now()+liveClockOffset<countdownStart(state)){
   editionBackdrop(ctx,base,accent)
