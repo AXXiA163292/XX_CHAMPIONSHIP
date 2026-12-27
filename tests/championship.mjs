@@ -309,3 +309,28 @@ console.log('Rewind merging, legacy rows and bracket storage passed')
     }finally{Date.now=originalNow}
 }
 console.log('Live host lease, spectator inactivity, passive listing and 30-minute cleanup passed')
+
+// The badge uses the same normalized score as the ranking.
+assert.ok(html.includes('finalResults.get(id)?.score'))
+assert.ok(html.includes("line('Weighted score'"))
+async function verifySpotlightSplit(){
+ const pick=(id,points,weight=1)=>({id,points,weight})
+ const ballot=(admin,...choices)=>({admin,choices})
+ const cases=[
+  [[ballot(true,pick('A',40),pick('B',40)),ballot(false,pick('A',60),pick('B',60))],[50,50]],
+  [[ballot(true,pick('A',39)),...Array(20).fill(ballot(false,pick('B',39)))],[50,50]],
+  [[ballot(true,pick('A',26),pick('B',13)),ballot(false,pick('B',39))],[33.33,66.67]],
+  [[ballot(true,pick('A',39)),ballot(false,pick('A',26),pick('B',13,2))],[75,25]],
+  [[ballot(true,pick('A',39)),ballot(false,pick('A',39,2))],[100,0]],
+  [[ballot(false,pick('B',39))],[0,50]],
+  [[ballot(true,pick('A',39))],[50,0]],
+  [[],[0,0]]
+ ]
+ for(const [ballots,expected] of cases){
+  const storage=new MapStorage()
+  storage.set('spotlight-ballots:W27',ballots)
+  const rows=await new Championship({storage},env).spotlightTotals('W27')
+  assert.deepEqual(['A','B'].map(id=>Number((rows.find(r=>r.id===id)?.score||0).toFixed(2))),expected)
+ }
+}
+await verifySpotlightSplit()
