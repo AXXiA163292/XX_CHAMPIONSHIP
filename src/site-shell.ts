@@ -172,6 +172,7 @@ window.addEventListener('xx-page',e=>{unreadPages.delete(e.detail);paintUnread()
 window.xxTrackNews=posts=>{const key='xx.news.snapshot',ids=posts.map(p=>String(p.id||p.title+'|'+p.time)),old=JSON.parse(localStorage.getItem(key)||'null');if(old&&ids.some(id=>!old.includes(id)))markUnread('news');localStorage.setItem(key,JSON.stringify(ids))};
 paintUnread();
 function releaseDate(song,region){
+ if(song.hololive){const raw=song.releaseDate||song.publishedAt||song.releasedAt;const n=Number(raw);return n>0?(n<1e12?n*1000:n):Date.parse(raw)||0}
  const dates=['jp','en','kr','cn','tc'].map(r=>Number(song['stamp_'+r])).filter(n=>Number.isFinite(n)&&n>0);if(region)return Number(song['stamp_'+region])||0
  return dates.length?Math.min(...dates):0
 }
@@ -205,7 +206,7 @@ renderUpdates()
 async function renderCatalogChanges(){
  const results=await Promise.all(['official','custom'].map(async kind=>{
   const data=await api('/api/songs?kind='+kind+'&changes=1')
-  return (data.changes||[]).map(change=>({...change,kind,at:data.at}))
+  return (data.changes||[]).map(change=>({...change,kind:change.hololive?'hololive':kind,at:data.at}))
  }))
  const changes=results.flat(),changeKey=feedKey+'.changesSnapshot',signature=JSON.stringify(changes.map(x=>[x.kind,x.id,x.d,x.from,x.to,x.at])),previous=localStorage.getItem(changeKey);if(previous!==null&&previous!==signature&&changes.length)markUnread('home');localStorage.setItem(changeKey,signature);
  const root=$('judgmentChangesList')
@@ -228,7 +229,7 @@ async function checkCatalog(){
  try{
   const response=await fetch('/api/songs?v=5&kind=official')
   if(!response.ok)return
-  const rows=await response.json()
+  const official=await response.json();const holo=await api('/api/songs?v=5&kind=hololive').catch(()=>[]);const rows=[...official.filter(s=>!s.hololive),...holo]
   if(!Array.isArray(rows)||!rows.length)return
   const key='xx.baseline.'+(prefs.region||'all'),old=JSON.parse(localStorage.getItem(key)||'null'),next={},batch=[]
   for(const s of rows){
@@ -248,7 +249,7 @@ async function checkCatalog(){
    }
   }
   if(!Object.keys(next).length)return
-  const releases=rows.filter(s=>catalogVisible(s)&&!String(s.id).startsWith('tba-')&&next[s.id]).map(song=>({song,kind:'official',at:releaseDate(song,prefs.region),label:'New release'})).filter(x=>x.at>=Date.now()-30*86400000).sort((a,b)=>b.at-a.at).slice(0,12)
+  const releases=rows.filter(s=>catalogVisible(s)&&!String(s.id).startsWith('tba-')&&next[s.id]).map(song=>({song,kind:song.hololive?'hololive':'official',at:releaseDate(song,prefs.region),label:'New release'})).filter(x=>x.at>=Date.now()-30*86400000).sort((a,b)=>b.at-a.at).slice(0,12)
   latestReleases=releases;renderUpdates()
   try{
    const ranked=await rankedReleases(rows)
