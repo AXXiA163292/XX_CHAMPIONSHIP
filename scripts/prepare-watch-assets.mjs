@@ -19,3 +19,5 @@ if(true){
 if(existsSync('public/chart-converter'))cpSync('public/chart-converter',root+'/chart-converter',{recursive:true})
 
 cpSync('public/studio-audio',root+'/studio-audio',{recursive:true})
+
+cpSync('assets/live-bgm',root+'/watch-runtime/bgm',{recursive:true})
