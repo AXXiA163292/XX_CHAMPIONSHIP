@@ -34,10 +34,10 @@ assert.ok(livePage(true).includes('Reveal song'))
 const html=livePage(true)
 const reel=html.slice(html.indexOf('function drawSeasonReel'),html.indexOf('function seasonDrift'))
 const drawn=[],winner={naturalWidth:512},other={naturalWidth:512}
-const draw=Function('state','chartThemes','countdownJackets','shuffleSeconds','programJacket','calmMotion','imageCard',reel+';return drawSeasonReel')(
- {music:{title:'Winner',pickPool:[{jacketUrl:'other'}]}},[['WINTER','#2869ad','#c3e3ff']],new Map([['other',other]]),()=>2,winner,null,(_,image)=>drawn.push(image))
+const draw=Function('state','chartThemes','countdownJackets','shuffleSeconds','programJacket','calmMotion','imageCard','championshipSky',reel+';return drawSeasonReel')(
+ {music:{title:'Winner',pickPool:[{jacketUrl:'other'}]}},[['WINTER','#2869ad','#c3e3ff']],new Map([['other',other]]),()=>2,winner,null,(_,image)=>drawn.push(image),()=>{})
 const ctx={save(){},restore(){},translate(){},fillRect(){}}
-for(const ms of [3000,3105,5000])draw(ctx,{round:'F1'},ms)
+for(const ms of [0,105,5000])draw(ctx,{round:'F1'},ms)
 assert.equal(drawn[0],other)
 assert.equal(drawn[1],winner)
 assert.equal(drawn[2],winner)

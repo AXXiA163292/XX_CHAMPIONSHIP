@@ -1065,6 +1065,12 @@ async function remoteLevelDetails(
 const liveChartMetadataCache=new Map<string,{data:any;expiresAt:number}>()
 type ChampionshipMetadataBudget={remaining:number;catalog?:()=>Promise<ReturnType<typeof ratingIndex>|undefined>;fresh?:boolean}
 function championshipMetadataBudget(env:WorkerEnv,url:URL,fresh=false):ChampionshipMetadataBudget{let catalog:Promise<ReturnType<typeof ratingIndex>|undefined>|undefined;return {remaining:12,fresh,catalog:()=>catalog??=(env.SONOLUS_ASSETS_BUCKET?personalRatingLookup(env,url).then(x=>x.lookup).catch(()=>undefined):Promise.resolve(undefined))}}
+async function pickerJackets(pool:ReturnType<typeof livePickPool>,label:string,test:boolean){
+    const covers=pool.filter(c=>c.jacketUrl)
+    if(!test||covers.length>=3||!/^F[1-4]$/.test(label))return covers
+    const examples=await Promise.all(defaultLiveTestPools.group.slice(0,4).map(url=>resolveChampionshipChartMetadata({url})))
+    return [...covers,...examples.filter(c=>c.jacketUrl).map(c=>({title:c.title,jacketUrl:c.jacketUrl}))]
+}
 async function resolveChampionshipChartMetadata(chart: any, budget:ChampionshipMetadataBudget={remaining:12}): Promise<any> {
     const rawUrl = String(chart?.url ?? '').trim()
     if (!rawUrl) return chart
@@ -2418,12 +2424,13 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                         const page=Number(url.searchParams.get('page')||0)
                         if(!Number.isSafeInteger(page)||page<0||page>=60||page%10)return message(400,'Invalid qualification leaderboard page.')
                         const ranked=state.session.test?undefined:entry.records.map(r=>r.handle)
-                        const cacheKey='https://qualification-cache.internal/v2/'+encodeURIComponent(state.session.edition)+'/'+encodeURIComponent(url.searchParams.get('id')||'')+'/'+encodeURIComponent(chartId)+'/'+page
+                        const cacheKey='https://qualification-cache.internal/v3/'+encodeURIComponent(state.session.edition)+'/'+encodeURIComponent(url.searchParams.get('id')||'')+'/'+encodeURIComponent(chartId)+'/'+page
                         const cache=caches.default
                         const cached=await cache.match(cacheKey)
                         const verified=await (async()=>{
                             if(cached)return await cached.json() as Awaited<ReturnType<typeof collectQualificationHighlightPage>>
-                            const {records,nextPage}=await collectQualificationHighlightPage(chart,registered,ranked,page)
+                            const roster=state.session.test?Object.keys(await testLeaderboardPlayers(chart.url,8)):registered
+                            const {records,nextPage}=await collectQualificationHighlightPage(chart,roster,ranked,page)
                             const rows=state.session.test?records:records.filter(replay=>entry.records.some(row=>row.handle===replay.handle&&matchesOfficialReplay(row,{...replay.score})))
                             const result={records:rows,nextPage}
                             await cache.put(cacheKey,new Response(JSON.stringify(result),{headers:{'Cache-Control':'public, max-age=900','Content-Type':'application/json'}})).catch(()=>{})
@@ -2434,7 +2441,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                             if(!replay?.score.replayUrl)return message(404,'Qualification replay unavailable.')
                             return serveLiveReplay(env.COMMUNITY_BUCKET,undefined,url,undefined,replay.score.replayUrl)
                         }
-                        return json({nextPage:verified.nextPage,targetCount:Math.min(4,ranked?.length??registered.length),records:verified.records.map(r=>({handle:r.handle,page,rank:ranked?.indexOf(r.handle),combo:r.score.combo,grade:r.score.miss===0&&r.score.good===0?(r.score.great===0?'AP':'FC'):'P'}))})
+                        return json({nextPage:verified.nextPage,targetCount:Math.min(4,ranked?.length??4),records:verified.records.map(r=>({handle:r.handle,page,rank:ranked?.indexOf(r.handle),combo:r.score.combo,grade:r.score.miss===0&&r.score.good===0?(r.score.great===0?'AP':'FC'):'P'}))})
                     }
                     const field=url.searchParams.get('asset')
                     const raw=field==='full'?chart.fullAudioUrl:field==='preview'?chart.previewUrl:undefined
@@ -2542,7 +2549,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     const first=plan[0]!,r=championshipLiveRound(edition,first.stage,first.group,0,actor,test,handles)
                     const session={...r.session,public:!test&&!recordingGroup,recordingOnly:!!recordingGroup}
                     const roundChart=r.chart.url?await resolveChampionshipChartMetadata(r.chart):r.chart
-                    if(r.session.stage==='ultimate')Object.assign(roundChart,{pickPool:livePickPool(editions,edition,r.session.roundLabel??r.session.round)})
+                    if(r.session.stage==='ultimate')Object.assign(roundChart,{pickPool:await pickerJackets(livePickPool(editions,edition,r.session.roundLabel??r.session.round),r.session.roundLabel??r.session.round,!!test)})
                     if(test){
                         if(b.testMode==='finals-replay'||b.testMode==='edition-replay')session.mode='replay'
                         session.testViewers=handles
@@ -2630,7 +2637,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                         if(b.command.type==='next-phase'&&!phase)return message(409,'No remaining broadcast phase.')
                         const next=championshipLiveRound(edition,phase?.stage??s.stage,phase?.group??s.group??'',phase?0:Number(s.round.slice(1)),actor,s.test,current.testHandles??s.handles)
                         const roundChart=next.chart.url?await resolveChampionshipChartMetadata(next.chart):next.chart
-                        if(next.session.stage==='ultimate')Object.assign(roundChart,{pickPool:livePickPool(editions,edition,next.session.roundLabel??next.session.round)})
+                        if(next.session.stage==='ultimate')Object.assign(roundChart,{pickPool:await pickerJackets(livePickPool(editions,edition,next.session.roundLabel??next.session.round),next.session.roundLabel??next.session.round,s.test)})
                         if(s.test){
                             next.session.testViewers=current.testHandles??[actor]
                             if(!phase)next.session.mode='replay'
