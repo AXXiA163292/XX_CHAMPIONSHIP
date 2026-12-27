@@ -1102,7 +1102,7 @@ function renderSong(parent,s,row,initial){
  if(s.trivia){const list=make('ul','sb-prose');list.style.cssText='list-style:disc;padding-left:1.4em;margin:0';for(const entry of window.xxPatterns.triviaTree(s.trivia)){const li=make('li','',entry.text);li.style.marginBottom='0.5em';if(entry.children.length){const nested=make('ul');nested.style.cssText='list-style:circle;padding-left:1.4em';for(const child of entry.children)nested.append(make('li','',child.text));li.append(nested)}list.append(li)}block(parent,'Trivia').append(list)}
 
  parent.append(patterns)
- const links=make('div','sb-actions');addLink(links,'Holodori',s.pageUrl);addLink(links,'Music video',s.mvUrl);addLink(links,'Sekai Viewer',s.sekaiViewerUrl);addLink(links,'Fandom',s.fandomUrl);parent.append(links)
+ const links=make('div','sb-actions');addLink(links,'Hololive',s.pageUrl);addLink(links,'Music video',s.mvUrl);addLink(links,'Sekai Viewer',s.sekaiViewerUrl);addLink(links,'Fandom',s.fandomUrl);parent.append(links)
 }
 
 const customEditorRoot='/api/admin/custom-editor/'
