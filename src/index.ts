@@ -2690,7 +2690,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         if(path==='/api/championship/spotlight-vote'){
             const user=await effectiveWebsiteUser(req,env)
             if(!user)return message(401,'Sign in to vote.')
-            if(!user.discordId||!user.handle||user.handle===user.discordId)return message(403,'Spotlight voting requires linked Sonolus and Discord accounts.')
+            if(!user.handle||user.handle===user.discordId)return message(403,'Spotlight voting requires a Sonolus account.')
             const admin=user.handle===TOURNAMENT_HOST_HANDLE
             const code=url.searchParams.get('edition')||''
             const edition=(await readChampionshipStore(env)).editions.find(e=>e.code===code&&e.active)
@@ -2698,9 +2698,10 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const writer=env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('spotlight-voting'))
             const end=Date.parse(edition.periods.spotlight.endsAt)
             const open=Date.now()<end+3*86400000&&(admin||(Number.isFinite(end)&&Date.now()>=end))
-            const voter=String(user.discordId||user.handle)
+            const voter='sonolus:'+user.handle
+            const legacyVoter=user.discordId||''
             const headers={'Cache-Control':'private, no-store'}
-            if(req.method==='GET')return Response.json({open,choices:await writer.spotlightBallot(code,voter)}, {headers})
+            if(req.method==='GET')return Response.json({open,choices:await writer.spotlightBallot(code,voter,undefined,admin,legacyVoter)}, {headers})
             if(req.method!=='POST'||req.headers.get('Origin')!==url.origin)return message(403,'Invalid voting request.')
             if(!open)return message(403,'Voting has not opened.')
             let body:any;try{body=await req.json()}catch{return message(400,'Invalid ballot.')}
@@ -2713,14 +2714,14 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 for(let i=0;i<ids.length;i++){
                     const chart=charts[i]!
                     let weight=1
-                    if(!admin&&user.discordId&&user.handle!==user.discordId){
+                    if(!admin){
                         for(const link of new Set([chart.url,...(chart.alternateUrls||[]),...(chart.alternateCharts||[]).map(c=>c.url)])){
                             if(link&&await spotlightLeaderboardMember(link,user.handle)){weight=2;break}
                         }
                     }
                     choices.push({id:chart.id,points:([[],[39],[26,13],[20,11,8]][ids.length])[i],weight})
                 }
-                return Response.json({open,choices:await writer.spotlightBallot(code,voter,choices,admin)},{headers})
+                return Response.json({open,choices:await writer.spotlightBallot(code,voter,choices,admin,legacyVoter)},{headers})
             }catch{return message(503,'Leaderboard verification unavailable. Try again later.')}
         }
 
@@ -2734,7 +2735,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const writer=env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('spotlight-voting'))
             const totals=await writer.spotlightTotals(code)
             const voters=admin?(await readUserDirectory(env)).users:[]
-            const results=(edition.spotlightSubmissions||[]).map(chart=>({id:chart.id,title:chart.title,score:totals.find(row=>row.id===chart.id)?.score||0,points:(totals.find(row=>row.id===chart.id)?.votes||[]).reduce((sum,v)=>sum+v.points*v.weight,0),votes:admin?(totals.find(row=>row.id===chart.id)?.votes||[]).map(v=>({...v,displayName:voters.find(u=>u.discordId===v.voter||u.handle===v.voter)?.displayName||'Unknown user'})):[]})).sort((a,b)=>b.score-a.score)
+            const results=(edition.spotlightSubmissions||[]).map(chart=>({id:chart.id,title:chart.title,score:totals.find(row=>row.id===chart.id)?.score||0,points:(totals.find(row=>row.id===chart.id)?.votes||[]).reduce((sum,v)=>sum+v.points*v.weight,0),votes:admin?(totals.find(row=>row.id===chart.id)?.votes||[]).map(v=>({...v,displayName:voters.find(u=>v.voter.startsWith('sonolus:')?u.handle===v.voter.slice(8):u.discordId===v.voter||u.handle===v.voter)?.displayName||'Unknown user'})):[]})).sort((a,b)=>b.score-a.score)
             return Response.json({results,published},{headers:{'Cache-Control':'private, no-store'}})
         }
 
