@@ -312,7 +312,7 @@ console.log('Live host lease, spectator inactivity, passive listing and 30-minut
 
 // The badge uses the same weighted point total as the ranking.
 assert.ok(html.includes('finalResults.get(id)?.score'))
-assert.ok(html.includes("line('Weighted score'"))
+assert.ok(html.includes("line('Total score'"))
 async function verifySpotlightSplit(){
  const pick=(id,points,weight=1)=>({id,points,weight})
  const ballot=(admin,...choices)=>({admin,choices})
