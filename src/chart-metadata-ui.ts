@@ -60,9 +60,9 @@ function chartStats(body,m){
   if(m[key+'Start']==null)continue
   const row=rows.insertRow(),win=key.startsWith('skill')&&best>0&&best===m[key+'Weight']
   if(win)row.className='cm-best'
-  for(const text of [title+(win?' · Best':''),cmTime(m[key+'Start'])+' – '+cmTime(m[key+'End']),m[key+'Notes']??'—',cmValue(key+'Weight',m[key+'Weight'])])row.insertCell().textContent=text
+  for(const text of [title+(win?' · Best':''),cmTime(m[key+'Start'])+(m[key+'End']==null?'':' – '+cmTime(m[key+'End'])),m[key+'Notes']??'—',cmValue(key+'Weight',m[key+'Weight'])])row.insertCell().textContent=text
  }
- if(rows.rows.length){wrap.append(table);section.append(wrap,make('small','','Weight is the share of the chart’s note score before bonuses.'))}
+ if(rows.rows.length){wrap.append(table);section.append(wrap,make('small','',best?'Weight is the share of the chart’s note score before bonuses.':'Only known segment timings are shown.'))}
  if(m.lastNoteSeconds!=null)section.append(make('p','','Last note · '+cmTime(m.lastNoteSeconds)))
  body.append(section)
 }
@@ -80,10 +80,10 @@ async function showMetadata(source,controls,results,token){
  let rows=[]
  try{
   const lists=await Promise.all(dataSources(source).map(async kind=>{
-   const [songs,stats]=await Promise.all([dataSongs(kind),get('/api/songs?kind='+kind+'&measurements=1').catch(()=>({}))])
+   const [songs,stats]=await Promise.all([dataSongs(kind,source==='all'),get('/api/songs?kind='+kind+'&measurements=1').catch(()=>({}))])
    return songs.flatMap(s=>diffs(s).map(d=>{
     const m=stats[s.id+'/'+d]||{},bpm=Number(s.bpm)||null
-    return {...m,s,kind,d,title:s.displayTitle,level:Number(s[d+'PlayLevel'])+(yes(s[d+'IsPlus'])?.5:0),songSeconds:m.songSeconds??readDuration(s.gameLength),totalNoteCount:m.totalNoteCount??(Number(s[d+'TotalNoteCount'])||null),bpmMin:m.bpmMin??bpm,bpmMax:m.bpmMax??bpm,search:[s.id,s.displayTitle,s.title_jp,s.title_en,s.romanizedTitle,s.displayCreatorArtist,s[d+'Charters']].join(' ').normalize('NFKC').toLowerCase()}
+    return {...m,s,kind:s.hololive?'hololive':kind,d,title:s.displayTitle,level:Number(s[d+'PlayLevel'])+(yes(s[d+'IsPlus'])?.5:0),songSeconds:m.songSeconds??readDuration(s.gameLength),totalNoteCount:m.totalNoteCount??(Number(s[d+'TotalNoteCount'])||null),bpmMin:m.bpmMin??bpm,bpmMax:m.bpmMax??bpm,search:[s.id,s.displayTitle,s.title_jp,s.title_en,s.title_kr,s.title_tc,s.title_cn,s.title_id,s.searchAliases,s.romanizedTitle,s.displayCreatorArtist,s[d+'Charters']].join(' ').normalize('NFKC').toLowerCase()}
    }))
   }))
   rows=lists.flat()
@@ -120,7 +120,7 @@ async function showMetadata(source,controls,results,token){
   }
   for(const r of filtered.slice(settings.page*size,(settings.page+1)*size)){
    const tr=body.insertRow(),open=btn(r.title,()=>{history.pushState({},'','#songs/'+r.kind+'/'+encodeURIComponent(r.s.id)+'?difficulty='+r.d);window.dispatchEvent(new PopStateEvent('popstate'))},'cm-song')
-   open.append(make('small','',names[r.d]+' '+level(r.s,r.d)+(source==='all'?' · '+r.kind:'')));tr.insertCell().append(open)
+   open.append(make('small','',names[r.d]+' '+level(r.s,r.d)+(source==='all'?' · '+({official:'Project Sekai',custom:'Custom',hololive:'Hololive'}[r.kind]):'')));tr.insertCell().append(open)
    for(const field of keys.slice(1))tr.insertCell().textContent=cmValue(field,r[field])
   }
   wrap.replaceChildren(table);wrap.scrollTop=wrap.scrollLeft=0

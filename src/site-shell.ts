@@ -153,6 +153,7 @@ for(const key of ['upcoming']){
  }
 }
 function catalogVisible(song){
+ if(song.hololive)return true
  if(String(song.id).startsWith('tba-'))return prefs.upcoming
  if(!prefs.region)return true
  const stamp=Number(song['stamp_'+prefs.region])

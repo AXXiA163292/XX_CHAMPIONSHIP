@@ -58,3 +58,11 @@ test('measurements match exact source and chart revision and stay out of scoring
  const hidden=Buffer.from(buildCustomCatalogFromRows(['id'],[],cols,[row],lookup))
  assert.equal(hidden.subarray(hidden.readUInt32LE(8),hidden.readUInt32LE(8)+hidden.readUInt32LE(12)).toString(),'{}')
 })
+test('Hololive and Project Sekai stay separate, All shows both exactly once',async()=>{
+ const rows=[{id:'302'},{id:'m0302',hololive:'true'}]
+ const code=songScript.slice(songScript.indexOf('async function dataSongs('),songScript.indexOf('function renderPatternBrowser('))
+ const dataSongs=runInNewContext(code+';dataSongs',{dataCatalog:{},get:async()=>rows})
+ assert.deepEqual(await dataSongs('hololive'),[rows[1]])
+ assert.deepEqual(await dataSongs('official'),[rows[0]])
+ assert.deepEqual(await dataSongs('official',true),rows)
+})

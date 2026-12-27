@@ -6,7 +6,7 @@ export const songPage = `
 <section class="page hidden sb" id="songsPage">
 <div id="sbBrowse"><div class="sb-catalog-controls">
 <div class="page-heading"><h1>Songs</h1><span id="sbCount" role="status"></span></div>
-<div class="rank-tabs" id="sbTabs"><button class="rank-tab" data-kind="all" style="flex:0 0 16%">All</button><button class="rank-tab active" data-kind="official">Official Charts</button><button class="rank-tab" data-kind="custom">Custom Charts</button><button id="sbAdminEye" type="button" aria-label="Show all custom charts" aria-pressed="false" hidden></button></div><div id="sbAdminActions" class="sb-editor-actions" hidden></div>
+<div class="rank-tabs" id="sbTabs"><button class="rank-tab" data-kind="all" style="flex:0 0 16%">All</button><button class="rank-tab active" data-kind="official">Project Sekai</button><button class="rank-tab" data-kind="custom">Custom Charts</button><button class="rank-tab" data-kind="hololive">Hololive</button><button id="sbAdminEye" type="button" aria-label="Show all custom charts" aria-pressed="false" hidden></button></div><div id="sbAdminActions" class="sb-editor-actions" hidden></div>
 <div class="sb-tools">
 <div class="sb-query-wrap"><input id="sbQuery" type="search" aria-label="Search songs" placeholder="Search title, artist, vocalist or charter" autocomplete="off"></div><button type="button" id="sbClearQuery" aria-label="Paste search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2M9 2h6a1 1 0 0 1 1 1v3H8V3a1 1 0 0 1 1-1Z"/></svg></button>
 <button id="sbFilter" aria-expanded="false" aria-controls="sbFilters" aria-label="Filters"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg></button>
@@ -50,7 +50,7 @@ ${chartMetadataStyle}
 .sb-editor-field input,.sb-editor-field select{min-width:0;max-width:100%;box-sizing:border-box}.sb-editor-field textarea{min-height:90px;resize:vertical}.sb-editor-field input[type=checkbox],.sb-editor-check input{width:auto;align-self:start}
 .sb-editor-check{grid-column:1/-1;display:flex;align-items:center;gap:8px}.sb-editor-row{text-align:left;display:flex;flex-direction:column;gap:4px}
 .sb-inline-editor{scroll-margin-top:84px}.sb-info-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}.sb-info-heading h3{margin:0;min-width:0}.sb .sb-editor-edit{flex:0 0 auto;min-height:32px;padding:4px 12px;border-radius:10px}.sb-editor-dialog p{overflow-wrap:anywhere}
-.sb .page-heading #sbCount{margin-left:auto;text-align:right;white-space:nowrap}.sb #sbAdminEye{flex:0 0 38px;width:38px;min-width:38px;min-height:38px;padding:0;border-radius:10px;display:grid;place-items:center;background:var(--surface2)}.sb #sbAdminEye[hidden],.sb-editor-actions[hidden],.sb #sbViewMode[hidden],.sb-inline-editor>[hidden],.sb-editing-song>[hidden]{display:none!important}.sb #sbAdminEye[aria-pressed=true]{background:var(--accent);color:white}.sb #sbTabs{align-items:center}.sb #sbTabs .rank-tab{min-width:0;white-space:nowrap;padding-inline:5px}.sb-editor-actions{display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap}.sb-editor-actions button{min-height:32px;padding:5px 10px}.sb-editor-actions small{margin-left:auto}
+#sbTabs .rank-tab,#communityPage .rank-tab{min-width:0;padding-inline:4px;white-space:normal;line-height:1.15}#sbTabs{align-items:stretch}@media(max-width:480px){#sbTabs .rank-tab{font-size:12px}}.sb .page-heading #sbCount{margin-left:auto;text-align:right;white-space:nowrap}.sb #sbAdminEye{flex:0 0 38px;width:38px;min-width:38px;min-height:38px;padding:0;border-radius:10px;display:grid;place-items:center;background:var(--surface2)}.sb #sbAdminEye[hidden],.sb-editor-actions[hidden],.sb #sbViewMode[hidden],.sb-inline-editor>[hidden],.sb-editing-song>[hidden]{display:none!important}.sb #sbAdminEye[aria-pressed=true]{background:var(--accent);color:white}.sb #sbTabs{align-items:center}.sb #sbTabs .rank-tab{min-width:0;white-space:nowrap;padding-inline:5px}.sb-editor-actions{display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap}.sb-editor-actions button{min-height:32px;padding:5px 10px}.sb-editor-actions small{margin-left:auto}
 .sb-inline-editor .sb-editor-section{margin-top:8px}.sb-inline-editor .sb-editor-field{color:var(--ink)}.sb-inline-editor .sb-editor-field span{font-size:12px;color:var(--muted)}.sb-inline-editor .sb-editor-field input,.sb-inline-editor .sb-editor-field textarea{width:100%;font:inherit;color:var(--ink);background:var(--surface2);border:1px solid transparent;border-radius:10px;padding:9px;min-height:38px;box-sizing:border-box}.sb-inline-editor .sb-editor-field input[type=checkbox]{width:auto;min-height:0}.sb-inline-editor .sb-editor-field :disabled{opacity:.55}.sb-inline-editor .sb-editor-section{grid-template-columns:repeat(2,minmax(0,1fr))}.sb-inline-editor .sb-editor-section h4,.sb-inline-editor .sb-editor-field:has(textarea){grid-column:1/-1}.sb-inline-editor .sb-editor-footer{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}.sb-inline-editor .sb-editor-status:empty{display:none}.sb-inline-editor .sb-editor-heading{align-items:center}
 .sb-admin-jacket .score-jacket-level[data-diff=other]{background:var(--surface2);color:var(--ink)}.sb-admin-jacket .sb-jacket{width:100%;aspect-ratio:1;height:auto}.sb-admin-jacket .sb-jacket img{object-fit:cover}.sb-admin-jacket:focus-visible{outline:2px solid var(--accent)}
 @media(max-width:500px){.sb-editor-section{grid-template-columns:1fr}}
@@ -512,7 +512,7 @@ function chartLeaderboard(parent,s,d){
  section.open=true;section.addEventListener('toggle',()=>{if(section.open&&!offset)load()});load()
 }
 function chip(el,d){el.style.setProperty('--dc',colors[d]||colors.other);el.style.setProperty('--dl',lightColors[d]||lightColors.other);el.dataset.d=d;return el}
-const pools={},songKind=s=>s?.externalURL?'custom':s?._catalogKind||kind,filters=['Query','Sort','Min','Max','Charter','Region','Unit','Type','Tier','Staff','ClearStatus']
+const pools={},songKind=s=>s?.externalURL?'custom':s?.hololive?'hololive':s?._catalogKind||kind,filters=['Query','Sort','Min','Max','Charter','Region','Unit','Type','Tier','Staff','ClearStatus']
 let savedSongView="game";try{savedSongView=localStorage.getItem("xx.songs.view")||"game"}catch{}let gameGrid=savedSongView==="game-gallery",game=gameGrid||savedSongView==="game",gameSong=null,gameDiff="",gallery=savedSongView==="gallery",progressBySong=new Map();let kind='official',diff='',limit=36,matches=[],view=0,stop=()=>{},prior=0,active=false,openedId=''
 let adminCatalogOpen=false,adminCatalogSongs=null,adminViewState=null,adminAllowed=false
 const currentCatalog=(k=kind)=>k==='custom'&&adminCatalogOpen?adminCatalogSongs:pools[k]
@@ -526,6 +526,7 @@ function message(box,msg,retry){
  box.replaceChildren(el);return el
 }
 function firstRelease(s){
+ if(s.hololive)return {stamp:Number(s.publishedAt)||Infinity,day:s.releasedAt||s.releaseDate||'',server:''}
  let stamp=Infinity,day='',server=''
  for(const region of ['jp','en','tc','kr','cn']){
   const value=Number(s['stamp_'+region])
@@ -605,7 +606,7 @@ function syncQueryAction(){const has=!!$('Query').value;$('ClearQuery').innerHTM
 $('ClearQuery').onclick=async()=>{if($('Query').value){$('Query').value='';syncQueryAction();filter();return;}try{const native=window.XXNativeMedia;let value=typeof native?.readClipboard==='function'?native.readClipboard():null;if(value===null)value=await navigator.clipboard.readText();if(!value){window.xxMediaNotice?.('Clipboard is empty');return}$('Query').value=value;filter()}catch{$('Query').focus();window.xxMediaNotice?.('Clipboard unavailable. Long press the search field to paste.')}}
 function filter(ignoreExternal=false){
  syncQueryAction()
- const external=$('Query').value.trim();if(ignoreExternal!==true&&externalEntry?.s.externalURL===external)ignoreExternal=true;if(ignoreExternal!==true&&/^https:\/\/untitledcharts\.com\/(?:sonolus\/)?levels\/UnCh-[\w-]+\/?$/.test(external)){if(kind==='official'){kind='all';history.replaceState({},'','#songs/all');browse('all');return}externalSongSearch(external);return}
+ const external=$('Query').value.trim();if(ignoreExternal!==true&&externalEntry?.s.externalURL===external)ignoreExternal=true;if(ignoreExternal!==true&&/^https:\/\/untitledcharts\.com\/(?:sonolus\/)?levels\/UnCh-[\w-]+\/?$/.test(external)){if(kind==='official'||kind==='hololive'){kind='all';history.replaceState({},'','#songs/all');browse('all');return}externalSongSearch(external);return}
  const q=ignoreExternal===true?'':$('Query').value,sort=$('Sort').value,charter=kind==='custom'?fold($('Charter').value):''
  tintJudgement($('Tier'))
  const status=gallery&&!adminCatalogOpen?$('ClearStatus').value:'',staff=kind==='custom'&&$('Staff').value,tier=$('Tier').value,min=+$('Min').value,max=+$('Max').value||Infinity
@@ -725,7 +726,7 @@ function drawGameSelection(){
  menu.onchange=()=>{const delta=menu.selectedIndex-Number(menu.dataset.current);if(delta&&s===gameSong){menu.disabled=true;playGameAudio(delta).finally(refreshGameVocal)}}
  version.append(menu);transport.append(random,version);const controls=make('div','sb-game-controls');controls.append(transport,actions);root.append(controls);syncGamePlayback();refreshGameVocal()
 }
-function songCopyControl(s,cls=''){const el=make('span','sb-song-copy '+cls);el.setAttribute('role','button');el.tabIndex=0;el.title='Copy song link';el.setAttribute('aria-label',el.title);el.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/></svg>';const copy=e=>{e.preventDefault();e.stopPropagation();const url=new URL(location.href);url.pathname='/songs/'+kind+'/'+encodeURIComponent(s.id);url.hash='';url.search='';Promise.resolve(window.xxCopyText?window.xxCopyText(url.href):navigator.clipboard.writeText(url.href).then(()=>true)).then(ok=>{el.title=ok?'Copied':'Could not copy';window.xxMediaNotice?.(ok?'Song link copied':'Could not copy song link')}).catch(()=>{})};el.onclick=copy;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')copy(e)};return el}
+function songCopyControl(s,cls=''){const el=make('span','sb-song-copy '+cls);el.setAttribute('role','button');el.tabIndex=0;el.title='Copy song link';el.setAttribute('aria-label',el.title);el.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/></svg>';const copy=e=>{e.preventDefault();e.stopPropagation();const url=new URL(location.href);url.pathname='/songs/'+songKind(s)+'/'+encodeURIComponent(s.id);url.hash='';url.search='';Promise.resolve(window.xxCopyText?window.xxCopyText(url.href):navigator.clipboard.writeText(url.href).then(()=>true)).then(ok=>{el.title=ok?'Copied':'Could not copy';window.xxMediaNotice?.(ok?'Song link copied':'Could not copy song link')}).catch(()=>{})};el.onclick=copy;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')copy(e)};return el}
 function bindSongHold(element,song,source){
  let down=null,held=false,timer=null
  function cancel(){clearTimeout(timer);timer=null;down=null}
@@ -793,10 +794,10 @@ async function browse(next){
  message($('List'),'Loading songs…')
  try{
   const cached=currentCatalog(next)
-  const songs=Date.now()-cached?.loaded<300000?cached:next==='custom'&&adminCatalogOpen?(await editorRequest('list')).songs:next==='all'?(await Promise.all(['official','custom'].map(async k=>{const rows=await get('/api/songs?v=5&kind='+k);return rows.map(s=>({...s,_catalogKind:k,...(k==='official'?{first:firstRelease(s)}:{})}))}))).flat():await get(url());songs.loaded=Date.now()
+  const songs=Date.now()-cached?.loaded<300000?cached:next==='custom'&&adminCatalogOpen?(await editorRequest('list')).songs:next==='all'?(await Promise.all(['official','custom'].map(async k=>{const rows=await get('/api/songs?v=5&kind='+k);return rows.map(s=>({...s,_catalogKind:s.hololive?'hololive':k,...(k==='official'?{first:firstRelease(s)}:{})}))}))).flat():(await get(url())).filter(s=>next==='hololive'?s.hololive:!s.hololive);songs.loaded=Date.now()
   if(token!==view)return
   if(!Array.isArray(songs)||!songs.length)throw Error()
-  if(next==='official')for(const s of songs)s.first=firstRelease(s)
+  if(next==='official'||next==='hololive')for(const s of songs)s.first=firstRelease(s)
   if(next==='custom'&&adminCatalogOpen)adminCatalogSongs=songs;else pools[next]=songs
   for(const s of songs)s.searchIndex=window.xxSongSearch.index(s,[artist(s),s.unit,vocalists(s)])
   for(const k of ['Unit','Type','Tier']){
@@ -804,7 +805,7 @@ async function browse(next){
    select($(k),[['','All'],...(k==='Tier'?[...judgementOptions(),['none','None']]:values.map(v=>[v,v]))]);$(k).parentNode.classList.toggle('hidden',k!=='Tier'&&!values.length)
   }
   $('Charter').parentNode.classList.toggle('hidden',kind!=='custom')
-  $('Region').parentNode.classList.toggle('hidden',kind==='custom')
+  $('Region').parentNode.classList.toggle('hidden',kind==='custom'||kind==='hololive')
   $('Staff').parentNode.classList.toggle('hidden',kind!=='custom')
   $('Staff').value=''
   filter()
@@ -1070,13 +1071,14 @@ function renderSong(parent,s,row,initial){
   }
   if(links.childElementCount)heading.append(links)
   body.append(heading)
-  facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',judgement.label,judgement.fallback],['39S',custom?'':Number(String(val('Constant')||'').replace(',','.'))>0?Number(String(val('Constant')).replace(',','.')).toFixed(1):(['ez','nm'].includes(d)?'':'–')],['XX!',val('Ranked')&&(modified||base).toFixed(modified?2:1)]])
+  facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',judgement.label,judgement.fallback],['39S',custom||s.hololive?'':Number(String(val('Constant')||'').replace(',','.'))>0?Number(String(val('Constant')).replace(',','.')).toFixed(1):(['ez','nm'].includes(d)?'':'–')],['XX!',val('Ranked')&&(modified||base).toFixed(modified?2:1)]])
   judgementFootnotes(body,[judgement])
+  if(s.hololive&&!val('TotalNoteCount'))body.append(make('p','muted','No chart notes available yet. Scores are disabled.'))
   const metrics=readChartMetrics(val('Measurements'));if(metrics)chartStats(body,metrics)
   const elements=dataElements(s,d),tags=make('div','sb-element-tags');for(const element of new Set(elements))tags.append(btn(element,()=>openData(element),'sb-element-tag'))
   data(body,[['Charters',val('Charters')],['Published',val('PublishedAt')],['Likes',val('Likes')],['Elements',elements.length?tags:null],['Comments',custom&&val('Comments')],['Comments',val('Comments_en')||(!custom&&val('Comments'))],['History',val('History_en')||val('History')]])
   const player=make('div');body.append(player)
-  if(!s._adminRows)destroy=preview(player,s,d,s.externalEndpoint||url(row,s.id),audio);else if(safe(levelLink)&&/^https:\/\/untitledcharts\.com\/levels\/UnCh-[\w-]+\/?$/i.test(levelLink)&&!/^private$/i.test(val('Privacy')||''))destroy=preview(player,s,d,'/api/songs?external='+encodeURIComponent(levelLink),audio)
+  if(!s._adminRows&&(!s.hololive||val('TotalNoteCount')))destroy=preview(player,s,d,s.externalEndpoint||url(row,s.id),audio);else if(safe(levelLink)&&/^https:\/\/untitledcharts\.com\/levels\/UnCh-[\w-]+\/?$/i.test(levelLink)&&!/^private$/i.test(val('Privacy')||''))destroy=preview(player,s,d,'/api/songs?external='+encodeURIComponent(levelLink),audio)
   if(!s.externalURL&&!s._adminRows){const best=make('section','song-personal-best');best.hidden=true;body.append(best);window.xxRefreshSongPersonalBest=()=>{if(best.isConnected)window.xxRenderPersonalBest?.(best,s,kind,d)};window.xxRefreshSongPersonalBest()}
 
   chartLeaderboard(body,s,d)
@@ -1088,16 +1090,16 @@ function renderSong(parent,s,row,initial){
  if(custom&&!s.externalURL)attachCustomEditor(info,s,()=>choices.querySelector('[aria-pressed=true]')?.dataset.d||diffs(s)[0]);
  parent.insertBefore(info,chart);if(!diffs(s).length)chart.remove()
  const released=firstRelease(s),customRelease=date(s.releasedAt)||date(s.publishedAt)||diffs(s).map(d=>date(s[d+'PublishedAt'])).filter(Boolean).sort()[0]||''
- facts(info,[['BPM',s.bpm],['Game length',/^(?:null|undefined|-|0+(?::0+)*(?:\.0+)?)$/i.test(String(s.gameLength||'').trim())?'':s.gameLength],['Full length',s.fullLength],['Song ID',s.externalURL?(s.externalMeta?.matched?s.externalMeta.id:''):String(s.id).startsWith('tba-')?'':s.id],['Release',custom?(customRelease?new Date(customRelease+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}):''):released.day+(released.day&&released.server!=='jp'?' ('+released.server.toUpperCase()+')':'')]])
+ facts(info,[['BPM',s.bpm],['Game length',/^(?:null|undefined|-|0+(?::0+)*(?:\.0+)?)$/i.test(String(s.gameLength||'').trim())?'':s.gameLength],['Full length',s.fullLength],['Song ID',s.externalURL?(s.externalMeta?.matched?s.externalMeta.id:''):String(s.id).startsWith('tba-')?'':s.id],['Release',custom?(customRelease?new Date(customRelease+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}):''):released.day+(released.day&&released.server&&released.server!=='jp'?' ('+released.server.toUpperCase()+')':'')]])
  if(s.intro)info.append(make('p','sb-prose',s.intro))
- data(info,[['Artist',s.displayCreatorArtist],['Composer',s.displayComposer],['Arranger',s.displayArranger],['Lyrics',s.displayLyricist],['Unit',s.unit],['Type',s.type],['Collaboration',s.musicCollaboration||s.musicCollaboration_jp],['Videos',[yes(s.has3dMv)&&'3D',yes(s.has2dMv)&&'2D',yes(s.hasOgMv||s.hasOgmv)&&'Original'].filter(Boolean).join(' · ')],['Exclusive to',s.exclusivity],['Japanese',s.title_jp],['Romaji',s.romanizedTitle],['English',s.title_en||s.translatedTitle],['Korean',s.title_kr],['Chinese',s.title_cn],['Taiwan',s.title_tc],['Published',s.publishedAt],['Released',s.releasedAt]])
+ data(info,[['Artist',s.displayCreatorArtist],['Composer',s.displayComposer],['Arranger',s.displayArranger],['Lyrics',s.displayLyricist],['Unit',s.unit],['Type',s.type],['Collaboration',s.musicCollaboration||s.musicCollaboration_jp],['Videos',[yes(s.has3dMv)&&'3D',yes(s.has2dMv)&&'2D',yes(s.hasOgMv||s.hasOgmv)&&'Original'].filter(Boolean).join(' · ')],['Exclusive to',s.exclusivity],['Japanese',s.title_jp],['Romaji',s.romanizedTitle],['English',s.title_en||s.translatedTitle],['Korean',s.title_kr],['Chinese',s.title_cn],['Taiwan',s.title_tc],['Indonesian',s.title_id],['Published',!s.hololive&&s.publishedAt],['Released',!s.hololive&&s.releasedAt]])
  const regions=['jp','en','tc','kr','cn'].map(k=>[k.toUpperCase(),s['game_'+k],date(s['apRelease_'+k])]).filter(r=>r.slice(1).some(Boolean))
  if(regions.length){const append=regions.some(r=>r[2]);table(info,append?['Region','Release','APPEND']:['Region','Release'],append?regions:regions.map(r=>r.slice(0,2)),'sb-region-table')}
  lyrics(parent,s)
  if(s.trivia){const list=make('ul','sb-prose');list.style.cssText='list-style:disc;padding-left:1.4em;margin:0';for(const entry of window.xxPatterns.triviaTree(s.trivia)){const li=make('li','',entry.text);li.style.marginBottom='0.5em';if(entry.children.length){const nested=make('ul');nested.style.cssText='list-style:circle;padding-left:1.4em';for(const child of entry.children)nested.append(make('li','',child.text));li.append(nested)}list.append(li)}block(parent,'Trivia').append(list)}
 
  parent.append(patterns)
- const links=make('div','sb-actions');addLink(links,'Sekai Viewer',s.sekaiViewerUrl);addLink(links,'Fandom',s.fandomUrl);parent.append(links)
+ const links=make('div','sb-actions');addLink(links,'Holodori',s.pageUrl);addLink(links,'Music video',s.mvUrl);addLink(links,'Sekai Viewer',s.sekaiViewerUrl);addLink(links,'Fandom',s.fandomUrl);parent.append(links)
 }
 
 const customEditorRoot='/api/admin/custom-editor/'
@@ -1386,7 +1388,7 @@ let dataVersion=0
 const dataSelectedDifficulty={},dataCatalog={},dataModes=['ap','ms','ex','hr']
 const dataElements=(s,d)=>String(s[d+'Elements_en']||'').split(/[,;|\n、]+/).map(x=>x.trim()).filter(x=>/[A-Za-z]/.test(x)&&!/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(x))
 function openData(element){
- const source=kind==='custom'?'custom':'official'
+ const source=kind==='all'?'official':kind
  document.querySelector('[data-page="community"]').click()
  songRoute('#community/'+source+'/filters/'+encodeURIComponent(element))
  renderData()
@@ -1405,13 +1407,13 @@ function patternPreviewPanel(source,hit){
  wrap.append(loading,previewImage);if(images.length)previewImage.src=images[0];else loading.textContent='Chart image unavailable';return wrap
 }
 function dataSources(source){return source==='all'?['official','custom']:[source]}
-async function dataSongs(source){
+async function dataSongs(source,combined=false){
  if(!dataCatalog[source]){
   const loaded=await get('/api/songs?v=5&kind='+source)
   if(!Array.isArray(loaded))throw Error('Invalid catalog')
   dataCatalog[source]=loaded
  }
- return dataCatalog[source]
+ return dataCatalog[source].filter(s=>combined||(source==='hololive'?s.hololive:!s.hololive))
 }
 function renderPatternBrowser(source,controls,results,token){
  const query=make('input'),difficulty=make('select'),lyrics=make('input'),label=make('label'),bar=make('div','sb-pattern-tools')
@@ -1492,25 +1494,26 @@ async function renderData(){
  dataPatternObserver?.disconnect();dataPatternObserver=null
  const root=document.getElementById('communityPage'),token=++dataVersion
  if(!root)return
- const parts=location.hash.split('/'),source=['all','custom'].includes(parts[1])?parts[1]:'official',tab=['patterns','strategy','metadata'].includes(parts[2])?parts[2]:'rankings',filterOpen=parts[2]==='filters'
+ const parts=location.hash.split('/'),source=['all','custom','hololive'].includes(parts[1])?parts[1]:'official',tab=['patterns','strategy','metadata'].includes(parts[2])?parts[2]:'rankings',filterOpen=parts[2]==='filters'
  let selected='';try{selected=decodeURIComponent(parts.slice(3).join('/'))}catch{}
  const navigate=(s,t)=>{songRoute('#community/'+s+'/'+t);renderData()}
  const filterKey=location.hash,saved=dataFilterMemory.get(filterKey)||{};
  const heading=make('div','page-heading');heading.append(make('h1','','Community'));root.replaceChildren(heading)
  const switcher=make('div','sb-data-source'),tabs=make('div','rank-tabs')
  if(tab==='rankings'){const toggle=btn('',()=>navigate(source,filterOpen?'rankings':'filters'),'sb-data-filter-toggle'+(filterOpen?' active':''));toggle.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg>';toggle.setAttribute('aria-label','Filters');toggle.setAttribute('aria-expanded',String(filterOpen));if(filterOpen)toggle.setAttribute('aria-controls','sbDataFilterFields');switcher.append(toggle)}
- for(const [key,title] of [['all','All'],['official','Official'],['custom','Custom']]){const b=btn(title,()=>navigate(key,filterOpen?'filters':tab),'rank-tab'+(source===key?' active':''));b.setAttribute('aria-pressed',String(source===key));b.disabled=tab==='strategy'&&key==='custom';switcher.append(b)}
+ for(const [key,title] of [['all','All'],['official','Project Sekai'],['custom','Custom'],['hololive','Hololive']]){const b=btn(title,()=>navigate(key,filterOpen?'filters':tab),'rank-tab'+(source===key?' active':''));b.setAttribute('aria-pressed',String(source===key));b.disabled=tab==='strategy'&&['custom','hololive'].includes(key);switcher.append(b)}
  for(const [key,title] of [['rankings','Tiers'],['patterns','Patterns'],['strategy','Strategy'],['metadata','Metadata']])tabs.append(btn(title,()=>navigate(source,key),'rank-tab'+(tab===key?' active':'')))
  const controls=make('div','sb-block'),results=make('div','sb-block')
  root.append(switcher,tabs,controls,results);results.textContent='Loading charts…'
  if(tab==='metadata'){await showMetadata(source,controls,results,token);return}
- if(tab==='strategy'){if(source==='custom'){navigate('official','strategy');return}return strategyBrowser(controls,results,token,selected)}
+ if(tab==='strategy'){if(source==='custom'||source==='hololive'){navigate('official','strategy');return}return strategyBrowser(controls,results,token,selected)}
+ if(tab==='patterns'&&source==='hololive'){results.textContent='No Hololive patterns yet.';return}
  if(tab==='patterns'){renderPatternBrowser(source,controls,results,token);return}
  try{
-  const catalogs=await Promise.all(dataSources(source).map(async kind=>({kind,songs:await dataSongs(kind)})))
+  const catalogs=await Promise.all(dataSources(source).map(async kind=>({kind,songs:await dataSongs(kind,source==='all')})))
   if(token!==dataVersion)return
   const charts=catalogs.flatMap(({kind,songs})=>songs.flatMap(s=>diffs(s).filter(d=>dataModes.includes(d)).map(d=>({
-   kind,s,d,n:Number(s[d+'PlayLevel'])+(yes(s[d+'IsPlus'])?.5:0),tier:s[d+'Judgment_en']||s[d+'Judgment']||'',elements:dataElements(s,d)
+   kind:s.hololive?'hololive':kind,s,d,n:Number(s[d+'PlayLevel'])+(yes(s[d+'IsPlus'])?.5:0),tier:s[d+'Judgment_en']||s[d+'Judgment']||'',elements:dataElements(s,d)
   }))))
   let mode=dataSelectedDifficulty[source];if(!(mode===''&&filterOpen)&&!charts.some(x=>x.d===mode))mode=dataModes.find(d=>charts.some(x=>x.d===d))||'';dataSelectedDifficulty[source]=mode
   const picker=make('div','sb-diffs'),minLevel=make('input'),maxLevel=make('input'),element=make('select'),tier=make('select')
@@ -1567,8 +1570,9 @@ window.addEventListener('xx-page',e=>{
  if(e.detail==='community')renderData();else{++dataVersion;dataPatternObserver?.disconnect();dataPatternObserver=null}
  active=e.detail==='songs';syncGamePhone()
  if(active){
-  const link=location.hash.split('/'),next=['all','official','custom'].includes(link[1])?link[1]:'official'
+  const link=location.hash.split('/'),next=['all','official','custom','hololive'].includes(link[1])?link[1]:'official'
   let id='';try{id=decodeURIComponent(link.slice(2).join('/').split('?')[0])}catch{}
+  if(next==='official'&&/^m\d{4,}$/.test(id)){history.replaceState(history.state,'',location.hash.replace('#songs/official/','#songs/hololive/'));changeSongKind('hololive');return}
   if(detailFromAll&&next==='all'&&!id){detailFromAll=false;kind='all';leave(true);return}
   if(next!==kind){detailFromAll=false;if(openedId)leave(true);changeSongKind(next);return}
   if(!id&&openedId){leave(true);return}

@@ -2,7 +2,7 @@ export const progressScript=String.raw`
 function chartProgress(records,index,kind){
  const byChart=new Map(),groups=new Map(),bests=new Map()
  for(const [key,item] of index.ids){
-  if(item.kind!==kind||String(item.song.id).startsWith('tba-'))continue
+  if((item.song.hololive?'hololive':item.kind)!==kind||String(item.song.id).startsWith('tba-'))continue
   for(const [d,diff] of Object.entries(personalScoreModes)){
    const level=Number(item.song[d+'PlayLevel'])
    if(!(level>0))continue
@@ -45,11 +45,11 @@ function chartProgress(records,index,kind){
 function showChartProgress(root,records,index,readOnly,initial='official'){
  const source=make('select'),difficulty=make('select'),panel=make('div','xx-progress'),content=make('div')
  source.setAttribute('aria-label','Song catalogue')
- for(const k of ['official','custom'])source.add(new Option(k==='official'?'Official':'Custom',k))
+ for(const k of ['official','custom','hololive'])source.add(new Option(k==='official'?'Project Sekai':k==='hololive'?'Hololive':'Custom',k))
  source.value=initial
  difficulty.setAttribute('aria-label','Completion difficulty')
  const title=make('div','xx-progress-line')
- const sourcePicker=make('div','xx-progress-switch');for(const k of ['official','custom']){const b=make('button','',k==='official'?'Official':'Custom');b.type='button';b.setAttribute('aria-pressed',String(k===initial));b.onclick=()=>{source.value=k;for(const x of sourcePicker.children)x.setAttribute('aria-pressed',String(x===b));paint()};sourcePicker.append(b)}
+ const sourcePicker=make('div','xx-progress-switch');for(const k of ['official','custom','hololive']){const b=make('button','',k==='official'?'Project Sekai':k==='hololive'?'Hololive':'Custom');b.type='button';b.setAttribute('aria-pressed',String(k===initial));b.onclick=()=>{source.value=k;for(const x of sourcePicker.children)x.setAttribute('aria-pressed',String(x===b));paint()};sourcePicker.append(b)}
  title.append(make('h3','','Chart progress'),sourcePicker)
  panel.append(title,content)
  root.replaceChildren(panel)
