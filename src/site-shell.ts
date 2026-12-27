@@ -94,12 +94,19 @@ async function loadPublicDirectory(){
    img.alt='';img.loading='lazy';if(u.avatar)img.src=u.avatar;else img.style.visibility='hidden'
    img.onerror=()=>{img.style.visibility='hidden'}
    name.title=u.displayName;card.append(img,name);installAdminPlayerHold(card,u.handle)
-   if(!state.admin)return card
-   const wrap=make('div'),gear=make('button');wrap.style.cssText='position:relative;min-width:0';gear.type='button';gear.setAttribute('aria-label','Edit '+u.displayName);gear.title='Edit user';gear.style.cssText='position:absolute;bottom:4px;right:4px;width:30px;height:30px;display:grid;place-items:center;border:0;border-radius:8px;background:var(--surface2);color:var(--ink);padding:4px;cursor:pointer';gear.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 2h4l1 3 3 1 3 3-1 3 1 3-3 3-3 1-1 3h-4l-1-3-3-1-3-3 1-3-1-3 3-3 3-1z"/><circle cx="12" cy="12" r="3"/></svg>';gear.onclick=()=>editPublicDirectoryUser(u.handle);wrap.append(card,gear);return wrap
+   const wrap=make('div'),gear=make('button');wrap.style.cssText='position:relative;min-width:0';gear.type='button';gear.setAttribute('aria-label','Edit '+u.displayName);gear.title='Edit user';gear.style.cssText='position:absolute;bottom:4px;right:4px;width:30px;height:30px;display:grid;place-items:center;border:0;border-radius:8px;background:var(--surface2);color:var(--ink);padding:4px;cursor:pointer';gear.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 2h4l1 3 3 1 3 3-1 3 1 3-3 3-3 1-1 3h-4l-1-3-3-1-3-3 1-3-1-3 3-3 3-1z"/><circle cx="12" cy="12" r="3"/></svg>';gear.className='directory-admin-gear';gear.style.zIndex='2';gear.hidden=!state.admin;gear.style.display=state.admin?'grid':'none';gear.onclick=e=>{e.preventDefault();e.stopPropagation();if(state.admin)editPublicDirectoryUser(u.handle)};wrap.append(card,gear);return wrap
   }))
  }catch{root.textContent='Unable to load users.'}
  finally{directoryLoading=false}
 }
+// Authentication can finish after the public directory has already rendered.
+function syncDirectoryAdminControls(){
+ const admin=!!state.admin
+ for(const gear of $('publicUsers').querySelectorAll('.directory-admin-gear')){
+  gear.hidden=!admin;gear.style.display=admin?'grid':'none'
+ }
+}
+setInterval(syncDirectoryAdminControls,500)
 window.addEventListener('xx-page',e=>{if(e.detail==='users')loadPublicDirectory()})
 if(location.hash.split('/')[0]==='#users')loadPublicDirectory()
 const prefs=JSON.parse(localStorage.getItem('xx.catalog.controls')||'{}')
