@@ -96,8 +96,9 @@ function planGrid(s,step){
   const x=scores.get(a.handle)||{},y=scores.get(b.handle)||{}
   return (y.pp||0)-(x.pp||0)||(y.perfect||0)-(x.perfect||0)||(y.combo||0)-(x.combo||0)||Number(a.handle)-Number(b.handle)
  }).slice(0,6)
- if(step>=6){const pinned=finalists.slice(0,3),rest=pool.filter(x=>!pinned.includes(x));const rotating=step===9?finalists.slice(3):Array.from({length:3},(_,i)=>rest[((step-6)*3+i)%rest.length]);return {...s,slots:[...pinned,...rotating].map(x=>x.id)}}
- const draw=Array.from({length:6},(_,i)=>pool[(step*6+i)%pool.length])
+ const nonFinalists=pool.filter(x=>!finalists.includes(x)),ordered=[...nonFinalists,...finalists];
+ if(step>=6){const pinned=finalists.slice(0,3),rest=ordered.filter(x=>!pinned.includes(x));const rotating=step===9?finalists.slice(3):Array.from({length:3},(_,i)=>rest[(36+(step-6)*3+i)%rest.length]);return {...s,slots:[...pinned,...rotating].map(x=>x.id)}}
+ const draw=Array.from({length:6},(_,i)=>ordered[(step*6+i)%ordered.length])
  seed=(seed+Math.imul(step,2654435761))>>>0
  return {...s,slots:shuffle(draw).map(x=>x.id)}
 }
