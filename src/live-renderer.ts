@@ -288,7 +288,7 @@ async function syncLiveReplay(key,timeline,source,musicVolume=0){
  const elapsedMs=timeline.positionMs+(timeline.playing?Math.max(0,Date.now()+liveClockOffset-timeline.anchorMs):0)
  const chartTime=(elapsedMs+source.offsetMs)/1000
  const start=entry.startTime||0
- const position=Math.max(start,Math.min(player.duration,source.qualificationHighlight?chartTime:elapsedMs<0||chartTime<0?start:chartTime+4+start))
+ const position=Math.max(start,Math.min(player.duration,source.qualificationHighlight?chartTime:elapsedMs<0||chartTime<0?start:chartTime+start))
  entry.busy=true
  try{
  const active=timeline.playing&&Date.now()+liveClockOffset>=timeline.anchorMs&&elapsedMs>=0&&chartTime>=0
