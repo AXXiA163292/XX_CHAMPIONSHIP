@@ -867,6 +867,14 @@ export const RANKED_TIERS = {
 
 export type RankedTier = keyof typeof RANKED_TIERS
 
+export const HOLODORI_RANKED_RANGES: Record<RankedTier, readonly [number,number]> = {
+    beginner:[16,23], bronze:[23,24], silver:[24,26], gold:[25,27], platinum:[26,28], diamond:[27,29], master:[28,Infinity],
+}
+export function holodoriInTier(level:number,tier:RankedTier):boolean {
+    const [min,max]=HOLODORI_RANKED_RANGES[tier]
+    return Number.isFinite(level)&&level>=min&&level<=max
+}
+
 const OFFICIAL_DIFFS = ['hr', 'ex', 'ms', 'ap'] as const
 
 type OfficialDiff = typeof OFFICIAL_DIFFS[number]
@@ -918,6 +926,7 @@ export function judgmentConstant(level: number, judgment: string, diff: Official
 }
 
 export function currentPoolConstant<T extends SheetChart>(chart: T): T {
+    if (chart.address === 'https://sonolus.holodori.best') return chart
     if (chart.constantSource !== 'judgment' || !chart.difficulty || !chart.judgment || !(Number(chart.playLevel) > 0)) return chart
     const diff = OFFICIAL_DIFFS.find(d => OFFICIAL_DIFF_NAMES[d] === chart.difficulty)
     if (!diff) return chart
@@ -1153,7 +1162,7 @@ function officialRankedPoolFromSheet(
             const isPlus = /^(true|1)$/i.test(plusRaw)
             const judgmentValue = judgmentConstant(level, judgment, diff, isPlus)
             const holo=chart.address==='https://sonolus.holodori.best'
-            const constant = holo ? hololiveConstant(level,cells[compactHeaders.indexOf(diff+'hololiveconstant')]) : judgmentValue ?? (level + (isPlus ? 0.5 : 0))
+            const constant = holo ? (Number(cells[compactHeaders.indexOf(diff+'hololiveconstant')])||hololiveConstant(level)) : judgmentValue ?? (level + (isPlus ? 0.5 : 0))
 
             const noteCol = noteCols[diff]
 
