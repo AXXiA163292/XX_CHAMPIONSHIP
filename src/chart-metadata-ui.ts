@@ -91,14 +91,14 @@ async function showMetadata(source,controls,results,token){
  if(token!==dataVersion)return
  const tools=make('div','cm-tools'),difficulty=make('select')
  select(difficulty,[['','All difficulties'],...modes.map(d=>[d,names[d]])],settings.diff||'')
- label(tools,'Difficulty',difficulty);const character=make('select'),unit=make('select'),members=(s,k)=>String(s[k]||'').split(',').map(v=>v.trim()).filter(Boolean);if(source==='all'||source==='hololive'){for(const [input,k,title] of [[character,'characterNames','Character'],[unit,'characterGroupNames','Unit']]){const options=[...new Set(rows.flatMap(r=>members(r.s,k)))].sort((a,b)=>a.localeCompare(b));select(input,[['','All'],...options.map(n=>[n,n])],settings[k]||'');label(tools,title,input);input.onchange=paint}}controls.replaceChildren(tools)
+ label(tools,'Difficulty',difficulty);const character=make('select'),unit=make('select'),members=(s,k)=>String(s[k]||'').split(',').map(v=>v.trim()).filter(Boolean);character.multiple=true;character.size=4;if(source==='all'||source==='hololive'){for(const [input,k,title] of [[character,'characterNames','Character'],[unit,'characterGroupNames','Unit']]){const options=[...new Set(rows.flatMap(r=>members(r.s,k)))].sort((a,b)=>a.localeCompare(b));select(input,[['','All'],...options.map(n=>[n,n])],settings[k]||'');if(input===character&&Array.isArray(settings[k]))for(const o of input.options)o.selected=settings[k].includes(o.value);label(tools,title,input);input.onchange=paint}}controls.replaceChildren(tools)
  const wrap=make('div','cm-wrap'),info=make('p','cm-pager')
  wrap.tabIndex=0;wrap.setAttribute('aria-label','Scrollable chart comparison table');results.replaceChildren(info,wrap)
  let observer
  function paint(){
-  observer?.disconnect();settings.diff=difficulty.value;settings.characterNames=character.value;settings.characterGroupNames=unit.value
+  observer?.disconnect();settings.diff=difficulty.value;settings.characterNames=[...character.selectedOptions].map(o=>o.value);settings.characterGroupNames=unit.value
   const k=settings.sort,dir=settings.dir,unique=new Map()
-  for(const r of rows){if(settings.diff&&r.d!==settings.diff)continue;if(character.value&&!members(r.s,'characterNames').includes(character.value))continue;if(unit.value&&!members(r.s,'characterGroupNames').includes(unit.value))continue;const id=r.kind+':'+r.s.id+':'+r.d;if(!unique.has(id)||modes.indexOf(r.d)>modes.indexOf(unique.get(id).d))unique.set(id,r)}
+  for(const r of rows){if(settings.diff&&r.d!==settings.diff)continue;if(![...character.selectedOptions].filter(o=>o.value).every(o=>members(r.s,'characterNames').includes(o.value)))continue;if(unit.value&&!members(r.s,'characterGroupNames').includes(unit.value))continue;const id=r.kind+':'+r.s.id+':'+r.d;if(!unique.has(id)||modes.indexOf(r.d)>modes.indexOf(unique.get(id).d))unique.set(id,r)}
   const filtered=[...unique.values()].sort((a,b)=>compareMetrics(a,b,k,dir)||a.title.localeCompare(b.title))
   info.textContent=filtered.length+' charts'
   const keys=Object.keys(fields),table=make('table','cm-table'),header=table.createTHead().insertRow(),body=table.createTBody()
