@@ -275,14 +275,14 @@ function gameplayReveal(ctx,age,accent){
  if(age>=1100)return
  ctx.save()
  ctx.fillStyle='#fff'
- if(age<240){
+ if(age<650){
   ctx.drawImage(previousFrame,0,0)
-  const t=Math.min(1,age/240)
+  const t=Math.min(1,age/650)
   ctx.globalAlpha=t*t*(3-2*t)
   ctx.fillRect(0,0,1280,720)
   ctx.restore();return
  }
- const t=(age-240)/860,tile=80
+ const t=(age-650)/450,tile=80
  for(let row=0;row<9;row++)for(let col=0;col<16;col++){
   const distance=Math.hypot(col*tile+tile/2-640,row*tile+tile/2-360)/710
   const q=Math.max(0,Math.min(1,(t-distance*.52)/.48))
@@ -301,7 +301,7 @@ function sceneCut(ctx,s,accent){
   const t=state.timeline,pos=t.positionMs+(t.playing?Math.max(0,Date.now()+liveClockOffset-t.anchorMs):0)
   const span=transitionSpan()
   if(pos<-span){ctx.drawImage(previousFrame,0,0,1280,720);return}
-  age=(pos+span)*1100/1450
+  age=(pos+span)*1100/span
  }
  if(!previousFrame)return
  const radial=s.scene==='gameplay'||s.scene==='new-music'&&!cutKey.endsWith('/round-status')
@@ -396,6 +396,7 @@ function drawSeasonReel(ctx,s,elapsed){
 function seasonDrift(ctx,accent){
  const type=state?.session?.edition?.[0]||'W',time=calmMotion?.matches?0:(Date.now()+liveClockOffset)%3600000/1000
  const dark=editionColors[type]?.[0]||accent
+ ctx.save();ctx.beginPath();ctx.rect(0,62,1280,590);ctx.clip();
  for(let i=0;i<32;i++){
   const r=[15,29,52,19,88,36,64,118][i%8]
   ctx.save();ctx.translate((i*457+time*(4+i%4))%1540-130,30+i*157%680+30*Math.sin(time*.09+i))
@@ -429,6 +430,7 @@ function seasonDrift(ctx,accent){
   if(i%4===1){ctx.globalAlpha*=.52;ctx.fill()}
   ctx.restore()
  }
+ ctx.restore()
 }
 function championshipSky(ctx,base,accent){
  const tint=(hex,white)=>{const n=parseInt(hex.slice(1),16);return 'rgb('+[16,8,0].map(shift=>Math.round(((n>>shift)&255)*(1-white)+255*white)).join(',')+')'}
