@@ -9,7 +9,7 @@ type CatalogEntry = {id:string,row:number,[key:string]:string|number}
 const modes = ['ez','nm','hr','ex','ms','ap']
 const summary = new Set([
     'id','displayTitle','title_en','title_jp','romanizedTitle','translatedTitle','jacketUrl',
-    'displayCreatorArtist','displayArranger','fandomUrl','musicVocalIds','unit','type','bpm','gameLength','publishedAt','releasedAt',
+    'displayCreatorArtist','displayArranger','fandomUrl','musicVocalIds','characterIds','characterNames','characterGroupIds','characterGroupNames','singerDisplayName','unit','type','bpm','gameLength','publishedAt','releasedAt',
     ...['jp','en','tc','kr','cn'].flatMap(region => ['publishedAt_','apRelease_'].map(k => k + region)),
     ...modes.flatMap(d => ['PlayLevel','TotalNoteCount','IsPlus','Privacy','StaffPick','Charters','PublishedAt','Judgment_en','Judgment','Elements_en','Elements','Constant','Ranked','RankedEligible','LevelLink','LevelLinkSbuga'].map(k => d+k)),
 ])
