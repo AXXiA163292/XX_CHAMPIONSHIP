@@ -2,7 +2,7 @@ export const chartMetadataStyle=`
 .sb .cm-tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:8px;align-items:end}
 .cm-tools label{display:grid;gap:4px;min-width:0;font-size:12px;font-weight:700}
 .sb .cm-tools :is(input,select,button),.cm-pager button{min-width:0;width:100%;font:inherit;background:var(--surface2);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:9px;min-height:40px}
-.cm-wrap{overflow:auto;max-height:68vh;max-width:100%;border:1px solid var(--line);border-radius:12px;overscroll-behavior:contain}
+.cm-wrap{width:100%;min-width:0;overflow:auto;max-height:68vh;max-width:100%;border:1px solid var(--line);border-radius:12px;overscroll-behavior:contain}
 .sb .cm-table{width:max-content;min-width:100%;border-spacing:0;border-collapse:separate;white-space:nowrap;table-layout:auto;font-size:13px;font-variant-numeric:tabular-nums}
 .sb .cm-table :is(th,td){padding:10px;text-align:right;white-space:nowrap;word-break:normal;overflow-wrap:normal;min-width:90px;border:0;border-bottom:1px solid var(--line)}
 .cm-table th{position:sticky;top:0;z-index:2;background:var(--surface2)}
@@ -45,7 +45,7 @@ function cmTime(n){
 }
 function cmValue(key,n){
  if(n==null)return '—'
- if(/Weight$/.test(key))return n.toFixed(1)+'%'
+ if(/Weight$/.test(key))return Number(n).toFixed(1)+'%'
  if(/Seconds$|Start$|End$/.test(key)&&!['holdStart','holdEnd'].includes(key))return cmTime(n)
  return String(n)
 }
@@ -75,7 +75,7 @@ const cmMemory=new Map()
 async function showMetadata(source,controls,results,token){
  const key=location.hash,settings=cmMemory.get(key)||{sort:'songSeconds',dir:1,page:0}
  cmMemory.set(key,settings)
- const fields={title:'Song',difficulty:'Difficulty',level:'Level',constant:'Constant',judgment:'Judgment',elements:'Elements',notesPerSecond:'Notes/s',artist:'Artist',songSeconds:'Song length',feverChanceSeconds:'Fever Chance',feverSeconds:'Fever',totalNoteCount:'Notes',lastNoteSeconds:'Last note',bpmMin:'Min BPM',bpmMax:'Max BPM',...noteLabels}
+ const fields={title:'Song',difficulty:'Difficulty',level:'Level',constant:'Constant',judgment:'Judgment',elements:'Elements',notesPerSecond:'Notes/s',artist:'Artist',songId:'Song ID',sourceName:'Source',charter:'Charter',unit:'Unit',rankedEligible:'Ranked eligible',release:'Release date',songSeconds:'Song length',feverChanceSeconds:'Fever Chance',feverSeconds:'Fever',totalNoteCount:'Notes',lastNoteSeconds:'Last note',bpmMin:'Min BPM',bpmMax:'Max BPM',...noteLabels}
  for(const [k,v] of windows)for(const [part,text] of [['Start','start'],['End','end'],['Notes','notes'],['Weight','weight']])if(k!=='feverChance'||part!=='Weight')fields[k+part]=v+' '+text
  let rows=[]
  try{
@@ -83,7 +83,7 @@ async function showMetadata(source,controls,results,token){
    const [songs,stats]=await Promise.all([dataSongs(kind,source==='all'),get('/api/songs?kind='+kind+'&measurements=1').catch(()=>({}))])
    return songs.flatMap(s=>diffs(s).map(d=>{
     const m=stats[s.id+'/'+d]||{},bpm=Number(s.bpm)||null
-    const duration=m.songSeconds??readDuration(s.gameLength),count=m.totalNoteCount??(Number(s[d+'TotalNoteCount'])||null),raw=s[d+'Ranked']||s[d+'Constant'];return {...m,difficulty:names[d],constant:raw&&Number.isFinite(Number(raw))?Number(raw):null,judgment:s[d+'Judgment_en']||s[d+'Judgment']||null,elements:dataElements(s,d).join(', ')||null,notesPerSecond:duration&&count?Math.round(count/duration*100)/100:null,artist:s.displayCreatorArtist||null,s,kind:s.hololive?'hololive':kind,d,title:s.displayTitle,level:Number(s[d+'PlayLevel'])+(yes(s[d+'IsPlus'])?.5:0),songSeconds:m.songSeconds??readDuration(s.gameLength),totalNoteCount:m.totalNoteCount??(Number(s[d+'TotalNoteCount'])||null),bpmMin:m.bpmMin??bpm,bpmMax:m.bpmMax??bpm,search:[s.id,s.displayTitle,s.title_jp,s.title_en,s.title_kr,s.title_tc,s.title_cn,s.title_id,s.searchAliases,s.romanizedTitle,s.displayCreatorArtist,s[d+'Charters']].join(' ').normalize('NFKC').toLowerCase()}
+    const duration=m.songSeconds??readDuration(s.gameLength),count=m.totalNoteCount??(Number(s[d+'TotalNoteCount'])||null),raw=s[d+'Ranked']||s[d+'Constant'];return {...m,songId:String(s.id),sourceName:s.hololive?'Hololive':kind==='custom'?'Custom':'Project SEKAI',charter:s[d+'Charters']||null,unit:s.unit||null,rankedEligible:s[d+'RankedEligible']==null?null:yes(s[d+'RankedEligible'])?'Yes':'No',release:s[d+'PublishedAt']||s.publishedAt_jp||s.publishedAt||s.releasedAt||null,difficulty:names[d],constant:raw&&Number.isFinite(Number(String(raw).replace(',','.')))?Number(String(raw).replace(',','.')):null,judgment:s[d+'Judgment_en']||s[d+'Judgment']||null,elements:dataElements(s,d).join(', ')||null,notesPerSecond:duration&&count?Math.round(count/duration*100)/100:null,artist:s.displayCreatorArtist||null,s,kind:s.hololive?'hololive':kind,d,title:s.displayTitle,level:Number(s[d+'PlayLevel'])+(yes(s[d+'IsPlus'])?.5:0),songSeconds:m.songSeconds??readDuration(s.gameLength),totalNoteCount:m.totalNoteCount??(Number(s[d+'TotalNoteCount'])||null),bpmMin:m.bpmMin??bpm,bpmMax:m.bpmMax??bpm,search:[s.id,s.displayTitle,s.title_jp,s.title_en,s.title_kr,s.title_tc,s.title_cn,s.title_id,s.searchAliases,s.romanizedTitle,s.displayCreatorArtist,s[d+'Charters']].join(' ').normalize('NFKC').toLowerCase()}
    }))
   }))
   rows=lists.flat()
@@ -98,7 +98,7 @@ async function showMetadata(source,controls,results,token){
  for(const [name,input] of [['Search',query],['Difficulty',difficulty],['Min level',min],['Max level',max],['Sort by',sort],['Order',direction],['Availability',only]])label(tools,name,input)
  controls.replaceChildren(tools)
  const wrap=make('div','cm-wrap'),pager=make('div','cm-pager'),info=make('span'),prev=btn('Previous',()=>{settings.page--;paint()}),next=btn('Next',()=>{settings.page++;paint()})
- info.setAttribute('role','status');pager.append(info,prev,next);results.replaceChildren(pager,wrap)
+ wrap.tabIndex=0;wrap.setAttribute('aria-label','Scrollable chart comparison table');info.setAttribute('role','status');pager.append(info,prev,next);results.replaceChildren(pager,wrap)
  function resetPage(){settings.page=0;paint()}
  function paint(){
   Object.assign(settings,{sort:sort.value,diff:difficulty.value,query:query.value,min:min.value,max:max.value,only:only.value})
@@ -123,7 +123,7 @@ async function showMetadata(source,controls,results,token){
    open.append(make('small','',names[r.d]+' '+level(r.s,r.d)+(source==='all'?' · '+({official:'Project Sekai',custom:'Custom',hololive:'Hololive'}[r.kind]):'')));tr.insertCell().append(open)
    for(const field of keys.slice(1))tr.insertCell().textContent=cmValue(field,r[field])
   }
-  wrap.replaceChildren(table);wrap.scrollTop=wrap.scrollLeft=0
+  const scrollLeft=wrap.scrollLeft;wrap.replaceChildren(table);wrap.scrollTop=0;wrap.scrollLeft=scrollLeft
  }
  for(const input of [query,min,max,difficulty,sort,only])input.oninput=resetPage
  paint()
