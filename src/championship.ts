@@ -708,9 +708,7 @@ export class Championship extends DurableObject<Env> {
     private async directoryLoad(): Promise<userDirectory.UserDirectoryStore> {
         const stored = await this.state.storage.get<userDirectory.UserDirectoryStore>('user-directory:v1')
         if (stored) return stored
-        const migrated = await userDirectory.loadLegacyUserDirectory(this.env)
-        await this.state.storage.put('user-directory:v1', migrated)
-        return migrated
+        throw new Error('User directory storage is missing. Restore the directory from a backup before continuing.')
     }
 
     async directoryWrite(value: unknown): Promise<userDirectory.UserDirectoryStore> {
