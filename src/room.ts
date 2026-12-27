@@ -2072,6 +2072,7 @@ export class Room extends DurableObject<Env> {
                             state.settings.vocalType ?? 'virtualSinger',
                             this.env,
                             previousLevel ?? undefined,
+                            state.settings.hololiveSongs,
                         )
                     } catch (error) {
                         console.error('Could not pick the next ranked level after skipping:', error)
@@ -2378,6 +2379,7 @@ export class Room extends DurableObject<Env> {
     state.settings.vocalType ?? 'virtualSinger',
     this.env,
     state.level ?? undefined,
+    state.settings.hololiveSongs,
 )
                 } catch (error) {
                     console.error('Could not pick a ranked level:', error)

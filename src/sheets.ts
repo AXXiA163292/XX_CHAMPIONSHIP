@@ -1,5 +1,5 @@
 import {hololiveRows,hololiveConstant} from './hololive.ts'
-import type { CustomSongsMode, RankedVocalType } from './forms.ts'
+import type { CustomSongsMode, RankedVocalType, HololiveSongsMode } from './forms.ts'
 import type { Env, LevelItem } from './types.ts'
 
 export const CUSTOM_SHEET_ID = '1Fpp_sJbGjuKxUAcWhZOM1YqHJJrUHTWE56lO4dthhak'
@@ -1430,10 +1430,13 @@ export async function pickRankedLevel(
     vocalType: RankedVocalType,
     env?: Env,
     exclude?: { address: string; name: string },
+    hololiveSongs: HololiveSongsMode = 'off',
 ): Promise<SheetChart | null> {
-    const official = customSongs === 'customOnly'
-        ? []
-        : await getRankedTierOfficialPool(tier, env)
+    const includePjsk = customSongs !== 'customOnly' && hololiveSongs !== 'hololiveOnly'
+    const includeHololive = hololiveSongs !== 'off'
+    const official = !includePjsk && !includeHololive ? [] :
+        (await getRankedTierOfficialPool(tier, env)).filter(chart =>
+            chart.address === 'https://sonolus.holodori.best' ? includeHololive : includePjsk)
 
     const custom = customSongs === 'off'
         ? []
@@ -1537,7 +1540,7 @@ export async function refreshDailyAssets(
 
         if (task.type === 'prepare') {
     try {
-        await getMetadataRows(env)
+        await getMetadataRows(env, true)
         console.log('[Refresh] Compact metadata cache prepared.')
     } catch (error) {
         const msg = error instanceof Error ? error.message : String(error)

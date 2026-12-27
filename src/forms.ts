@@ -196,6 +196,20 @@ const customSongsOption = {
     })),
 }
 
+export type HololiveSongsMode = 'off' | 'on' | 'hololiveOnly'
+export function normalizeHololiveSongsMode(value: unknown): HololiveSongsMode {
+    const mode=String(value??'').toLowerCase()
+    return mode==='hololiveonly'||mode==='only'?'hololiveOnly':mode==='on'?'on':'off'
+}
+const hololiveSongsOption = {
+    query: 'hololiveSongs',
+    name: 'Hololive Dreams',
+    required: false,
+    type: 'select' as const,
+    def: 'off',
+    values: [{name:'off',title:'Off'},{name:'on',title:'On'},{name:'hololiveOnly',title:'Hololive only'}],
+}
+
 export type RankedVocalType = 'virtualSinger' | 'sekai'
 
 const vocalTypeOption = {
@@ -301,6 +315,7 @@ export const roomForms = (
                         : [
                             tierOption,
                             customSongsOption,
+                            hololiveSongsOption,
                             vocalTypeOption,
                             autoStartOption,
                         ],
@@ -351,6 +366,7 @@ export type RoomSettings = {
     autoStart: boolean
     tier: string
     customSongs: CustomSongsMode
+    hololiveSongs?: HololiveSongsMode
     vocalType: RankedVocalType
 }
 
@@ -561,6 +577,7 @@ export function parseSettings(
         autoStart,
         tier,
         customSongs,
+        hololiveSongs: roomType === 'rankedRoom' ? normalizeHololiveSongsMode(p.get('hololiveSongs') ?? existing?.hololiveSongs) : 'off',
         vocalType,
     }
 }
