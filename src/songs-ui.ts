@@ -17,7 +17,7 @@ export const songPage = `
 <label>Minimum level<input type="text" inputmode="decimal" id="sbMin" placeholder="Any"></label><label>Maximum level<input type="text" inputmode="decimal" id="sbMax" placeholder="Any"></label>
 <label class="hidden">Charter<input type="search" id="sbCharter" placeholder="Name or handle"></label>
 <label>Region<select id="sbRegion"><option value="">All servers</option><option value="jp">Japan</option><option value="en">Global</option><option value="tc">Taiwan</option><option value="kr">Korea</option><option value="cn">China</option></select></label>
-<label>Unit<select id="sbUnit"></select></label><label>Type<select id="sbType"></select></label>
+<label>Unit<select id="sbUnit"></select></label><label>Character<select id="sbCharacter"></select></label><label>Type<select id="sbType"></select></label>
 <label>Tier<select id="sbTier"></select></label><label class="hidden">Staff picks<select id="sbStaff"><option value="">All</option><option value="yes">Staff picks only</option></select></label>
 <label class="hidden">Clear Status<select id="sbClearStatus"><option value="">All</option><option value="ap">No All Perfect</option><option value="fc">No Full Combo</option><option value="pass">No Pass</option><option value="unplayed">Not Played</option></select></label>
 <button id="sbReset">Clear filters</button>
@@ -464,7 +464,7 @@ const yes=v=>/^(true|1|yes)$/i.test(v)
 const diffs=s=>s._adminRows?[...modes,'other'].filter(d=>s._adminRows[d]):s.externalURL&&s.otherPlayLevel?['other']:modes.filter(d=>+s[d+'PlayLevel']>0)
 const level=(s,d)=>s[d+'PlayLevel']+(yes(s[d+'IsPlus'])?'+':'')
 const artist=s=>[...new Set([s.displayCreatorArtist,...diffs(s).map(d=>s[d+'Charters'])].filter(Boolean))].join(' · ')||s.unit||s.romanizedTitle||''
-const vocalists=s=>[...new Set(Object.entries(s).filter(([k])=>/^(?:v\d+singers|vocalists|singers)$/i.test(k)).sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).flatMap(([,v])=>String(v).split(/[,;、\n]+/).map(x=>x.trim()).filter(Boolean)))].join(', ')
+const vocalists=s=>[...new Set(Object.entries(s).filter(([k])=>/^(?:v\d+singers|vocalists|singers|characterNames)$/i.test(k)).sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).flatMap(([,v])=>String(v).split(/[,;、\n]+/).map(x=>x.trim()).filter(Boolean)))].join(', ')
 const fold=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]/gu,'')
 function date(v){
  if(!v)return ''
@@ -512,7 +512,7 @@ function chartLeaderboard(parent,s,d){
  section.open=true;section.addEventListener('toggle',()=>{if(section.open&&!offset)load()});load()
 }
 function chip(el,d){el.style.setProperty('--dc',colors[d]||colors.other);el.style.setProperty('--dl',lightColors[d]||lightColors.other);el.dataset.d=d;return el}
-const pools={},songKind=s=>s?.externalURL?'custom':s?.hololive?'hololive':s?._catalogKind||kind,filters=['Query','Sort','Min','Max','Charter','Region','Unit','Type','Tier','Staff','ClearStatus']
+const pools={},songKind=s=>s?.externalURL?'custom':s?.hololive?'hololive':s?._catalogKind||kind,filters=['Query','Sort','Min','Max','Charter','Region','Unit','Character','Type','Tier','Staff','ClearStatus']
 let savedSongView="game";try{savedSongView=localStorage.getItem("xx.songs.view")||"game"}catch{}let gameGrid=savedSongView==="game-gallery",game=gameGrid||savedSongView==="game",gameSong=null,gameDiff="",gallery=savedSongView==="gallery",progressBySong=new Map();let kind='official',diff='',limit=36,matches=[],view=0,stop=()=>{},prior=0,active=false,openedId=''
 let adminCatalogOpen=false,adminCatalogSongs=null,adminViewState=null,adminAllowed=false
 const currentCatalog=(k=kind)=>k==='custom'&&adminCatalogOpen?adminCatalogSongs:pools[k]
@@ -619,7 +619,7 @@ function filter(ignoreExternal=false){
  matches=[]
  for(const s of all){
   if(songKind(s)==='official'&&$('Region').value&&!s['game_'+$('Region').value])continue
-  if(q&&!Number.isFinite(window.xxSongSearch.score(s.searchIndex,q))||$('Unit').value&&s.unit!==$('Unit').value||$('Type').value&&s.type!==$('Type').value)continue
+  if(q&&!Number.isFinite(window.xxSongSearch.score(s.searchIndex,q))||$('Unit').value&&!(s.hololive?singerNames(s.characterGroupNames):[s.unit]).includes($('Unit').value)||$('Character').value&&!singerNames(s.hololive?s.characterNames:vocalists(s)).includes($('Character').value)||$('Type').value&&s.type!==$('Type').value)continue
   const ds=diffs(s).filter(d=>{
    const n=Number(s[d+'PlayLevel'])||0
    if(diff&&diff!==d||n<min||n>max||tier&&tier!==(judgementKey(s[d+'Judgment_en']||s[d+'Judgment'])||'none'))return false
@@ -801,8 +801,8 @@ async function browse(next){
   if(next==='official'||next==='hololive')for(const s of songs)s.first=firstRelease(s)
   if(next==='custom'&&adminCatalogOpen)adminCatalogSongs=songs;else pools[next]=songs
   for(const s of songs)s.searchIndex=window.xxSongSearch.index(s,[artist(s),s.unit,vocalists(s)])
-  for(const k of ['Unit','Type','Tier']){
-   const values=[...new Set(songs.flatMap(s=>k==='Tier'?diffs(s).map(d=>s[d+'Judgment_en']||s[d+'Judgment']):[s[k.toLowerCase()]]).filter(Boolean))].sort()
+  for(const k of ['Unit','Character','Type','Tier']){
+   const values=[...new Set(songs.flatMap(s=>k==='Tier'?diffs(s).map(d=>s[d+'Judgment_en']||s[d+'Judgment']):k==='Character'?singerNames(s.hololive?s.characterNames:vocalists(s)):k==='Unit'&&s.hololive?singerNames(s.characterGroupNames):[s[k.toLowerCase()]]).filter(Boolean))].sort()
    select($(k),[['','All'],...(k==='Tier'?[...judgementOptions(),['none','None']]:values.map(v=>[v,v]))]);$(k).parentNode.classList.toggle('hidden',k!=='Tier'&&!values.length)
   }
   $('Charter').parentNode.classList.toggle('hidden',kind!=='custom')
@@ -1095,7 +1095,7 @@ function renderSong(parent,s,row,initial){
  const released=firstRelease(s),customRelease=date(s.releasedAt)||date(s.publishedAt)||diffs(s).map(d=>date(s[d+'PublishedAt'])).filter(Boolean).sort()[0]||''
  facts(info,[['BPM',s.bpm],['Game length',/^(?:null|undefined|-|0+(?::0+)*(?:\.0+)?)$/i.test(String(s.gameLength||'').trim())?'':s.gameLength],['Full length',s.fullLength],['Song ID',s.externalURL?(s.externalMeta?.matched?s.externalMeta.id:''):String(s.id).startsWith('tba-')?'':s.id],['Release',custom?(customRelease?new Date(customRelease+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}):''):released.day+(released.day&&released.server&&released.server!=='jp'?' ('+released.server.toUpperCase()+')':'')]])
  if(s.intro)info.append(make('p','sb-prose',s.intro))
- data(info,[['Artist',s.displayCreatorArtist],['Composer',s.displayComposer],['Arranger',s.displayArranger],['Lyrics',s.displayLyricist],['Unit',s.unit],['Type',s.type],['Collaboration',s.musicCollaboration||s.musicCollaboration_jp],['Videos',[yes(s.has3dMv)&&'3D',yes(s.has2dMv)&&'2D',yes(s.hasOgMv||s.hasOgmv)&&'Original'].filter(Boolean).join(' · ')],['Exclusive to',s.exclusivity],['Japanese',s.title_jp],['Romaji',s.romanizedTitle],['English',s.title_en||s.translatedTitle],['Korean',s.title_kr],['Chinese',s.title_cn],['Taiwan',s.title_tc],['Indonesian',s.title_id],['Published',!s.hololive&&s.publishedAt],['Released',!s.hololive&&s.releasedAt]])
+ data(info,[['Artist',s.displayCreatorArtist],['Composer',s.displayComposer],['Arranger',s.displayArranger],['Lyrics',s.displayLyricist],['Unit',s.characterGroupNames||s.unit],['Vocalists',s.hololive?s.characterNames:''],['Type',s.type],['Collaboration',s.musicCollaboration||s.musicCollaboration_jp],['Videos',[yes(s.has3dMv)&&'3D',yes(s.has2dMv)&&'2D',yes(s.hasOgMv||s.hasOgmv)&&'Original'].filter(Boolean).join(' · ')],['Exclusive to',s.exclusivity],['Japanese',s.title_jp],['Romaji',s.romanizedTitle],['English',s.title_en||s.translatedTitle],['Korean',s.title_kr],['Chinese',s.title_cn],['Taiwan',s.title_tc],['Indonesian',s.title_id],['Published',!s.hololive&&s.publishedAt],['Released',!s.hololive&&s.releasedAt]])
  const regions=['jp','en','tc','kr','cn'].map(k=>[k.toUpperCase(),s['game_'+k],date(s['apRelease_'+k])]).filter(r=>r.slice(1).some(Boolean))
  if(regions.length){const append=regions.some(r=>r[2]);table(info,append?['Region','Release','APPEND']:['Region','Release'],append?regions:regions.map(r=>r.slice(0,2)),'sb-region-table')}
  lyrics(parent,s)
