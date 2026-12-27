@@ -9,10 +9,10 @@ async function xxCachedCover(url){
   try{
    const cache=await caches.open('xx-public-covers-v1'),hit=await cache.match(url);
    let response=hit;
-   if(hit){try{const fresh=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',cache:'no-cache'});if(fresh.ok&&String(fresh.headers.get('Content-Type')).startsWith('image/')){response=fresh;await cache.put(url,fresh.clone()).catch(()=>{});}}catch{}}
+   if(hit){fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',cache:'no-cache'}).then(async fresh=>{if(fresh.ok&&String(fresh.headers.get('Content-Type')).startsWith('image/'))await cache.put(url,fresh)}).catch(()=>{});}
    if(!response){response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',cache:'no-cache'});if(!response.ok||!String(response.headers.get('Content-Type')).startsWith('image/'))return url;await cache.put(url,response.clone()).catch(()=>{});const keys=await cache.keys();for(const key of keys.slice(0,Math.max(0,keys.length-1800)))await cache.delete(key);}
    const blob=await response.blob();if(!blob.size)return url;
-   const previous=xxCoverMemory.get(url);const object=URL.createObjectURL(blob);xxCoverMemory.set(url,object);xxCoverChecked.set(url,Date.now());if(previous)URL.revokeObjectURL(previous);return object;
+   const object=URL.createObjectURL(blob);xxCoverMemory.set(url,object);xxCoverChecked.set(url,Date.now());return object;
   }catch{return url;}
  })();xxCoverPending.set(url,task);try{return await task}finally{xxCoverPending.delete(url)}
 }
