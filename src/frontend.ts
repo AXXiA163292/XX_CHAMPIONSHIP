@@ -2762,7 +2762,7 @@ $('champSongDialog').addEventListener('close',fadeChampionshipPreviews);
 function championshipSeasonKey(name,theme){var n=String(name||'').toUpperCase(),t=String(theme||'').toUpperCase();return isUltimateChampionship({name:name,theme:theme})?'ultimate':n.indexOf('WINTER')===0?'winter':n.indexOf('SPRING')===0?'spring':n.indexOf('SUMMER')===0?'summer':n.indexOf('FALL')===0||n.indexOf('AUTUMN')===0?'fall':'default';}
 function championshipCountdown(period){var start=Date.parse(period&&period.startsAt||'');if(!Number.isFinite(start)||start<=Date.now())return null;var el=make('div','championship-countdown');el.dataset.countdown=String(start);return el;}
 function spotlightPhaseTiming(periods,now){
- var start=Date.parse(periods?.spotlight?.startsAt||''),end=Date.parse(periods?.spotlight?.endsAt||''),close=Date.parse(periods?.qualification?.startsAt||'');
+ var start=Date.parse(periods?.spotlight?.startsAt||''),end=Date.parse(periods?.spotlight?.endsAt||''),close=end+3*86400000;
  if(Number.isFinite(close)&&now>=close)return {phase:'closed',heading:'Spotlight Submissions',deadline:0};
  if(Number.isFinite(start)&&now<start)return {phase:'before',heading:'Spotlight Submissions',deadline:start};
  if(Number.isFinite(end)&&now<end)return {phase:'submission',heading:'Submission deadline',deadline:end};
