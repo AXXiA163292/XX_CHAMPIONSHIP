@@ -149,7 +149,9 @@ function syncSourceHosts(s){
   }else{disposeLivePlayer(key);host.remove();sourceHosts.delete(key)}
  }
  parked.sort((a,b)=>b[2]-a[2])
- // Keep already loaded background replays synchronized until the round ends.
+ for(const [key,host] of parked.slice(2)){disposeLivePlayer(key);host.remove();sourceHosts.delete(key)}
+ for(const [key] of parked.slice(0,2)){const player=livePlayers.get(key)?.player;if(player&&!player.paused)player.pause()}
+ // Keep only the visible grid, audio owner, and limited warm renderers.
  for(const key of wanted){const e=livePlayers.get(key);if(e)e.parkedAt=undefined}
  // Size hidden renderers to the output grid instead of drawing nine full-size previews.
  const count=Math.min(6,Math.max(s.slots.length,s.handles.filter(h=>!s.replayExcluded?.includes(h)).length))
@@ -301,6 +303,7 @@ function recordingControls(parent){
    try{
     const blob=item.blob||await archiveChunks(item.chunkKey,item.mime)
     if(!blob.size)throw Error('Recording unavailable')
+    if(!item.partial)await recordingFormat(blob)
     if(window.XXNativeArchive?.begin){
      if(pendingArchive)return
      pendingArchive={name:item.name,blob}
@@ -329,10 +332,10 @@ async function exportArtworkVideo(key,entry,caption){
   if(!window.MediaRecorder)throw Error('MP4 recording unsupported on this device')
   context=new AudioContext();await context.resume()
   caption.textContent='Preparing MP4…'
-  const jacket=new Image();jacket.src='/api/live/state?id='+encodeURIComponent(key)+'&artworkJacket='+encodeURIComponent(entry.index)
+  const jacket=await galleryJacket(key,entry);if(!jacket)throw Error('Jacket unavailable')
   const response=await fetch('/api/live/state?id='+encodeURIComponent(key)+'&artworkPreview='+encodeURIComponent(entry.index))
   if(!response.ok)throw Error('Song preview unavailable')
-  const [buffer]=await Promise.all([response.arrayBuffer().then(b=>context.decodeAudioData(b)),jacket.decode(),document.fonts.ready])
+  const [buffer]=await Promise.all([response.arrayBuffer().then(b=>context.decodeAudioData(b)),document.fonts.ready])
   const canvas=document.createElement('canvas');canvas.width=1920;canvas.height=1080
   const ctx=canvas.getContext('2d');ctx.scale(1.5,1.5)
   const dest=context.createMediaStreamDestination();audio=context.createBufferSource();audio.buffer=buffer;audio.connect(dest)
@@ -346,15 +349,21 @@ async function exportArtworkVideo(key,entry,caption){
  }catch(e){caption.textContent=e.message||'MP4 export failed'}finally{clearTimeout(frame);if(rec&&rec.state!=='inactive')rec.stop();try{audio?.stop()}catch{}stream?.getTracks().forEach(t=>t.stop());context?.close().catch(()=>{});artworkExportBusy=false;setTimeout(()=>caption.textContent=label,4000)}
 }
 // Draw the 1080p copy only on demand. A gallery thumbnail needs 1/36 as many pixels.
+async function galleryJacket(key,entry){
+ const urls=['/api/live/state?id='+encodeURIComponent(key)+'&artworkJacket='+encodeURIComponent(entry.index),entry.chart?.jacketUrl].filter(Boolean)
+ for(const url of urls){
+  const image=new Image();image.crossOrigin='anonymous';image.fetchPriority='low';image.src=url
+  try{await image.decode();return image}catch{}
+ }
+ return null
+}
 async function drawGalleryImage(canvas,key,entry){
- const jacket=new Image()
- jacket.fetchPriority='low'
- jacket.src='/api/live/state?id='+encodeURIComponent(key)+'&artworkJacket='+encodeURIComponent(entry.index)
- await Promise.all([jacket.decode(),document.fonts.ready])
+ const [jacket]=await Promise.all([galleryJacket(key,entry),document.fonts.ready])
  const ctx=canvas.getContext('2d')
  ctx.setTransform(canvas.width/1280,0,0,canvas.height/720,0,0)
  jacketBackdrop(ctx,jacket,1280,720,'#252440')
  musicReveal(ctx,2000,entry.chart,jacket,true)
+ if(!jacket)ptext(ctx,'Jacket unavailable',640,320,28,'#fff','center',600)
 }
 function onArtworkVisible(target,draw){
  if(!window.IntersectionObserver){draw();return}
@@ -785,7 +794,7 @@ function syncStudioPlayers(){
   for(const key of rotatingSession(state.session,0,1).slots.filter(key=>!active.has(key)).slice(0,2))active.add(key)
  }
  for(const source of state.session.sources){
-  if(!active.has(source.id)&&!livePlayers.get(source.id)?.player)continue
+  if(!active.has(source.id)){const player=livePlayers.get(source.id)?.player;if(player&&!player.paused)player.pause();continue}
   const audible=(studio||viewerStarted)&&source.id===musicKey&&(!programStream||programReplayInputs.has(source.id))
   void syncLiveReplay(source.id,state.preparingAt==null?state.timeline:{...state.timeline,playing:false},source,audible&&state.preparingAt==null?s.musicVolume:0)
  }

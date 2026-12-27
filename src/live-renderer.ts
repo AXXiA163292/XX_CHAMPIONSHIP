@@ -18,7 +18,7 @@ async function prepareLiveReplaySettings(files,signal,bundled){
  const bytes=new Uint8Array(await blob.arrayBuffer());files.replay.configuration=bytes
  let recorded=null
  try{const json=bytes[0]===31&&bytes[1]===139?await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text():new TextDecoder().decode(bytes);recorded=recordedLiveOptions(JSON.parse(json))}catch{}
- files.runtime={...files.runtime,options:{...liveForcedOptions,...recorded}}
+ files.runtime={...files.runtime,options:{...recorded,...liveForcedOptions}}
  return recorded!==null
 }
 async function restoreLegacyLiveOptions(player){
@@ -267,6 +267,7 @@ function mountLiveReplay(key,host,broadcastId,handle,force=false,round='',standb
  if(livePlayers.get(key)!==entry){player.dispose();return}
  if(!player.isReplay)throw Error('Recorded gameplay unavailable')
  if(!named)await restoreLegacyLiveOptions(player)
+ const watchOptions=player.getWatchOptions?.()||{};if(Object.hasOwn(watchOptions,'#SLOT_EFFECT')&&watchOptions['#SLOT_EFFECT']!==0)await player.setOptions({'#SLOT_EFFECT':0})
  if(livePlayers.get(key)!==entry){player.dispose();return}
  entry.startTime=Number.isFinite(player.minTime)&&player.minTime<0?player.minTime:Number.isFinite(player.currentTime)?player.currentTime:0
  if(entry.startTime<0&&Math.abs(player.currentTime-entry.startTime)>.001)await player.seek(entry.startTime)

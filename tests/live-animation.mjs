@@ -144,3 +144,15 @@ test('outro is drawn for a scored player even when its replay engine is delayed'
  draw(frame().ctx,{id:'a',handle:'A'},0,0,640,360,'#fff')
  assert.deepEqual(titles,['FULL COMBO'])
 })
+
+
+test('MP4 must contain complete metadata and media boxes',async()=>{
+ const {musicImageScript}=await import('../src/live-program-output.ts')
+ const format=runInNewContext(musicImageScript.slice(musicImageScript.indexOf('async function recordingFormat'),musicImageScript.indexOf('async function downloadMusicReveal'))+';recordingFormat')
+ const box=(name,n=4)=>{const a=new Uint8Array(8+n);new DataView(a.buffer).setUint32(0,a.length);a.set([...name].map(x=>x.charCodeAt(0)),4);return a}
+ const ftyp=box('ftyp'),moov=box('moov'),mdat=box('mdat')
+ assert.equal(await format(new Blob([ftyp]),false),'mp4')
+ await assert.rejects(format(new Blob([ftyp])),/complete movie data/)
+ await assert.rejects(format(new Blob([ftyp,moov,mdat.slice(0,10)])),/Incomplete MP4/)
+ assert.equal(await format(new Blob([ftyp,moov,mdat])),'mp4')
+})

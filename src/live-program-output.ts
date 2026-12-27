@@ -157,17 +157,33 @@ async function announcementImage(value){
 }
 function videoRecorder(stream,bitrate,mp4Only=false){
  if(!window.MediaRecorder)throw Error('Recording unsupported on this device')
- const mp4=['video/mp4;codecs=avc1.42E02A,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4;codecs=avc1,opus','video/mp4']
+ const mp4=['video/mp4;codecs=avc1.42E02A,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2']
  for(const mimeType of mp4Only?mp4:mp4.concat(['video/webm;codecs=vp8,opus','video/webm'])){
   if(!MediaRecorder.isTypeSupported(mimeType))continue
   try{return new MediaRecorder(stream,{mimeType,videoBitsPerSecond:bitrate,audioBitsPerSecond:192000})}catch{}
  }
  throw Error(mp4Only?'MP4 export unsupported on this device':'Recording unsupported on this device')
 }
-async function recordingFormat(blob){
+async function recordingFormat(blob,complete=true){
  const header=new DataView(await blob.slice(0,12).arrayBuffer())
  if(header.byteLength>=12){
-  if(header.getUint32(4)===0x66747970)return 'mp4'
+  if(header.getUint32(4)===0x66747970){
+   if(!complete)return 'mp4'
+   let offset=0,metadata=false,media=false
+   while(offset+8<=blob.size){
+    const box=new DataView(await blob.slice(offset,offset+16).arrayBuffer())
+    let size=box.getUint32(0),minimum=8
+    if(size===1){if(box.byteLength<16)throw Error('Incomplete MP4 box');size=Number(box.getBigUint64(8));minimum=16}
+    else if(size===0)size=blob.size-offset
+    if(!Number.isSafeInteger(size)||size<minimum||offset+size>blob.size)throw Error('Incomplete MP4 recording')
+    const kind=box.getUint32(4)
+    if(kind===0x6d6f6f76)metadata=true
+    if(kind===0x6d646174&&size>minimum)media=true
+    offset+=size
+   }
+   if(offset!==blob.size||!metadata||!media)throw Error('MP4 recording has no complete movie data')
+   return 'mp4'
+  }
   if(header.getUint32(0)===0x1a45dfa3)return 'webm'
  }
  throw Error('Empty or invalid recording')
@@ -403,8 +419,8 @@ function seasonDrift(ctx,accent){
  const dark=editionColors[type]?.[0]||accent
  ctx.save();ctx.beginPath();ctx.rect(0,0,1280,720);ctx.clip();
  for(let i=0;i<32;i++){
-  const r=[15,29,52,19,88,36,64,118][i%8]
-  ctx.save();ctx.translate(r+4+(i*457+time*(4+i%4))%(1280-2*r-8),r+4+(i*157+30*Math.sin(time*.09+i)+720)%(720-2*r-8))
+  const r=[15,29,52,19,88,36,64,118][i%8],pad=Math.ceil(r*1.5)+5
+  ctx.save();ctx.translate(pad+(i*457+time*(4+i%4))%(1280-2*pad),pad+(i*157+30*Math.sin(time*.09+i)+720)%(720-2*pad))
   ctx.rotate(i*2.7+time*(i%2?.014:-.021));ctx.scale(r,r)
   ctx.globalAlpha=(state.session.scene==='gameplay'?.55:1)*(i%3===0?.52:i%3===1?.18:.36)
   ctx.strokeStyle=ctx.fillStyle=i%3===0?'#fff':i%3===1?dark:accent
@@ -1586,7 +1602,7 @@ async function recordProgram(){
     await archiveChunk(name,i,event.data)
     // Keep already written segments discoverable even if Android closes the tab.
     if(!i&&event.data.size>=12){
-     const format=await recordingFormat(event.data)
+     const format=await recordingFormat(event.data,false)
      checkpoint={name:name+'.'+format,edition,createdAt,chunkKey:name,mime:'video/'+format,partial:true}
      await archiveWrite(checkpoint)
     }
@@ -1598,7 +1614,7 @@ async function recordProgram(){
    recordingBusy=true;programRecording=false;programRecorder=null
    try{
     await write
-    const format=checkpoint?checkpoint.mime.split('/')[1]:await recordingFormat(await archiveChunks(name,rec.mimeType))
+    const format=await recordingFormat(await archiveChunks(name,rec.mimeType))
     const item={name:name+'.'+format,edition,createdAt,chunkKey:name,mime:'video/'+format}
     recordingDownloads.push(item)
     await archiveWrite(item)
