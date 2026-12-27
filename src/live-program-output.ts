@@ -1496,14 +1496,13 @@ function syncLiveBed(){
  if(!b||ac.state!=='running')return
  if(countdown||winner)cueBuffer(ac,next)
  const voice=ac.createBufferSource(),gain=ac.createGain(),[start,end]=loopRanges[key]
- voice.buffer=b;voice.loop=!winner;voice.loopStart=start;voice.loopEnd=end
+ voice.buffer=b;voice.loop=true;voice.loopStart=start;voice.loopEnd=end
  gain.gain.setValueAtTime(0,ac.currentTime);gain.gain.linearRampToValueAtTime(.26,ac.currentTime+.5);voice.connect(gain);gain.connect(cueBus)
  const seconds=winner?age-8:role==='primary'?0:role==='secondary'?(now-startTime)/1000:opening?age:0
  const offset=countdown||opening||winner?(seconds<2?0:seconds):start+(seconds%(end-start))
  const when=ac.currentTime+.01
  if(winner&&age<9)trackStandingsCue(liveCue('UI_RANK_STARTRANK',0,'winner',0,when))
- if(winner&&offset>=b.duration)return
- voice.start(when,winner?offset:offset<end?offset:start+(offset-start)%(end-start))
+ voice.start(when,offset<end?offset:start+(offset-start)%(end-start))
  liveBed={key,identity,voice,gain,opening,winner}
  if(role==='primary'){
   nextFrameAt=0
