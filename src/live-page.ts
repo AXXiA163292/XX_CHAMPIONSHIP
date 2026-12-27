@@ -209,6 +209,18 @@ window.addEventListener('xx-archive-cancelled',()=>{pendingArchive=null;status.t
 window.addEventListener('xx-archive-ready',async()=>{const item=pendingArchive;if(!item)return;try{for(let offset=0;offset<item.blob.size;offset+=192000){const bytes=new Uint8Array(await item.blob.slice(offset,offset+192000).arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=16000)binary+=String.fromCharCode(...bytes.subarray(i,i+16000));if(!window.XXNativeArchive.write(btoa(binary)))throw Error('Could not write recording');status.textContent='Saving · '+Math.round(100*Math.min(item.blob.size,offset+192000)/item.blob.size)+'%'}status.textContent='Recording saved.'}catch(e){status.textContent=e.message}finally{window.XXNativeArchive.finish();pendingArchive=null}});
 ${liveProgramOutputScript}
 ${liveTransportScript}
+function terminateButton(showId,label,onDone){
+ const button=node('button','');button.title=label;button.setAttribute('aria-label',label);button.style.cssText='flex:0 0 40px;width:40px;padding:0;display:grid;place-items:center';button.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/></svg>';
+ button.onclick=async()=>{if(!confirm(label+'?'))return;button.disabled=true;try{const res=await fetch('/api/live/state?id='+encodeURIComponent(showId),{method:'DELETE'});if(!res.ok&&res.status!==404)throw Error('Could not terminate broadcast');onDone();}catch(e){status.textContent=e.message;button.disabled=false}};
+ return button
+}
+let eventsRefreshing=false;
+async function refreshManagement(){if(id.value||eventsRefreshing)return;eventsRefreshing=true;try{await showEvents();if(studio)await archiveLoad()}finally{eventsRefreshing=false}}
+const managementHeader=document.querySelector('.live-header');let headerTouch=null;
+managementHeader.addEventListener('touchstart',e=>{headerTouch=e.touches[0]?.clientY??null},{passive:true});
+managementHeader.addEventListener('touchend',e=>{if(headerTouch!==null&&e.changedTouches[0].clientY-headerTouch>45)void refreshManagement();headerTouch=null},{passive:true});
+managementHeader.addEventListener('touchcancel',()=>{headerTouch=null});
+managementHeader.addEventListener('wheel',e=>{if(e.deltaY< -15)void refreshManagement()},{passive:true});
 async function showEvents(){
  const root=document.getElementById('events');root.hidden=false;
  try{
@@ -231,7 +243,7 @@ async function renderTestShows(root){
    }));
    for(const result of results){
     if(result.expired){expired.add(result.showId);continue}
-    const row=node('div','');row.className='live-event';row.append(node('span',result.showId));const open=node('button','Open studio');open.onclick=()=>{location.href='/live?studio=1&id='+encodeURIComponent(result.showId)};row.append(open);section.append(row)
+    const row=node('div','');row.className='live-event';row.append(node('span',result.showId));const open=node('button','Open studio');open.onclick=()=>{location.href='/live?studio=1&id='+encodeURIComponent(result.showId)};row.append(open,terminateButton(result.showId,'Terminate test broadcast',()=>{const current=JSON.parse(localStorage.getItem(key)||'[]');localStorage.setItem(key,JSON.stringify(current.filter(x=>x!==result.showId)));row.remove();if(section.children.length===1)section.remove()}));section.append(row)
    }
   }
   if(expired.size){const current=JSON.parse(localStorage.getItem(key)||'[]');localStorage.setItem(key,JSON.stringify(current.filter(id=>!expired.has(id))))}
@@ -253,7 +265,7 @@ function renderEvents(root,events){
     const res=await fetch('/api/live/state?id='+encodeURIComponent(event.id),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({edition:event.edition,kind:event.kind,group:event.group,test:false})});
     if(!res.ok){const body=await res.json().catch(()=>({}));throw Error(body.message||'Broadcast creation failed.')}
     location.href='/live?studio=1&id='+encodeURIComponent(event.id);
-   }catch(e){status.textContent=e.message;create.disabled=false}};actions.append(create)}
+   }catch(e){status.textContent=e.message;create.disabled=false}};actions.append(create);void fetch('/api/live/state?id='+encodeURIComponent(event.id)+'&status=1',{cache:'no-store'}).then(res=>{if(res.ok&&row.isConnected)actions.append(terminateButton(event.id,'Terminate broadcast',()=>void refreshManagement()))}).catch(()=>{})}
    section.append(row);
   }
  }
