@@ -1519,7 +1519,7 @@ async function renderData(){
    kind:s.hololive?'hololive':kind,s,d,n:Number(s[d+'PlayLevel'])+(yes(s[d+'IsPlus'])?.5:0),tier:s[d+'Judgment_en']||s[d+'Judgment']||'',elements:dataElements(s,d)
   }))))
   let mode=dataSelectedDifficulty[source];if(!(mode===''&&filterOpen)&&!charts.some(x=>x.d===mode))mode=dataModes.find(d=>charts.some(x=>x.d===d))||'';dataSelectedDifficulty[source]=mode
-  const picker=make('div','sb-diffs'),minLevel=make('input'),maxLevel=make('input'),element=make('select'),tier=make('select')
+  const picker=make('div','sb-diffs'),minLevel=make('input'),maxLevel=make('input'),element=make('select'),tier=make('select'),character=make('select'),unit=make('select')
   controls.append(picker)
   function choices(){
    const subset=charts.filter(x=>!mode||x.d===mode)
@@ -1540,13 +1540,13 @@ async function renderData(){
    search.oninput=paint;controls.append(search)
    for(const {songs} of catalogs)for(const s of songs)s.searchIndex??=window.xxSongSearch.index(s,[artist(s)])
   }
-  if(filterOpen){const fields=make('div','sb-data-filter-fields');fields.id='sbDataFilterFields';const range=make('div','sb-data-level-range');for(const [input,label] of [[minLevel,'Min lvl'],[maxLevel,'Max lvl']]){input.type='text';input.placeholder=label;input.maxLength=4;input.autocomplete='off';input.setAttribute('aria-label',label);range.append(input)}fields.append(range,tier,element);controls.append(fields)}
+  if(filterOpen){const fields=make('div','sb-data-filter-fields');fields.id='sbDataFilterFields';const range=make('div','sb-data-level-range');for(const [input,label] of [[minLevel,'Min lvl'],[maxLevel,'Max lvl']]){input.type='text';input.placeholder=label;input.maxLength=4;input.autocomplete='off';input.setAttribute('aria-label',label);range.append(input)}fields.append(range,tier,element);if(source==='hololive'||source==='all'){const holo=catalogs.flatMap(x=>x.songs).filter(s=>s.hololive);for(const [input,key,label] of [[character,'characterNames','All Hololive characters'],[unit,'characterGroupNames','All Hololive units']]){const names=[...new Set(holo.flatMap(s=>String(s[key]||'').split(',').map(v=>v.trim()).filter(Boolean)))].sort((a,b)=>a.localeCompare(b));select(input,[['',label],...names.map(n=>[n,n])],saved[key]||'');input.onchange=paint;fields.append(input)}}controls.append(fields)}
   const parseLevel=value=>{const match=/^([0-9]+)([+])?$/.exec(value.trim());return match?Number(match[1])+(match[2]?0.5:0):null}
   function paint(){
-   dataFilterMemory.set(filterKey,{search:search.value,min:minLevel.value,max:maxLevel.value,tier:tier.value,element:element.value});
+   dataFilterMemory.set(filterKey,{search:search.value,min:minLevel.value,max:maxLevel.value,tier:tier.value,element:element.value,characterNames:character.value,characterGroupNames:unit.value});
    tintJudgement(tier)
    const min=parseLevel(minLevel.value),max=parseLevel(maxLevel.value)
-   const list=charts.filter(x=>(!search.value||Number.isFinite(window.xxSongSearch.score(x.s.searchIndex,search.value)))&&(!mode||x.d===mode)&&(!filterOpen||((min===null||x.n>=min)&&(max===null||x.n<=max)&&(!tier.value||(judgementKey(x.tier)||'none')===tier.value)&&(!element.value||x.elements.includes(element.value))))).sort((a,b)=>b.n-a.n||dataModes.indexOf(a.d)-dataModes.indexOf(b.d)||judgementResultRank(a.tier)-judgementResultRank(b.tier)||String(a.s.displayTitle||'').localeCompare(String(b.s.displayTitle||'')))
+   const list=charts.filter(x=>(!search.value||Number.isFinite(window.xxSongSearch.score(x.s.searchIndex,search.value)))&&(!mode||x.d===mode)&&(!character.value||String(x.s.characterNames||'').split(',').map(v=>v.trim()).includes(character.value))&&(!unit.value||String(x.s.characterGroupNames||'').split(',').map(v=>v.trim()).includes(unit.value))&&(!filterOpen||((min===null||x.n>=min)&&(max===null||x.n<=max)&&(!tier.value||(judgementKey(x.tier)||'none')===tier.value)&&(!element.value||x.elements.includes(element.value))))).sort((a,b)=>b.n-a.n||dataModes.indexOf(a.d)-dataModes.indexOf(b.d)||judgementResultRank(a.tier)-judgementResultRank(b.tier)||String(a.s.displayTitle||'').localeCompare(String(b.s.displayTitle||'')))
    results.replaceChildren(make('h3','',list.length+' charts'))
    let grid=null,group=''
    for(const x of list){
