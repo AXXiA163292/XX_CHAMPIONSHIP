@@ -49,6 +49,38 @@ function installAdminPlayerHold(card,handle){
   open?.(e)
  }
 }
+async function editPublicDirectoryUser(handle){
+ if(!state.admin)return
+ const dialog=make('dialog'),form=make('form'),title=make('h3','','Edit user'),status=make('div'),save=make('button','button primary','Save'),cancel=make('button','button','Cancel')
+ dialog.style.cssText='width:min(420px,90vw);max-width:90vw;border:1px solid var(--line);border-radius:16px;padding:20px;background:var(--surface2);color:var(--ink)'
+ form.style.cssText='display:grid;gap:12px'
+ function field(label,value,type){
+  const wrap=make('label'),input=make('input');wrap.style.cssText='display:grid;gap:5px';input.type=type||'text';input.value=value||'';wrap.append(make('span','',label),input);form.append(wrap);return input
+ }
+ form.append(title)
+ const name=field('Display name',''),discord=field('Discord UID',''),ranked=field('Ranked Match','','checkbox')
+ discord.inputMode='numeric';ranked.style.width='22px'
+ const actions=make('div');actions.style.cssText='display:flex;justify-content:flex-end;gap:8px';cancel.type='button';save.type='submit';save.disabled=true;actions.append(cancel,save);form.append(status,actions);dialog.append(form);document.body.append(dialog)
+ cancel.onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove());dialog.showModal();status.textContent='Loading…'
+ try{
+  const data=await api('/api/admin/users'),user=(data.users||[]).find(u=>String(u.handle)===String(handle))
+  if(!user)throw Error('User is not in the registered directory.')
+  name.value=user.displayName||'';discord.value=user.discordId||'';ranked.checked=user.rankedMatch!==false;status.textContent='';save.disabled=false
+  form.onsubmit=async e=>{
+   e.preventDefault();if(!state.admin||save.disabled)return
+   const uid=discord.value.trim();if(uid&&!/^[0-9]{1,32}$/.test(uid)){status.textContent='Discord UID must contain digits only.';return}
+   save.disabled=true;status.textContent='Saving…'
+   try{
+    const latest=await api('/api/admin/users'),users=latest.users||[]
+    if(!users.some(u=>String(u.handle)===String(handle)))throw Error('User no longer exists.')
+    if(uid&&users.some(u=>String(u.handle)!==String(handle)&&String(u.discordId||'')===uid))throw Error('Discord UID already exists.')
+    const next=users.map(u=>String(u.handle)===String(handle)?{...u,displayName:name.value.trim(),discordId:uid,rankedMatch:ranked.checked}:u)
+    await api('/api/admin/users',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({users:next})})
+    publicDirectoryPromise=null;publicDirectoryAt=0;dialog.close();loadPublicDirectory()
+   }catch(err){status.textContent=err.message||'Could not save user.';save.disabled=false}
+  }
+ }catch(err){status.textContent=err.message||'Could not load user.'}
+}
 let directoryLoading=false
 async function loadPublicDirectory(){
  if(directoryLoading)return
@@ -61,7 +93,9 @@ async function loadPublicDirectory(){
    const card=playerLink(u.handle,'','public-user-card'),img=make('img'),name=make('strong','',u.displayName)
    img.alt='';img.loading='lazy';if(u.avatar)img.src=u.avatar;else img.style.visibility='hidden'
    img.onerror=()=>{img.style.visibility='hidden'}
-   name.title=u.displayName;card.append(img,name);installAdminPlayerHold(card,u.handle);return card
+   name.title=u.displayName;card.append(img,name);installAdminPlayerHold(card,u.handle)
+   if(!state.admin)return card
+   const wrap=make('div'),gear=make('button');wrap.style.cssText='position:relative;min-width:0';gear.type='button';gear.setAttribute('aria-label','Edit '+u.displayName);gear.title='Edit user';gear.style.cssText='position:absolute;bottom:4px;right:4px;width:30px;height:30px;display:grid;place-items:center;border:0;border-radius:8px;background:var(--surface2);color:var(--ink);padding:4px;cursor:pointer';gear.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 2h4l1 3 3 1 3 3-1 3 1 3-3 3-3 1-1 3h-4l-1-3-3-1-3-3 1-3-1-3 3-3 3-1z"/><circle cx="12" cy="12" r="3"/></svg>';gear.onclick=()=>editPublicDirectoryUser(u.handle);wrap.append(card,gear);return wrap
   }))
  }catch{root.textContent='Unable to load users.'}
  finally{directoryLoading=false}
