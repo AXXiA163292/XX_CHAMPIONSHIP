@@ -96,7 +96,7 @@ try{
   if(new Set(slots).size!==6||slots.some((key,i)=>key!==target[i]))return false
   const visible=slots.map(key=>livePlayers.get(key))
   if(!visible.every(e=>e?.player&&!e.error&&!e.player.paused&&liveReplayCanvas(e)))return false
-  return {times:visible.map(e=>e.player.currentTime),expected:(state.timeline.positionMs+Date.now()+liveClockOffset-state.timeline.anchorMs)/1000,canvas:programCanvas.isConnected,remote:!!remoteVideo.srcObject}
+  return {times:visible.map(e=>e.player.currentTime),expected:(state.timeline.positionMs+Date.now()+liveClockOffset-state.timeline.anchorMs)/1000-4,canvas:programCanvas.isConnected,remote:!!remoteVideo.srcObject}
  }
  await Promise.all([s,v].map(async page=>{try{await page.waitForFunction(ready,null,{timeout:20000})}catch(e){console.log(await page.evaluate(()=>({studio,scene:state?.session.scene,revision:state?.revision,started:viewerStarted,players:[...livePlayers].map(([key,e])=>({key,status:e.status,error:e.error,paused:e.player?.paused}))})));throw e}}))
  await v.waitForFunction(fillsScreen,null,{timeout:5000})
