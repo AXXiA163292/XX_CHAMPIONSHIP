@@ -425,7 +425,7 @@ export async function buildCatalog(){
         chunks[row]=encoder.encode(JSON.stringify(item))
         seen.add(titleKey(title))
     }
-    const [holo,ratings]=await Promise.all([csv('hololive',{}),csv('judgement_hololive',{}).catch(()=>[])])
+    const [holo,ratings]=await Promise.all([csv('hololive',{}),csv('judgment_hololive',{}).catch(()=>[])])
     for(const s of hololiveRows(holo,ratings)){
         s.mv=s.mvUrl
         const row=chunks.length
@@ -592,6 +592,14 @@ function pack(index:unknown[],chunks:Uint8Array[]){
     return body
 }
 
+function genuineCatalogChange(from:{level:string,judgment:string,constant:string},to:{level:string,judgment:string,constant:string}){
+    const judgment=(v:string)=>String(v||'').replace(/\*/g,'').trim().toLowerCase()
+    const a=judgment(from.judgment),b=judgment(to.judgment)
+    const valid=(v:string)=>!!v&&v!=='-'&&v!=='n/a'
+    if(from.level===to.level&&valid(a)!==valid(b))return false
+    const constant=(v:string)=>String(v||'').trim().replace(',','.')
+    return from.level!==to.level||(valid(a)&&valid(b)&&a!==b)||(constant(from.constant)!==constant(to.constant)&&Number(constant(from.constant))!==Number(constant(to.constant)))
+}
 function catalogChanges(before:CatalogEntry[],after:CatalogEntry[]){
     const previous=new Map(before.map(song=>[String(song.id),song]))
     const changes=[]
@@ -602,7 +610,7 @@ function catalogChanges(before:CatalogEntry[],after:CatalogEntry[]){
             if(!(Number(old[d+'PlayLevel'])>0&&Number(song[d+'PlayLevel'])>0))continue
             const values=(s:CatalogEntry)=>({level:String(s[d+'PlayLevel'])+(/^(true|1)$/i.test(String(s[d+'IsPlus']))?'+':''),judgment:String(s[d+'Judgment_en']||s[d+'Judgment']||''),constant:String(s[d+'Constant']||s[d+'Ranked']||'')})
             const from=values(old),to=values(song)
-            if(JSON.stringify(from)!==JSON.stringify(to))changes.push({id:song.id,title:song.displayTitle,d,from,to})
+            if(genuineCatalogChange(from,to))changes.push({id:song.id,title:song.displayTitle,d,from,to})
         }
     }
     return changes
@@ -910,7 +918,8 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
     try {
         if(url.searchParams.get('changes')==='1'){
             const data=await bucket?.get(catalogKey(kind==='custom')+'.changes.json')
-            return new Response(data?.body||JSON.stringify({changes:[]}),{headers:{'Content-Type':'application/json','Cache-Control':'no-store'}})
+            const payload=data?await data.json<{at?:number,changes?:Array<{from:{level:string,judgment:string,constant:string},to:{level:string,judgment:string,constant:string}}>}>():{changes:[]}
+            return Response.json({...payload,changes:(payload.changes||[]).filter(x=>genuineCatalogChange(x.from,x.to))},{headers:{'Cache-Control':'no-store'}})
         }
         if(url.searchParams.get('patterns')==='1'){
             const q=url.searchParams.get('query')||'',d=url.searchParams.get('difficulty')||'',offset=Number(url.searchParams.get('offset')||0)
