@@ -10,7 +10,7 @@ export const chartMetadataStyle=`
 .sb .cm-table th:first-child{z-index:3;background:var(--surface2)}
 .sb .cm-table button{color:inherit;font:inherit;font-weight:700;background:transparent;padding:0;border:none;text-align:inherit;cursor:pointer;white-space:nowrap;word-break:normal;overflow-wrap:normal}
 .sb .cm-table [aria-sort],.cm-best{color:var(--accent);font-weight:bold}
-.cm-song{display:flex;align-items:center;gap:8px;width:clamp(145px,32vw,240px);white-space:normal!important;overflow-wrap:anywhere}
+.cm-song{display:block;position:relative;width:52px;height:52px}.cm-song img{width:52px!important;height:52px!important}.sb .cm-table :is(th,td):first-child{min-width:52px;width:52px;padding:5px}.cm-diff-badge{position:absolute;top:2px;left:2px;border-radius:4px;padding:2px 4px;color:white;background:#555;font-size:9px;font-weight:800}.cm-diff-badge[data-diff=ap]{background:#bd65cb}.cm-diff-badge[data-diff=ms]{background:#923dc6}.cm-diff-badge[data-diff=ex]{background:#df4357}.cm-diff-badge[data-diff=hr]{background:#e5a129}.cm-diff-badge[data-diff=nm]{background:#4389df}.cm-diff-badge[data-diff=ez]{background:#43a76a}.cm-diff-toggles{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.cm-diff-toggles button{border:1px solid var(--line);border-radius:8px;background:var(--surface2);color:var(--ink);padding:8px}.cm-diff-toggles button[aria-pressed=true]{background:var(--accent);color:white}
 .cm-song small{font-weight:500;opacity:.8}
 .cm-pager,.cm-chips{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0;font-size:13px}
 .cm-pager button{width:auto}.cm-pager button:disabled{opacity:.45}
@@ -89,20 +89,23 @@ async function showMetadata(source,controls,results,token){
   rows=lists.flat()
  }catch{if(token===dataVersion)message(results,'Could not load songs.',()=>renderData());return}
  if(token!==dataVersion)return
- const tools=make('div','cm-tools'),difficulty=make('select')
- select(difficulty,[['','All difficulties'],...modes.map(d=>[d,names[d]])],settings.diff||'')
- label(tools,'Difficulty',difficulty);const character=make('select'),unit=make('select'),members=(s,k)=>String(s[k]||'').split(',').map(v=>v.trim()).filter(Boolean);character.multiple=true;character.size=4;if(source==='all'||source==='hololive'){for(const [input,k,title] of [[character,'characterNames','Character'],[unit,'characterGroupNames','Unit']]){const options=[...new Set(rows.flatMap(r=>members(r.s,k)))].sort((a,b)=>a.localeCompare(b));select(input,[['','All'],...options.map(n=>[n,n])],settings[k]||'');if(input===character&&Array.isArray(settings[k]))for(const o of input.options)o.selected=settings[k].includes(o.value);label(tools,title,input);input.onchange=paint}}controls.replaceChildren(tools)
+ const tools=make('div','cm-diff-toggles')
+ const selected=new Set(settings.diffs||[])
+ for(const d of ['',...modes]){const button=btn(d?names[d]:'All',()=>{if(!d)selected.clear();else if(selected.has(d))selected.delete(d);else selected.add(d);settings.diffs=[...selected];syncToggles();paint()});button.dataset.diff=d;tools.append(button)}
+ function syncToggles(){for(const b of tools.children)b.setAttribute('aria-pressed',String(b.dataset.diff?selected.has(b.dataset.diff):!selected.size))}
+ syncToggles();controls.replaceChildren(tools)
  const wrap=make('div','cm-wrap'),info=make('p','cm-pager')
  wrap.tabIndex=0;wrap.setAttribute('aria-label','Scrollable chart comparison table');results.replaceChildren(info,wrap)
  let observer
  function paint(){
-  observer?.disconnect();settings.diff=difficulty.value;settings.characterNames=[...character.selectedOptions].map(o=>o.value);settings.characterGroupNames=unit.value
+  observer?.disconnect()
   const k=settings.sort,dir=settings.dir,unique=new Map()
-  for(const r of rows){if(settings.diff&&r.d!==settings.diff)continue;if(![...character.selectedOptions].filter(o=>o.value).every(o=>members(r.s,'characterNames').includes(o.value)))continue;if(unit.value&&!members(r.s,'characterGroupNames').includes(unit.value))continue;const id=r.kind+':'+r.s.id+':'+r.d;if(!unique.has(id)||modes.indexOf(r.d)>modes.indexOf(unique.get(id).d))unique.set(id,r)}
+  for(const r of rows){if(selected.size&&!selected.has(r.d))continue;const id=r.kind+':'+r.s.id+':'+r.d;if(!unique.has(id)||modes.indexOf(r.d)>modes.indexOf(unique.get(id).d))unique.set(id,r)}
   const filtered=[...unique.values()].sort((a,b)=>compareMetrics(a,b,k,dir)||a.title.localeCompare(b.title))
   info.textContent=filtered.length+' charts'
   const keys=Object.keys(fields),table=make('table','cm-table'),header=table.createTHead().insertRow(),body=table.createTBody()
   table.setAttribute('aria-label','Song metadata')
+  header.append(make('th','','Jacket'))
   for(const field of keys){
    const th=make('th');th.scope='col'
    if(k===field)th.setAttribute('aria-sort',dir===1?'ascending':'descending')
@@ -113,14 +116,14 @@ async function showMetadata(source,controls,results,token){
   function append(){
    for(const r of filtered.slice(offset,offset+60)){
     const tr=body.insertRow(),open=btn('',()=>{history.pushState({},'','#songs/'+r.kind+'/'+encodeURIComponent(r.s.id)+'?difficulty='+r.d);window.dispatchEvent(new PopStateEvent('popstate'))},'cm-song')
-    const img=make('img');img.loading='lazy';img.alt='';img.style.cssText='width:44px;height:44px;border-radius:6px;object-fit:cover';window.xxSongCover.set(img,r.s,r.kind,'');open.append(img,make('span','',r.title));tr.insertCell().append(open)
+    const img=make('img');img.loading='lazy';img.alt='';img.style.cssText='width:44px;height:44px;border-radius:6px;object-fit:cover';window.xxSongCover.set(img,r.s,r.kind,'');const badge=make('span','cm-diff-badge',r.d.toUpperCase());badge.dataset.diff=r.d;open.append(img,badge);open.title=r.title;tr.insertCell().append(open);tr.insertCell().textContent=r.title
     for(const field of keys.slice(1))tr.insertCell().textContent=cmValue(field,r[field])
    }
    offset+=60;if(offset>=filtered.length)observer?.disconnect()
   }
-  const left=wrap.scrollLeft;wrap.replaceChildren(table,sentinel);wrap.scrollTop=0;wrap.scrollLeft=left;append()
+  const left=wrap.scrollLeft;wrap.replaceChildren(table,sentinel);wrap.scrollTop=0;append();wrap.scrollLeft=left;requestAnimationFrame(()=>{wrap.scrollLeft=left})
   if(offset<filtered.length){observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting))append()},{root:wrap,rootMargin:'300px'});observer.observe(sentinel)}
  }
- difficulty.onchange=paint;paint()
+ paint()
 }
 `
