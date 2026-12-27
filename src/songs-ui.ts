@@ -17,7 +17,7 @@ export const songPage = `
 <label>Minimum level<input type="text" inputmode="decimal" id="sbMin" placeholder="Any"></label><label>Maximum level<input type="text" inputmode="decimal" id="sbMax" placeholder="Any"></label>
 <label class="hidden">Charter<input type="search" id="sbCharter" placeholder="Name or handle"></label>
 <label>Region<select id="sbRegion"><option value="">All servers</option><option value="jp">Japan</option><option value="en">Global</option><option value="tc">Taiwan</option><option value="kr">Korea</option><option value="cn">China</option></select></label>
-<label>Unit<select id="sbUnit"></select></label><label>Character<select id="sbCharacter"></select></label><label>Type<select id="sbType"></select></label>
+<label>Unit<select id="sbUnit"></select></label><label>Character<select id="sbCharacter" multiple size="4"></select></label><label>Type<select id="sbType"></select></label>
 <label>Tier<select id="sbTier"></select></label><label class="hidden">Staff picks<select id="sbStaff"><option value="">All</option><option value="yes">Staff picks only</option></select></label>
 <label class="hidden">Clear Status<select id="sbClearStatus"><option value="">All</option><option value="ap">No All Perfect</option><option value="fc">No Full Combo</option><option value="pass">No Pass</option><option value="unplayed">Not Played</option></select></label>
 <button id="sbReset">Clear filters</button>
@@ -619,7 +619,7 @@ function filter(ignoreExternal=false){
  matches=[]
  for(const s of all){
   if(songKind(s)==='official'&&$('Region').value&&!s['game_'+$('Region').value])continue
-  if(q&&!Number.isFinite(window.xxSongSearch.score(s.searchIndex,q))||$('Unit').value&&!(s.hololive?singerNames(s.characterGroupNames):[s.unit]).includes($('Unit').value)||$('Character').value&&!singerNames(s.hololive?s.characterNames:vocalists(s)).includes($('Character').value)||$('Type').value&&s.type!==$('Type').value)continue
+  if(q&&!Number.isFinite(window.xxSongSearch.score(s.searchIndex,q))||$('Unit').value&&!(s.hololive?singerNames(s.characterGroupNames):[s.unit]).includes($('Unit').value)||![...$('Character').selectedOptions].filter(o=>o.value).every(o=>singerNames(s.hololive?s.characterNames:vocalists(s)).includes(o.value))||$('Type').value&&s.type!==$('Type').value)continue
   const ds=diffs(s).filter(d=>{
    const n=Number(s[d+'PlayLevel'])||0
    if(diff&&diff!==d||n<min||n>max||tier&&tier!==(judgementKey(s[d+'Judgment_en']||s[d+'Judgment'])||'none'))return false
@@ -786,7 +786,7 @@ function setSongView(mode){gameGrid=mode==='game-gallery';if(!gameGrid&&mode!=='
  progressBySong=window.xxGalleryProgress?.(pools[kind],kind)||new Map()
  for(const card of $('List').children)card.xxUpdateProgress?.()
 };
-function reset(){for(const k of filters){const el=$(k);if(el.tagName==='SELECT')el.selectedIndex=0;else el.value=''}diff='';tabs();filter()}
+function reset(){for(const k of filters){const el=$(k);if(el.multiple){for(const o of el.options)o.selected=false}else if(el.tagName==='SELECT')el.selectedIndex=0;else el.value=''}diff='';tabs();filter()}
 async function browse(next){
  const token=++view;const previousKind=kind;if(gameSong&&!gameSong._catalogKind)gameSong._catalogKind=previousKind==='all'?songKind(gameSong):previousKind;kind=next
  for(const b of $('Tabs').querySelectorAll('[data-kind]'))b.classList.toggle('active',b.dataset.kind===kind)
@@ -1519,7 +1519,7 @@ async function renderData(){
    kind:s.hololive?'hololive':kind,s,d,n:Number(s[d+'PlayLevel'])+(yes(s[d+'IsPlus'])?.5:0),tier:s[d+'Judgment_en']||s[d+'Judgment']||'',elements:dataElements(s,d)
   }))))
   let mode=dataSelectedDifficulty[source];if(!(mode===''&&filterOpen)&&!charts.some(x=>x.d===mode))mode=dataModes.find(d=>charts.some(x=>x.d===d))||'';dataSelectedDifficulty[source]=mode
-  const picker=make('div','sb-diffs'),minLevel=make('input'),maxLevel=make('input'),element=make('select'),tier=make('select'),character=make('select'),unit=make('select')
+  const picker=make('div','sb-diffs'),minLevel=make('input'),maxLevel=make('input'),element=make('select'),tier=make('select'),character=make('select'),unit=make('select');character.multiple=true;character.size=4;
   controls.append(picker)
   function choices(){
    const subset=charts.filter(x=>!mode||x.d===mode)
@@ -1543,10 +1543,10 @@ async function renderData(){
   if(filterOpen){const fields=make('div','sb-data-filter-fields');fields.id='sbDataFilterFields';const range=make('div','sb-data-level-range');for(const [input,label] of [[minLevel,'Min lvl'],[maxLevel,'Max lvl']]){input.type='text';input.placeholder=label;input.maxLength=4;input.autocomplete='off';input.setAttribute('aria-label',label);range.append(input)}fields.append(range,tier,element);if(source==='hololive'||source==='all'){const holo=catalogs.flatMap(x=>x.songs).filter(s=>s.hololive);for(const [input,key,label] of [[character,'characterNames','All Hololive characters'],[unit,'characterGroupNames','All Hololive units']]){const names=[...new Set(holo.flatMap(s=>String(s[key]||'').split(',').map(v=>v.trim()).filter(Boolean)))].sort((a,b)=>a.localeCompare(b));select(input,[['',label],...names.map(n=>[n,n])],saved[key]||'');input.onchange=paint;fields.append(input)}}controls.append(fields)}
   const parseLevel=value=>{const match=/^([0-9]+)([+])?$/.exec(value.trim());return match?Number(match[1])+(match[2]?0.5:0):null}
   function paint(){
-   dataFilterMemory.set(filterKey,{search:search.value,min:minLevel.value,max:maxLevel.value,tier:tier.value,element:element.value,characterNames:character.value,characterGroupNames:unit.value});
+   dataFilterMemory.set(filterKey,{search:search.value,min:minLevel.value,max:maxLevel.value,tier:tier.value,element:element.value,characterNames:[...character.selectedOptions].map(o=>o.value),characterGroupNames:unit.value});
    tintJudgement(tier)
    const min=parseLevel(minLevel.value),max=parseLevel(maxLevel.value)
-   const list=charts.filter(x=>(!search.value||Number.isFinite(window.xxSongSearch.score(x.s.searchIndex,search.value)))&&(!mode||x.d===mode)&&(!character.value||String(x.s.characterNames||'').split(',').map(v=>v.trim()).includes(character.value))&&(!unit.value||String(x.s.characterGroupNames||'').split(',').map(v=>v.trim()).includes(unit.value))&&(!filterOpen||((min===null||x.n>=min)&&(max===null||x.n<=max)&&(!tier.value||(judgementKey(x.tier)||'none')===tier.value)&&(!element.value||x.elements.includes(element.value))))).sort((a,b)=>b.n-a.n||dataModes.indexOf(a.d)-dataModes.indexOf(b.d)||judgementResultRank(a.tier)-judgementResultRank(b.tier)||String(a.s.displayTitle||'').localeCompare(String(b.s.displayTitle||'')))
+   const list=charts.filter(x=>(!search.value||Number.isFinite(window.xxSongSearch.score(x.s.searchIndex,search.value)))&&(!mode||x.d===mode)&&([...character.selectedOptions].filter(o=>o.value).every(o=>String(x.s.characterNames||'').split(',').map(v=>v.trim()).includes(o.value)))&&(!unit.value||String(x.s.characterGroupNames||'').split(',').map(v=>v.trim()).includes(unit.value))&&(!filterOpen||((min===null||x.n>=min)&&(max===null||x.n<=max)&&(!tier.value||(judgementKey(x.tier)||'none')===tier.value)&&(!element.value||x.elements.includes(element.value))))).sort((a,b)=>b.n-a.n||dataModes.indexOf(a.d)-dataModes.indexOf(b.d)||judgementResultRank(a.tier)-judgementResultRank(b.tier)||String(a.s.displayTitle||'').localeCompare(String(b.s.displayTitle||'')))
    results.replaceChildren(make('h3','',list.length+' charts'))
    let grid=null,group=''
    for(const x of list){
