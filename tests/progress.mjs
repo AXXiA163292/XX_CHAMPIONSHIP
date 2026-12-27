@@ -49,13 +49,13 @@ const state={session:{edition:'W27',stage:'group',group:'A',handles:['1','2','3'
 state.results=state.session.handles.map(handle=>({handle,pp:1200,combo:1000,perfect:1000,grade:'AP'}))
 const renderer=vm.runInNewContext(liveProgramOutputScript.slice(0,liveProgramOutputScript.indexOf('function releaseReplayAudio'))+';renderProgramFrame',{
  performance,document:{createElement:()=>({style:{},getContext:()=>ctx}),addEventListener(){}},window:{},id:{value:'demo'},liveClockOffset:0,state,playerName:h=>'Player '+h,Image:class{complete=true;naturalWidth=960;naturalHeight=540},
- fetch:async path=>{requests.push(path);return {ok:true,json:async()=>path.includes('/1/')?{avatar:'/head.png',art:'/art.png'}:{}}}
+ fetch:async path=>{requests.push(path);return {ok:true,json:async()=>path.includes('/1/')?{avatar:'/head.png',card:'/card.png',art:'/art.png'}:{}}}
 })
 renderer()
 await new Promise(resolve=>setImmediate(resolve))
 renderer()
 assert.equal(requests.length,6)
-assert.ok(images.includes('/head.png')&&images.includes('/art.png'))
+assert.ok(images.includes('/head.png')&&images.includes('/card.png')&&!images.includes('/art.png'))
 assert.ok(images.some(url=>url.endsWith('chr_ts_21.png')))
-assert.equal(images.filter(url=>url==='/art.png').length,1)
+assert.equal(images.filter(url=>url==='/card.png').length,1)
 assert.ok(labels.includes('Player 6')&&labels.includes('PERFECT'))

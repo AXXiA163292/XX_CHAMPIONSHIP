@@ -11,43 +11,36 @@ startSelect.add(new Option('Last used tab','last'))
 startSelect.value=localStorage.getItem('xx.start')||'home'
 startSelect.onchange=()=>localStorage.setItem('xx.start',startSelect.value)
 function rememberProfile(){}
-function installAdminPlayerHold(card,handle){
- const holdMs=450,moveLimit=12
- let down=null,timer=null,held=false
- const open=card.onclick
- function cancel(){clearTimeout(timer);timer=null;down=null}
- function activate(){
-  if(!down)return
-  cancel()
-  if(!state.admin||!card.isConnected)return
-  held=true
-  switchAdminPlayer(handle)
- }
- card.onpointerdown=e=>{
-  if(e.isPrimary===false||e.button!==0)return
-  cancel();held=false
-  if(!state.admin)return
-  down={id:e.pointerId,x:e.clientX,y:e.clientY,t:Date.now()}
-  timer=setTimeout(activate,holdMs)
- }
- card.onpointermove=e=>{if(down&&down.id===e.pointerId&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>moveLimit)cancel()}
- card.onpointerleave=e=>{if(down&&down.id===e.pointerId)cancel()}
- card.onpointercancel=e=>{if(down&&down.id===e.pointerId)cancel()}
- card.onpointerup=e=>{
-  if(down&&down.id===e.pointerId){
-   if(Date.now()-down.t>=holdMs&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<=moveLimit)activate()
-   else cancel()
-  }
-  if(held)e.preventDefault()
- }
- card.oncontextmenu=e=>{if(state.admin){e.preventDefault();if(down&&Date.now()-down.t>=holdMs)activate()}}
- card.ondragstart=e=>{if(state.admin)e.preventDefault()}
- card.style.webkitTouchCallout='none'
- card.style.userSelect='none'
- card.onclick=e=>{
-  if(held){e.preventDefault();e.stopPropagation();held=false;return}
-  open?.(e)
- }
+function installAdminPlayerHold(card,handle){card.dataset.xxUserHandle=String(handle)}
+function avatarHandle(target){
+ const img=target?.closest?.('img');if(!img)return null
+ const owner=img.closest('[data-xx-user-handle],a[href^="/profile/"]')
+ const handle=owner?.dataset.xxUserHandle||owner?.getAttribute('href')?.match(/^\/profile\/([0-9]{1,24})$/)?.[1]
+ return /^[0-9]{1,24}$/.test(handle||'')?handle:null
+}
+let avatarPress=null,avatarHoldTimer=null,avatarHeld=null
+function cancelAvatarHold(){clearTimeout(avatarHoldTimer);avatarHoldTimer=null;avatarPress=null}
+document.addEventListener('pointerdown',e=>{
+ cancelAvatarHold();avatarHeld=null
+ const handle=avatarHandle(e.target);if(!state.admin||!handle||e.isPrimary===false||e.button!==0)return
+ avatarPress={handle,target:e.target,id:e.pointerId,x:e.clientX,y:e.clientY}
+ avatarHoldTimer=setTimeout(()=>{
+  const press=avatarPress;cancelAvatarHold()
+  if(!state.admin||!press?.target.isConnected)return
+  avatarHeld=press;switchAdminPlayer(press.handle)
+ },450)
+},true)
+document.addEventListener('pointermove',e=>{if(avatarPress?.id===e.pointerId&&Math.hypot(e.clientX-avatarPress.x,e.clientY-avatarPress.y)>12)cancelAvatarHold()},true)
+for(const event of ['pointerup','pointercancel','scroll'])document.addEventListener(event,cancelAvatarHold,true)
+document.addEventListener('contextmenu',e=>{if(state.admin&&avatarHandle(e.target))e.preventDefault()},true)
+document.addEventListener('click',e=>{if(avatarHeld&&avatarHandle(e.target)===avatarHeld.handle){e.preventDefault();e.stopImmediatePropagation();avatarHeld=null}},true)
+function userEditGear(handle){
+ const gear=make('button','directory-admin-gear');gear.type='button';gear.title='Edit user';gear.setAttribute('aria-label','Edit user')
+ gear.style.cssText='width:32px;height:32px;place-items:center;border:0;border-radius:8px;background:var(--surface2);color:var(--ink);padding:4px;cursor:pointer'
+ gear.innerHTML=$('quickSettings').innerHTML;const svg=gear.querySelector('svg');if(svg){svg.setAttribute('width','18');svg.setAttribute('height','18');svg.style.width='18px';svg.style.height='18px'}
+ gear.hidden=!state.admin;gear.style.display=state.admin?'grid':'none'
+ gear.onclick=e=>{e.preventDefault();e.stopPropagation();if(state.admin)editPublicDirectoryUser(handle)}
+ return gear
 }
 async function editPublicDirectoryUser(handle){
  if(!state.admin)return
@@ -107,7 +100,7 @@ async function editPublicDirectoryUser(handle){
     const next=users.map(u=>String(u.handle)===String(handle)?{...u,displayName:name.value.trim(),discordId:uid,rankedMatch:ranked.checked}:u)
     if(cardDirty)await api('/api/admin/user-live-card?handle='+encodeURIComponent(handle),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({card:selected,artCharacter:Number(character.value)||null})})
     await api('/api/admin/users',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({users:next})})
-    publicDirectoryPromise=null;publicDirectoryAt=0;dialog.close();loadPublicDirectory()
+    publicDirectoryPromise=null;publicDirectoryAt=0;dialog.close();if(state.page==='users')loadPublicDirectory();if($('publicPlayer').open&&profilePath()===String(handle))showPublicPlayer(handle)
    }catch(err){status.textContent=err.message||'Could not save user.';save.disabled=false}
   }
  }catch(err){status.textContent=err.message||'Could not load user.'}
@@ -125,7 +118,7 @@ async function loadPublicDirectory(){
    img.alt='';img.loading='lazy';if(u.avatar)img.src=u.avatar;else img.style.visibility='hidden'
    img.onerror=()=>{img.style.visibility='hidden'}
    name.title=u.displayName;card.append(img,name);installAdminPlayerHold(card,u.handle)
-   const wrap=make('div'),gear=make('button');wrap.style.cssText='position:relative;min-width:0';gear.type='button';gear.setAttribute('aria-label','Edit '+u.displayName);gear.title='Edit user';gear.style.cssText='position:absolute;top:4px;right:4px;width:30px;height:30px;display:grid;place-items:center;border:0;border-radius:8px;background:var(--surface2);color:var(--ink);padding:4px;cursor:pointer';gear.innerHTML=$('quickSettings').innerHTML;const gearSvg=gear.querySelector('svg');if(gearSvg){gearSvg.setAttribute('width','18');gearSvg.setAttribute('height','18');gearSvg.style.width='18px';gearSvg.style.height='18px'};gear.className='directory-admin-gear';gear.style.zIndex='2';gear.hidden=!state.admin;gear.style.display=state.admin?'grid':'none';gear.onclick=e=>{e.preventDefault();e.stopPropagation();if(state.admin)editPublicDirectoryUser(u.handle)};wrap.append(card,gear);return wrap
+   const wrap=make('div'),gear=userEditGear(u.handle);wrap.style.cssText='position:relative;min-width:0';gear.style.cssText+=';position:absolute;top:4px;right:4px;z-index:2';wrap.append(card,gear);return wrap
   }))
  }catch{root.textContent='Unable to load users.'}
  finally{directoryLoading=false}
@@ -133,7 +126,7 @@ async function loadPublicDirectory(){
 // Authentication can finish after the public directory has already rendered.
 function syncDirectoryAdminControls(){
  const admin=!!state.admin
- for(const gear of $('publicUsers').querySelectorAll('.directory-admin-gear')){
+ for(const gear of document.querySelectorAll('.directory-admin-gear')){
   gear.hidden=!admin;gear.style.display=admin?'grid':'none'
  }
 }

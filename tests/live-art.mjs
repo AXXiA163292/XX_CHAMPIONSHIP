@@ -17,11 +17,13 @@ test('phase standings retain eight seconds per page without separate winner scen
  state.session.stage='group'
  assert.equal(presentation(state).duration,16000)
 })
-test('selected square is drawn from saved landscape coordinates',()=>{
- const art={naturalWidth:1280,naturalHeight:720},calls=[]
- const draw=runInNewContext(script.slice(script.indexOf('function drawStandingArt'),script.indexOf('function resultPanel'))+';drawStandingArt',{livePortrait:()=>art,cardImages:new Map([['1',{artCrop:{x:.5,y:.25,size:.5}}]])})
- assert.equal(draw({drawImage:(...args)=>calls.push(args)},'1',10,20,200,100),true)
- assert.deepEqual(calls[0],[art,640,180,360,360,60,20,100,100])
+test('standing art uses the assigned card without cropping winner artwork',()=>{
+ const card={naturalWidth:156,naturalHeight:156},avatar={naturalWidth:64,naturalHeight:64},calls=[],ctx={}
+ const makeDraw=entries=>runInNewContext(script.slice(script.indexOf('function drawStandingArt'),script.indexOf('function resultPanel'))+';drawStandingArt',{livePortrait:()=>avatar,loadedPortrait:v=>v,fitImage:(...args)=>calls.push(args),cardImages:new Map(entries)})
+ assert.equal(makeDraw([['1',{card,art:{naturalWidth:1280,naturalHeight:720}}]])(ctx,'1',10,20,200,100),true)
+ assert.deepEqual(calls[0],[ctx,card,10,20,200,100,false])
+ assert.equal(makeDraw([])(ctx,'1',10,20,200,100),true)
+ assert.deepEqual(calls[1],[ctx,avatar,10,20,200,100,false])
 })
 test('landscape and square editor crop without stretching',()=>{
  const crop=runInNewContext(frontend.slice(frontend.indexOf('function artCropRect'),frontend.indexOf('function updateArtPreview'))+';artCropRect')
