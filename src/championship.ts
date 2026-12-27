@@ -803,6 +803,19 @@ export class Championship extends DurableObject<Env> {
             return !!state&&state.session.host===actor
         })
     }
+    async liveTerminate(actor:string){
+        return this.serialize(async()=>{
+            const storage=this.state.storage
+            const state=await storage.get<BroadcastState>('broadcast')
+            if(!state||state.session.host!==actor)return false
+            await storage.delete(['broadcast','test-live-expiry'])
+            await storage.deleteAlarm()
+            this.liveRoom?.notifyRevision(-1)
+            this.liveRoom?.close()
+            this.liveRoom=undefined
+            return true
+        })
+    }
     async liveInitialize(state:BroadcastState,actor:string) {
         return this.serialize(async()=>{
             await this.expireLiveBroadcast()
