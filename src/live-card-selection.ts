@@ -31,5 +31,5 @@ export function broadcastCardImage(value:unknown,artCharacter?:number){
 }
 export function broadcastCharacterIcon(value:unknown,artCharacter?:number){
  const card=broadcastCard(value,artCharacter)
- return card&&card.character>=100000?broadcastCardImage(card):card?'https://raw.githubusercontent.com/Sekai-World/sekai-viewer/2d2d5dc1cace22a575209c4df69f4389d8f83653/src/assets/chara_icons/chr_ts_'+card.character+'.png':null
+ return card&&card.character>=100000?('https://cdn.holodori.dev/assets/assetbundles/img_chr_icon_mini_'+String(card.character-100000).padStart(5,'0')+'/img_chr_icon_mini_'+String(card.character-100000).padStart(5,'0')+'.webp'):card?'https://raw.githubusercontent.com/Sekai-World/sekai-viewer/2d2d5dc1cace22a575209c4df69f4389d8f83653/src/assets/chara_icons/chr_ts_'+card.character+'.png':null
 }
