@@ -90,7 +90,7 @@ async function showMetadata(source,controls,results,token){
  }catch{if(token===dataVersion)message(results,'Could not load songs.',()=>renderData());return}
  if(token!==dataVersion)return
  const tools=make('div','cm-tools'),difficulty=make('select')
- select(difficulty,[['','Highest difficulty'],...modes.map(d=>[d,names[d]])],settings.diff||'')
+ select(difficulty,[['','All difficulties'],...modes.map(d=>[d,names[d]])],settings.diff||'')
  label(tools,'Difficulty',difficulty);controls.replaceChildren(tools)
  const wrap=make('div','cm-wrap'),info=make('p','cm-pager')
  wrap.tabIndex=0;wrap.setAttribute('aria-label','Scrollable chart comparison table');results.replaceChildren(info,wrap)
@@ -98,7 +98,7 @@ async function showMetadata(source,controls,results,token){
  function paint(){
   observer?.disconnect();settings.diff=difficulty.value
   const k=settings.sort,dir=settings.dir,unique=new Map()
-  for(const r of rows){if(settings.diff&&r.d!==settings.diff)continue;const id=r.kind+':'+r.s.id;if(!unique.has(id)||modes.indexOf(r.d)>modes.indexOf(unique.get(id).d))unique.set(id,r)}
+  for(const r of rows){if(settings.diff&&r.d!==settings.diff)continue;const id=r.kind+':'+r.s.id+':'+r.d;if(!unique.has(id)||modes.indexOf(r.d)>modes.indexOf(unique.get(id).d))unique.set(id,r)}
   const filtered=[...unique.values()].sort((a,b)=>compareMetrics(a,b,k,dir)||a.title.localeCompare(b.title))
   info.textContent=filtered.length+' charts'
   const keys=Object.keys(fields),table=make('table','cm-table'),header=table.createTHead().insertRow(),body=table.createTBody()
