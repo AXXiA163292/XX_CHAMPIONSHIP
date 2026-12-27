@@ -929,7 +929,7 @@ function renderProgramFrame(){
   const missing=(s.sources||[]).filter(src=>src.kind==='replay'&&!scores.some(r=>r.handle===src.handle)&&!s.replayExcluded?.includes(src.handle)).map(src=>({handle:src.handle,unavailable:true}))
   const results=isResults?scores.concat(missing):scores,pageSize=isResults?6:12,elapsed=Math.max(0,Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())),winnerTime=!isResults&&s.stage!=='group'&&Number(s.round.slice(1))===state.roundCount&&scores.length?10000:0,boardAge=Math.max(0,elapsed-8000-winnerTime),page=isResults?Math.min(Math.floor(elapsed/${RESULT_PAGE_MS}),Math.max(0,Math.ceil(results.length/pageSize)-1)):Math.min(Math.floor(boardAge/8000),Math.max(0,Math.ceil(results.length/pageSize)-1)),shown=results.slice(page*pageSize,(page+1)*pageSize);if(typeof pageTick==='function')pageTick(page)
 
-  ptext(ctx,isResults?'Round results':'Standings',w/2,90,36,'#fff','center',1100,800);
+  if(!(winnerTime&&elapsed>=8000&&elapsed<8000+winnerTime))ptext(ctx,isResults?'Round results':'Standings',w/2,90,36,'#fff','center',1100,800);
   if(!isResults&&results.length&&elapsed<8000&&!calmMotion?.matches){
    standingsIntro(ctx,shown.slice(0,8),shown.slice(0,8).map(r=>r.handle),elapsed,accent,state.sceneStartedAt??0)
   }else if(winnerTime&&elapsed>=8000&&elapsed<8000+winnerTime){
@@ -938,7 +938,9 @@ function renderProgramFrame(){
    const shade=ctx.createLinearGradient(0,0,0,h);shade.addColorStop(0,'#0003');shade.addColorStop(.45,'#0000');shade.addColorStop(1,'#000b');ctx.fillStyle=shade;ctx.fillRect(0,0,w,h)
    const age=elapsed-8000, reveal=calmMotion?.matches?1:Math.max(0,Math.min(1,(age-1800)/850)),ultimate=s.stage==='ultimate';
    ctx.fillStyle='rgba(0,0,0,'+(.78*(1-reveal))+')';ctx.fillRect(0,0,w,h)
-   ptext(ctx,editionName(s),w/2,80,32,'#fff','center',1100,900)
+   ptext(ctx,'XX! CHAMPIONSHIP',w/2,55,26,'#fff','center',1100,900)
+    ptext(ctx,editionName(s),w/2,94,42,'#fff','center',1100,900)
+    if(s.stage==='middle'||s.stage==='lower')ptext(ctx,s.stage==='middle'?'MIDDLE BRACKET':'LOWER BRACKET',35,h-30,24,'#fff','left',350,900)
    ctx.save();ctx.globalAlpha=reveal;ctx.translate(w/2,h*.73);const scale=1+.22*(1-reveal);ctx.scale(scale,scale)
    const gold=ctx.createLinearGradient(0,-65,0,65)
    const stops=ultimate?['#fff2a5','#ff8ed2','#b77cf7','#fff0ff']:['#fff9c9','#c18a25','#ffeaa0','#fffbe7']
