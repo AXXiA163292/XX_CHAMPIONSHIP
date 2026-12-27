@@ -2696,7 +2696,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(!edition)return message(404,'Edition not found.')
             const writer=env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('spotlight-voting'))
             const end=Date.parse(edition.periods.spotlight.endsAt)
-            const open=Date.now()<Date.parse(edition.periods.qualification.startsAt)&&(admin||(Number.isFinite(end)&&Date.now()>=end))
+            const open=Date.now()<end+3*86400000&&(admin||(Number.isFinite(end)&&Date.now()>=end))
             const voter=String(user.discordId||user.handle)
             const headers={'Cache-Control':'private, no-store'}
             if(req.method==='GET')return Response.json({open,choices:await writer.spotlightBallot(code,voter)}, {headers})
@@ -2728,7 +2728,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const code=url.searchParams.get('edition')||''
             const edition=(await readChampionshipStore(env)).editions.find(e=>e.code===code)
             if(!edition)return message(404,'Edition not found.')
-            const published=Date.now()>=Date.parse(edition.periods.qualification.startsAt)
+            const published=Date.now()>=Date.parse(edition.periods.spotlight.endsAt)+3*86400000
             if(!admin&&!published)return message(403,'Results not published.')
             const writer=env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('spotlight-voting'))
             const totals=await writer.spotlightTotals(code)
