@@ -54,17 +54,17 @@ async function editPublicDirectoryUser(handle){
  form.append(title)
  const name=field('Display name',''),discord=field('Discord UID',''),ranked=field('Ranked Match','','checkbox')
  discord.inputMode='numeric';ranked.style.width='22px'
- const liveField=make('fieldset'),legend=make('legend','','Live card · 2★'),character=make('select'),grid=make('div'),cardStatus=make('p'),clear=make('button','button small','Remove card')
+ const liveField=make('fieldset'),legend=make('legend','','Live card · Project SEKAI 2★ / Hololive 3★'),character=make('select'),grid=make('div'),cardStatus=make('p'),clear=make('button','button small','Remove card')
  liveField.style.cssText='min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;gap:8px'
  grid.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;max-height:240px;overflow:auto'
  cardStatus.style.cssText='margin:0;font-size:12px';clear.type='button';character.setAttribute('aria-label','Card character')
- character.append(new Option('Choose character',''));artCharacters.forEach((v,i)=>character.append(new Option(v,String(i+1))))
+ character.append(new Option('Choose character',''));artCharacters.forEach((v,i)=>character.append(new Option(v,String(i+1))));[[104004,"Gawr Gura"],[100009,"Murasaki Shion"],[104005,"Watson Amelia"],[104007,"IRyS"],[104009,"Ceres Fauna"],[104010,"Ouro Kronii"],[104011,"Nanashi Mumei"],[104012,"Hakos Baelz"],[104013,"Shiori Novella"],[104014,"Koseki Bijou"],[106005,"Todoroki Hajime"],[104015,"Nerissa Ravencroft"],[104016,"Fuwawa Abyssgard"],[104017,"Mococo Abyssgard"],[106001,"Hiodoshi Ao"],[106002,"Otonose Kanade"],[106003,"Ichijou Ririka"],[106004,"Juufuutei Raden"],[100001,"Tokino Sora"],[100002,"Robocosan"],[100004,"Aki Rosenthal"],[100005,"Akai Haato"],[100006,"Shirakami Fubuki"],[100007,"Natsuiro Matsuri"],[100010,"Nakiri Ayame"],[100013,"AZKi"],[100018,"Hoshimachi Suisei"],[100019,"Usada Pekora"],[100021,"Shiranui Flare"],[100022,"Shirogane Noel"],[100023,"Houshou Marine"],[100026,"Tsunomaki Watame"],[100027,"Tokoyami Towa"],[100028,"Himemori Luna"],[100030,"Yukihana Lamy"],[100031,"Momosuzu Nene"],[100032,"Shishiro Botan"],[100034,"Omaru Polka"],[100035,"La+ Darknesss"],[100036,"Takane Lui"],[100037,"Hakui Koyori"],[100038,"Sakamata Chloe"],[100039,"Kazama Iroha"],[103001,"Ayunda Risu"],[103002,"Moona Hoshinova"],[100011,"Yuzuki Choco"],[100012,"Oozora Subaru"],[100016,"Nekomata Okayu"],[100017,"Inugami Korone"],[100024,"Amane Kanata"],[103003,"Airani Iofifteen"],[103004,"Kureiji Ollie"],[103005,"Anya Melfissa"],[103009,"Kobo Kanaeru"],[100014,"Ookami Mio"],[100015,"Sakura Miko"],[103006,"Pavolia Reine"],[103007,"Vestia Zeta"],[103008,"Kaela Kovalskia"],[104001,"Mori Calliope"],[104002,"Takanashi Kiara"],[104003,"Ninomae Ina'nis"]].forEach(([id,name])=>character.append(new Option('Hololive · '+name,String(id))))
  liveField.append(legend,character,cardStatus,grid,clear);form.append(liveField)
  let liveInfo=null,selected=null,cardDirty=false,cardRequest=0
  function publishSelection(){
   clear.disabled=!selected
   for(const button of grid.querySelectorAll('button'))button.setAttribute('aria-pressed',String(Number(button.dataset.id)===selected?.id&&Number(character.value)===selected?.character))
-  cardStatus.textContent=selected?'Selected two-star card #'+selected.id:liveInfo?.hasArt&&!liveInfo.artCharacter?'Identify the character in the existing Display Art.':'Choose a two-star card.'
+  cardStatus.textContent=selected?'Selected live card #'+selected.id:liveInfo?.hasArt&&!liveInfo.artCharacter?'Identify the character in the existing Display Art.':'Choose a live card.'
  }
  async function loadTwoStarChoices(){
   const request=++cardRequest,char=Number(character.value);grid.replaceChildren()
@@ -75,7 +75,7 @@ async function editPublicDirectoryUser(handle){
    if(request!==cardRequest||!dialog.open)return
    for(const card of cards){
     const button=make('button','art-game-card'),img=make('img');button.type='button';button.dataset.id=String(card[0]);button.title=card[2];button.setAttribute('aria-label',card[2]);button.style.cssText='padding:3px;min-width:0;border-radius:8px'
-    img.src=artCardThumb(card,false);img.loading='lazy';img.alt=card[2];img.style.cssText='display:block;width:100%;aspect-ratio:1;object-fit:contain';button.append(img)
+    img.src=char>=100000?'https://cdn.holodori.dev/assets/assetbundles/img_card_full_'+card[1]+'/img_card_full_'+card[1]+'_unsquished.webp':artCardThumb(card,false);img.loading='lazy';img.alt=card[2];img.style.cssText='display:block;width:100%;aspect-ratio:1;object-fit:contain';button.append(img)
     button.onclick=()=>{selected={character:char,id:card[0]};cardDirty=true;publishSelection()}
     grid.append(button)
    }
