@@ -8,11 +8,11 @@ export type LiveResult={handle:string;pp:number;perfect:number;great:number;good
 export type LivePhase={stage:LiveStage;group:string;startsAt:number;endsAt:number;roundCount:number}
 export type LivePresentation={songPools?:{label:string;charts:{title:string;jacketUrl:string;difficulty:string;rating:number|null}[]}[];qualificationResults?:{handle:string;displayName:string;pp:number}[];title:string;theme:string;groups:{label:string;players:string[];startsAt:number}[];format:{label:string;rounds:number;startsAt:number}[]}
 export type LivePhaseResults={label:string;players:{handle:string;pp:number;displayName:string}[]}
-export type BroadcastState={qualificationCountdown?:{segments:QualificationCountdownSegment[];startsAt:number};countdownUntil?:number;testPools?:LiveTestPools;testMode?:string;testHandles?:string[];plan?:LivePhase[];phaseIndex?:number;presentation?:LivePresentation;phaseResults?:LivePhaseResults[];phaseComplete?:boolean;announcementComplete?:boolean;roundComplete?:boolean;durationKnown?:boolean;durationEstimated?:boolean;replayStartAt?:number;roundCount?:number;officialResults?:LiveResult[];session:LiveSession;timeline:LiveTimeline;revision:number;replays?:Record<string,RoundReplay>;roundChart?:ChampionshipChart & {pickPool?:Pick<ChampionshipChart,'title'|'jacketUrl'|'difficulty'|'rating'|'isPlus'>[]};roundEndsAt?:number;sceneStartedAt?:number;outroStartedAt?:number;priorPoints?:Record<string,number>}
+export type BroadcastState={bedFade?:{target:string;duration:number};qualificationCountdown?:{segments:QualificationCountdownSegment[];startsAt:number};countdownUntil?:number;testPools?:LiveTestPools;testMode?:string;testHandles?:string[];plan?:LivePhase[];phaseIndex?:number;presentation?:LivePresentation;phaseResults?:LivePhaseResults[];phaseComplete?:boolean;announcementComplete?:boolean;roundComplete?:boolean;durationKnown?:boolean;durationEstimated?:boolean;replayStartAt?:number;roundCount?:number;officialResults?:LiveResult[];session:LiveSession;timeline:LiveTimeline;revision:number;replays?:Record<string,RoundReplay>;roundChart?:ChampionshipChart & {pickPool?:Pick<ChampionshipChart,'title'|'jacketUrl'|'difficulty'|'rating'|'isPlus'>[]};roundEndsAt?:number;sceneStartedAt?:number;outroStartedAt?:number;priorPoints?:Record<string,number>}
 function ultimateScene(session:LiveSession) {
  return session.stage==='ultimate' && /^F[1-4]$/.test(session.roundLabel??session.round) ? 'song-pick' as const : 'new-music' as const
 }
-export type BroadcastCommand={type:'qualification-countdown';highlights:QualificationHighlightTiming[]}|{type:'qualification-seek';positionMs:number}|{type:'ultimate-pick';chart:ChampionshipChart}|{type:'studio';action:StudioAction;officialResults?:LiveResult[];phaseResults?:LivePhaseResults[]}|{type:'playback';playing?:boolean;positionMs?:number}|{type:'duration';durationMs:number;replayStartAt?:number;estimated?:boolean}|{type:'advance';officialResults?:LiveResult[];allowIncomplete?:boolean}|{type:'next-round'|'next-phase';next:BroadcastState}
+export type BroadcastCommand={type:'qualification-countdown';highlights:QualificationHighlightTiming[]}|{type:'skip-intro'}|{type:'bed-fade';target:string;duration:number}|{type:'qualification-seek';positionMs:number}|{type:'ultimate-pick';chart:ChampionshipChart}|{type:'studio';action:StudioAction;officialResults?:LiveResult[];phaseResults?:LivePhaseResults[]}|{type:'playback';playing?:boolean;positionMs?:number}|{type:'duration';durationMs:number;replayStartAt?:number;estimated?:boolean}|{type:'advance';officialResults?:LiveResult[];allowIncomplete?:boolean}|{type:'next-round'|'next-phase';next:BroadcastState}
 export interface BroadcastStorage {
  get<T>(key:string):Promise<T|undefined>
  put<T>(key:string,value:T):Promise<void>
@@ -53,19 +53,28 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  case 'qualification-countdown': {
  if(actor!==session.host||session.scene!=='countdown')throw Error('Countdown configuration unavailable')
  const segments=qualificationCountdownTimeline(command.highlights)
- const startsAt=state.qualificationCountdown?.startsAt??(session.test?(state.sceneStartedAt??now)+10000:session.startsAt)
+ const startsAt=state.qualificationCountdown?.startsAt??(session.test?(state.sceneStartedAt??now)+60000:session.startsAt)
  const next={...state,qualificationCountdown:{segments,startsAt},countdownUntil:startsAt+QUALIFICATION_COUNTDOWN_MS,revision:revision+1}
  await tx.put(key,next);return next
  }
+ case 'skip-intro':
+ if(actor!==session.host||session.scene!=='new-music')throw Error('Song intro unavailable')
+ session={...session,scene:'delay-wait'}
+ break
+ case 'bed-fade': {
+ if(actor!==session.host||!['primary','secondary','theme'].includes(command.target)||!Number.isFinite(command.duration))throw Error('Invalid music fade')
+ const next={...state,bedFade:{target:command.target,duration:Math.min(5000,Math.max(100,command.duration))},revision:revision+1}
+ await tx.put(key,next);return next
+ }
  case 'qualification-seek': {
- if(actor!==session.host||session.scene!=='countdown'||!state.qualificationCountdown||!Number.isFinite(command.positionMs))throw Error('Countdown seeking unavailable')
- const startsAt=now-Math.max(-10000,Math.min(QUALIFICATION_COUNTDOWN_MS,command.positionMs))
- const next={...state,qualificationCountdown:{...state.qualificationCountdown,startsAt},countdownUntil:startsAt+QUALIFICATION_COUNTDOWN_MS,revision:revision+1}
+ if(actor!==session.host||session.scene!=='countdown'||!state.qualificationCountdown&&!session.test||!Number.isFinite(command.positionMs))throw Error('Countdown seeking unavailable')
+ const startsAt=now-Math.max(-60000,Math.min(QUALIFICATION_COUNTDOWN_MS,command.positionMs))
+ const next={...state,bedFade:undefined,qualificationCountdown:{segments:state.qualificationCountdown?.segments??qualificationCountdownTimeline([]),startsAt},countdownUntil:startsAt+QUALIFICATION_COUNTDOWN_MS,revision:revision+1}
  await tx.put(key,next);return next
  }
  case 'ultimate-pick': {
  if(actor!==session.host||session.stage!=='ultimate'||session.mode!=='replay'||!['countdown','groups','delay-wait','song-pick','intermission'].includes(session.scene)||command.chart.id!==state.roundChart?.id||!command.chart.url)throw Error('Invalid Ultimate pick')
- const next={...state,session:{...session,scene:ultimateScene(session)},sceneStartedAt:now,revision:revision+1}
+ const next={...state,bedFade:undefined,session:{...session,scene:ultimateScene(session)},sceneStartedAt:now,revision:revision+1}
  await tx.put(key,next);return next
  }
  case 'studio':
@@ -122,7 +131,7 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  if(session.scene==='gameplay'&&state.session.scene!=='gameplay'&&session.mode==='replay'&&!timeline.playing)timeline=updateTimeline(timeline,now,{positionMs:-LIVE_REPLAY_PREROLL_MS,playing:true})
  if(session.scene!=='gameplay'&&timeline.playing)timeline=updateTimeline(timeline,now,{playing:false})
  const officialResults=(command.type==='studio'||command.type==='advance')?command.officialResults??state.officialResults:state.officialResults
- const next={...state,outroStartedAt:session.scene==='gameplay'?outroStartedAt:undefined,announcementComplete:state.announcementComplete||state.session.scene==='new-music'&&session.scene!=='new-music',officialResults,durationEstimated:command.type==='duration'?!!command.estimated:state.durationEstimated,replayStartAt:command.type==='duration'?command.replayStartAt:state.replayStartAt,durationKnown:command.type==='duration'?true:command.type==='studio'&&command.action.type==='slots'&&session.mode==='replay'&&session.scene!=='gameplay'?false:state.durationKnown,roundComplete:['results','standings'].includes(session.scene)||state.roundComplete,phaseComplete:session.scene==='phase-results'||state.phaseComplete,phaseResults:command.type==='studio'?command.phaseResults??state.phaseResults:state.phaseResults,session,timeline,sceneStartedAt:session.scene===state.session.scene?state.sceneStartedAt:now,revision:revision+1}
+ const next={...state,bedFade:session.scene===state.session.scene?state.bedFade:undefined,outroStartedAt:session.scene==='gameplay'?outroStartedAt:undefined,announcementComplete:state.announcementComplete||state.session.scene==='new-music'&&session.scene!=='new-music',officialResults,durationEstimated:command.type==='duration'?!!command.estimated:state.durationEstimated,replayStartAt:command.type==='duration'?command.replayStartAt:state.replayStartAt,durationKnown:command.type==='duration'?true:command.type==='studio'&&command.action.type==='slots'&&session.mode==='replay'&&session.scene!=='gameplay'?false:state.durationKnown,roundComplete:['results','standings'].includes(session.scene)||state.roundComplete,phaseComplete:session.scene==='phase-results'||state.phaseComplete,phaseResults:command.type==='studio'?command.phaseResults??state.phaseResults:state.phaseResults,session,timeline,sceneStartedAt:session.scene===state.session.scene?state.sceneStartedAt:now,revision:revision+1}
  await tx.put(key,next)
  return next
  })

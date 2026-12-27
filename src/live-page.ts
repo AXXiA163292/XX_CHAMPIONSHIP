@@ -29,7 +29,7 @@ export function livePage(studio:boolean){
 #program.live-wide>.live-controls{display:none!important}
 #program.live-wide .viewer-actions{right:max(12px,env(safe-area-inset-right))!important;bottom:max(12px,env(safe-area-inset-bottom))!important}
 @media(orientation:portrait){#program.live-wide>.live-program{width:100dvh!important;height:100dvw!important;transform-origin:top left;transform:translateX(100dvw) rotate(90deg)}}
-body.live-pip .live-header,body.live-pip #events,body.live-pip #idPanel,body.live-pip #status,body.live-pip .viewer-actions{display:none!important}body.live-pip .live-wrap,body.live-pip #program,body.live-pip .live-program{margin:0!important;padding:0!important;width:100vw!important;max-width:none!important;height:100vh!important}body.live-pip canvas{width:100%!important;height:100%!important;object-fit:contain}body.live-pip .live-controls,body.live-pip #collection{display:none!important}body.live-pip .live-studio .live-program{position:fixed!important;inset:0!important;max-height:none!important;width:100vw!important}body.live-pip #program{display:block!important}.live-header{flex-wrap:wrap}</style></head><body><header class="live-header"><a class="live-brand" href="/">XX!</a><h1>${studio?'LIVE STUDIO':'Live'}</h1>${studio?'<span title="Spectators" style="display:inline-flex;align-items:center;gap:5px"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><output id="audience" aria-label="Spectators">0</output></span>':''}<a class="live-button" href="/live" id="backLive" hidden>All shows</a><a class="live-button" href="/">Home</a></header><div class="live-wrap"><section id="events" class="live-panel" hidden></section><div id="idPanel" hidden><input id="id" type="hidden"><button id="open" hidden>Open</button></div><section id="create" class="live-panel" hidden><h2>Test replay show</h2><div class="live-create"><label>Edition <select id="edition" aria-label="Edition"></select></label><label>Test format <select id="testMode"><option value="edition-replay">Group + finals replays</option><option value="replay">Group replays only</option><option value="finals-replay">Finals replays only</option></select></label><label>Test spectator handles <input id="handles" placeholder="Optional handles, comma-separated"></label></div><div class="test-pools"><section id="testGroups"><h3>Group stage</h3>${Array.from({length:6},(_,i)=>'<label>G'+(i+1)+'<input type="url" id="testG'+(i+1)+'" value="'+defaultLiveTestPools.group[i]+'" placeholder="UntitledCharts level URL"></label>').join('')}</section><section id="testFinals"><h3>Finals</h3>${Array.from({length:4},(_,i)=>'<label>F'+(i+1)+'<input type="url" id="testF'+(i+1)+'" value="'+defaultLiveTestPools.finals[i]+'" placeholder="UntitledCharts level URL"></label>').join('')}</section></div><div class="director-actions"><button id="launch" class="primary">Create test</button><button type="button" id="clearPools">Clear URLs</button><button id="resetPools">Restore default charts</button></div></section><p id="status"></p><section id="collection" hidden></section><main id="program"></main></div><script>
+body.live-pip .live-header,body.live-pip #events,body.live-pip #idPanel,body.live-pip #status,body.live-pip .viewer-actions{display:none!important}body.live-pip .live-wrap,body.live-pip #program,body.live-pip .live-program{margin:0!important;padding:0!important;width:100vw!important;max-width:none!important;height:100vh!important}body.live-pip canvas{width:100%!important;height:100%!important;object-fit:contain}body.live-pip .live-controls,body.live-pip #collection{display:none!important}body.live-pip .live-studio .live-program{position:fixed!important;inset:0!important;max-height:none!important;width:100vw!important}body.live-pip #program{display:block!important}.live-header{flex-wrap:wrap}</style></head><body><header class="live-header"><a class="live-brand" href="/">XX!</a><h1>${studio?'LIVE STUDIO':'Live'}</h1>${studio?'<span title="Spectators" style="display:inline-flex;align-items:center;gap:5px"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><output id="audience" aria-label="Spectators">0</output></span>':''}<a class="live-button" href="/live" id="backLive" hidden>All shows</a><a class="live-button" href="/">Home</a></header><div class="live-wrap"><section id="events" class="live-panel" hidden></section><div id="idPanel" hidden><input id="id" type="hidden"><button id="open" hidden>Open</button></div><section id="create" class="live-panel" hidden><h2>Test replay show</h2><div class="live-create"><label>Edition <select id="edition" aria-label="Edition"></select></label><label>Test format <select id="testMode"><option value="edition-replay">Group + finals replays</option><option value="replay">Group replays only</option><option value="finals-replay">Finals replays only</option></select></label><label>Test spectator handles <input id="handles" placeholder="Optional handles, comma-separated"></label></div><div class="test-pools"><section id="testGroups"><h3>Group stage</h3>${Array.from({length:6},(_,i)=>'<label>G'+(i+1)+'<input type="url" id="testG'+(i+1)+'" value="'+defaultLiveTestPools.group[i]+'" placeholder="UntitledCharts level URL"></label>').join('')}</section><section id="testFinals"><h3>Finals</h3>${Array.from({length:4},(_,i)=>'<label>F'+(i+1)+'<input type="url" id="testF'+(i+1)+'" value="'+defaultLiveTestPools.finals[i]+'" placeholder="UntitledCharts level URL"></label>').join('')}<div id="ultimateTests" hidden><label>Loved chart<input type="url" id="testF5" placeholder="UntitledCharts level URL"></label><label>Ultimate chart<input type="url" id="testF6" placeholder="UntitledCharts level URL"></label></div></section></div><div class="director-actions"><button id="launch" class="primary">Create test</button><button type="button" id="clearPools">Clear URLs</button><button id="resetPools">Restore default charts</button></div></section><p id="status"></p><section id="collection" hidden></section><main id="program"></main></div><script>
 ${liveRendererScript}
 try{const theme=localStorage.getItem('xx_theme')||'system',color=localStorage.getItem('xx_color')||'default',month=new Date().getMonth();document.documentElement.dataset.theme=theme==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):theme;document.documentElement.dataset.season=color==='seasonal'?(month<2||month===11?'WINTER':month<5?'SPRING':month<8?'SUMMER':'FALL'):color}catch{}
 const studio=${JSON.stringify(studio)},id=document.getElementById('id'),status=document.getElementById('status'),program=document.getElementById('program');if(studio)program.className='live-studio';id.value=new URLSearchParams(location.search).get('id')||'';if(id.value){document.body.classList.add('broadcast-open');document.getElementById('backLive').hidden=false;}let state=null,timer=null,generation=0,scanTimer=null,scanBusy=false;const progress=new Map(),collection=document.getElementById('collection');
@@ -79,7 +79,7 @@ function rotatingSession(s,aheadMs=0,steps=0,raw=false){
 function planGrid(s,step){
  if(s.branchView)return {...s,slots:s.slots.slice()}
  const pool=rotationPool(s).sort((a,b)=>Number(a.handle)-Number(b.handle))
- // The same round seed gives every viewer the same draw without a pinned seat.
+ // The same round seed gives every viewer the same draw before the top three are pinned at 60%.
  let seed=Array.from([s.edition,s.stage,s.group,s.round].join(':')).reduce((a,c)=>(Math.imul(a,31)+c.charCodeAt(0))>>>0,0)
  function shuffle(items){
   for(let i=items.length-1;i>0;i--){
@@ -180,6 +180,8 @@ function directorNext(s){
 }
 function setDirectorText(element,value){if(element.textContent!==value)element.textContent=value}
 function directorStatus(){
+ program.querySelector('[data-pre-show]')?.syncClock?.()
+
  if(!studio||!state)return;const s=rotatingSession(state.session),ready=s.slots.filter(k=>{const e=livePlayers.get(k);return e?.player&&!e.error&&liveReplayCanvas(e)}).length;
  const summary=program.querySelector('[data-round-status]');if(summary){summary.style.setProperty('--ready',100*ready/Math.max(1,s.slots.length)+'%');setDirectorText(summary,'Round '+Number(s.round.slice(1))+'/'+(state.roundCount||'?')+' · '+ready+'/'+s.slots.length+' screens ready');}
  for(const next of program.querySelectorAll('[data-next-gate=outro]'))next.disabled=Date.now()+liveClockOffset<state.outroStartedAt+${LIVE_OUTRO_VISUAL_MS};for(const next of program.querySelectorAll('[data-next-gate=replays]'))next.disabled=!previewComplete()||!state.durationKnown||(!s.test&&!s.recordingOnly&&state.replayStartAt?Date.now()+liveClockOffset<state.replayStartAt||!hasOpeningReplay(s):!replayReady(s));
@@ -207,7 +209,7 @@ async function showEvents(){
  const root=document.getElementById('events');root.hidden=false;
  try{
   const response=await fetch('/api/live/events',{cache:'no-store'});if(!response.ok)throw Error('Live events unavailable');
-  const {events,editions}=await response.json();root.replaceChildren();if(studio){const select=document.getElementById('edition');select.replaceChildren();for(const ed of editions||[]){const opt=node('option',ed.name);opt.value=ed.code;select.append(opt)}if(editions?.some(e=>e.active))select.value=editions.find(e=>e.active).code;document.getElementById('launch').disabled=!select.options.length}
+  const {events,editions}=await response.json();root.replaceChildren();if(studio){const select=document.getElementById('edition');select.replaceChildren();for(const ed of editions||[]){const opt=node('option',ed.name);opt.value=ed.code;select.append(opt)}if(editions?.some(e=>e.active))select.value=editions.find(e=>e.active).code;document.getElementById('launch').disabled=!select.options.length;select.dispatchEvent(new Event('change'))}
   if(id.value){const toggle=node('button','All shows');const list=node('div','');list.hidden=true;toggle.onclick=()=>{list.hidden=!list.hidden};root.append(toggle,list);renderEvents(list,events);return}
   renderEvents(root,events);
  }catch(e){root.replaceChildren(node('p',e.message))}
@@ -453,8 +455,10 @@ function render(s){program.replaceChildren();const p=node('section','');p.classN
 function details(parent,label,key){const d=node('details','');d.className='live-details';d.open=openDetails.has(key);d.append(node('summary',label));d.ontoggle=()=>{if(d.open)openDetails.add(key);else openDetails.delete(key)};parent.append(d);return d}
 const roundInfo=node('div','');roundInfo.className='director-round';roundInfo.append(node('strong',editionName(s)+' · '+(s.stage==='group'?'Group '+(s.group||''):s.stage.toUpperCase())+' · '+roundName(s)+(state.roundChart?.title?' · '+state.roundChart.title:'')));const ready=node('p','');ready.dataset.roundStatus='1';const lag=node('p','');lag.dataset.showDelay='1';roundInfo.append(ready,lag);scenes.append(roundInfo);
 const sceneRow=node('div','');sceneRow.className='director-progress';const order=[...(s.scene==='countdown'?['countdown']:[]),'groups',...(s.scene==='delay-wait'?['delay-wait']:[]),...(s.stage==='ultimate'&&/^F[1-4]$/.test(s.roundLabel||s.round)?['song-pick']:[]),'new-music','gameplay','heatmap','results','standings'];if(Number(s.round.slice(1))===state.roundCount)order.push('phase-results');for(const scene of order){const step=node('span',sceneNames[scene]);if(scene==='new-music')step.dataset.announcement='1';step.dataset.active=String(s.scene===scene);step.dataset.done=String(order.indexOf(scene)<order.indexOf(s.scene));sceneRow.append(step)}scenes.append(sceneRow);
-const action=directorNext(s),actions=node('div','');actions.className='director-actions';if(action){const nextButton=node('button',action.label);nextButton.className='primary';nextButton.dataset.nextGate=action.gate||'';nextButton.onclick=()=>command(action.action);actions.append(nextButton)}else actions.append(node('strong',state.phaseComplete?'Replay show complete':'Use scene controls to continue'));
-const auto=node('input','');auto.type='checkbox';auto.checked=s.automatic;auto.onchange=()=>command({type:'studio',action:{type:'automatic',enabled:auto.checked}});const autoLabel=node('label','Automatic transitions ');autoLabel.append(auto);actions.append(autoLabel);scenes.append(actions);
+const action=directorNext(s),actions=node('div','');actions.className='director-actions';if(action){const nextButton=node('button',action.label);nextButton.className='primary';nextButton.dataset.nextGate=action.gate||'';nextButton.onclick=()=>command(action.action);actions.append(nextButton)
+ if(s.scene==='new-music'){const skip=node('button','Skip song intro');skip.onclick=()=>command({type:'skip-intro'});actions.append(skip)}
+ }else actions.append(node('strong',state.phaseComplete?'Replay show complete':'Use scene controls to continue'));
+const auto=node('input','');auto.type='checkbox';auto.checked=s.automatic;auto.onchange=()=>command({type:'studio',action:{type:'automatic',enabled:auto.checked}});const autoLabel=node('label','Automatic transitions ');autoLabel.append(auto);actions.append(autoLabel);scenes.append(actions);showQualificationCountdownControls(scenes);
 const hint=node('p','');hint.dataset.readyHint='1';scenes.append(hint);
 if(s.mode==='replay'&&s.scene==='gameplay'&&state.outroStartedAt===undefined){const playback=node('div','');playback.className='director-actions';const clock=node('strong','');clock.dataset.replayClock='1';const toggle=node('button',state.timeline.playing?'Pause':'Play');toggle.onclick=()=>command({type:'playback',playing:!state.timeline.playing});const restart=node('button','Restart replay');restart.onclick=()=>command({type:'playback',positionMs:0,playing:true});playback.append(clock,toggle,restart)
  if(s.test){
@@ -571,20 +575,38 @@ async function command(command){
  commandBusy=true
  for(const e of livePlayers.values())if(e.player?.audio?.context?.state==='suspended')void e.player.audio.context.resume().catch(()=>{})
  try{
+  
+  const scene=state.session.scene
+  const destination=command.action?.type==='scene'?command.action.scene:''
+  const crossing=command.type==='qualification-seek'&&((command.positionMs<0)!==(Date.now()+liveClockOffset<countdownStart(state))||command.positionMs===900000)
+  const fadeTarget=scene==='countdown'&&(destination||crossing)?(Date.now()+liveClockOffset<countdownStart(state)?'primary':'secondary'):
+   (destination==='new-music'||command.type==='ultimate-pick'||command.type==='next-round'||command.type==='next-phase')&&scene!=='song-pick'?'theme':''
+  if(fadeTarget&&state.bedFade?.target!==fadeTarget&&(!crossing||!command.positionMs||command.positionMs===900000)){
+   await request('PATCH',{revision:state.revision,command:{type:'bed-fade',target:fadeTarget,duration:1200}})
+   await refresh(g)
+   await new Promise(resolve=>setTimeout(resolve,1250))
+   if(g!==generation||state.session.scene!==scene)return
+  }
   const next=await request('PATCH',{revision:state.revision,command})
   await refresh(g)
  }catch(e){
   if(g===generation){status.textContent=e.message;if(e.httpStatus===409)await refresh(g)}
  }finally{commandBusy=false}
 }
+function sTestSchedule(current){
+ return current.session.test?{startsAt:current.sceneStartedAt+60000,segments:[]}:null
+}
 function showQualificationCountdownControls(root){
- const s=state.session, schedule=state.qualificationCountdown
+ const s=state.session, schedule=state.qualificationCountdown||sTestSchedule(state)
  if(s.scene!=='countdown')return
  if(!schedule){root.append(node('p','Preparing countdown and highlights…'));return}
  const panel=node('div',''), slider=node('input',''), label=node('span','')
  panel.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0'
- slider.type='range';slider.min='-10000';slider.max='900000';slider.step='1000';slider.value=String(Math.max(-10000,Math.min(900000,Date.now()+liveClockOffset-schedule.startsAt)));slider.style.flex='1'
- const show=()=>{const seconds=Math.floor(Number(slider.value)/1000);label.textContent=seconds<0?'Broadcast will start soon':Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' / 15:00'}
+ slider.setAttribute('aria-label','Seek starting soon and countdown');slider.type='range';slider.min='-60000';slider.max='900000';slider.step='1000';slider.value=String(Math.max(-60000,Math.min(900000,Date.now()+liveClockOffset-schedule.startsAt)));slider.style.flex='1'
+ const show=()=>{const seconds=Math.floor(Number(slider.value)/1000);label.textContent=seconds<0?'Starting soon · '+(-seconds)+'s':Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' / 15:00'}
+ slider.dataset.preShow='1';slider.syncClock=()=>{
+  if(document.activeElement!==slider&&!slider.matches(':active')){slider.value=String(Date.now()+liveClockOffset-schedule.startsAt);show()}
+ }
  show();slider.oninput=show;slider.onchange=()=>command({type:'qualification-seek',positionMs:Number(slider.value)})
  const restart=node('button','Restart'),skip=node('button','Skip countdown')
  restart.onclick=()=>command({type:'qualification-seek',positionMs:0})
@@ -592,11 +614,11 @@ function showQualificationCountdownControls(root){
  panel.append(label,slider,restart,skip);root.append(panel)
  const chapters=node('div','');chapters.className='director-actions';
  const jump=(title,position)=>{const b=node('button',title);b.onclick=()=>command({type:'qualification-seek',positionMs:position});chapters.append(b)}
- jump('Starting soon',-10000);
+ jump('Starting soon',-60000);jump('Countdown',0);
  for(const segment of schedule.segments)jump(segment.kind==='highlight'?'Highlight · '+segment.id.toUpperCase():'Slideshow '+segment.id.split('-').pop(),segment.startMs);
  jump('End countdown',900000);root.append(chapters)
 }
-function showCollection(){if(studio&&state?.session.scene==='countdown')void prepareQualificationCountdown();collection.hidden=!studio||!state||state.session.mode!=='replay';if(collection.hidden)return;const s=state.session,handles=s.handles;collection.replaceChildren(node('h3','Replays · '+handles.filter(h=>state.replays?.[h]).length+'/'+handles.length));for(const h of handles){const excluded=s.replayExcluded?.includes(h),row=node('div','');row.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:6px;margin:3px 0';row.append(node('span',playerName(h)+' · '+(excluded?'Skipped':state.replays?.[h]?'Collected':progress.get(h)?.status||'Waiting')));if(s.test&&s.scene!=='gameplay'&&!state.replays?.[h]){const skip=node('button',excluded?'Include':'Skip');skip.onclick=()=>command({type:'studio',action:{type:'test-exclude',handle:h,excluded:!excluded}});row.append(skip)}collection.append(row)}showQualificationCountdownControls(collection)}
+function showCollection(){if(studio&&state?.session.scene==='countdown')void prepareQualificationCountdown();collection.hidden=!studio||!state||state.session.mode!=='replay';if(collection.hidden)return;const s=state.session,handles=s.handles;collection.replaceChildren(node('h3','Replays · '+handles.filter(h=>state.replays?.[h]).length+'/'+handles.length));for(const h of handles){const excluded=s.replayExcluded?.includes(h),row=node('div','');row.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:6px;margin:3px 0';row.append(node('span',playerName(h)+' · '+(excluded?'Skipped':state.replays?.[h]?'Collected':progress.get(h)?.status||'Waiting')));if(s.test&&s.scene!=='gameplay'&&!state.replays?.[h]){const skip=node('button',excluded?'Include':'Skip');skip.onclick=()=>command({type:'studio',action:{type:'test-exclude',handle:h,excluded:!excluded}});row.append(skip)}collection.append(row)}}
 // Give every player a first lookup during the intro. Missing entries retain their own backoff.
 function startScan(g){scanTimer=setInterval(()=>scan(g),750)}
 async function scan(g){
@@ -704,13 +726,19 @@ let advancing=false,nextAdvanceAt=0;if(studio)setInterval(async()=>{
   if(durations.length&&(ready||announceReady)||showDue){const fallback=state.originalEndAt&&state.originalStartAt?state.originalEndAt-state.originalStartAt:180000;advancing=true;try{await command({type:'duration',estimated:!durations.length,durationMs:durations.length?Math.ceil(Math.max(...durations)*1000):Math.max(1000,Math.min(3600000,fallback))})}finally{advancing=false}return}
  }
  if(s.scene==='gameplay'&&state.outroStartedAt===undefined){const durations=s.sources.flatMap(source=>{const e=livePlayers.get(source.id);return e?.player?.duration>0?[e.player.duration-4-(e.startTime||0)-source.offsetMs/1000]:[]}).filter(d=>Number.isFinite(d)&&d>0);const measured=Math.ceil(Math.max(0,...durations)*1000);if(measured>0&&(state.durationEstimated||measured>t.durationMs)){advancing=true;try{await command({type:'duration',durationMs:measured,estimated:false})}finally{advancing=false}return}}
+ if(s.scene==='countdown'){
+  const start=countdownStart(state),target=now<start?'primary':'secondary',left=(now<start?start:state.countdownUntil??start+900000)-now
+  if(left>0&&left<=3500&&state.bedFade?.target!==target){
+   await command({type:'bed-fade',target,duration:Math.min(3000,left)});return
+  }
+ }
  if(!s.automatic||Date.now()<nextAdvanceAt)return;
  if(!s.recordingOnly||programRecording){
   let action;
-  if(s.scene==='countdown'&&(!s.test||!!state.qualificationCountdown)&&elapsed>=(s.test?10000:8000)&&now>=(state.countdownUntil??s.startsAt))action={type:'studio',action:{type:'scene',scene:Number(s.round.slice(1))===1?'groups':'delay-wait'}};
-  else if(s.scene==='groups'&&elapsed>=8000)action=announceReady?(s.stage==='ultimate'?{type:'ultimate-pick'}:{type:'studio',action:{type:'scene',scene:'new-music'}}):{type:'studio',action:{type:'scene',scene:'delay-wait'}};
+  if(s.scene==='countdown'&&(!s.test||!!state.qualificationCountdown)&&elapsed>=(s.test?0:8000)&&now>=(state.countdownUntil??s.startsAt))action={type:'studio',action:{type:'scene',scene:Number(s.round.slice(1))===1?'groups':'delay-wait'}};
+  else if(s.scene==='groups'&&elapsed>=(s.stage==='group'?8000:16000))action=announceReady?(s.stage==='ultimate'?{type:'ultimate-pick'}:{type:'studio',action:{type:'scene',scene:'new-music'}}):{type:'studio',action:{type:'scene',scene:'delay-wait'}};
   else if(s.scene==='delay-wait'&&!state.announcementComplete&&announceReady)action=s.stage==='ultimate'?{type:'ultimate-pick'}:{type:'studio',action:{type:'scene',scene:'new-music'}};
-  else if(s.scene==='song-pick'&&elapsed>=5000)action={type:'studio',action:{type:'scene',scene:'new-music'}};
+  else if(s.scene==='song-pick'&&elapsed>=pickerDurationMs())action={type:'studio',action:{type:'scene',scene:'new-music'}};
   else if(s.scene==='new-music'&&previewComplete()&&!(state.durationKnown&&(ready||showDue)&&(!state.replayStartAt||now>=state.replayStartAt)))action={type:'studio',action:{type:'scene',scene:'delay-wait'}};
   else if((s.scene==='standings'&&elapsed>=Math.max(18000,8000+8000*Math.ceil((state.standings||[]).length/12)+(s.stage!=='group'&&Number(s.round.slice(1))===state.roundCount&&(state.standings||[]).length?10000:0))||s.scene==='intermission')&&state.roundComplete&&!state.phaseComplete){
    if(Number(s.round.slice(1))<state.roundCount)action={type:'next-round'};
@@ -738,6 +766,6 @@ function recoverLive(){if(document.hidden||!id.value)return;if(state&&stopTransp
 if(studio){document.getElementById('create').hidden=!!id.value;const testMode=document.getElementById('testMode');document.getElementById('clearPools').onclick=()=>{
  for(const field of document.querySelectorAll('.test-pools input[type=url]'))field.value=''
  document.querySelector('.test-pools section:not([hidden]) input')?.focus()
-};document.getElementById('resetPools').onclick=()=>{const defaults=${JSON.stringify(defaultLiveTestPools)};for(const [prefix,list] of [['G',defaults.group],['F',defaults.finals]])list.forEach((url,i)=>document.getElementById('test'+prefix+(i+1)).value=url)};const updatePools=()=>{document.getElementById('testGroups').hidden=['finals','finals-replay'].includes(testMode.value);document.getElementById('testFinals').hidden=testMode.value==='replay'};testMode.onchange=updatePools;updatePools();document.getElementById('launch').onclick=async()=>{const value=k=>document.getElementById(k).value;const button=document.getElementById('launch');button.disabled=true;try{clearInterval(timer);generation++;id.value='test-'+crypto.randomUUID();await request('POST',{edition:value('edition'),testMode:value('testMode'),testPools:{group:Array.from({length:6},(_,i)=>value('testG'+(i+1))),finals:Array.from({length:4},(_,i)=>value('testF'+(i+1)))},test:true,testHandles:value('handles').split(',').map(x=>x.trim()).filter(Boolean)});try{const key='xx.live.testShows',ids=JSON.parse(localStorage.getItem(key)||'[]');localStorage.setItem(key,JSON.stringify([...new Set([id.value,...ids])]))}catch{}location.href='/live?studio=1&id='+encodeURIComponent(id.value)}catch(e){id.value='';status.textContent=e.message}finally{button.disabled=false}}}openBroadcast();if(!id.value)showEvents();if(studio)archiveLoad().catch(e=>status.textContent='Cannot open local recordings: '+e.message);
+};document.getElementById('resetPools').onclick=()=>{const defaults=${JSON.stringify(defaultLiveTestPools)};defaults.finals.push('','');for(const [prefix,list] of [['G',defaults.group],['F',defaults.finals]])list.forEach((url,i)=>document.getElementById('test'+prefix+(i+1)).value=url)};const editionSelect=document.getElementById('edition'),updatePools=()=>{const ultimate=editionSelect.value.startsWith('U');document.getElementById('ultimateTests').hidden=!ultimate;document.getElementById('testGroups').hidden=ultimate||['finals','finals-replay'].includes(testMode.value);document.getElementById('testFinals').hidden=!ultimate&&testMode.value==='replay'};editionSelect.addEventListener('change',updatePools);testMode.onchange=updatePools;updatePools();document.getElementById('launch').onclick=async()=>{const value=k=>document.getElementById(k).value;const button=document.getElementById('launch');button.disabled=true;try{clearInterval(timer);generation++;id.value='test-'+crypto.randomUUID();await request('POST',{edition:value('edition'),testMode:value('testMode'),testPools:{group:Array.from({length:6},(_,i)=>value('testG'+(i+1))),finals:Array.from({length:editionSelect.value.startsWith('U')?6:4},(_,i)=>value('testF'+(i+1)))},test:true,testHandles:value('handles').split(',').map(x=>x.trim()).filter(Boolean)});try{const key='xx.live.testShows',ids=JSON.parse(localStorage.getItem(key)||'[]');localStorage.setItem(key,JSON.stringify([...new Set([id.value,...ids])]))}catch{}location.href='/live?studio=1&id='+encodeURIComponent(id.value)}catch(e){id.value='';status.textContent=e.message}finally{button.disabled=false}}}openBroadcast();if(!id.value)showEvents();if(studio)archiveLoad().catch(e=>status.textContent='Cannot open local recordings: '+e.message);
 </script></body></html>`
 }

@@ -38,6 +38,24 @@ const chartThemes=[
 ]
 function musicReveal(ctx,elapsed,music,jacket,still=false){
  const theme=chartThemes[Number(music?.ultimateSlot)-1]
+ if(theme&&Number(music.ultimateSlot)<=4){
+  const [,ink,tint]=theme
+  ctx.save()
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,1280,720)
+  ctx.fillStyle=ink;ctx.fillRect(0,37,1280,3);ctx.fillRect(0,681,1280,3)
+  ptext(ctx,'XX! CHAMPIONSHIP',56,82,21,ink,'left',410,900)
+  ctx.save();ctx.translate(338,362);ctx.rotate(.09);ctx.fillStyle=ink;ctx.fillRect(-217,-217,434,434);ctx.restore()
+  ctx.fillStyle=tint;ctx.fillRect(106,128,458,458)
+  if(jacket)imageCard(ctx,jacket,115,137,440,440,0)
+  const title=music.title||'Selected song'
+  ptext(ctx,title,634,239,52,'#20202d','left',596,900)
+  ptext(ctx,music.artists||'',634,308,34,ink,'left',590,800)
+  if(music.author)ptext(ctx,chartCredit(music.author),634,356,28,ink,'left',590,700)
+  const mode=String(music.difficulty||'').toUpperCase()
+  if(mode)pill(ctx,mode,634,402,306,65,ink,'#fff',32)
+  if(music.rating)ptext(ctx,'Lv. '+music.rating+(music.isPlus?'+':''),634,521,56,ink,'left',500,900)
+  ctx.restore();return
+ }
  const spotlight=!!theme||!!music?.spotlight,heading=theme?theme[0]+' CHART':spotlight?'SPOTLIGHT WINNER':'NEW MUSIC',glow=theme?.[2]||'#ffe28a',palette=theme?.[1]||revealPalette(jacket)
  if(theme){ctx.fillStyle=palette+'db';ctx.fillRect(0,0,1280,720)}
  const motion=still?1:Math.min(1,Math.max(0,(elapsed-380)/740))
@@ -224,14 +242,18 @@ function unlockPreview(){
 }
 document.addEventListener('pointerdown',()=>{if(studio||viewerStarted)unlockPreview()})
 let cutKey='',cutStart=0,previousFrame=null
+function countdownStart(show){
+ const s=show.session
+ return show.qualificationCountdown?.startsAt??(s.test?(show.sceneStartedAt??s.startsAt)+60000:s.startsAt)
+}
 function beginScene(s){
- const schedule=s.scene==='countdown'?state.qualificationCountdown:null,elapsed=schedule?Date.now()+liveClockOffset-schedule.startsAt:-1;
+ const schedule=s.scene==='countdown'?state.qualificationCountdown:null,elapsed=Date.now()+liveClockOffset-countdownStart(state);
  const segment=schedule?.segments.find(item=>elapsed>=item.startMs&&elapsed<item.endMs),highlight=segment?.kind==='highlight';
  const countdownKey=s.scene==='countdown'?(elapsed<0?'/soon':highlight?'/highlight/'+segment.id:'/slides'):'';
  const key=id.value+'/'+s.scene+'/'+state.sceneStartedAt+countdownKey+(s.scene==='new-music'&&introPosition()>=15?'/round-status':'')
  if(key===cutKey)return
  previousFrame=null
- if(cutKey&&!calmMotion?.matches&&s.scene!=='heatmap'){
+ if((cutKey||s.scene==='gameplay')&&!calmMotion?.matches&&!['heatmap','song-pick'].includes(s.scene)){
   previousFrame=document.createElement('canvas')
   previousFrame.width=1280;previousFrame.height=720
   previousFrame.getContext('2d').drawImage(programCanvas,0,0,1280,720)
@@ -264,7 +286,13 @@ function gameplayReveal(ctx,age,accent){
  ctx.restore()
 }
 function sceneCut(ctx,s,accent){
- const age=performance.now()-cutStart
+ let age=performance.now()-cutStart
+ if(s.scene==='gameplay'&&previousFrame){
+  const t=state.timeline,pos=t.positionMs+(t.playing?Math.max(0,Date.now()+liveClockOffset-t.anchorMs):0)
+  const span=transitionSpan()
+  if(pos<-span){ctx.drawImage(previousFrame,0,0,1280,720);return}
+  age=(pos+span)*1100/span
+ }
  if(!previousFrame)return
  if(age>=1100||calmMotion?.matches){previousFrame=null;return}
  gameplayReveal(ctx,age,accent)
@@ -317,41 +345,22 @@ function preShowFooter(ctx,s,base,accent,remaining){
 }
 function drawSeasonReel(ctx,s,elapsed){
  const music=state.music||state.roundChart||{}
- const slot=Number((s.roundLabel||s.round).slice(1)),theme=chartThemes[slot-1]||chartThemes[5]
- const [season,color,light]=theme
- const pool=[music,...(music.pickPool||[])],n=pool.length
- const t=Math.min(1,elapsed/4650),distance=Math.ceil(16/n)*n+Math.floor(n/2)
- const offset=calmMotion?.matches||n===1?0:distance*(1-t)**2.4
- const center=Math.round(offset)
- const bg=ctx.createLinearGradient(0,0,1280,720)
- bg.addColorStop(0,color);bg.addColorStop(1,'#151326');ctx.fillStyle=bg;ctx.fillRect(0,0,1280,720)
- ctx.save();ctx.globalAlpha=.12
- for(let i=0;i<4;i++)ptext(ctx,season+' CHART',640,105+170*i,180,light,'center',1260,900)
- ctx.restore()
- ribbon(ctx,434,49,412,45,'#ffffff',14)
- ptext(ctx,'ULTIMATE  /  SONG PICK',640,72,23,color,'center',380,900)
- ptext(ctx,season+' CHART',640,144,61,'#fff','center',1170,900)
- for(const i of [-3,3,-2,2,-1,1,0]){
-  if(n===1&&i)continue
-  const k=center+i,chart=pool[((k%n)+n)%n],d=k-offset
-  const focus=Math.max(0,1-Math.abs(d)),size=206+84*focus,x=640+d*285-size/2,y=359-size/2
-  if(x+size<0||x>1280)continue
-  let im=chart===music?programJacket:countdownJackets.get(chart.jacketUrl)
-  if(!im&&chart!==music&&chart.jacketUrl){
-   im=new Image();im.crossOrigin='anonymous';im.src=chart.jacketUrl;countdownJackets.set(chart.jacketUrl,im)
-  }
-  ctx.save();ctx.globalAlpha=.52+focus*.48;ctx.shadowBlur=20;ctx.shadowColor='#080c2544'
-  ribbon(ctx,x-6,y-6,size+12,size+12,focus>.5?'#fff':light,12)
-  ctx.shadowBlur=0;surface(ctx,x,y,size,size,color,8)
-  if(im?.naturalWidth)imageCard(ctx,im,x,y,size,size,8)
-  else ptext(ctx,chart.title||season,x+size/2,y+size/2,24,'#fff','center',size-24,900)
-  ctx.restore()
+ const slot=Number((s.roundLabel||s.round).slice(1)),[,color,light]=chartThemes[slot-1]||chartThemes[5]
+ const pool=[music,...(music.pickPool||[]).filter(c=>c.jacketUrl&&c.jacketUrl!==music.jacketUrl)]
+ for(const c of pool.slice(1))if(!countdownJackets.has(c.jacketUrl)){
+  const im=new Image();im.crossOrigin='anonymous';im.src=c.jacketUrl;countdownJackets.set(c.jacketUrl,im)
  }
- ctx.beginPath();ctx.moveTo(615,186);ctx.lineTo(665,186);ctx.lineTo(640,218);ctx.closePath();ctx.fillStyle=light;ctx.fill()
- const current=pool[center%n]
- ptext(ctx,current.title||season,640,567,42,'#fff','center',1160,900)
- const details=[current.difficulty,current.rating?'Lv.'+current.rating+(current.isPlus?'+':''):''].filter(Boolean).join(' ')
- if(details)pill(ctx,details,495,610,290,52,light,'#19172b',25)
+ const t=Math.min(1,elapsed/(shuffleSeconds()*1000))
+ const available=pool.slice(1).map(c=>countdownJackets.get(c.jacketUrl)).filter(im=>im?.naturalWidth)
+ if(programJacket)available.push(programJacket)
+ const selected=t>=1||calmMotion?.matches?programJacket:available[Math.floor(elapsed/105)%available.length]||programJacket
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,1280,720)
+ ctx.save();ctx.translate(640,360)
+ const size=calmMotion?.matches?458:t<1?428:458+14*Math.exp(-(elapsed-shuffleSeconds()*1000)/150)
+ ctx.shadowBlur=34;ctx.shadowColor=color+'44';ctx.fillStyle=light
+ ctx.fillRect(-size/2-9,-size/2-9,size+18,size+18);ctx.shadowBlur=0
+ if(selected)imageCard(ctx,selected,-size/2,-size/2,size,size,0)
+ ctx.restore()
 }
 function seasonDrift(ctx,accent){
  const type=state?.session?.edition?.[0]||'W',time=calmMotion?.matches?0:(Date.now()+liveClockOffset)%3600000/1000
@@ -711,6 +720,14 @@ function renderProgramFrame(){
   livePortrait.session=state.session
   for(const handle of s.handles)livePortrait(handle,s.scene==='round-wait'||s.scene==='results')
  }
+ if(s.scene==='groups'&&s.stage!=='group'&&Number(s.round.slice(1))===1&&Date.now()+liveClockOffset-state.sceneStartedAt<8000){
+  editionBackdrop(ctx,base,accent)
+  broadcastPanel(ctx,190,202,900,316,base,accent)
+  ptext(ctx,'XX! CHAMPIONSHIP',640,270,32,base,'center',780,900)
+  ptext(ctx,editionName(s),640,355,76,base,'center',790,900)
+  pill(ctx,stageTitle(s),405,427,470,55,base,'#fff',29)
+  sceneCut(ctx,s,accent);return
+ }
  if(s.scene==='gameplay'){
   const t=state.timeline,now=Date.now()+liveClockOffset
   if(t.playing&&t.positionMs+Math.max(0,now-t.anchorMs)>t.durationMs+3000||state.outroStartedAt!==undefined&&now>state.outroStartedAt+${LIVE_OUTRO_VISUAL_MS}+3000){
@@ -814,7 +831,7 @@ function renderProgramFrame(){
   const page=pages[Math.min(pages.length-1,Math.floor(elapsed/8000))];if(typeof pageTick==='function')pageTick(pages.indexOf(page))
   ptext(ctx,s.stage==='group'?'GROUP PHASE RESULTS':'FINALS RESULTS',w/2,104,40,'#fff','center');ptext(ctx,page.label,w/2,164,28,'#fff','center');for(const [i,r] of page.players.entries()){const y=205+i*52;surface(ctx,180,y,920,46,i%2?'#263040':'#202938',12,'#ffffff18');ptext(ctx,r.place,210,y+23,23,accent);playerBadge(ctx,r.handle,252,y+4,38,accent);ptext(ctx,r.displayName||playerName(r.handle),304,y+23,25,'#fff','left',575);livePP(ctx,r,all.find(g=>g.label===page.label)?.players||page.players,1065,y+23,25,'right',200,1,false)}
 
- }else if(s.scene==='countdown'&&Date.now()+liveClockOffset<(state.qualificationCountdown?.startsAt??(s.test?(state.sceneStartedAt??s.startsAt)+10000:s.startsAt))){
+ }else if(s.scene==='countdown'&&Date.now()+liveClockOffset<countdownStart(state)){
   editionBackdrop(ctx,base,accent)
   const cx=liveArtwork?398:640
   broadcastPanel(ctx,cx-340,244,680,232,base,accent)
@@ -825,7 +842,7 @@ function renderProgramFrame(){
  }else if(s.scene==='countdown'){
   const now=Date.now()+liveClockOffset, until=state.countdownUntil??s.startsAt;
   const schedule=state.qualificationCountdown;
-  const elapsed=Math.max(0,now-(schedule?.startsAt??(s.test?(state.sceneStartedAt??s.startsAt)+10000:s.startsAt)));
+  const elapsed=Math.max(0,now-countdownStart(state));
   const segment=schedule?.segments.find(item=>elapsed>=item.startMs&&elapsed<item.endMs);
   const slideElapsed=segment?.kind==='slideshow'?elapsed-segment.startMs:elapsed;
   const presentation=state.presentation||{}, groups=presentation.groups||[], format=presentation.format||[];
@@ -1123,7 +1140,10 @@ async function prepareQualificationCountdown(){
    }catch(e){console.warn('Qualification audio',chart.id,e)}
   }
   if(state?.session.scene==='countdown'&&key===id.value+':'+state.session.stage+':'+state.session.round)await command({type:'qualification-countdown',highlights})
- }catch(e){status.textContent=e.message;qualificationPreparationKey=''}finally{qualificationPreparationBusy=false}
+ }catch(e){
+  status.textContent=e.message;qualificationPreparationKey=''
+  if(state?.session.scene==='countdown'&&!state.qualificationCountdown)await command({type:'qualification-countdown',highlights:[]})
+ }finally{qualificationPreparationBusy=false}
 }
 function preparePreviewBuffer(context){
  const s=state.session,url=programAsset('preview'),key=[id.value,s.stage,s.group,s.round,url].join('|')
@@ -1194,15 +1214,21 @@ function cueBuffer(ac,key){
 function stopBed(){
  if(!liveBed)return
  const {voice,gain}=liveBed,now=voice.context.currentTime
- gain.gain.setTargetAtTime(0,now,.025);voice.stop(now+.15);liveBed=null
+ gain.gain.cancelScheduledValues(now);gain.gain.setTargetAtTime(0,now,.025);voice.stop(now+.15);liveBed=null
 }
-function liveCue(key,age=0,token=key){
+function transitionSpan(){
+ return Math.min(8000,Math.max(6000,(cueCache.get('MUSIC_TRANSITION')?.buffer?.duration||0)*1000))
+}
+function shuffleSeconds(){return cueCache.get('MUSIC_SHUFFLE')?.buffer?.duration||4.65}
+function pickerDurationMs(){return Math.max(5000,1000*(shuffleSeconds()+(cueCache.get('MUSIC_SHUFFLE_RESULT')?.buffer?.duration||1)))}
+let scheduledPick=null
+function liveCue(key,age=0,token=key,delay=0){
  if(!cueBus||playedCues.has(token))return
  const ac=cueBus.context,b=cueBuffer(ac,key)
  if(!b||age<0||age>=b.duration||ac.state!=='running')return
  playedCues.add(token)
  const v=ac.createBufferSource(),g=ac.createGain()
- v.buffer=b;g.gain.value=.45;v.connect(g);g.connect(cueBus);v.start(0,age)
+ v.buffer=b;g.gain.value=.45;v.connect(g);g.connect(cueBus);v.start(ac.currentTime+delay,age);return v
 }
 function pageTick(page){
  const k=cutKey+'/'+page
@@ -1220,33 +1246,58 @@ function syncLiveBed(){
  }
  cueBus.gain.value=programMix||soundEnabled?s.musicVolume??1:0
  const scene=id.value+'/'+s.scene+'/'+state.sceneStartedAt
- if(scene!==cueScene){playedCues.clear();cueScene=scene}
- if(age<1)liveCue('RESULT_TRANSITION_2',age)
+ if(scene!==cueScene){
+  if(scheduledPick){scheduledPick.stop();scheduledPick=null}
+  playedCues.clear();cueScene=scene
+ }
+ if(age<1&&!['gameplay','song-pick'].includes(s.scene))liveCue('RESULT_TRANSITION_2',age)
  if(s.scene==='song-pick'){
-  if(age<4.65)liveCue('MUSIC_SHUFFLE',age)
-  else liveCue('MUSIC_SHUFFLE_RESULT',age-4.65)
+  const duration=shuffleSeconds()
+  if(age<duration)liveCue('MUSIC_SHUFFLE',age)
+  if((playedCues.has('MUSIC_SHUFFLE')||age>=duration)&&!scheduledPick){
+   scheduledPick=liveCue('MUSIC_SHUFFLE_RESULT',Math.max(0,age-duration),'result',Math.max(0,duration-age))
+  }
  }
  if(s.scene==='gameplay'&&state.timeline?.playing){
-  const t=state.timeline,pos=t.positionMs+Math.max(0,now-t.anchorMs)
-  if(pos>=-6000&&pos<0)liveCue('MUSIC_TRANSITION',(pos+6000)/1000)
+  const t=state.timeline,pos=t.positionMs+Math.max(0,now-t.anchorMs),until=-(pos+transitionSpan())/1000
+  if(pos<0&&until<.25)liveCue('MUSIC_TRANSITION',Math.max(0,-until),'preroll',Math.max(0,until))
  }
  const schedule=s.scene==='countdown'&&state.qualificationCountdown
  const part=schedule&&schedule.segments.find(x=>now>=schedule.startsAt+x.startMs&&now<schedule.startsAt+x.endMs)
  const edition=s.edition[0],pair=liveTracks[edition]||liveTracks.W
- const key=part?.kind==='highlight'||['gameplay','new-music','song-pick'].includes(s.scene)?0:
- ['groups','phase-results'].includes(s.scene)?(edition==='U'?174:147):
- ['heatmap','round-wait','results','standings'].includes(s.scene)?pair[1]:pair[0]
- if(liveBed?.key===key)return
+ const countdown=s.scene==='countdown',startTime=countdownStart(state)
+ const role=countdown?(now<startTime?'primary':'secondary'):'theme'
+ const opening=s.scene==='groups'&&s.stage!=='group'&&Number(s.round.slice(1))===1
+ const previewDuration=previewBuffer?.buffer?.duration||programSong?.audio?.duration||localIntro?.audio?.duration
+ const preview=s.scene==='new-music'&&state.music?.previewUrl&&!previewComplete()&&(!Number.isFinite(previewDuration)||introPosition()<previewDuration)
+ const occupied=part?.kind==='highlight'||s.scene==='gameplay'||preview||s.scene==='song-pick'
+ const key=role==='primary'?pair[0]:role==='secondary'?pair[1]:edition==='U'?174:147
+ const identity=id.value+'/'+role+'/'+key+(countdown?'/'+startTime:'')
+ const fade=state.bedFade?.target===role?state.bedFade:null
+ if(occupied||liveBed&&liveBed.identity!==identity)stopBed()
+ if(occupied)return
+ if(fade){
+  if(liveBed&&!liveBed.fading){
+   const param=liveBed.gain.gain
+   param.cancelScheduledValues(ac.currentTime);param.setValueAtTime(param.value,ac.currentTime)
+   param.linearRampToValueAtTime(0,ac.currentTime+fade.duration/1000);liveBed.fading=true
+  }
+  return
+ }
+ if(liveBed&&!liveBed.fading)return
  stopBed()
- if(!key)return
- for(const cached of cueCache.keys())if(typeof cached==='number'&&cached!==key)cueCache.delete(cached)
+ const next=role==='primary'?pair[1]:edition==='U'?174:147
+ for(const cached of cueCache.keys())if(typeof cached==='number'&&cached!==key&&cached!==next)cueCache.delete(cached)
  const b=cueBuffer(ac,key)
  if(!b||ac.state!=='running')return
+ if(countdown)cueBuffer(ac,next)
  const voice=ac.createBufferSource(),gain=ac.createGain(),[start,end]=loopRanges[key]
  voice.buffer=b;voice.loop=true;voice.loopStart=start;voice.loopEnd=end
  gain.gain.value=.26;voice.connect(gain);gain.connect(cueBus)
- voice.start(0,age<end?age:start+(age-start)%(end-start))
- liveBed={key,voice,gain}
+ const seconds=role==='secondary'?(now-startTime)/1000:role==='primary'&&s.test?Math.max(0,60+(now-startTime)/1000):age
+ const offset=countdown||opening?(seconds<2?0:seconds):start
+ voice.start(0,offset<end?offset:start+(offset-start)%(end-start))
+ liveBed={key,identity,voice,gain}
 }
 function updateProgramAudio(){
  syncLiveBed()

@@ -25,7 +25,7 @@ export function normalizeLiveTestPools(value:unknown):LiveTestPools{
   const urls=list.map((item)=>{if(typeof item!=='string')throw Error('Invalid test chart');const text=item.trim();if(!text)return '';const u=new URL(text.replace(/^sonolus:\/\//i,'https://'));if(u.protocol!=='https:'||u.hostname!=='untitledcharts.com'||u.username||u.password||u.port||u.search||u.hash||!/^\/(?:sonolus\/)?levels\/[\w.-]{1,200}\/?$/.test(u.pathname))throw Error('Use public UntitledCharts level URLs');return u.href})
   return urls
  }
- return {group:clean(raw?.group??[],6),finals:clean(raw?.finals??[],4)}
+ return {group:clean(raw?.group??[],6),finals:clean(raw?.finals??[],6)}
 }
 const testQualificationUrls={
  Q3:'https://untitledcharts.com/levels/UnCh-738410af606840f39063ab3f35411dc7',
@@ -55,9 +55,16 @@ export function testQualificationCharts(ed:ChampionshipEdition):ChampionshipChar
  return [alternate('Q3-alt',[q3]),q6,alternate('Q4-alt',[q4]),q5,alternate('Q5-alt',[q5]),q4,alternate('Q6-alt',[q6]),q3].filter((c):c is ChampionshipChart=>!!c)
 }
 export function applyLiveTestPools(ed:ChampionshipEdition,pools:LiveTestPools):ChampionshipEdition{
- if(/^U\d{2}$/i.test(ed.code)&&ed.finalsCharts.standard.some(c=>c.url))return ed
+ if(/^U\d{2}$/i.test(ed.code)){
+  const standard=ed.finalsCharts.standard.slice()
+  for(let i=0;i<6;i++){
+   const url=pools.finals[i]||''
+   if(url||!standard[i])standard[i]={id:'F'+(i+1),url,title:'',jacketUrl:''}
+  }
+  return {...ed,finalsCharts:{...ed.finalsCharts,standard}}
+ }
  const charts=(urls:string[],prefix:string)=>urls.map((url,i)=>({id:prefix+(i+1),url,title:'',jacketUrl:''}))
- const group=charts(pools.group,'G'),finals=charts(pools.finals,'F')
+ const group=charts(pools.group,'G'),finals=charts(pools.finals.slice(0,4),'F')
  return {...ed,qualification:{...ed.qualification,enabled:false,A:testQualificationCharts(ed),B:[]},groupStage:{...ed.groupStage,enabled:false,A:group,B:group},finalsCharts:{...ed.finalsCharts,upper:finals,lower:finals,middle:finals,standard:finals,middleEnabled:false}}
 }
 export function liveCharts(ed:ChampionshipEdition,stage:LiveStage,group=''){
