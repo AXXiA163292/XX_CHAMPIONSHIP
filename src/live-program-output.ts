@@ -365,9 +365,9 @@ function preShowFooter(ctx,s,base,accent,remaining){
 function drawSeasonReel(ctx,s,elapsed){
  const music=state.music||state.roundChart||{}
  const slot=Number((s.roundLabel||s.round).slice(1)),[,color,light]=chartThemes[slot-1]||chartThemes[5]
- const pool=[music,...(music.pickPool||[]).filter(c=>c.jacketUrl&&c.jacketUrl!==music.jacketUrl)]
+ const pool=[music,...(music.pickPool||[]).map((c,index)=>({...c,index})).filter(c=>c.jacketUrl&&c.jacketUrl!==music.jacketUrl)]
  for(const c of pool.slice(1))if(!countdownJackets.has(c.jacketUrl)){
-  const im=new Image();im.crossOrigin='anonymous';im.src=c.jacketUrl;countdownJackets.set(c.jacketUrl,im)
+  const im=new Image();im.crossOrigin='anonymous';im.onerror=()=>{im.onerror=null;im.src=programAsset('candidate')+'&candidate='+c.index};im.src=c.jacketUrl;countdownJackets.set(c.jacketUrl,im)
  }
  const t=Math.min(1,elapsed/Math.max(5000,shuffleSeconds()*1000))
  const available=pool.slice(1).map(c=>countdownJackets.get(c.jacketUrl)).filter(im=>im?.naturalWidth)
@@ -376,7 +376,7 @@ function drawSeasonReel(ctx,s,elapsed){
  const selected=t>=1||calmMotion?.matches?programJacket:available[Math.floor(rolling/105)%available.length]||programJacket
  championshipSky(ctx,'#30213e','#b9a2f5')
  ctx.save();ctx.translate(640,360)
- const size=calmMotion?.matches?458:t<1?428:458+14*Math.exp(-(elapsed-Math.max(5000,shuffleSeconds()*1000))/150)
+ const size=calmMotion?.matches?458:t<1?446+16*Math.cos(2*Math.PI*rolling/105):458+14*Math.exp(-(elapsed-Math.max(5000,shuffleSeconds()*1000))/150)
  ctx.shadowBlur=34;ctx.shadowColor=color+'44';ctx.fillStyle=light
  ctx.fillRect(-size/2-9,-size/2-9,size+18,size+18);ctx.shadowBlur=0
  if(selected)imageCard(ctx,selected,-size/2,-size/2,size,size,0)
@@ -1318,7 +1318,7 @@ function syncLiveBed(){
  const countdown=s.scene==='countdown',startTime=countdownStart(state)
  const role=countdown?(now<startTime?'primary':'secondary'):'theme'
  const opening=s.scene==='groups'&&s.stage!=='group'&&Number(s.round.slice(1))===1
- const preview=s.scene==='new-music'||s.scene==='delay-wait'&&state.announcementComplete
+ const preview=s.scene==='new-music'&&!!state.music?.previewUrl||s.scene==='delay-wait'&&state.announcementComplete
  const occupied=part?.kind==='highlight'||s.scene==='gameplay'||preview||s.scene==='song-pick'
  const key=role==='primary'?pair[0]:role==='secondary'?pair[1]:edition==='U'?174:147
  const identity=id.value+'/'+role+'/'+key+(role==='secondary'?'/'+startTime:'')
@@ -1454,17 +1454,18 @@ function programControls(parent){
 let autoRecordingKey='',autoRecordingStarting=false;if(studio)setInterval(async()=>{if(!state||autoRecordingStarting)return;const s=state.session,ended=state.phaseComplete&&(state.phaseIndex??0)+1>=(state.plan?.length??1);if(ended&&s.scene==='phase-results'){if(programRecorder?.state==='recording'&&Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())>=phasePresentation(state).duration)programRecorder?.stop();return}if(programRecording||recordingBusy||autoRecordingKey===id.value||s.scene==='countdown'&&!s.test&&s.startsAt>Date.now()+liveClockOffset+30000)return;autoRecordingStarting=true;try{await recordProgram();if(programRecording)autoRecordingKey=id.value}finally{autoRecordingStarting=false}},1000);document.addEventListener('pointerdown',()=>{programAudio?.resume().catch(()=>{});for(const entry of programReplayInputs.values())if(entry.audio.context.state==='suspended')entry.audio.context.resume().catch(()=>{});if(introBlocked){introBlocked=false;if(programSong)programSong.attempted=false;updateProgramAudio()}},{passive:true});
 // Use a moving deadline so one late refresh doesn't push every following frame back.
 // Stills only need a heartbeat, but scene and transition changes draw immediately.
-function framePeriod(scene,elapsed,transition,fps){
+function framePeriod(scene,elapsed,transition,fps,animatedBackdrop=false){
  if(scene==='gameplay'||scene==='countdown'&&state.qualificationCountdown?.segments.some(item=>item.kind==='highlight'&&Date.now()+liveClockOffset-state.qualificationCountdown.startsAt>=item.startMs-250&&Date.now()+liveClockOffset-state.qualificationCountdown.startsAt<item.endMs+1100))return 1000/fps
  if(transition||scene==='new-music'&&elapsed>=380&&elapsed<1120||scene==='song-pick'||scene==='results'&&elapsed%${RESULT_PAGE_MS}<1100||scene==='standings'&&(elapsed<9500||(elapsed-8000)%8000<1500))return 1000/fps
- return 1000/15
+ return animatedBackdrop?1000/15:250
 }
 let nextFrameAt=0,frameSession=null,framePeriodMs=0
 function previewFrame(now){
  requestAnimationFrame(previewFrame)
  if(!state)return
  const s=state.session,elapsed=Date.now()+liveClockOffset-state.sceneStartedAt
- const period=framePeriod(s.scene,elapsed,!!previousFrame,programFps)
+ const animatedBackdrop=!calmMotion?.matches&&(s.scene!=='new-music'||elapsed>=15000||state.music?.ultimateSlot<=4)
+ const period=framePeriod(s.scene,elapsed,!!previousFrame,programFps,animatedBackdrop)
  if(frameSession!==s||framePeriodMs!==period){
   frameSession=s;framePeriodMs=period;nextFrameAt=now
  }

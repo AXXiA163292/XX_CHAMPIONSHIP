@@ -69,6 +69,8 @@ test('stills cost fewer draws, transitions and playback retain their cadence',()
  assert.equal(period('new-music',300,true,30),1000/30)
  assert.equal(period('results',12200,false,30),1000/30)
  assert.equal(period('results',5000,false,30),250)
+ assert.equal(period('results',5000,false,30,true),1000/15)
+ assert.equal(period('gameplay',5000,false,60,true),1000/60)
  assert.ok(livePage(false).includes('rel="modulepreload" href="/watch-runtime/index.bundle.js"'))
 })
 test('a clock-only poll neither rebuilds the scene nor overwrites a newer command',()=>{

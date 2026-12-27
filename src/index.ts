@@ -2459,7 +2459,8 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 if(url.searchParams.get('round')!==state.session.stage+':'+state.session.round)return message(404,'Round changed.')
                 const field=url.searchParams.get('music')
                 const fullChart=field==='full'?await resolveChampionshipChartMetadata(state.roundChart):null
-                const raw=field==='jacket'?state.roundChart.jacketUrl:field==='preview'?state.roundChart.previewUrl:field==='full'?fullChart?.fullAudioUrl:undefined
+                const candidate=field==='candidate'&&state.session.scene==='song-pick'?state.roundChart.pickPool?.[Number(url.searchParams.get('candidate'))]?.jacketUrl:undefined
+                const raw=field==='candidate'?candidate:field==='jacket'?state.roundChart.jacketUrl:field==='preview'?state.roundChart.previewUrl:field==='full'?fullChart?.fullAudioUrl:undefined
                 if(!raw)return message(404,'Music unavailable.')
                 try{const response=await chartFetch(new URL(raw));if(!response?.body)return message(404,'Music unavailable.');return new Response(response.body,{headers:{'Content-Type':response.headers.get('Content-Type')||'application/octet-stream','Cache-Control':'private, max-age=300'}})}catch{return message(404,'Music unavailable.')}
             }
