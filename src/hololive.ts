@@ -15,7 +15,7 @@ export function hololiveRows(rows:string[][],judgments:string[][]=[]){
     const [keys,...values]=judgments
     if(keys?.includes('id'))for(const row of objects(keys,values)){
         for(const [d,mode] of Object.entries(modes)){
-            const value=Object.entries(row).find(([key])=>[d+'judgment_xx!',d+'judgment'].includes(key.toLowerCase()))?.[1]||([d,mode].includes(row.difficulty?.toLowerCase())?row.judgment:'')
+            const value=Object.entries(row).find(([key])=>key.toLowerCase()===d+'judgment')?.[1]||([d,mode].includes(row.difficulty?.toLowerCase())?row.judgment:'')
             if(value)overrides.set(row.id+'/'+d,value)
         }
     }
