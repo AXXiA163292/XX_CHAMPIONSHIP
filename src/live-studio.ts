@@ -68,7 +68,7 @@ input:not([type=checkbox]):not([type=range]),select{border:1px solid var(--line)
 .live-wrap .live-panel,.live-studio .live-control-card{padding:clamp(12px,2vw,22px);border:1px solid var(--line);border-radius:16px;box-shadow:0 6px 20px #11193208;gap:12px}
 .live-wrap :is(h2,h3),.live-header strong,.director-round strong{font-family:var(--display);letter-spacing:-.03em}
 .live-studio .live-control-card h3,.live-wrap .live-panel h3{display:flex;align-items:center;gap:10px;font-size:19px;color:var(--ink);margin:0 0 4px}
-.live-studio .live-control-card h3::before,.live-wrap .live-panel h3::before{content:'';width:7px;height:20px;transform:skew(-14deg);background:var(--accent);box-shadow:4px 0 var(--accent-light);margin-right:4px}
+.live-studio .live-control-card h3::before,.live-wrap .live-panel h3::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:5px 5px var(--accent-light);margin-right:4px;flex-shrink:0}
 .director-progress{display:flex;gap:5px;flex-wrap:wrap}
 .director-progress span{padding:7px 10px;border-radius:6px;color:var(--ink);font-weight:700}
 .director-progress span[data-active=true]{background:var(--accent);color:white}
