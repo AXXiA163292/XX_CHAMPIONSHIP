@@ -72,11 +72,18 @@ async function drawHololiveChart(wrap,path,d,signal){
   if(!Number.isFinite(beat))continue
   if(e.archetype==='#BPM_CHANGE'||e.archetype==='SkillActivationLine')lines.push({beat,label:e.archetype==='#BPM_CHANGE'?a['#BPM']+' BPM':'Skill'})
   if(!Number.isFinite(lane)||a.isFake)continue
-  const n={beat,lane,size:size>0?size:.5,type:e.archetype,prev:a.prev??a.previous}
+  const n={beat,lane,size:size>0?size:.5,type:e.archetype,head:a.activeHead,prev:a.prev??a.previous}
   if(e.name!=null)byId.set(e.name,n)
   if(/^(Normal|Critical|Anchor).*Note$/.test(n.type))notes.push(n)
  }
  if(!notes.length)throw Error('Empty chart')
+ const last=new Map()
+ notes.sort((a,b)=>a.beat-b.beat)
+ for(const n of notes){
+  if(n.head==null||!byId.has(n.head))continue
+  n.from=last.get(n.head)||byId.get(n.head)
+  last.set(n.head,n)
+ }
  const bars=Math.ceil(notes.reduce((max,n)=>Math.max(max,n.beat),0)/4)+1
  if(bars>1500)throw Error('Chart too long')
  const body=make('div');body.style.cssText='display:flex;height:100%;width:max-content;gap:4px'
@@ -94,7 +101,7 @@ async function drawHololiveChart(wrap,path,d,signal){
   }
   c.save();c.beginPath();c.rect(32,48,156,640);c.clip()
   for(const n of notes){
-   const prev=byId.get(n.prev);if(!prev)continue
+   const prev=n.from||byId.get(n.prev);if(!prev||prev===n)continue
    c.beginPath();c.moveTo(x(prev),y(prev.beat));c.lineTo(x(n),y(n.beat));c.lineWidth=Math.min(prev.size,n.size)*20;c.strokeStyle='#45d4be70';c.stroke()
   }
   c.restore()

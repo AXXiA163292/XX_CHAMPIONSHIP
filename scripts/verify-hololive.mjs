@@ -37,7 +37,13 @@ for(const mode of ['ez','nm','hr','ex']){
  const r=await fetch(base+'/api/songs?kind=hololive&id=m0121&row=2&chart='+mode)
  assert.ok(r.ok,'Chart HTTP '+r.status)
  const data=Buffer.from(await r.arrayBuffer())
- const {gunzipSync}=await import('node:zlib')
- const level=JSON.parse(data[0]===31?gunzipSync(data):data)
- console.log(mode,level.entities.filter(e=>/^(Normal|Critical).*Note$/.test(e.archetype)).length,level.entities.find(e=>e.archetype==='NormalTailTraceNote')?.data.map(x=>x.name))
+ const {previewScript}=await import('../src/songs-preview.ts')
+ const {runInNewContext}=await import('node:vm')
+ let panels=0,marks=0
+ const ctx={scale(){},fillText(){},save(){},restore(){},clip(){},rect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},fillRect(x,y,w,h){if(h===5&&Number.isFinite(x+y+w))marks++}}
+ const make=()=>({style:{},append(){panels++},getContext:()=>ctx})
+ const draw=runInNewContext(previewScript.slice(previewScript.indexOf('async function drawHololiveChart'),previewScript.indexOf('function preview(parent'))+';drawHololiveChart',{fetch:async()=>new Response(data),Response,Blob,DecompressionStream,make})
+ await draw({replaceChildren(){}},'fixture',mode,new AbortController().signal)
+ assert.ok(panels>0&&marks>0)
+ console.log('PSYCHO',mode,panels,'columns',marks,'note markers')
 }

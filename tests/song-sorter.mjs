@@ -60,3 +60,12 @@ await playback.sorterPlay('official:1',1);assert.equal(stops,0);assert.equal(pla
 await playback.sorterPlay('official:1');assert.equal(stops,1);assert.equal(labels.at(-1),null);
 trackList=[...trackList,{id:'two',label:'Virtual Singer',src:'two'}];await playback.sorterPlay('official:1',1);assert.equal(stops,2);assert.equal(plays.at(-1),'two');assert.equal(labels.at(-1).id,'two');
 console.log('Single-vocal swipe no-op, hidden version label, multiple-vocal switch: PASS')
+const markers=vm.runInNewContext(script.slice(script.indexOf('window.xxChorus='),script.indexOf('window.xxPreviewFadeAtEnd=function'))+';window.xxChorus',{window:{}})
+assert.deepEqual({...markers({chorusStart:'48,122',chorusEnd:'75,076'})},{start:48.122,end:75.076})
+assert.equal(markers({}).end,30)
+trackList=[{type:'hololive',src:'fixture',start:48.122,end:75.076}]
+let stopAt
+playback.window.xxPreviewFadeAtEnd=(_,end)=>{stopAt=end}
+await playback.sorterPlay('official:1')
+assert.equal(playback.sorterAudio.currentTime,48.122)
+assert.equal(stopAt,75.076)
