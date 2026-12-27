@@ -870,11 +870,11 @@ export const RANKED_TIERS = {
 
 export type RankedTier = keyof typeof RANKED_TIERS
 
-export const HOLODORI_RANKED_RANGES: Record<RankedTier, readonly [number,number]> = {
+export const HOLOLIVE_RANKED_RANGES: Record<RankedTier, readonly [number,number]> = {
     beginner:[16,23], bronze:[23,24], silver:[24,26], gold:[25,27], platinum:[26,28], diamond:[27,29], master:[28,Infinity],
 }
-export function holodoriInTier(level:number,tier:RankedTier):boolean {
-    const [min,max]=HOLODORI_RANKED_RANGES[tier]
+export function hololiveInTier(level:number,tier:RankedTier):boolean {
+    const [min,max]=HOLOLIVE_RANKED_RANGES[tier]
     return Number.isFinite(level)&&level>=min&&level<=max
 }
 
@@ -1114,8 +1114,8 @@ function officialRankedPoolFromSheet(
 
             const range = diff === 'ap' ? rules.append : rules.main
 
-            const isHolodori = /^m\d+$/i.test(rawId)
-            if (!(isHolodori ? holodoriInTier(level,tier) : inRange(level, range))) continue
+            const isHololive = /^m\d+$/i.test(rawId)
+            if (!(isHololive ? hololiveInTier(level,tier) : inRange(level, range))) continue
 
             const link = stripTrailingSlash(normalizeId(cells[linkCol]))
 
