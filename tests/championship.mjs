@@ -50,7 +50,7 @@ const spotlightCode=html.slice(html.indexOf('function spotlightPhaseTiming('),ht
 const spotlightTiming=new Script(spotlightCode+';spotlightPhaseTiming').runInNewContext()
 const visibleEditions=new Script(spotlightCode+';championshipVisibleEditions').runInNewContext()
 const periods={spotlight:{startsAt:'2026-12-01T00:00:00Z',endsAt:'2026-12-26T00:00:00Z'},qualification:{startsAt:'2027-01-01T12:00:00Z'}}
-const start=Date.parse(periods.spotlight.startsAt),end=Date.parse(periods.spotlight.endsAt),close=Date.parse(periods.qualification.startsAt)
+const start=Date.parse(periods.spotlight.startsAt),end=Date.parse(periods.spotlight.endsAt),close=end+3*86400000
 for(const [time,phase,heading,deadline] of [[start-1,'before','Spotlight Submissions',start],[start,'submission','Submission deadline',end],[end-1,'submission','Submission deadline',end],[end,'voting','Spotlight Submissions',close],[close-1,'voting','Spotlight Submissions',close],[close,'closed','Spotlight Submissions',0]]){
  const timing=spotlightTiming(periods,time)
  assert.deepEqual([timing.phase,timing.heading,timing.deadline],[phase,heading,deadline])
