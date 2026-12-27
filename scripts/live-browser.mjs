@@ -174,11 +174,12 @@ try{
    video.onended=()=>{clearTimeout(timer);resolve()}
    video.play().catch(reject)
   })
-  return {name:link.download,frames:new Set(samples).size}
+  return {name:link.download,format:await recordingFormat(await (await fetch(link.href)).blob()),frames:new Set(samples).size}
  })
- assert.equal(reveal.name,'F5.mp4')
+ assert.ok(['mp4','webm'].includes(reveal.format))
+ assert.equal(reveal.name,'F5.'+reveal.format)
  assert.ok(reveal.frames>1,'Expected an animated chart reveal')
- console.log('Chart MP4 played with changing frames',reveal)
+ console.log('Chart video played with changing frames',reveal)
  assert.deepEqual(errors,[])
  console.log('Six visible replays from a nine-player pool, synchronized late join and Studio recording passed')
 }finally{await browser.close();clearInterval(room.timer)}

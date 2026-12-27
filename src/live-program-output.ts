@@ -958,7 +958,7 @@ function renderProgramFrame(){
    const age=elapsed-8000, reveal=calmMotion?.matches?1:Math.max(0,Math.min(1,(age-1800)/850)),ultimate=s.stage==='ultimate';
    ctx.fillStyle='rgba(0,0,0,'+(.78*(1-reveal))+')';ctx.fillRect(0,0,w,h)
    ptext(ctx,'XX! CHAMPIONSHIP',w/2,55,26,'#fff','center',1100,900)
-    ptext(ctx,editionName(s),w/2,94,42,'#fff','center',1100,900)
+    ptext(ctx,editionName(s).toUpperCase(),w/2,94,42,'#fff','center',1100,900)
     if(s.stage==='middle'||s.stage==='lower')ptext(ctx,s.stage==='middle'?'MIDDLE BRACKET':'LOWER BRACKET',35,h-30,24,'#fff','left',350,900)
    ctx.save();ctx.globalAlpha=reveal;ctx.translate(w/2,h*.73);const scale=1+.22*(1-reveal);ctx.scale(scale,scale)
    const gold=ctx.createLinearGradient(0,-65,0,65)
@@ -1046,10 +1046,10 @@ function renderProgramFrame(){
    if(!count)ptext(ctx,'Preparing replays…',446,270,28,base,'center',700)
    for(const [i,source] of roster.entries()){
     const row=Math.floor(i/cols),inRow=Math.min(cols,count-row*cols),x=446-(inRow*tileW+(inRow-1)*12)/2+(i%cols)*(tileW+12),hh=tileH,y=95+(410-rows*(hh+26))/2+row*(hh+26);
-    const image=liveReplayCanvas(livePlayers.get(source.id))
+    const entry=livePlayers.get(source.id),image=entry?.player&&entry.lastAnchor!==undefined&&!entry.error?liveReplayCanvas(entry):null
     const fullCombo=['FULL COMBO','ALL PERFECT'].includes(replayResultGrade(source.grade)?.title);const tileColor=fullCombo?accent:base;
     surface(ctx,x-2,y-2,tileW+4,hh+26,tileColor,10,base)
-    ctx.save();roundRect(ctx,x,y,tileW,hh,8);ctx.clip();ctx.fillStyle='#090d17';ctx.fillRect(x,y,tileW,hh)
+    ctx.save();roundRect(ctx,x,y,tileW,hh,8);ctx.clip();ctx.fillStyle=image?'#090d17':base;ctx.fillRect(x,y,tileW,hh)
     if(image?.width&&image.height){const dw=hh*image.width/image.height;ctx.drawImage(image,x+(tileW-dw)/2,y,dw,hh)}else{ctx.save();ctx.font='900 36px "FOT-Rodin ProN","Arial Black",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=accent;centeredWait(ctx,x+tileW/2,y+hh/2,tileW*.9);ctx.restore()}
     const outro=elapsed-(segment.endMs-4200),grade=replayResultGrade(source.grade);
     if(outro>=0&&grade){ctx.save();ctx.globalAlpha=Math.max(0,Math.min(1,(4200-outro)/350));replayTitleCard(ctx,x,y,tileW,hh,grade.title,grade.color,grade.secondary,outro/4200);ctx.restore()}

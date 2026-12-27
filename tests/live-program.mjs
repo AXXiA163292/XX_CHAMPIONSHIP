@@ -119,7 +119,9 @@ assert.equal(credit(''),'')
 assert.ok(html.includes('Seek all test replays'))
 
 const format=runInNewContext(liveProgramOutputScript.slice(liveProgramOutputScript.indexOf('async function recordingFormat'),liveProgramOutputScript.indexOf('async function downloadMusicReveal'))+';recordingFormat')
-assert.equal(await format(new Blob(['0000ftypisom'])),'mp4')
+const mp4Box=(type,payload=new Uint8Array(4))=>{const box=new Uint8Array(8+payload.length);new DataView(box.buffer).setUint32(0,box.length);box.set([...type].map(c=>c.charCodeAt(0)),4);box.set(payload,8);return box}
+assert.equal(await format(new Blob([mp4Box('ftyp'),mp4Box('moov'),mp4Box('mdat')])),'mp4')
+await assert.rejects(format(new Blob([mp4Box('ftyp')])),/complete movie data/)
 assert.equal(await format(new Blob([Uint8Array.of(26,69,223,163),'12345678'])),'webm')
 await assert.rejects(format(new Blob([])),/invalid recording/)
 assert.ok(html.includes('row.append(quality,record)'))

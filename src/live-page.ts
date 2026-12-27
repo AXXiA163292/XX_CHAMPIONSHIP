@@ -329,9 +329,9 @@ async function exportArtworkVideo(key,entry,caption){
  let audio,stream,frame,rec,context
  const label=entry.label+String.fromCharCode(10)+entry.chart.title
  try{
-  if(!window.MediaRecorder)throw Error('MP4 recording unsupported on this device')
+  if(!window.MediaRecorder)throw Error('Video recording unsupported on this device')
   context=new AudioContext();await context.resume()
-  caption.textContent='Preparing MP4…'
+  caption.textContent='Preparing video…'
   const jacket=await galleryJacket(key,entry);if(!jacket)throw Error('Jacket unavailable')
   const response=await fetch('/api/live/state?id='+encodeURIComponent(key)+'&artworkPreview='+encodeURIComponent(entry.index))
   if(!response.ok)throw Error('Song preview unavailable')
@@ -340,13 +340,13 @@ async function exportArtworkVideo(key,entry,caption){
   const ctx=canvas.getContext('2d');ctx.scale(1.5,1.5)
   const dest=context.createMediaStreamDestination();audio=context.createBufferSource();audio.buffer=buffer;audio.connect(dest)
   stream=canvas.captureStream(30);for(const track of dest.stream.getAudioTracks())stream.addTrack(track)
-  const chunks=[];rec=videoRecorder(stream,8000000,true)
-  const done=new Promise((resolve,reject)=>{rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};rec.onerror=()=>reject(Error('MP4 export failed'));rec.onstop=()=>resolve(new Blob(chunks,{type:'video/mp4'}))})
+  const chunks=[];rec=videoRecorder(stream,8000000)
+  const done=new Promise((resolve,reject)=>{rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};rec.onerror=()=>reject(Error('Video export failed'));rec.onstop=()=>resolve(new Blob(chunks,{type:rec.mimeType}))})
   const draw=elapsed=>{jacketBackdrop(ctx,jacket,1280,720,'#252440');musicReveal(ctx,elapsed,entry.chart,jacket,false)}
   draw(0);rec.start(1000);const start=context.currentTime;audio.onended=()=>{if(rec.state!=='inactive')rec.stop()};audio.start()
   const tick=()=>{if(rec.state==='inactive')return;const elapsed=(context.currentTime-start)*1000;draw(elapsed);caption.textContent='Exporting '+Math.min(100,Math.floor(elapsed/(buffer.duration*10)))+'%';frame=setTimeout(tick,1000/30)};tick()
-  const blob=await done;if(await recordingFormat(blob)!=='mp4')throw Error('Invalid MP4 export');const name=entry.label.replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,170)+'.mp4';const url=URL.createObjectURL(blob),link=node('a','Download MP4');link.href=url;link.download=name;link.style.display='block';const tile=caption.parentElement;const previous=tile.querySelector('[data-artwork-download]');if(previous){URL.revokeObjectURL(previous.href);previous.remove()}link.dataset.artworkDownload='1';tile.append(link);if(window.XXNativeArchive?.begin){link.onclick=e=>{e.preventDefault();if(pendingArchive){status.textContent='Another download is in progress';return}pendingArchive={name,blob};window.XXNativeArchive.begin(name,blob.type)}}link.click();caption.textContent='MP4 ready'
- }catch(e){caption.textContent=e.message||'MP4 export failed'}finally{clearTimeout(frame);if(rec&&rec.state!=='inactive')rec.stop();try{audio?.stop()}catch{}stream?.getTracks().forEach(t=>t.stop());context?.close().catch(()=>{});artworkExportBusy=false;setTimeout(()=>caption.textContent=label,4000)}
+  const blob=await done,format=await recordingFormat(blob);const name=entry.label.replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,170)+'.'+format;const url=URL.createObjectURL(blob),link=node('a','Download '+format.toUpperCase());link.href=url;link.download=name;link.style.display='block';const tile=caption.parentElement;const previous=tile.querySelector('[data-artwork-download]');if(previous){URL.revokeObjectURL(previous.href);previous.remove()}link.dataset.artworkDownload='1';tile.append(link);if(window.XXNativeArchive?.begin){link.onclick=e=>{e.preventDefault();if(pendingArchive){status.textContent='Another download is in progress';return}pendingArchive={name,blob};window.XXNativeArchive.begin(name,blob.type)}}link.click();caption.textContent=format.toUpperCase()+' ready'
+ }catch(e){caption.textContent=e.message||'Video export failed'}finally{clearTimeout(frame);if(rec&&rec.state!=='inactive')rec.stop();try{audio?.stop()}catch{}stream?.getTracks().forEach(t=>t.stop());context?.close().catch(()=>{});artworkExportBusy=false;setTimeout(()=>caption.textContent=label,4000)}
 }
 // Draw the 1080p copy only on demand. A gallery thumbnail needs 1/36 as many pixels.
 async function galleryJacket(key,entry){
@@ -388,8 +388,8 @@ function mountArtworkGallery(section){
   for(const entry of data.artwork){
    const tile=node('div','');tile.style.cssText='min-width:0;text-align:left'
    const image=document.createElement('canvas');image.width=320;image.height=180;image.style.cssText='width:100%;aspect-ratio:16/9;border-radius:8px;cursor:pointer;display:block'
-   image.tabIndex=0;image.setAttribute('role','button');image.setAttribute('aria-label','Copy '+entry.label+'.png');image.title='Tap to copy the image. Hold to export MP4.'
-   const caption=node('p',entry.label+String.fromCharCode(10)+entry.chart.title);caption.style.cssText='font-size:11px;white-space:pre-line;overflow-wrap:anywhere;margin:4px 0';const exportButton=node('button','Export MP4');exportButton.type='button';exportButton.onclick=()=>exportArtworkVideo(key,entry,caption)
+   image.tabIndex=0;image.setAttribute('role','button');image.setAttribute('aria-label','Copy '+entry.label+'.png');image.title='Tap to copy the image. Hold to export video.'
+   const caption=node('p',entry.label+String.fromCharCode(10)+entry.chart.title);caption.style.cssText='font-size:11px;white-space:pre-line;overflow-wrap:anywhere;margin:4px 0';const exportButton=node('button','Export video');exportButton.type='button';exportButton.onclick=()=>exportArtworkVideo(key,entry,caption)
    tile.append(image,caption,exportButton);panel.append(tile)
    onArtworkVisible(image,()=>drawGalleryImage(image,key,entry).catch(()=>{caption.textContent=entry.label+' · Artwork unavailable'}))
    let holdTimer,held=false,px=0,py=0;const cancelHold=()=>clearTimeout(holdTimer);image.addEventListener('pointerdown',e=>{if(e.button!==0)return;held=false;px=e.clientX;py=e.clientY;holdTimer=setTimeout(()=>{held=true;void exportArtworkVideo(key,entry,caption)},550)});image.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-px,e.clientY-py)>10)cancelHold()});for(const event of ['pointerup','pointercancel','pointerleave'])image.addEventListener(event,cancelHold);image.addEventListener('contextmenu',e=>e.preventDefault());
@@ -750,11 +750,11 @@ function qualificationRecords(broadcast,chart){
  return qualificationRecordsCache.get(key)
 }
 function qualificationReplayTimeline(schedule,segment,elapsed){
- const durationMs=segment.endMs-segment.startMs-4200,playing=elapsed<segment.endMs-4200;
- return {anchorMs:schedule.startsAt+segment.startMs,positionMs:playing?0:durationMs,playing,durationMs};
+ const durationMs=segment.endMs-segment.startMs-4200,playing=elapsed>=segment.startMs&&elapsed<segment.endMs-4200;
+ return {anchorMs:schedule.startsAt+segment.startMs,positionMs:elapsed<segment.startMs||playing?0:durationMs,playing,durationMs};
 }
 function syncQualificationPlayers(){
- const schedule=state?.qualificationCountdown,now=state?.preparingAt??(Date.now()+liveClockOffset),elapsed=now-(schedule?.startsAt??now),segment=state?.session.scene==='countdown'?schedule?.segments.find(x=>x.kind==='highlight'&&elapsed>=x.startMs&&elapsed<x.endMs):null;
+ const schedule=state?.qualificationCountdown,now=state?.preparingAt??(Date.now()+liveClockOffset),elapsed=now-(schedule?.startsAt??now),segment=state?.session.scene==='countdown'?(schedule?.segments.find(x=>x.kind==='highlight'&&elapsed>=x.startMs&&elapsed<x.endMs)||schedule?.segments.find(x=>x.kind==='highlight'&&elapsed<x.startMs&&x.startMs-elapsed<=5000)):null;
  const key=segment?id.value+':'+segment.id:'';
  if(key!==qualificationActiveKey){
   qualificationActiveKey=key;qualificationRoster=[];
