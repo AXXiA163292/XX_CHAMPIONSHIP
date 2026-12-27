@@ -8,7 +8,7 @@ const METADATA_TAB = 'METADATA_RAW'
 const R2_LEVEL_LIST_KEY = 'server/level-list/index.json'
 const R2_PLAYLISTS_KEY = 'server/playlists/index.json'
 const R2_CONSTANTS_KEY = 'server/constants/index-v4.json'
-const R2_METADATA_ROWS_KEY = 'ranked-match/metadata-raw-v8.json'
+const R2_METADATA_ROWS_KEY = 'ranked-match/metadata-raw-v9.json'
 const REFRESH_CACHE_MS = 2 * 60 * 60 * 1000
 const rankedTierKey = (tier: RankedTier) =>
     `ranked-match/${tier.toUpperCase()}/pool.json`
@@ -64,7 +64,7 @@ export type SheetChart = {
     musicVocalIds?: number[]
     sekaiVocalVersion?: number
     isPlus?: boolean
-    metadataVersion?: 7 | 8
+    metadataVersion?: 7 | 8 | 9
 }
 
 export type EditionData = {
@@ -1111,7 +1111,8 @@ function officialRankedPoolFromSheet(
 
             const range = diff === 'ap' ? rules.append : rules.main
 
-            if (!inRange(level, range)) continue
+            const isHolodori = /^m\d+$/i.test(rawId)
+            if (!(isHolodori ? holodoriInTier(level,tier) : inRange(level, range))) continue
 
             const link = stripTrailingSlash(normalizeId(cells[linkCol]))
 
@@ -1190,7 +1191,7 @@ function officialRankedPoolFromSheet(
         ? normalizeId(cells[jacketUrlCol]) || null
         : null,
     musicVocalIds: vocalMetadata.musicVocalIds,
-    metadataVersion: 8,
+    metadataVersion: 9,
     ...(vocalMetadata.sekaiVocalVersion
         ? {sekaiVocalVersion: vocalMetadata.sekaiVocalVersion}
         : {}),
@@ -1359,7 +1360,7 @@ async function getRankedTierOfficialPool(
     if (
                 cached &&
         cached.every(c =>
-            c.metadataVersion === 8 &&
+            c.metadataVersion === 9 &&
             Object.prototype.hasOwnProperty.call(c, 'judgment') &&
             Object.prototype.hasOwnProperty.call(c, 'coverUrl') &&
             (
