@@ -43,7 +43,7 @@ export function testQualificationCharts(ed:ChampionshipEdition):ChampionshipChar
  }
  const alternate=(id:string,parents:ChampionshipChart[]):ChampionshipChart|undefined=>{
   for(const parent of parents){
-   for(const candidate of parent.alternateCharts??[]){
+   for(const candidate of [...(parent.alternateCharts??[]),...(parent.alternateUrls??[]).map((url):ChampionshipChart=>({url,id,title:'',jacketUrl:''}))]){
     const key=chartKey(candidate.url)
     if(!key.startsWith('untitledcharts.com/')||used.has(key)||(candidate.difficulty&&parent.difficulty&&candidate.difficulty===parent.difficulty))continue
     used.add(key)
@@ -61,7 +61,7 @@ export function applyLiveTestPools(ed:ChampionshipEdition,pools:LiveTestPools):C
    const url=pools.finals[i]||''
    if(url||!standard[i])standard[i]={id:'F'+(i+1),url,title:'',jacketUrl:''}
   }
-  return {...ed,finalsCharts:{...ed.finalsCharts,standard}}
+  return {...ed,qualification:{...ed.qualification,enabled:false,A:testQualificationCharts(ed),B:[]},finalsCharts:{...ed.finalsCharts,standard}}
  }
  const charts=(urls:string[],prefix:string)=>urls.map((url,i)=>({id:prefix+(i+1),url,title:'',jacketUrl:''}))
  const group=charts(pools.group,'G'),finals=charts(pools.finals.slice(0,4),'F')
@@ -162,7 +162,7 @@ export function qualificationHighlightRecords(ed:ChampionshipEdition){
  const alt=(id:string):ChampionshipChart|undefined=>{
   const stored=base(id+'-alt');if(stored&&eligible(stored))return stored
   const parent=base(id);if(!parent)return
-  const candidate=parent.alternateCharts?.find(c=>c.url&&chartKey(c.url)!==chartKey(parent.url)&&(!c.difficulty||!parent.difficulty||c.difficulty!==parent.difficulty)&&eligible({...c,id:id+'-alt'}))
+  const candidate=[...(parent.alternateCharts??[]),...(parent.alternateUrls??[]).map((url):ChampionshipChart=>({url,id,title:'',jacketUrl:''}))].find(c=>c.url&&chartKey(c.url)!==chartKey(parent.url)&&(!c.difficulty||!parent.difficulty||c.difficulty!==parent.difficulty)&&eligible({...c,id:id+'-alt'}))
   return candidate?{...candidate,id:id+'-alt'}:undefined
  }
  const charts=[alt('Q3'),base('Q6'),alt('Q4'),base('Q5'),alt('Q5'),base('Q4'),alt('Q6'),base('Q3')].filter((c):c is ChampionshipChart=>!!c&&eligible(c))

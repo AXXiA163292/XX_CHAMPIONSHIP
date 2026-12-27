@@ -287,14 +287,14 @@ async function syncLiveReplay(key,timeline,source,musicVolume=0){
  if(entry.busy)return
  const chartTime=(timeline.positionMs+(timeline.playing?Math.max(0,Date.now()+liveClockOffset-timeline.anchorMs):0)+source.offsetMs)/1000
  const start=entry.startTime||0
- const position=Math.max(start,Math.min(player.duration,source.qualificationHighlight?chartTime:chartTime+4+start))
+ const position=Math.max(start,Math.min(player.duration,source.qualificationHighlight?chartTime:chartTime<0?start:chartTime+4+start))
  entry.busy=true
  try{
- const active=timeline.playing&&Date.now()+liveClockOffset>=timeline.anchorMs&&chartTime>=(source.qualificationHighlight?0:-4)
+ const active=timeline.playing&&Date.now()+liveClockOffset>=timeline.anchorMs&&chartTime>=0
  if((!active||position>=player.duration)&&!player.paused)player.pause()
  const drift=Math.abs(player.currentTime-position)
- const discontinuity=entry.lastAnchor!==timeline.anchorMs||entry.lastPosition!==timeline.positionMs||entry.lastOffset!==source.offsetMs||entry.lastPlaying!==timeline.playing
- entry.lastAnchor=timeline.anchorMs;entry.lastPosition=timeline.positionMs;entry.lastOffset=source.offsetMs;entry.lastPlaying=timeline.playing
+ const discontinuity=entry.wasActive!==active||entry.lastAnchor!==timeline.anchorMs||entry.lastPosition!==timeline.positionMs||entry.lastOffset!==source.offsetMs||entry.lastPlaying!==timeline.playing
+ entry.wasActive=active;entry.lastAnchor=timeline.anchorMs;entry.lastPosition=timeline.positionMs;entry.lastOffset=source.offsetMs;entry.lastPlaying=timeline.playing
  const now=performance.now()
  // Ignore a transient late frame. A director command still takes effect immediately.
  const recovering=active&&!discontinuity&&drift>.10

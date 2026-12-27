@@ -199,7 +199,7 @@ function directorStatus(){
   if(!seek.dataset.dragging)seek.value=String(Math.round(seconds*1000))
   else return
  }
- setDirectorText(clock,fmt(seconds)+' / '+fmt(t.durationMs/1000)+(t.playing?' · Playing':' · Paused'))}
+ setDirectorText(clock,t.positionMs+(t.playing?Math.max(0,Date.now()+liveClockOffset-t.anchorMs):0)<0?'Gameplay intro':fmt(seconds)+' / '+fmt(t.durationMs/1000)+(t.playing?' · Playing':' · Paused'))}
  for(const el of program.querySelectorAll('[data-source-status]')){const key=el.dataset.sourceStatus,source=s.sources.find(x=>x.id===key),entry=livePlayers.get(key);setDirectorText(el,source?.kind==='replay'?(s.slots.includes(key)?liveReplayStatus(entry):'Collected · not selected'):'Unavailable')}
  for(const el of program.querySelectorAll('[data-retry-replay]'))el.hidden=!livePlayers.get(el.dataset.retryReplay)?.error;
 }
@@ -582,6 +582,9 @@ async function command(command){
   
   const scene=state.session.scene
   const destination=command.action?.type==='scene'?command.action.scene:''
+  if(scene==='countdown'&&!state.qualificationCountdown&&(destination||command.type==='qualification-seek')){
+   status.textContent='Checking qualification highlights…';return
+  }
   const crossing=command.type==='qualification-seek'&&((command.positionMs<0)!==(Date.now()+liveClockOffset<countdownStart(state))||command.positionMs===900000)
   const fadeTarget=scene==='countdown'&&(destination||crossing)?(Date.now()+liveClockOffset<countdownStart(state)?'primary':'secondary'):
    (destination==='new-music'||scene==='delay-wait'&&(command.type==='advance'||destination==='gameplay')||command.type==='ultimate-pick'||command.type==='next-round'||command.type==='next-phase')&&scene!=='song-pick'?'theme':''
@@ -603,7 +606,9 @@ function sTestSchedule(current){
 function showQualificationCountdownControls(root){
  const s=state.session, schedule=state.qualificationCountdown||sTestSchedule(state)
  if(s.scene!=='countdown')return
- if(!schedule){root.append(node('p','Preparing countdown and highlights…'));return}
+ if(!state.qualificationCountdown){
+  const progress=node('p','Preparing qualification highlights…');progress.dataset.highlightStatus='1';root.append(progress);return
+ }
  const panel=node('div',''), slider=node('input',''), label=node('span','')
  panel.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0'
  slider.setAttribute('aria-label','Seek starting soon and countdown');slider.type='range';slider.min='-60000';slider.max='900000';slider.step='1000';slider.value=String(Math.max(-60000,Math.min(900000,Date.now()+liveClockOffset-schedule.startsAt)));slider.style.flex='1'
@@ -644,6 +649,7 @@ function showQualificationCountdownControls(root){
  }
  root.append(sections)
  const count=schedule.segments.filter(segment=>segment.kind==='highlight').length
+ if(count)root.append(node('p','Qualification highlights · '+count+' / 8 scheduled'))
  if(!count){
   const message=node('p',qualificationPreparationBusy||!state.qualificationCountdown?'Preparing qualification highlights…':'No playable qualification highlights scheduled.');message.dataset.highlightStatus='1';root.append(message)
   const retry=node('button','Retry highlights')
@@ -709,7 +715,7 @@ function syncQualificationPlayers(){
   for(const [k,e] of livePlayers)if(k.startsWith('qualification:')&&!k.startsWith('qualification:measure:')){disposeLivePlayer(k);e.host.remove()}
   if(segment){qualificationRecords(id.value,segment.id).then(data=>{
    if(qualificationActiveKey!==key)return;
-   qualificationRoster=(data.records||[]).slice(0,4).map((record,i)=>{const k='qualification:'+segment.id+':'+record.handle+(i===0?':music':'');const host=node('div','');host.style.cssText='width:640px;height:360px';sourceLayer.append(host);mountLiveReplay(k,host,id.value,record.handle,false,'qualification:'+segment.id);return {id:k,handle:record.handle,grade:record.grade,combo:record.combo,offsetMs:segment.replayStartMs||0,qualificationHighlight:true}})
+   qualificationRoster=(data.records||[]).slice(0,4).map((record,i)=>{const k='qualification:'+segment.id+':'+record.handle+(i===0?':music':'');const host=node('div','');host.style.cssText='width:640px;height:360px';sourceLayer.append(host);mountLiveReplay(k,host,id.value,record.handle,false,'qualification:'+segment.id);return {id:k,handle:record.handle,displayName:record.displayName,grade:record.grade,combo:record.combo,offsetMs:segment.replayStartMs||0,qualificationHighlight:true}})
   }).catch(e=>console.warn(e))}
  }
  if(schedule&&state?.session.scene==='countdown'){
@@ -768,7 +774,7 @@ let advancing=false,nextAdvanceAt=0;if(studio)setInterval(async()=>{
  if(!s.automatic||Date.now()<nextAdvanceAt)return;
  if(!s.recordingOnly||programRecording){
   let action;
-  if(s.scene==='countdown'&&(!s.test||!!state.qualificationCountdown)&&elapsed>=(s.test?0:8000)&&now>=(state.countdownUntil??s.startsAt))action={type:'studio',action:{type:'scene',scene:Number(s.round.slice(1))===1?'groups':'delay-wait'}};
+  if(s.scene==='countdown'&&!!state.qualificationCountdown&&elapsed>=(s.test?0:8000)&&now>=(state.countdownUntil??s.startsAt))action={type:'studio',action:{type:'scene',scene:Number(s.round.slice(1))===1?'groups':'delay-wait'}};
   else if(s.scene==='groups'&&elapsed>=(s.stage==='group'?8000:5000+5000*Math.max(1,Math.ceil(s.handles.length/9))))action=announceReady?(s.stage==='ultimate'?{type:'ultimate-pick'}:{type:'studio',action:{type:'scene',scene:'new-music'}}):{type:'studio',action:{type:'scene',scene:'delay-wait'}};
   else if(s.scene==='delay-wait'&&!state.announcementComplete&&announceReady)action=s.stage==='ultimate'?{type:'ultimate-pick'}:{type:'studio',action:{type:'scene',scene:'new-music'}};
   else if(s.scene==='song-pick'&&elapsed>=pickerDurationMs())action={type:'studio',action:{type:'scene',scene:'new-music'}};

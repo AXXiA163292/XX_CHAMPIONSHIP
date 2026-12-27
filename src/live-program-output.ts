@@ -41,19 +41,27 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  if(theme&&Number(music.ultimateSlot)<=4){
   const [,ink,tint]=theme
   ctx.save()
-  if(typeof championshipSky==='function')championshipSky(ctx,'#30213e','#b9a2f5');else{ctx.fillStyle='#e7dffa';ctx.fillRect(0,0,1280,720)}
+  const dark=['#22374e','#2b432d','#4d3728','#4d3025'][music.ultimateSlot-1]
+  ctx.fillStyle=ink;ctx.fillRect(0,0,1280,720)
+  ctx.fillStyle=tint;ctx.fillRect(0,37,1280,647)
   ctx.fillStyle=ink;ctx.fillRect(0,37,1280,3);ctx.fillRect(0,681,1280,3)
   ptext(ctx,'XX! CHAMPIONSHIP  /  '+theme[0],56,82,21,ink,'left',410,900)
   ctx.save();ctx.translate(338,362);ctx.rotate(.09);ctx.fillStyle=ink;ctx.fillRect(-217,-217,434,434);ctx.restore()
-  ctx.fillStyle=tint;ctx.fillRect(106,128,458,458)
+  ctx.fillStyle='#fff';ctx.fillRect(106,128,458,458)
   if(jacket)imageCard(ctx,jacket,115,137,440,440,0)
   const title=music.title||'Selected song'
-  ptext(ctx,title,634,239,52,'#20202d','left',596,900)
-  ptext(ctx,music.artists||'',634,308,34,'#353444','left',590,800)
-  if(music.author)ptext(ctx,chartCredit(music.author),634,356,28,'#49485a','left',590,700)
+  ptext(ctx,title,634,239,52,dark,'left',596,900)
+  ptext(ctx,music.artists||'',634,308,34,dark,'left',590,800)
+  if(music.author)ptext(ctx,chartCredit(music.author),634,356,28,dark,'left',590,700)
   const mode=String(music.difficulty||'').toUpperCase()
-  if(mode)pill(ctx,mode,634,402,306,65,difficultyColor(mode),'#fff',32)
-  if(music.rating)ptext(ctx,'Lv. '+music.rating+(music.isPlus?'+':''),634,521,56,difficultyColor(mode),'left',500,900)
+  if(mode){
+   surface(ctx,634,402,306,65,difficultyColor(mode),32)
+   ptext(ctx,mode,787,435,32,'#fff','center',276,900)
+  }
+  if(music.rating){
+   ptext(ctx,'Lv.',634,525,34,dark,'left',undefined,900)
+   ptext(ctx,String(music.rating)+(music.isPlus?'+':''),639+ctx.measureText('Lv.').width,516,58,dark,'left',310,900)
+  }
   ctx.restore();return
  }
  const spotlight=!!theme||!!music?.spotlight,heading=theme?theme[0]+' CHART':spotlight?'SPOTLIGHT WINNER':'NEW MUSIC',glow=theme?.[2]||'#ffe28a',palette=theme?.[1]||revealPalette(jacket)
@@ -228,7 +236,7 @@ function updateJacket(){
  if(key){
   const im=new Image()
   im.fetchPriority='high'
-  im.onerror=()=>{if(programJacketKey===key)jacketDeadline=0}
+  im.onerror=()=>{im.onerror=()=>{if(programJacketKey===key)jacketDeadline=0};im.crossOrigin='anonymous';im.src=music.jacketUrl}
   im.onload=async()=>{try{await im.decode()}catch{}if(programJacketKey===key)programJacket=im}
   im.src=programAsset('jacket')
  }
@@ -244,7 +252,7 @@ document.addEventListener('pointerdown',()=>{if(studio||viewerStarted)unlockPrev
 let cutKey='',cutStart=0,previousFrame=null
 function countdownStart(show){
  const s=show.session
- return show.qualificationCountdown?.startsAt??(s.test?(show.sceneStartedAt??s.startsAt)+60000:s.startsAt)
+ return show.qualificationCountdown?.startsAt??Infinity
 }
 function finalsOpening(s){
  return s.scene==='groups'&&s.stage!=='group'&&Number(s.round.slice(1))===1&&Date.now()+liveClockOffset-state.sceneStartedAt<5000
@@ -269,7 +277,7 @@ function gameplayReveal(ctx,age,accent){
  ctx.fillStyle='#fff'
  if(age<240){
   ctx.drawImage(previousFrame,0,0)
-  const t=age/240
+  const t=Math.min(1,age/240)
   ctx.globalAlpha=t*t*(3-2*t)
   ctx.fillRect(0,0,1280,720)
   ctx.restore();return
@@ -293,7 +301,7 @@ function sceneCut(ctx,s,accent){
   const t=state.timeline,pos=t.positionMs+(t.playing?Math.max(0,Date.now()+liveClockOffset-t.anchorMs):0)
   const span=transitionSpan()
   if(pos<-span){ctx.drawImage(previousFrame,0,0,1280,720);return}
-  age=(pos+span)*1100/680
+  age=(pos+span)*1100/1450
  }
  if(!previousFrame)return
  const radial=s.scene==='gameplay'||s.scene==='new-music'&&!cutKey.endsWith('/round-status')
@@ -372,11 +380,13 @@ function drawSeasonReel(ctx,s,elapsed){
  const t=Math.min(1,elapsed/Math.max(5000,shuffleSeconds()*1000))
  const available=pool.slice(1).map(c=>countdownJackets.get(c.jacketUrl)).filter(im=>im?.naturalWidth)
  if(programJacket)available.push(programJacket)
- const rolling=elapsed
- const selected=t>=1||calmMotion?.matches?programJacket:available[Math.floor(rolling/105)%available.length]||programJacket
- championshipSky(ctx,'#30213e','#b9a2f5')
+ const rolling=elapsed+Math.floor(elapsed/Math.max(1,available.length*105))*105
+ const selected=(t>=1||calmMotion?.matches?programJacket:available[Math.floor(rolling/105)%available.length])||programJacket||available[0]
+ ctx.fillStyle='#30213e';ctx.fillRect(0,0,1280,720)
+ if(typeof seasonDrift==='function')seasonDrift(ctx,'#b9a2f5')
+ if(!selected)return
  ctx.save();ctx.translate(640,360)
- const size=calmMotion?.matches?458:t<1?446+16*Math.cos(2*Math.PI*rolling/105):458+14*Math.exp(-(elapsed-Math.max(5000,shuffleSeconds()*1000))/150)
+ const size=458
  ctx.shadowBlur=34;ctx.shadowColor=color+'44';ctx.fillStyle=light
  ctx.fillRect(-size/2-9,-size/2-9,size+18,size+18);ctx.shadowBlur=0
  if(selected)imageCard(ctx,selected,-size/2,-size/2,size,size,0)
@@ -384,28 +394,39 @@ function drawSeasonReel(ctx,s,elapsed){
 }
 function seasonDrift(ctx,accent){
  const type=state?.session?.edition?.[0]||'W',time=calmMotion?.matches?0:(Date.now()+liveClockOffset)%3600000/1000
- const motifs={W:['snow','triangle'],P:['square','petal'],S:['ring','wave'],F:['leaf','diamond'],U:['star','triangle']}
- for(let i=0;i<36;i++){
-  const shape=(motifs[type]||motifs.W)[i%2],r=14+i*13%32
-  ctx.save();ctx.translate((i*457+time*(5+i%5))%1400-60,35+i*157%650+24*Math.sin(time*.075+i))
-  ctx.rotate(i*2.7+time*.018);ctx.scale(r,r)
-  ctx.globalAlpha=state.session.scene==='gameplay'?.14:.29
-  ctx.strokeStyle=ctx.fillStyle=i%3===0?'#fff':i%3===1?accent:editionColors[type]?.[0]||accent;ctx.lineWidth=.085;ctx.lineCap='round'
+ const dark=editionColors[type]?.[0]||accent
+ for(let i=0;i<32;i++){
+  const r=[15,29,52,19,88,36,64,118][i%8]
+  ctx.save();ctx.translate((i*457+time*(4+i%4))%1540-130,30+i*157%680+30*Math.sin(time*.09+i))
+  ctx.rotate(i*2.7+time*(i%2?.014:-.021));ctx.scale(r,r)
+  ctx.globalAlpha=(state.session.scene==='gameplay'?.55:1)*(i%3===0?.52:i%3===1?.18:.36)
+  ctx.strokeStyle=ctx.fillStyle=i%3===0?'#fff':i%3===1?dark:accent
+  ctx.lineWidth=Math.max(.035,2/r);ctx.lineJoin='round';ctx.lineCap='round'
   ctx.beginPath()
-  if(shape==='snow'){
-   for(let j=0;j<6;j++){ctx.moveTo(0,0);ctx.lineTo(0,1);ctx.moveTo(-.25,.84);ctx.lineTo(0,.6);ctx.lineTo(.25,.84);ctx.rotate(Math.PI/3)}
-  }else if(shape==='ring')ctx.arc(0,0,1,0,Math.PI*2)
-  else if(shape==='wave'){ctx.moveTo(-1,0);ctx.bezierCurveTo(-.4,-1,.4,1,1,0)}
-  else if(shape==='leaf'||shape==='petal'){
-   ctx.moveTo(0,-1);ctx.bezierCurveTo(1,-.4,.5,.75,0,1);ctx.bezierCurveTo(-.5,.75,-1,-.4,0,-1);ctx.fill()
-   if(shape==='leaf'){ctx.moveTo(0,-.7);ctx.lineTo(0,1.3)}
-  }else if(shape==='square')ctx.rect(-.7,-.7,1.4,1.4)
-  else{
-   const n=shape==='star'?10:shape==='triangle'?3:4
+  if(type==='W'&&i%2===0){
+   for(let j=0;j<6;j++){
+    ctx.moveTo(0,0);ctx.lineTo(0,1)
+    for(const y of [.36,.65,.82]){
+     const d=(1-y)*.34+.055
+     ctx.moveTo(-d,y+d);ctx.lineTo(0,y);ctx.lineTo(d,y+d)
+    }
+    ctx.moveTo(0,.29);ctx.lineTo(.25,.145);ctx.rotate(Math.PI/3)
+   }
+  }else if(type==='P')ctx.rect(-.76,-.76,1.52,1.52)
+  else if(type==='S')ctx.arc(0,0,1,0,Math.PI*2)
+  else if(type==='F'){
+   const half=[[0,-1],[.22,-.54],[.43,-.65],[.34,-.08],[.68,-.46],[.7,-.25],[1,-.28],[.88,.03],[1,.09],[.46,.51],[.53,.71],[.06,.62],[.04,1]]
+   for(const [x,y] of half)ctx.lineTo(x,y)
+   for(let j=half.length-1;j>=0;j--)ctx.lineTo(-half[j][0],half[j][1])
+   ctx.closePath()
+  }else{
+   const n=type==='W'?10:3
    for(let j=0;j<n;j++){const a=j*Math.PI*2/n,d=n===10&&j%2?.46:1;ctx.lineTo(Math.sin(a)*d,-Math.cos(a)*d)}
    ctx.closePath()
   }
-  ctx.stroke();ctx.restore()
+  ctx.stroke()
+  if(i%4===1){ctx.globalAlpha*=.52;ctx.fill()}
+  ctx.restore()
  }
 }
 function championshipSky(ctx,base,accent){
@@ -584,6 +605,10 @@ function introBackdrop(stage){
  }
  return item.canvas
 }
+function fadeReplayBlack(ctx,x,y,w,h,elapsed,duration){
+ if(elapsed<duration-550)return
+ ctx.save();ctx.globalAlpha=Math.min(1,(elapsed-duration+550)/450);ctx.fillStyle='#000';ctx.fillRect(x,y,w,h);ctx.restore()
+}
 function replayOverlay(ctx,source,x,y,w,h,accent){
  const now=Date.now()+liveClockOffset,t=state.timeline
  if(state.outroStartedAt!==undefined){
@@ -595,7 +620,7 @@ function replayOverlay(ctx,source,x,y,w,h,accent){
  }
  if(t.positionMs>=0)return
  const position=t.positionMs+(t.playing?Math.max(0,now-t.anchorMs):0)
- const introMs=position+${LIVE_REPLAY_PREROLL_MS}-(typeof transitionSpan==='function'?Math.max(0,${LIVE_REPLAY_PREROLL_MS}-transitionSpan()):0)
+ const introMs=position+${LIVE_REPLAY_PREROLL_MS}-(typeof transitionSpan==='function'?Math.max(0,${LIVE_REPLAY_PREROLL_MS}-transitionSpan())+600:0)
  const u=(introMs-1000)/${LIVE_INTRO_VISUAL_MS}
  if(introMs<0||u>=1)return
  ctx.save();ctx.globalAlpha=calmMotion?.matches?1:Math.min(1,(1-u)*4)
@@ -617,7 +642,7 @@ function replayOverlay(ctx,source,x,y,w,h,accent){
  ctx.restore()
 }
 function programFooter(ctx,s,w,h){
- surface(ctx,18,h-55,w-36,43,'#161820ce',15,'#ffffff22');if(s.scene==='gameplay')imageCard(ctx,programJacket,27,h-62,57,57,6);ptext(ctx,s.scene==='song-pick'&&Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())<5000?'XX! ULTIMATE':state.music?.title||'XX! CHAMPIONSHIP',s.scene==='gameplay'?97:36,h-33,23,'#fff','left',880,700);if(state.music?.difficulty&&!(s.scene==='song-pick'&&Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())<5000))pill(ctx,state.music.difficulty+' Lvl.'+state.music.rating,w-272,h-50,236,33,difficultyColor(state.music.difficulty),'#fff',19);
+ surface(ctx,18,h-55,w-36,43,'#161820ce',15,'#ffffff22');if(s.scene==='gameplay')imageCard(ctx,programJacket,27,h-62,57,57,6);ptext(ctx,s.scene==='song-pick'&&Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())<5000?'XX! ULTIMATE':state.music?.title||'XX! CHAMPIONSHIP',s.scene==='gameplay'?97:36,h-33,23,'#fff','left',880,700);if(state.music?.difficulty&&!(s.scene==='song-pick'&&Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())<5000))pill(ctx,state.music.difficulty+' Lv.'+state.music.rating,w-272,h-50,236,33,difficultyColor(state.music.difficulty),'#fff',19);
 }
 // The stage, labels and portraits stay still while the replay canvases move.
 // Keep a single backing layer and rebuild it only when the layout or artwork changes.
@@ -693,6 +718,7 @@ function drawGameplay(ctx,s,base,accent){
    centeredWait(ctx,x+rw/2,y+rh/2,rw*.90)
   }
   replayOverlay(ctx,source,x,y,rw,rh,accent)
+  if(state.outroStartedAt!==undefined)fadeReplayBlack(ctx,x,y,rw,rh,Date.now()+liveClockOffset-state.outroStartedAt,${LIVE_OUTRO_VISUAL_MS})
   ctx.restore()
  }
 }
@@ -896,16 +922,19 @@ function renderProgramFrame(){
   editionBackdrop(ctx,base,accent)
   broadcastPanel(ctx,36,45,820,465,base,accent)
   if(segment?.kind==='highlight'){
-   ptext(ctx,'QUALIFICATION HIGHLIGHTS · '+segment.id.toUpperCase(),446,72,25,base,'center',780);
-   const roster=qualificationRoster.slice(0,4),count=roster.length,cols=count===1?1:2,rows=Math.ceil(count/cols),tileW=count===1?650:384,tileH=tileW*9/16;
+   ptext(ctx,'QUALIFICATION HIGHLIGHTS',446,72,25,base,'center',780);
+   const roster=qualificationRoster.slice(0,4),count=roster.length,cols=count===1?1:2,rows=Math.ceil(count/cols),tileW=count===1?650:rows>1?310:384,tileH=tileW*9/16;
    if(!count)ptext(ctx,'Preparing replays…',446,270,28,base,'center');
    for(const [i,source] of roster.entries()){
-    const row=Math.floor(i/cols),inRow=Math.min(cols,count-row*cols),x=446-(inRow*tileW+(inRow-1)*12)/2+(i%cols)*(tileW+12),scale=rows>1?.85:1,hh=tileH*scale,y=95+(410-rows*(hh+26))/2+row*(hh+26);
-    const image=liveReplayCanvas(livePlayers.get(source.id));surface(ctx,x,y,tileW,hh,base,8);
+    const row=Math.floor(i/cols),inRow=Math.min(cols,count-row*cols),x=446-(inRow*tileW+(inRow-1)*12)/2+(i%cols)*(tileW+12),hh=tileH,y=95+(410-rows*(hh+26))/2+row*(hh+26);
+    const image=liveReplayCanvas(livePlayers.get(source.id))
+    surface(ctx,x-2,y-2,tileW+4,hh+26,accent,10,base)
+    ctx.save();roundRect(ctx,x,y,tileW,hh,8);ctx.clip();ctx.fillStyle='#090d17';ctx.fillRect(x,y,tileW,hh)
     if(image?.width&&image.height){const dw=hh*image.width/image.height;ctx.drawImage(image,x+(tileW-dw)/2,y,dw,hh)}else{ctx.save();ctx.font='900 36px "FOT-Rodin ProN","Arial Black",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=accent;centeredWait(ctx,x+tileW/2,y+hh/2,tileW*.9);ctx.restore()}
     const outro=elapsed-(segment.endMs-4200),grade=replayResultGrade(source.grade);
     if(outro>=0&&grade&&replayFinished(livePlayers.get(source.id))){ctx.save();ctx.globalAlpha=Math.max(0,Math.min(1,(4200-outro)/350));replayTitleCard(ctx,x,y,tileW,hh,grade.title,grade.color,grade.secondary,outro/4200);ctx.restore()}
-    ptext(ctx,playerName(source.handle),x+tileW/2,y+hh+13,18,base,'center',tileW-12);
+    fadeReplayBlack(ctx,x,y,tileW,hh,outro,4200);ctx.restore()
+    ptext(ctx,source.displayName||playerName(source.handle),x+tileW/2,y+hh+11,17,base,'center',tileW-12);
    }
   }else if(slide.kind==='distribution'){
    ptext(ctx,'GROUP DISTRIBUTION',446,94,34,base,'center',760)
@@ -1150,7 +1179,14 @@ async function prepareQualificationCountdown(retry=false){
   const {charts}=await response.json()
   const context=programAudio||(previewContext??=new AudioContext())
   const highlights=[]
-  for(const chart of charts.slice(0,8)){
+  const slots=['Q3-alt','Q6','Q4-alt','Q5','Q5-alt','Q4','Q6-alt','Q3']
+  let checked=0
+  for(const slot of slots){
+   if(state?.session.scene!=='countdown'||key!==id.value+':'+state.session.stage+':'+state.session.round)return
+   const label=program.querySelector('[data-highlight-status]')
+   if(label)label.textContent='Checking qualification highlights · '+(++checked)+' / 8'
+   const chart=charts.find(c=>c.id.toLowerCase()===slot.toLowerCase())
+   if(!chart)continue
    const asset=endpoint+encodeURIComponent(chart.id)+'&asset='
    try{
     const decode=async field=>{const r=await fetch(asset+field);if(!r.ok)throw Error('Audio unavailable');return context.decodeAudioData(await r.arrayBuffer())}
@@ -1171,11 +1207,15 @@ async function prepareQualificationCountdown(retry=false){
       const duration=entry?.player?.duration;
       if(!Number.isFinite(duration)||duration<=start)throw Error('Replay engine duration unavailable');
       const clip={id:chart.id,previewStartMs:Math.round(start*1000),chartDurationMs:Math.round(duration*1000)}
-      const span=h=>h.chartDurationMs-Math.max(0,h.previewStartMs-1000)+4200
-      if(highlights.reduce((sum,h)=>sum+span(h),0)+span(clip)<=840000)highlights.push(clip);
+      highlights.push(clip)
      }finally{disposeLivePlayer(key);host.remove()}
     }
    }catch(e){console.warn('Qualification audio',chart.id,e)}
+  }
+  const span=h=>h.chartDurationMs-Math.max(0,h.previewStartMs-1000)+4200
+  while(highlights.reduce((ms,h)=>ms+span(h),0)>840000){
+   const longest=Math.max(...highlights.map(span))
+   highlights.splice(highlights.findIndex(h=>span(h)===longest),1)
   }
   for(let attempt=0;attempt<3;attempt++){
    while(commandBusy)await new Promise(resolve=>setTimeout(resolve,150))
@@ -1185,7 +1225,7 @@ async function prepareQualificationCountdown(retry=false){
   }
  }catch(e){
   status.textContent=e.message;qualificationPreparationKey=''
-  if(state?.session.scene==='countdown'&&!state.qualificationCountdown)await command({type:'qualification-countdown',highlights:[]})
+  if(state?.session.scene==='countdown'&&!state.qualificationCountdown)setTimeout(()=>prepareQualificationCountdown(),5000)
  }finally{qualificationPreparationBusy=false;if(state?.session.scene==='countdown'&&!state.qualificationCountdown?.segments.some(x=>x.kind==='highlight')){const label=program.querySelector('[data-highlight-status]');if(label)label.textContent='No playable qualification highlights scheduled.'}}
 }
 function preparePreviewBuffer(context){
@@ -1343,13 +1383,13 @@ function syncLiveBed(){
  const voice=ac.createBufferSource(),gain=ac.createGain(),[start,end]=loopRanges[key]
  voice.buffer=b;voice.loop=true;voice.loopStart=start;voice.loopEnd=end
  gain.gain.setValueAtTime(0,ac.currentTime);gain.gain.linearRampToValueAtTime(.26,ac.currentTime+.5);voice.connect(gain);gain.connect(cueBus)
- const seconds=role==='primary'&&startTime===state.sceneStartedAt+60000&&age<30?0:role==='theme'&&!opening?0:role==='secondary'?(now-startTime)/1000:role==='primary'&&s.test?Math.max(0,60+(now-startTime)/1000):age
+ const seconds=role==='primary'?0:role==='secondary'?(now-startTime)/1000:opening?age:0
  const offset=countdown||opening?(seconds<2?0:seconds):start+(seconds%(end-start))
  voice.start(0,offset<end?offset:start+(offset-start)%(end-start))
  liveBed={key,identity,voice,gain,opening}
  if(role==='primary'){
   nextFrameAt=0
-  if(studio&&s.test&&startTime===state.sceneStartedAt+60000&&age>1&&age<30&&!commandBusy)void command({type:'qualification-seek',positionMs:-60000})
+
  }
 }
 function updateProgramAudio(){

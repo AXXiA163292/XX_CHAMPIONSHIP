@@ -53,7 +53,7 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  case 'qualification-countdown': {
  if(actor!==session.host||session.scene!=='countdown')throw Error('Countdown configuration unavailable')
  const segments=qualificationCountdownTimeline(command.highlights)
- const startsAt=state.qualificationCountdown?.startsAt??(session.test?(state.sceneStartedAt??now)+60000:session.startsAt)
+ const startsAt=state.qualificationCountdown?.startsAt??Math.max(now+4000,session.test?(state.sceneStartedAt??now)+60000:session.startsAt)
  const next={...state,qualificationCountdown:{segments,startsAt},countdownUntil:startsAt+QUALIFICATION_COUNTDOWN_MS,revision:revision+1}
  await tx.put(key,next);return next
  }
@@ -67,7 +67,7 @@ export async function changeBroadcast(storage:BroadcastStorage,actor:string,revi
  await tx.put(key,next);return next
  }
  case 'qualification-seek': {
- if(actor!==session.host||session.scene!=='countdown'||!state.qualificationCountdown&&!session.test||!Number.isFinite(command.positionMs))throw Error('Countdown seeking unavailable')
+ if(actor!==session.host||session.scene!=='countdown'||!state.qualificationCountdown||!Number.isFinite(command.positionMs))throw Error('Countdown seeking unavailable')
  const startsAt=now-Math.max(-60000,Math.min(QUALIFICATION_COUNTDOWN_MS,command.positionMs))
  const next={...state,bedFade:undefined,qualificationCountdown:{segments:state.qualificationCountdown?.segments??qualificationCountdownTimeline([]),startsAt},countdownUntil:startsAt+QUALIFICATION_COUNTDOWN_MS,revision:revision+1}
  await tx.put(key,next);return next
