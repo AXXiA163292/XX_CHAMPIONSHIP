@@ -13,6 +13,8 @@ for(const kind of ['official','custom']){
  // The ranked-only custom catalog may legitimately have far fewer than 200 songs.
  assert(index.length>(custom?0:700),'Unexpected empty or incomplete '+kind+' catalog')
  if(!custom){
+  const dream=stats['696/ms']
+  assert.deepEqual([dream?.feverChanceNotes,dream?.feverNotes,Math.round(dream?.feverWeight*10)],[115,79,115],'Unexpected Dream Kiss Fever metrics')
   const view=slot=>JSON.parse(body.subarray(body.readUInt32LE(slot*8),body.readUInt32LE(slot*8)+body.readUInt32LE(slot*8+4)))
   const hololive=index.filter(s=>s.hololive==='true'),dead=hololive.find(s=>s.id==='m0302')
   assert.deepEqual(view(8191),hololive)
@@ -54,11 +56,9 @@ for(const kind of ['official','custom']){
     assert.equal(row.exRanked,ref.exRanked)
     console.log('Live reference',row.displayTitle,row.exPlayLevel,row.exTotalNoteCount,row.exRanked)
    }
-   const app=await fetch('https://xx.axxia163292.workers.dev/songs/hololive/m0302')
-   const source=await app.text()
-   console.log('Hololive app route',app.status,'tab present',source.includes('data-kind="hololive"'))
-   const list=await fetch('https://xx.axxia163292.workers.dev/api/songs?kind=hololive')
-   console.log('Hololive API',list.status,list.ok?(await list.json()).length:0)
+   const liveStats=await (await fetch(base+'&measurements=1')).json()
+   assert.deepEqual(liveStats['696/ms'],stats['696/ms'])
+   console.log('Verified Dream Kiss Master',liveStats['696/ms'].feverChanceNotes,liveStats['696/ms'].feverNotes,liveStats['696/ms'].feverWeight)
   }
   console.log('Live index and song detail verified',songs.length,sample.game_jp)
  }
