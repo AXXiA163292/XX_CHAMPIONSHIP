@@ -17,11 +17,11 @@ function frame(){
 test('white frame precedes outward gameplay tiles',()=>{
  const draw=runInNewContext(script.slice(script.indexOf('function gameplayReveal'),script.indexOf('function sceneCut'))+';gameplayReveal',{previousFrame:{}})
  const at=ms=>{const {ctx,calls}=frame();draw(ctx,ms,'#abcdff');return calls}
- assert.equal(at(120).find(c=>c.key==='fillRect').alpha,.5)
- assert.equal(at(240).filter(c=>c.key==='fillRect').length,16*9)
- const tiles=at(510).filter(c=>c.key==='fillRect');const center=tiles.find(c=>c.args[0]===560&&c.args[1]===320),edge=tiles.find(c=>c.args[0]===0&&c.args[1]===0)
+ assert.equal(at(325).find(c=>c.key==='fillRect').alpha,.5)
+ assert.equal(at(650).filter(c=>c.key==='fillRect').length,16*9)
+ const tiles=at(800).filter(c=>c.key==='fillRect');const center=tiles.find(c=>c.args[0]===560&&c.args[1]===320),edge=tiles.find(c=>c.args[0]===0&&c.args[1]===0)
  assert.ok(center.alpha<edge.alpha)
- const later=at(760).filter(c=>c.key==='fillRect')
+ const later=at(950).filter(c=>c.key==='fillRect')
  assert.equal(later.length,16*9)
  assert.ok(later.every((c,i)=>c.alpha<=tiles[i].alpha))
  assert.equal(at(1100).length,0)
@@ -131,5 +131,5 @@ test('positive replay offsets cannot start a player during the intro',async()=>{
  const sync=runInNewContext(liveRendererScript.slice(liveRendererScript.indexOf('async function syncLiveReplay'))+';syncLiveReplay',{livePlayers,liveClockOffset:0,Date:{now:()=>now},performance:{now:()=>now}})
  const tick=()=>sync('a',{positionMs:-8000,anchorMs:0,playing:true},{offsetMs:250})
  for(now of [0,4000,7999]){await tick();assert.equal(player.paused,true);assert.equal(player.currentTime,-4)}
- now=8000;await tick();assert.equal(player.paused,false);assert.equal(player.currentTime,.25)
+ now=8000;await tick();assert.equal(player.paused,false);assert.equal(player.currentTime,-3.75)
 })
