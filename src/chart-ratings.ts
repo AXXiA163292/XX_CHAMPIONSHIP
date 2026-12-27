@@ -11,7 +11,10 @@ export function normalizedLink(value:unknown){
 export function chartRating(song:Row,d:string){
     const level=Number(song[d+'PlayLevel'])
     if(!(level>0&&level<=60))return NaN
-    if(song.hololive==='true')return hololiveConstant(level,song[d+'Ranked'])
+    if(song.hololive==='true'){
+        const stored=Number(song[d+'Ranked'])
+        return stored>0&&Number.isFinite(stored)?stored:hololiveConstant(level)
+    }
     if(d!=='ms'&&d!=='ap'&&d!=='hr'&&d!=='ex')return level
     const plus=/^(true|1)$/i.test(String(song[d+'IsPlus']))
     const tier=String(song[d+'Judgment_en']||song[d+'Judgement_en']||song[d+'Judgment']||'')

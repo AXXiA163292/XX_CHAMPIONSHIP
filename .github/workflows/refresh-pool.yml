@@ -84,7 +84,9 @@ jobs:
 
           call_refresh custom
 
+          # Prepare includes Project SEKAI and Hololive Dreams metadata in R2.
           call_refresh prepare
+          # Each official tier refresh includes both native game pools.
           call_refresh official master
           call_refresh official diamond
           call_refresh official platinum

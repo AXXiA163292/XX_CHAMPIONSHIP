@@ -527,15 +527,18 @@ async function getMetadataRows(
         fetchSheet(CUSTOM_SHEET_ID,METADATA_TAB),
         fetchSheet(CUSTOM_SHEET_ID,XX_JUDGMENT_TAB).catch(()=>[]),
         fetchSheet(CUSTOM_SHEET_ID,'community').catch(()=>[]),
-        fetchSheet(CUSTOM_SHEET_ID,'hololive').catch(()=>[]),
+        fetchSheet(CUSTOM_SHEET_ID,'hololive'),
         fetchSheet(CUSTOM_SHEET_ID,'judgement_hololive').catch(()=>[]),
     ])
     const header=main.findIndex(row=>row.some(cell=>rankingCompactHeader(cell)==='displaytitle'))
     if(header>=0){fillCommunityJudgments(main[header],main.slice(header+1),community);fillMissingJudgments(main[header],main.slice(header+1),extra)}
     const rows=projectMetadataRows(main)
+    if(!holo.length)throw Error('Empty Hololive metadata source')
     if(holo.length){
         for(const d of ['hr','ex'])if(!rows[0].includes(d+'HololiveConstant'))rows[0].push(d+'HololiveConstant')
-        for(const song of hololiveRows(holo,ratings)){
+        const hololive=hololiveRows(holo,ratings)
+        if(!hololive.length)throw Error('Invalid Hololive metadata source')
+        for(const song of hololive){
             rows.push(rows[0].map(k=>song[k.replace(/LevelLinkSbuga$/i,'LevelLink').replace(/HololiveConstant$/,'Ranked')]||''))
         }
     }
@@ -910,7 +913,7 @@ const canonicalMusicId = (value: string) => {
 }
 
 // Increment when judgment offsets change to invalidate derived PP and metadata caches.
-export const JUDGMENT_SCALE_VERSION = '3'
+export const JUDGMENT_SCALE_VERSION = '4'
 
 export function judgmentConstant(level: number, judgment: string, diff: OfficialDiff, isPlus: boolean): number | null {
     const aliases: Record<string, string> = {appro: 'appropriate', low: 'lower', lp: 'last place'}
