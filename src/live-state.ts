@@ -171,7 +171,8 @@ export async function persistRoundReplay(storage:BroadcastStorage,actor:string,r
 function roundResults(state:BroadcastState):LiveResult[]{
  const collected=Object.values(state.replays??{}).filter(r=>!r.scoreUnavailable).map(({handle,score})=>({handle,pp:score.pp,perfect:Number(score.perfect),great:Number(score.great),good:Number(score.good),bad:Number(score.bad??0),miss:Number(score.miss),combo:Number(score.combo),grade:String(score.grade)}))
  const official=state.officialResults??[]
- return [...official,...collected.filter(row=>!official.some(r=>r.handle===row.handle))]
+ const officialHandles=new Set(official.map(r=>r.handle))
+ return [...official,...collected.filter(row=>!officialHandles.has(row.handle))]
 }
 export function broadcastResults(state:BroadcastState){
  if(!['results','round-wait','standings','intermission'].includes(state.session.scene)&&state.session.scene!=='gameplay')return []
@@ -188,7 +189,9 @@ export function broadcastMusic(state:BroadcastState){
 
 export function broadcastStandings(state:BroadcastState){
  if(!['results','standings','intermission','phase-results'].includes(state.session.scene))return []
- return [...new Set([...Object.keys(state.priorPoints??{}),...state.session.handles])].map(handle=>({handle,pp:(state.priorPoints?.[handle]??0)+(roundResults(state).find(r=>r.handle===handle)?.pp??0)})).sort((a,b)=>b.pp-a.pp||a.handle.localeCompare(b.handle))
+ const points=new Map<string,number>()
+ for(const row of roundResults(state))if(!points.has(row.handle))points.set(row.handle,row.pp)
+ return [...new Set([...Object.keys(state.priorPoints??{}),...state.session.handles])].map(handle=>({handle,pp:(state.priorPoints?.[handle]??0)+(points.get(handle)??0)})).sort((a,b)=>b.pp-a.pp||a.handle.localeCompare(b.handle))
 }
 
 export function broadcastHeatmap(state:BroadcastState){

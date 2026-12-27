@@ -128,3 +128,6 @@ assert.ok(html.includes('row.append(quality,record)'))
 assert.ok(html.includes('mountArtworkGallery(artwork);controls.append(broadcast)'))
 assert.ok(!html.includes('actions.append(musicLabel)'))
 assert.ok(html.includes('rec.start(1000)'))
+
+// Official results take precedence, prior-round points survive and ties remain deterministic.
+assert.deepEqual(broadcastStandings({session:{scene:'standings',handles:['2','1','3']},priorPoints:{'1':20,'4':75},officialResults:[{handle:'1',pp:80}],replays:{'1':{handle:'1',score:{pp:200}},'2':{handle:'2',score:{pp:100}},'3':{handle:'3',scoreUnavailable:true,score:{pp:500}}}}),[{handle:'1',pp:100},{handle:'2',pp:100},{handle:'4',pp:75},{handle:'3',pp:0}])

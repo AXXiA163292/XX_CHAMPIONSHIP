@@ -2532,6 +2532,8 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     if(url.searchParams.get('after')===String(state.revision))return json({state:{revision:state.revision,...schedule},serverTime:Date.now()})
                     return json({state:{...state,...schedule,session:{...state.session,viewerEligible:state.session.test||state.session.handles.includes(actor)},standings:broadcastStandings(state),music:broadcastMusic(state),results:broadcastResults(state),heatmap:state.session.scene==='heatmap'?broadcastHeatmap(state):undefined},serverTime:Date.now()})
                 }
+                // The viewer already holds this revision. Preserve clock timing without rebuilding results.
+                if(url.searchParams.get('after')===String(state.revision))return json({state:{revision:state.revision,replayStartAt:state.replayStartAt},serverTime:Date.now()})
                 const {roundChart,replays,priorPoints,officialResults,testPools,testHandles,...visible}=state
                 return json({state:{...visible,standings:broadcastStandings(state),music:broadcastMusic(state),results:broadcastResults(state),session:{...visible.session,replayRequests:[],viewerEligible:!!actor&&state.session.handles.includes(actor)}},serverTime:Date.now()})
             }
