@@ -8,7 +8,7 @@ export const liveForcedOptions:Record<string,number>={
  '#MIRROR':0,'Slide Quality':1,'Guide Quality':1,
  'Skill Effect':0,'Fever Effect':2,'Forced Fever Chance':0,'AP Effect':1,
  '#NOTE_EFFECT':1,'#NOTE_EFFECT_SIZE':1,'#MARKER_ANIMATION':1,'#CONNECTOR_ANIMATION':1,
- '#LANE_EFFECT':1,'#SLOT_EFFECT':1,'#SLOT_EFFECT_SIZE':1,'Effect Animation Speed':1,
+ '#LANE_EFFECT':1,'#SLOT_EFFECT':0,'#SLOT_EFFECT_SIZE':1,'Effect Animation Speed':1,
  'Custom Combo':1,'Custom Score Indicator':0,'Custom Judgment':1,'Auto Judgment Display':0,
  'Custom Damage Effect':1,'Custom Life Bar':1,'Custom Score Bar':1,'Custom Tag':0,'UI Intro Effect':1,'Hide UI':0,
  'Background Auto Correction':0,'#EFFECT':0,'#EFFECT_AUTO':0,'Prevent Empty Lane Effect Overwrite':0,'#HAPTIC':0,'Vibration Mode':0,
