@@ -194,7 +194,7 @@ for(const [d,mode] of Object.entries({ez:'easy',nm:'normal',hr:'hard',ex:'expert
 }
 const sheet=[Object.keys(hs),Object.values(hs)]
 const holo=hololiveRows(sheet)
-assert.equal(hololiveRows(sheet,[['id','exConstant'],['m0302','32,6']])[0].exRanked,'32.6')
+assert.equal(hololiveRows(sheet,[['id','exJudgment_XX!'],['m0302','High']])[0].exRanked,'32.7')
 const hm=createScpMatcher(holo,[])
 assert.equal(hm(hsource,'holodori-m0302-expert',1241),null)
 assert.equal(hm('https://other.invalid','holodori-m0302-expert',1242),null)
