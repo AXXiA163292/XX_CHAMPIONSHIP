@@ -284,7 +284,7 @@ function gameplayReveal(ctx,age,accent){
   ctx.fillRect(0,0,1280,720)
   ctx.restore();return
  }
- const t=(age-650)/450,tile=80
+ const t=(age-800)/300,tile=80
  for(let row=0;row<9;row++)for(let col=0;col<16;col++){
   const distance=Math.hypot(col*tile+tile/2-640,row*tile+tile/2-360)/710
   const q=Math.max(0,Math.min(1,(t-distance*.52)/.48))
@@ -303,7 +303,7 @@ function sceneCut(ctx,s,accent){
   const t=state.timeline,pos=t.positionMs+(t.playing?Math.max(0,Date.now()+liveClockOffset-t.anchorMs):0)
   const span=transitionSpan()
   if(pos<-span){ctx.drawImage(previousFrame,0,0,1280,720);return}
-  age=(pos+span)*1100/span
+  age=(pos+span)*1100/1000
  }
  if(!previousFrame)return
  const radial=s.scene==='gameplay'||s.scene==='new-music'&&!cutKey.endsWith('/round-status')
@@ -1020,7 +1020,7 @@ function renderProgramFrame(){
   const segment=schedule?.segments.find(item=>elapsed>=item.startMs&&elapsed<item.endMs);
   const slideElapsed=segment?.kind==='slideshow'?elapsed-segment.startMs:elapsed;
   const {slides,groups,format,rankings,presentation,stages}=countdownSlides(s)
-  const slide=slides[Math.floor(slideElapsed/8000)%slides.length];if(typeof pageTick==='function')pageTick(Math.floor(slideElapsed/8000))
+  const slide=slides[Math.floor(slideElapsed/8000)%slides.length];if(segment?.kind!=='highlight'&&typeof pageTick==='function')pageTick(Math.floor(slideElapsed/8000))
   editionBackdrop(ctx,base,accent)
   broadcastPanel(ctx,36,45,820,465,base,accent)
   if(segment?.kind==='highlight'){
@@ -1421,7 +1421,7 @@ function liveCue(key,age=0,token=key,delay=0,at=null){
 }
 function pageTick(page){
  const k=cutKey+'/'+page
- if(cuePage&&cuePage!==k&&cuePage.startsWith(cutKey+'/'))liveCue('UI_SCROLL',0,k)
+ if(state?.session.scene!=='countdown'&&cuePage&&cuePage!==k&&cuePage.startsWith(cutKey+'/'))liveCue('UI_SCROLL',0,k)
  cuePage=k
 }
 const standingsVoices=new Set()
