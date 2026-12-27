@@ -678,18 +678,18 @@ export class Championship extends DurableObject<Env> {
     async spotlightBallot(code:string, voter:string, ballot?:{id:string;points:number;weight:number}[], admin=false, legacyVoter=''){
         return this.serialize(async()=>{
             const key='spotlight-ballots:'+code
-            const ballots=await this.state.storage.get<Record<string,{admin:boolean;choices:{id:string;points:number;weight:number}[]}>>(key)||{}
+            const ballots=await this.state.storage.get<Record<string,{admin:boolean;votedAt?:number;choices:{id:string;points:number;weight:number}[]}>>(key)||{}
             // Migrate old Discord-keyed ballots to the stable Sonolus identity without double-counting.
             const legacy=legacyVoter!==voter&&legacyVoter?ballots[legacyVoter]:undefined
             if(legacy){if(!ballots[voter])ballots[voter]=legacy;delete ballots[legacyVoter]}
-            if(ballot)ballots[voter]={admin,choices:ballot}
+            if(ballot)ballots[voter]={admin,choices:ballot,votedAt:Date.now()}
             if(legacy||ballot)await this.state.storage.put(key,ballots)
             return ballots[voter]?.choices||[]
         })
     }
 
     async spotlightTotals(code:string){
-        const ballots=await this.state.storage.get<Record<string,{admin:boolean;choices:{id:string;points:number;weight:number}[]}>>('spotlight-ballots:'+code)||{}
+        const ballots=await this.state.storage.get<Record<string,{admin:boolean;votedAt?:number;choices:{id:string;points:number;weight:number}[]}>>('spotlight-ballots:'+code)||{}
         const admin=new Map<string,number>(),community=new Map<string,number>()
         for(const ballot of Object.values(ballots))for(const choice of ballot.choices){
             const target=ballot.admin?admin:community
@@ -697,7 +697,7 @@ export class Championship extends DurableObject<Env> {
         }
         const sum=(m:Map<string,number>)=>Array.from(m.values()).reduce((a,b)=>a+b,0)
         const a=sum(admin),c=sum(community)
-        return Array.from(new Set([...admin.keys(),...community.keys()])).map(id=>({id,votes:Object.entries(ballots).flatMap(([voter,ballot])=>ballot.choices.filter(choice=>choice.id===id).map(choice=>({voter,admin:ballot.admin,points:choice.points,weight:choice.weight}))),score:(admin.get(id)||0)*(a&&c?c/a:1)+(community.get(id)||0)})).sort((a,b)=>b.score-a.score)
+        return Array.from(new Set([...admin.keys(),...community.keys()])).map(id=>({id,votes:Object.entries(ballots).flatMap(([voter,ballot])=>ballot.choices.filter(choice=>choice.id===id).map(choice=>({voter,admin:ballot.admin,points:choice.points,weight:choice.weight,votedAt:ballot.votedAt,rank:ballot.choices.slice().sort((x,y)=>y.points-x.points).findIndex(x=>x.id===choice.id)+1,weightedPoints:choice.points*choice.weight*(ballot.admin&&a&&c?c/a:1)}))),score:(admin.get(id)||0)*(a&&c?c/a:1)+(community.get(id)||0)})).sort((a,b)=>b.score-a.score)
     }
 
     // Dedicated named instance of the existing Championship Durable Object.
