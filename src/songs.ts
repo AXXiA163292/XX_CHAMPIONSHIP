@@ -890,7 +890,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
     const sorterVocals=url.searchParams.get('sorterVocals')==='1'
     const vocalId=url.searchParams.get('vocalId')||''
     if(vocalId&&(!audioPreview&&!audioFull||!/^\d{1,9}$/.test(vocalId)))return new Response(null,{status:400})
-    if((audioPreview||audioFull||sorterVocals)&&(kind!=='official'||!id||!row||cover||chart))return new Response(null,{status:400})
+    if((audioPreview||audioFull||sorterVocals)&&(!['official','custom'].includes(kind||'')||sorterVocals&&kind!=='official'||vocalId&&(kind!=='official'||holo)||!id||!row||cover||chart))return new Response(null,{status:400})
     const downloadChart=url.searchParams.get('downloadChart')==='1'
     const exportMode=url.searchParams.get('exportAssets')||''
     if(exportMode&&(!['one','all'].includes(exportMode)||!chart||!id))return new Response(null,{status:400})
@@ -938,8 +938,8 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
         const customMetadata=kind==='custom'&&!watch&&!preview&&!chart&&!cover&&!audioPreview&&!audioFull&&!sorterVocals
         const catalogVersion=customMetadata&&bucket?(await bucket.head(catalogKey(true)))?.etag:''
         const metadataKey=catalogVersion?new Request(key.url+'&catalog='+encodeURIComponent(catalogVersion)):null
-        const hit = watch||preview||downloadChart||exportMode?null:kind==='custom'&&!cover?(metadataKey?await cache.match(metadataKey):null):await cache.match(key)
-        if (hit) return kind==='custom'&&!cover?new Response(hit.body,{headers:{'Content-Type':'application/json','Cache-Control':'no-store'}}):hit
+        const hit = watch||preview||downloadChart||exportMode?null:kind==='custom'&&!cover&&!audioPreview&&!audioFull?(metadataKey?await cache.match(metadataKey):null):await cache.match(key)
+        if (hit) return kind==='custom'&&!cover&&!audioPreview&&!audioFull?new Response(hit.body,{headers:{'Content-Type':'application/json','Cache-Control':'no-store'}}):hit
         const stored=bucket&&!id?await snapshot(bucket,row,kind==='custom'):null
         if(stored&&!row&&!chart&&!cover&&!audioPreview&&!audioFull&&kind!=='custom'){
             const response=new Response(stored.body,{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=300'}})
@@ -967,6 +967,14 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
             data=ranked
         }
         if((audioPreview||audioFull)&&!Array.isArray(data)){
+            if(!vocalId&&(holo||kind==='custom')){
+                const sources=audioFull?[data.audioLink]:[data.audioPreLink,...(holo?[]:[data.audioLink])]
+                for(const src of sources){
+                    if(!src)continue
+                    try{const audio=await chartFetch(new URL(src));if(audio?.body&&audio.headers.get('Content-Type')?.startsWith('audio/')){const result=new Response(audio.body,{headers:{'Content-Type':audio.headers.get('Content-Type')||'audio/mpeg','Cache-Control':'public, max-age=86400'}});await cache.put(key,result.clone()).catch(()=>{});return result}}catch{}
+                }
+                for(const mode of modes){const link=data[mode+'LevelLink'];if(!link)continue;const audio=await sonolusData(link,audioFull?'bgm':'preview');if(audio?.body){const result=new Response(audio.body,{headers:{'Content-Type':'audio/mpeg','Cache-Control':'public, max-age=86400'}});await cache.put(key,result.clone()).catch(()=>{});return result}}
+            }
             for(const mode of ['ms','ex','ap','hr','nm','ez']){
                 let link=data[mode+'LevelLinkSbuga'];if(!link)continue
                 if(vocalId){const match=link.match(/^(https:\/\/sonolus\.sbuga\.com\/levels\/[\w-]+-\d+)-\d+(-(easy|normal|hard|expert|master|append)\/?$)/i);if(!match)continue;link=match[1]+'-'+vocalId+match[2]}
