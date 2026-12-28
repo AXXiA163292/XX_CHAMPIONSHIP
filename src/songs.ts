@@ -520,7 +520,7 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
         const describedJudgment=(desc||item[d+'Description']||'').match(/(?:^|\r?\n)\s*Judg(?:e)?ment\s*[•:]\s*([^\r\n]+)/i)?.[1]?.trim()
         const judgment=[describedJudgment,get('Judgement_en'),get('Judgment_en'),get('Tier'),item[d+'Judgment_en'],item[d+'Judgment']]
             .find(value=>value&&judgmentConstant(30,value,d as 'hr'|'ex'|'ms'|'ap',false)!==null)
-        if(judgment)item[d+'Judgment_en']=judgment.trim().replace(/\s*\*+$/,'*')
+        if(judgment)item[d+'Judgment_en']=judgment.trim().replace(/\s*\*+$/,'*')+'**'
         else delete item[d+'Judgment_en']
         delete item[d+'Judgment']
         item[d+'IsPlus']=String(/^(true|1)$/i.test(get('isPlus')))
