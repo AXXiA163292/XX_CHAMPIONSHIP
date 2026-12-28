@@ -2125,6 +2125,14 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 return new Response(upstream.body,{headers})
              }catch(error){const detail=error instanceof Error?error.name+': '+error.message:'Unknown network error';console.error('Studio Samplecut connection failed',detail);return message(502,'Samplecut connection failed: '+detail.replace(/sc_[A-Za-z0-9_-]+/g,'[redacted]').slice(0,240))}
         }
+        const profileMusic=path.match(/^\/api\/character-profile-music\/([0-9]{5})\.mp3$/)
+        if(profileMusic&&['GET','HEAD'].includes(req.method)){
+            const bucket=assetsBucket(env)
+            const key='character-profile-music/'+profileMusic[1]+'.mp3'
+            const object=await getBucketObject(bucket,[key])
+            if(!object)return new Response(null,{status:404,headers:{'Cache-Control':'public, max-age=60'}})
+            return new Response(req.method==='HEAD'?null:object.body,{headers:{'Content-Type':'audio/mpeg','Content-Length':String(object.size),'Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'}})
+        }
         if(path==='/api/media/download'&&['GET','HEAD'].includes(req.method))return mediaDownload(url,req.method)
         if(path==='/admin/score-import'&&req.method==='GET'){
             if(!await websiteAdminSession(req,env))return message(403,'Administrator only.')
