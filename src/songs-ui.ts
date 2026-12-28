@@ -942,6 +942,7 @@ function chartIconLink(box,label,url,download=false){
  else{a.classList.add('sb-chart-play');const icon=make('img');icon.src='https://sonolus.com/icon.png';icon.alt='';a.append(icon,make('span','','Play'))}
  box.append(a)
 }
+function tierGuideDot(node){if(node.querySelector('.tier-guide-dot'))return;node.style.position='relative';node.style.overflow='visible';const dot=make('span','tier-guide-dot');dot.style.cssText='position:absolute;left:0;top:0;transform:translate(-50%,-50%);width:9px;height:9px;background:#df599b;border-radius:50%;box-shadow:0 0 0 2px var(--card,#fff);pointer-events:none;z-index:2';node.append(dot)}
 let tierSuggestions=[];async function refreshTierSuggestions(){try{const r=await fetch('/api/tier-suggestions',{cache:'no-store'});if(r.ok)tierSuggestions=await r.json();const nav=document.querySelector('[data-page="community"]');if(nav){nav.style.position='relative';nav.querySelector('.tier-suggestion-dot')?.remove();if(tierSuggestions.length){const dot=make('span','tier-suggestion-dot');dot.style.cssText='position:absolute;right:5px;top:5px;width:8px;height:8px;border-radius:50%;background:#df599b';nav.append(dot)}}}catch{}};void refreshTierSuggestions();
 function bindTierHold(node,s,d,tier,community=false,source=kind,editable=judgementMeta(tier,false).fallback){
  const current=judgementKey(tier),level=Number(s[d+'PlayLevel']);if(!level||!judgementPalette[current])return
@@ -1522,7 +1523,8 @@ async function renderData(){
  const heading=make('div','page-heading');heading.append(make('h1','',metadata?'Metadata':'Community'));root.replaceChildren(heading)
  const switcher=make('div','sb-data-source'),tabs=make('div','rank-tabs')
  if(tab==='rankings'){const toggle=btn('',()=>navigate(source,filterOpen?'rankings':'filters'),'sb-data-filter-toggle'+(filterOpen?' active':''));toggle.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg>';toggle.setAttribute('aria-label','Filters');toggle.setAttribute('aria-expanded',String(filterOpen));if(filterOpen)toggle.setAttribute('aria-controls','sbDataFilterFields');switcher.append(toggle)}
- for(const [key,title] of [['all','All'],['official','Project Sekai'],['custom','Custom'],['hololive','Hololive']]){const b=btn(title,()=>navigate(key,filterOpen?'filters':tab),'rank-tab'+(source===key?' active':''));b.setAttribute('aria-pressed',String(source===key));b.disabled=tab==='strategy'&&['custom','hololive'].includes(key);switcher.append(b)}
+ if(tab==='tiers')await refreshTierSuggestions();if(token!==dataVersion)return;
+ for(const [key,title] of [['all','All'],['official','Project Sekai'],['custom','Custom'],['hololive','Hololive']]){const b=btn(title,()=>navigate(key,filterOpen?'filters':tab),'rank-tab'+(source===key?' active':''));b.setAttribute('aria-pressed',String(source===key));b.disabled=tab==='strategy'&&['custom','hololive'].includes(key);if(tab==='tiers'&&tierSuggestions.some(v=>key==='all'||v.kind===key))tierGuideDot(b);switcher.append(b)}
  for(const [key,title] of [['rankings','Tiers'],['patterns','Patterns'],['strategy','Strategy']])tabs.append(btn(title,()=>navigate(source,key),'rank-tab'+(tab===key?' active':'')))
  const controls=make('div','sb-block'),results=make('div','sb-block')
  root.append(switcher);if(!metadata)root.append(tabs);root.append(controls,results);results.textContent='Loading charts…'
@@ -1549,7 +1551,7 @@ async function renderData(){
    picker.replaceChildren()
    for(const d of (filterOpen?['',...dataModes]:dataModes)){
     const b=btn(names[d]||'ALL',()=>{mode=d;dataSelectedDifficulty[source]=d;selected='';drawPicker();choices();paint()})
-    if(d)chip(b,d);b.disabled=!!d&&!charts.some(x=>x.d===d);b.setAttribute('aria-pressed',String(mode===d));picker.append(b)
+    if(d)chip(b,d);b.disabled=!!d&&!charts.some(x=>x.d===d);b.setAttribute('aria-pressed',String(mode===d));if(charts.some(x=>(!d||x.d===d)&&tierSuggestions.some(v=>v.kind===x.kind&&String(v.id)===String(x.s.id)&&v.d===x.d)))tierGuideDot(b);picker.append(b)
    }
   }
   const search=make('input')
@@ -1572,7 +1574,7 @@ async function renderData(){
    let grid=null,group=''
    for(const x of list){
      const key=(isHolo(x)?'hololive:':'')+x.d+':'+x.n
-     if(key!==group){group=key;const heading=chip(make('h3','sb-data-heading',level(x.s,x.d)),x.d);const rating=isHolo(x)?holoRating(x):x.d==='ap'?x.n*Math.pow(1+((39-x.n)/13)**2,1/13.06):0;if(rating>0){const converted=make('span','',rating.toFixed(isHolo(x)?1:2));converted.style.cssText='font-size:0.40em;color:#8795a1;margin-left:3px;font-weight:600;line-height:1;display:inline-block;white-space:nowrap;vertical-align:baseline';heading.style.setProperty('display','block','important');heading.style.setProperty('white-space','nowrap','important');converted.style.setProperty('display','inline','important');converted.style.setProperty('vertical-align','baseline','important');converted.style.setProperty('position','static','important');converted.style.setProperty('transform','none','important');heading.append(converted)}grid=make('div','sb-data-grid');results.append(heading,grid)}
+     if(key!==group){group=key;const heading=chip(make('h3','sb-data-heading',level(x.s,x.d)),x.d);const rating=isHolo(x)?holoRating(x):x.d==='ap'?x.n*Math.pow(1+((39-x.n)/13)**2,1/13.06):0;if(rating>0){const converted=make('span','',rating.toFixed(isHolo(x)?1:2));converted.style.cssText='font-size:0.40em;color:#8795a1;margin-left:3px;font-weight:600;line-height:1;display:inline-block;white-space:nowrap;vertical-align:baseline';heading.style.setProperty('display','block','important');heading.style.setProperty('white-space','nowrap','important');converted.style.setProperty('display','inline','important');converted.style.setProperty('vertical-align','baseline','important');converted.style.setProperty('position','static','important');converted.style.setProperty('transform','none','important');heading.append(converted)}if(list.some(y=>((isHolo(y)?'hololive:':'')+y.d+':'+y.n)===key&&tierSuggestions.some(v=>v.kind===y.kind&&String(v.id)===String(y.s.id)&&v.d===y.d)))tierGuideDot(heading);grid=make('div','sb-data-grid');results.append(heading,grid)}
      const row=btn('',()=>{history.pushState({},'','#songs/'+x.kind+'/'+encodeURIComponent(x.s.id)+'?difficulty='+x.d);window.dispatchEvent(new PopStateEvent('popstate'))},'sb-data-card')
      const cover=make('img');cover.loading='lazy';cover.alt='';window.xxSongCover.set(cover,x.s,x.kind,unknown)
      const copy=make('span','sb-data-copy'),individual=x.elements.some(e=>/individual differences?/i.test(e)),judgement=judgementKey(x.tier)
