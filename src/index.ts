@@ -1,3 +1,4 @@
+import {hasIndividualTierMarker,individualTierSuggestionAllowed} from './tier-suggestions.ts'
 import {characterRatings} from './character-ratings.ts'
 import {livePickPool} from './ultimate-pool.ts'
 import {recognizeCataloguePhoto} from './photo-recognition.ts'
@@ -2248,13 +2249,14 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const response=await currentSongRoute(query,env.SONOLUS_ASSETS_BUCKET)
             if(!response.ok)return message(404,'Chart unavailable.')
             const song=await response.json() as Record<string,unknown>
-            const judgment=String(song[d+'Judgment_en']||'')
+            const judgment=String(song[d+'Judgment_en']||song[d+'Judgment']||'')
             const admin=user.handle===TOURNAMENT_HOST_HANDLE&&await isWebsiteAdmin(req,env)
             if(user.handle===TOURNAMENT_HOST_HANDLE&&!admin)return message(403,'Admin authorization required.')
             const judgmentKey=judgment.replaceAll('*','').trim().toLowerCase()
             const unrated=!judgmentKey||judgmentKey==='-'||judgmentKey==='none'
             if(!Number(song[d+'PlayLevel']))return message(400,'Invalid difficulty.')
             if((kind!=='custom'&&!unrated&&!judgment.includes('**'))||(!admin&&(judgmentKey==='unclear'||body.tier==='unclear')))return message(403,'Read-only judgment.')
+            if(!admin&&!individualTierSuggestionAllowed(hasIndividualTierMarker(judgment,song[d+'Elements_en']),kind==='hololive'||song.hololive==='true',d,judgmentKey,body.tier))return message(400,'Individual-difference charts require a judgment change of at least 1.0 level.')
             if(admin){
                 const sheetId='1Fpp_sJbGjuKxUAcWhZOM1YqHJJrUHTWE56lO4dthhak'
                 const tab=kind==='hololive'?'judgment_hololive':kind==='official'?'judgment_XX!':'custom'

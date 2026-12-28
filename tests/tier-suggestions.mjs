@@ -1,0 +1,42 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {runInNewContext} from 'node:vm'
+import {individualTierSuggestionAllowed,hasIndividualTierMarker} from '../src/tier-suggestions.ts'
+import {songScript} from '../src/songs-ui.ts'
+import {previewScript} from '../src/songs-preview.ts'
+
+test('individual difference suggestions require a full constant point in either direction',()=>{
+ const ui=runInNewContext(songScript.slice(songScript.indexOf('const tierSuggestionOffsets='),songScript.indexOf('function judgementDisplay'))+';individualTierSuggestionAllowed')
+ for(const fn of [individualTierSuggestionAllowed,ui]){
+  assert.equal(fn(true,false,'ex','high','top+'),true) // exactly +1.0
+  assert.equal(fn(true,false,'ex','top+','high'),true) // exactly -1.0
+  assert.equal(fn(true,false,'ms','appropriate','top'),false)
+  assert.equal(fn(true,false,'ms','top','lower'),true)
+  assert.equal(fn(true,true,'ex','top','appropriate'),false)
+  assert.equal(fn(true,true,'ex','lower','top'),true)
+  assert.equal(fn(false,false,'ms','appropriate','high'),true)
+  assert.equal(fn(true,false,'ms','appropriate','appropriate'),true) // retract
+ }
+ assert.equal(hasIndividualTierMarker('Top*',''),true)
+ assert.equal(hasIndividualTierMarker('Top***',''),true)
+ assert.equal(hasIndividualTierMarker('Top**',''),false)
+ assert.equal(hasIndividualTierMarker('Top**','Trill, Individual Differences'),true)
+})
+
+test('long press filters specific difficulty or All, repeated press clears, empty toggle cannot activate',async()=>{
+ const covers=[],buttons=new Map(),suggestions=[{kind:'official',id:'1',d:'ms'},{kind:'custom',id:'3',d:'ex'}]
+ function make(){return {style:{setProperty(){}},attrs:{},events:{},value:'',options:[],selectedOptions:[],setAttribute(k,v){this.attrs[k]=v},addEventListener(k,f){(this.events[k]??=[]).push(f)},append(){},replaceChildren(){}}}
+ function btn(label,click,style){const node=make();node.click=click;if(['ALL','MASTER','EXPERT','HARD','APPEND'].includes(label))buttons.set(label,node);return node}
+ const songs={official:[{id:'1',displayTitle:'One',msPlayLevel:32,exPlayLevel:26},{id:'2',displayTitle:'Two',msPlayLevel:31,hrPlayLevel:22}],custom:[{id:'3',displayTitle:'Three',exPlayLevel:27}]}
+ const context={location:{hash:'#community/all/rankings'},document:{getElementById:make},make,btn,window:{xxSongCover:{set(img,s,source){covers.push(source+':'+s.id)}}},get:async url=>songs[url.split('kind=')[1]],diffs:s=>['ms','ex','hr'].filter(d=>s[d+'PlayLevel']),yes:()=>false,select(){},judgementOptions:()=>[],chip:make,judgementKey:()=>'',judgementFootnotes(){},judgementResultRank:()=>0,names:{ms:'MASTER',ex:'EXPERT',hr:'HARD',ap:'APPEND'},level(){},tintJudgement(){},judgementPalette:{},unknown:'',bindTierHold(){},watchTierDot(){},refreshTierSuggestions:async()=>{},judgementMeta:()=>({label:'',fallback:false}),tierSuggestions:suggestions}
+ const code=songScript.slice(songScript.indexOf('let dataVersion=0'),songScript.indexOf(previewScript,songScript.indexOf('async function renderData()')))
+ await runInNewContext(code+';renderData()',context)
+ const long=(name)=>{covers.length=0;const b=buttons.get(name);const event=timeStamp=>({button:0,pointerId:1,clientX:0,clientY:0,timeStamp,preventDefault(){},stopPropagation(){},stopImmediatePropagation(){}});b.events.pointerdown[0](event(0));b.events.pointerup[0](event(600));b.events.click[0](event(601))}
+ assert.deepEqual(covers.sort(),['official:1','official:2'])
+ long('MASTER');assert.deepEqual(covers,['official:1']);assert.equal(buttons.get('MASTER').attrs['data-suggestions-only'],'true')
+ long('MASTER');assert.deepEqual(covers.sort(),['official:1','official:2']);assert.equal(buttons.get('MASTER').attrs['data-suggestions-only'],'false')
+ long('ALL');assert.deepEqual(covers.sort(),['custom:3','official:1']);assert.equal(buttons.get('ALL').attrs['data-suggestions-only'],'true')
+ long('HARD');assert.deepEqual(covers,[]);assert.equal(buttons.get('ALL').attrs['data-suggestions-only'],'true')
+ long('ALL');assert.equal(covers.length,5);assert.equal(buttons.get('ALL').attrs['data-suggestions-only'],'false')
+ long('EXPERT');assert.deepEqual(covers,['custom:3']);assert.equal(buttons.get('EXPERT').attrs['data-suggestions-only'],'true')
+})
