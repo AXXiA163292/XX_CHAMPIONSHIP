@@ -2241,6 +2241,26 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const song=await response.json() as Record<string,unknown>
             const judgment=String(song[d+'Judgment_en']||'')
             if(!judgment.includes('**'))return message(403,'Read-only judgment.')
+            if(user.handle===TOURNAMENT_HOST_HANDLE&&await isWebsiteAdmin(req,env)){
+                const sheetId='1Fpp_sJbGjuKxUAcWhZOM1YqHJJrUHTWE56lO4dthhak'
+                const tab=kind==='hololive'?'judgment_hololive':kind==='official'?'judgment_XX!':'custom'
+                const values=await googleSheetsRequest<{values?:string[][]}>(env,'/values/'+encodeURIComponent("'"+tab+"'"),{},sheetId)
+                const rows=values.values||[]
+                const headerIndex=rows.findIndex(row=>row.some(v=>String(v).trim().toLowerCase()==='id'))
+                if(headerIndex<0)return message(409,'Sheet headers unavailable.')
+                const headers=rows[headerIndex]!.map(v=>String(v).trim().toLowerCase())
+                const idCol=headers.indexOf('id')
+                const field=kind==='hololive'?d+'judgment':kind==='official'?d+'judgment_xx!':'judgement_en'
+                const col=headers.indexOf(field)
+                const matches=rows.map((row,i)=>({row,i})).filter(x=>x.i>headerIndex&&String(x.row[idCol]||'').trim()===id)
+                const match=kind==='custom'?matches.find(x=>x.i+1===Number(body.row)):matches.length===1?matches[0]:undefined
+                if(col<0||!match)return message(409,'Could not uniquely locate judgment cell.')
+                let column='';for(let n=col+1;n;n=Math.floor((n-1)/26))column=String.fromCharCode(65+(n-1)%26)+column
+                const range="'"+tab+"'!"+column+(match.i+1)
+                const label=({'lowest-':'Lowest-','last place':'Last Place','lower':'Lower','appropriate':'Appropriate','high':'High','top':'Top','top+':'Top+'} as Record<string,string>)[body.tier]
+                await googleSheetsRequest(env,'/values/'+encodeURIComponent(range)+'?valueInputOption=RAW',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({values:[[label]]})},sheetId)
+                return Response.json({ok:true,updated:true,tier:label})
+            }
             const key=prefix+kind+'/'+encodeURIComponent(id)+'/'+d+'/'+encodeURIComponent(user.handle)
             if(judgment.replaceAll('**','').replaceAll('*','').trim().toLowerCase()===body.tier)await bucket.delete(key)
             else await bucket.put(key,'',{customMetadata:{tier:body.tier,username:String(user.displayName||user.handle).slice(0,200)}})
