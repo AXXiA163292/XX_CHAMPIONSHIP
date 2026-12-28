@@ -1,6 +1,6 @@
 import {metricFields,type Measurements} from './chart-metadata.ts'
 
-const judgmentOffsets:Record<string,number>={'top+':1.5,top:0.8,high:0.4,appropriate:0,lower:-0.4,'lastplace':-0.8,'lowest-':-1.5}
+const judgmentOffsets:Record<string,number>={'top+':1.4,top:0.8,high:0.4,unclear:0.2,appropriate:0,lower:-0.4,'lastplace':-0.8,'lowest-':-1.5}
 const modes={ez:'easy',nm:'normal',hr:'hard',ex:'expert'}
 export function hololiveConstant(level:number,override?:unknown){
     const base=Math.round(level*(1.04+((level-23)/22)**2)*10)/10
