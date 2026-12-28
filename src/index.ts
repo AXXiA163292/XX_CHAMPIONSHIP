@@ -2218,6 +2218,34 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(!/^[\w.-]{1,250}$/.test(id))return message(400,'Invalid replay ID.')
             return replayRoute(url,'https://untitledcharts.com/replays/'+encodeURIComponent(id))
         }
+        if(path==='/api/tier-suggestions'){
+            const bucket=env.COMMUNITY_BUCKET
+            if(!bucket)return message(503,'Storage unavailable.')
+            const kind=url.searchParams.get('kind')||'',id=url.searchParams.get('id')||'',d=url.searchParams.get('d')||''
+            const prefix='tier-suggestions/v1/'
+            if(req.method==='GET'){
+                const rows=[];let cursor:string|undefined
+                do{const page=await bucket.list({prefix,cursor,limit:1000});for(const object of page.objects){const parts=object.key.slice(prefix.length).split('/');if(parts.length===4)rows.push({kind:parts[0],id:decodeURIComponent(parts[1]),d:parts[2],handle:decodeURIComponent(parts[3]),tier:object.customMetadata?.tier,username:object.customMetadata?.username})}cursor=page.truncated?page.cursor:undefined}while(cursor)
+                return Response.json(rows,{headers:{'Cache-Control':'no-store'}})
+            }
+            if(req.method!=='POST')return message(405,'Method not allowed.')
+            const user=await effectiveWebsiteUser(req,env)
+            if(!user)return message(401,'Sign in first.')
+            if(!['official','custom','hololive'].includes(kind)||!id||id.length>200||!['ez','nm','hd','ex','ms','ap'].includes(d))return message(400,'Invalid chart.')
+            const body=await req.json() as {tier?:string,row?:number}
+            const tiers=['lowest-','last place','lower','appropriate','high','top','top+']
+            if(!body.tier||!tiers.includes(body.tier))return message(400,'Invalid tier.')
+            const query=new URL('/api/songs',url.origin);query.searchParams.set('kind',kind);query.searchParams.set('id',id);query.searchParams.set('row',String(body.row||2))
+            const response=await songRoute(query,env.SONOLUS_ASSETS_BUCKET)
+            if(!response.ok)return message(404,'Chart unavailable.')
+            const song=await response.json() as Record<string,unknown>
+            const judgment=String(song[d+'Judgment_en']||'')
+            if(!judgment.includes('**'))return message(403,'Read-only judgment.')
+            const key=prefix+kind+'/'+encodeURIComponent(id)+'/'+d+'/'+encodeURIComponent(user.handle)
+            if(judgment.replaceAll('**','').replaceAll('*','').trim().toLowerCase()===body.tier)await bucket.delete(key)
+            else await bucket.put(key,'',{customMetadata:{tier:body.tier,username:String(user.displayName||user.handle).slice(0,200)}})
+            return Response.json({ok:true})
+        }
         if (path === '/api/songs' && req.method === 'GET') {
             // songRoute uses ranked eligibility from the catalog; the legacy visibility callback is unused.
             return songRoute(url,env.SONOLUS_ASSETS_BUCKET)
