@@ -942,9 +942,24 @@ function chartIconLink(box,label,url,download=false){
  else{a.classList.add('sb-chart-play');const icon=make('img');icon.src='https://sonolus.com/icon.png';icon.alt='';a.append(icon,make('span','','Play'))}
  box.append(a)
 }
-function facts(parent,entries){
+function bindTierHold(node,s,d,tier){
+ const current=judgementKey(tier),level=Number(s[d+'PlayLevel']);if(!level||!judgementPalette[current])return
+ const holo=!!s.hololive,master=holo||d==='ms'||d==='ap',base=holo?Math.round(level*(1.04+((level-23)/22)**2)*10)/10:level+(master&&yes(s[d+'IsPlus'])?.5:0)
+ const limits=master?[-1.5,-.7,-.3,.1,.5,1.5]:[-1,-.3,0,.4,.7,1.5]
+ const keys=['lowest-','last place','lower','appropriate','high','top','top+']
+ const fmt=n=>(Math.round(n*10)/10).toFixed(1)
+ let timer=0,overlay=null,start=null,held=false
+ const close=()=>{clearTimeout(timer);timer=0;overlay?.remove();overlay=null;start=null}
+ const show=()=>{held=true;const rect=node.getBoundingClientRect();overlay=make('div');overlay.style.cssText='position:fixed;z-index:2147483647;pointer-events:none;display:flex;flex-direction:column;gap:4px;width:'+Math.min(190,innerWidth-24)+'px';const ordered=keys.slice().reverse();for(const key of ordered){const i=keys.indexOf(key),low=i?base+limits[i-1]+.1:null,high=i<6?base+limits[i]:null;const label=i===0?fmt(high)+'−':i===6?fmt(low)+'+':fmt(low)+' – '+fmt(high);const item=make('div','',label),palette=judgementPalette[key];item.style.cssText='height:38px;display:grid;place-items:center;border-radius:9px;font-size:20px;font-weight:800;background:'+palette[0]+';color:'+palette[1]+(key===current?';outline:2px solid currentColor;outline-offset:-2px':'');overlay.append(item)}document.body.append(overlay);const index=Math.max(0,ordered.indexOf(current));overlay.style.left=Math.max(8,Math.min(innerWidth-overlay.offsetWidth-8,rect.left+(rect.width-overlay.offsetWidth)/2))+'px';overlay.style.top=Math.max(8,Math.min(innerHeight-overlay.offsetHeight-8,rect.top+rect.height/2-index*42-19))+'px'}
+ node.addEventListener('pointerdown',e=>{if(e.button!==0)return;close();held=false;start={x:e.clientX,y:e.clientY};timer=setTimeout(show,450)})
+ node.addEventListener('pointermove',e=>{if(start&&!held&&Math.hypot(e.clientX-start.x,e.clientY-start.y)>10)close()})
+ for(const event of ['pointerup','pointercancel','lostpointercapture'])node.addEventListener(event,close)
+ node.addEventListener('pointerleave',close);node.addEventListener('contextmenu',e=>e.preventDefault())
+ node.addEventListener('click',e=>{if(held){e.preventDefault();e.stopImmediatePropagation();held=false}},true)
+}
+function facts(parent,entries,s,d){
  const grid=make('div','sb-facts')
- for(const [title,v,italic] of entries)if(v){const cell=make('div');const tint=title==='Tier'&&judgementPalette[judgementKey(v)];if(tint){cell.style.background=tint[0];cell.style.color=tint[1]}const value=make('b','',pretty(v));if(italic){value.className='sb-xx-judgement';value.style.fontStyle='italic';value.style.fontSynthesis='style';}cell.append(make('small','',title),value);if(title==='Song ID'){cell.style.cursor='pointer';cell.tabIndex=0;cell.setAttribute('role','button');cell.title='Copy song ID';cell.onclick=()=>navigator.clipboard.writeText(String(v)).then(()=>{cell.title='Copied'}).catch(()=>{});cell.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();cell.click()}}}grid.append(cell)}
+ for(const [title,v,italic] of entries)if(v){const cell=make('div');const tint=title==='Tier'&&judgementPalette[judgementKey(v)];if(tint){cell.style.background=tint[0];cell.style.color=tint[1]}const value=make('b','',pretty(v));if(italic){value.className='sb-xx-judgement';value.style.fontStyle='italic';value.style.fontSynthesis='style';}cell.append(make('small','',title),value);if(title==='Song ID'){cell.style.cursor='pointer';cell.tabIndex=0;cell.setAttribute('role','button');cell.title='Copy song ID';cell.onclick=()=>navigator.clipboard.writeText(String(v)).then(()=>{cell.title='Copied'}).catch(()=>{});cell.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();cell.click()}}}if(title==='Tier'&&s&&d)bindTierHold(cell,s,d,v);grid.append(cell)}
  if(grid.childElementCount)parent.append(grid)
 }
 const hero=document.querySelector('.hero'),banner=hero.querySelector('.hero-banner')
@@ -1074,7 +1089,7 @@ function renderSong(parent,s,row,initial){
   }
   if(links.childElementCount)heading.append(links)
   body.append(heading)
-  facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',judgement.label,judgement.fallback],['39S',custom||s.hololive?'':Number(String(val('Constant')||'').replace(',','.'))>0?Number(String(val('Constant')).replace(',','.')).toFixed(1):(['ez','nm'].includes(d)?'':'–')],['XX!',val('Ranked')&&(modified||base).toFixed(modified?2:1)]])
+  facts(body,[['Notes',val('TotalNoteCount')||val('Description')?.match(/combo\s*[•:]?\s*(\d+)/i)?.[1]],['Tier',judgement.label,judgement.fallback],['39S',custom||s.hololive?'':Number(String(val('Constant')||'').replace(',','.'))>0?Number(String(val('Constant')).replace(',','.')).toFixed(1):(['ez','nm'].includes(d)?'':'–')],['XX!',val('Ranked')&&(modified||base).toFixed(modified?2:1)]],s,d)
   judgementFootnotes(body,[judgement])
   if(s.hololive&&!val('TotalNoteCount'))body.append(make('p','muted','No chart notes available yet. Scores are disabled.'))
   const metrics=readChartMetrics(val('Measurements'));if(metrics)chartStats(body,metrics)
@@ -1558,7 +1573,7 @@ async function renderData(){
      const palette=judgementPalette
      const tint=palette[judgement.toLowerCase()];if(tint){row.style.setProperty('--tier-bg',tint[0]);row.style.setProperty('--tier-ink',tint[1])}
      if(judgement){const meta=judgementMeta(x.tier,individual),label=make('small','',meta.label);if(meta.fallback){label.className='sb-xx-judgement';label.style.fontStyle='italic';label.style.fontSynthesis='style';}copy.append(label)}
-     row.title=x.s.displayTitle;row.setAttribute('aria-label',x.s.displayTitle+' '+level(x.s,x.d));row.append(cover,copy);grid.append(row)
+     row.title=x.s.displayTitle;row.setAttribute('aria-label',x.s.displayTitle+' '+level(x.s,x.d));row.append(cover,copy);bindTierHold(row,x.s,x.d,x.tier);grid.append(row)
     }
    judgementFootnotes(results,list.map(x=>judgementMeta(x.tier,x.elements.some(e=>/individual differences?/i.test(e)))))
   }
