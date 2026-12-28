@@ -1498,13 +1498,16 @@ function render(){
  grid.dataset.game=game;grid.replaceChildren();
  for(const b of [...$('characterTabs').children,...$('characterViews').children]){const active=[game,popular?'popular':'data'].includes(b.value);b.setAttribute('aria-pressed',String(active));b.classList.toggle('active',active);}
  const rows=popular?(data?.popular||[]).map((v,i)=>({c:cast[game].find(c=>c.id===v.id),v,i})):cast[game].map(c=>({c}));
- if(!popular&&!managing){const rank=c=>{const i=sorterTiers.indexOf(data?.mine[c.id]);return i<0?sorterTiers.length:i};rows.sort((a,b)=>rank(a.c)-rank(b.c));}
+ if(!popular){const order=data?.order||[],rank=c=>{const i=order.indexOf(c.id);return i<0?order.length+cast[game].indexOf(c):i};rows.sort((a,b)=>rank(a.c)-rank(b.c));}
+ const visible=rows.filter(({c})=>c&&(!unitFilter||c.group===unitFilter));
+ async function move(c,to){if(!data?.signedIn||busy)return;const order=rows.map(x=>x.c.id),from=order.indexOf(c.id);const target=Math.max(0,Math.min(order.length-1,to));if(from===target)return;order.splice(from,1);order.splice(target,0,c.id);const old=data.order;data.order=order;busy=true;render();try{Object.assign(data,await api('/api/user/characters?game='+game,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({order})}));data.time=Date.now()}catch(e){data.order=old;status.textContent=e.message}finally{busy=false;render()}}
+
  for(const {c,v,i} of rows){
   if(!c||(unitFilter&&c.group!==unitFilter))continue;
-  const b=button('',()=>profile(c));b.className='castCard';
+  const b=button('',()=>{if(managing&&!popular){if(!data?.signedIn){openLoginDialog();return}const value=prompt('Move '+c.name+' to rank (1–'+rows.length+')',String(rows.findIndex(x=>x.c===c)+1));if(value!==null&&Number.isInteger(Number(value))&&Number(value)>=1&&Number(value)<=rows.length)move(c,Number(value)-1)}else profile(c)});b.className='castCard';
   if(game==='hololive'){b.classList.add('holoCast');b.setAttribute('aria-label',c.name);const thumb=portrait(officialHoloArtwork[c.name]?.thumb||c.icon);if(c.name==='Vestia Zeta'){thumb.loading='eager';thumb.onerror=()=>{thumb.onerror=null;thumb.src=c.icon;};}b.append(thumb);}else{b.classList.add('pjskCast');b.setAttribute('aria-label',c.name);b.append(portrait(c.icon));}
   const tier=v?(i+1)+' · '+v.tier+' · '+v.average.toFixed(1)+' ('+v.count+')':data?.mine[c.id];
-  if(tier&&(popular||managing)){const badge=make('span','sorter-tier-badge',v?v.tier:tier);badge.dataset.tier=v?v.tier:tier;b.append(badge);if(v)b.append(make('small','',(i+1)+' · '+v.average.toFixed(1)+' ('+v.count+')'));}grid.append(b);
+  if(!popular){const position=make('span','sorter-tier-badge',String(visible.findIndex(x=>x.c===c)+1));position.style.cssText='position:absolute;top:4px;left:4px;z-index:2;background:var(--panel,#222);color:white;padding:3px 6px;border-radius:6px';b.style.position='relative';b.append(position);}if(tier&&(popular||managing)){const badge=make('span','sorter-tier-badge',v?v.tier:tier);badge.dataset.tier=v?v.tier:tier;b.append(badge);if(v)b.append(make('small','',(i+1)+' · '+v.average.toFixed(1)+' ('+v.count+')'));}grid.append(b);
  }
  status.textContent=!data?'Loading ratings…':popular&&!rows.length?'Two ratings per character are needed for Popular.':!grid.children.length?'No matches':'';
 }
