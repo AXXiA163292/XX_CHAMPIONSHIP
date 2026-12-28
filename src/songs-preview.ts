@@ -117,7 +117,8 @@ async function drawHololiveChart(wrap,path,d,signal){
  }
  body.style.cursor='zoom-in'
  body.tabIndex=0;body.setAttribute('role','button');body.setAttribute('aria-label','Expand 2D chart')
- const expand=()=>{if(document.fullscreenElement===wrap){document.exitFullscreen?.();return}if(wrap.requestFullscreen)wrap.requestFullscreen().catch(()=>{});}
+ let imageUrl='';
+ const expand=()=>{if(imageUrl){window.xxOpenImageLightbox?.(imageUrl,'Full Hololive chart');return}const columns=Array.from(body.querySelectorAll('canvas'));const width=columns.reduce((sum,c)=>sum+c.width,0)+Math.max(0,columns.length-1)*8;const scale=Math.min(1,16384/width);const image=make('canvas');image.width=Math.ceil(width*scale);image.height=Math.ceil(1440*scale);const ctx=image.getContext('2d');if(!ctx)return;ctx.scale(scale,scale);ctx.fillStyle='#141b29';ctx.fillRect(0,0,width,1440);let x=0;for(const column of columns){ctx.drawImage(column,x,0);x+=column.width+8}image.toBlob(blob=>{if(!blob)return;imageUrl=URL.createObjectURL(blob);window.xxOpenImageLightbox?.(imageUrl,'Full Hololive chart');},'image/png');};
  let down=null
  body.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,scroll:wrap.scrollLeft}})
  body.addEventListener('click',e=>{if(down&&(Math.abs(e.clientX-down.x)>8||Math.abs(e.clientY-down.y)>8||Math.abs(wrap.scrollLeft-down.scroll)>8))return;expand()})
@@ -291,7 +292,7 @@ function preview(parent,s,d,path,audio){
   }
   const img=make('img'),label=make('div','sb-sheet-loading','Loading chart…')
   let index=0
-  img.alt='Full chart · '+names[d];img.hidden=true
+  img.alt='Full chart · '+names[d];img.hidden=true;img.style.cursor='zoom-in';img.tabIndex=0;img.onclick=()=>window.xxOpenImageLightbox?.(img.currentSrc||img.src,img.alt);img.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();img.click()}}
   function failed(){
    if(token!==generation)return
    if(++index<images.length){img.src=images[index];return}
