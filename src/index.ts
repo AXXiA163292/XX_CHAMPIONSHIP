@@ -2266,8 +2266,9 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 const field=kind==='hololive'?d+'judgment':kind==='official'?d+'judgment_xx!':'judgement_en'
                 const col=headers.indexOf(field)
                 const matches=rows.map((row,i)=>({row,i})).filter(x=>x.i>headerIndex&&String(x.row[idCol]||'').trim()===id)
-                const match=kind==='custom'?matches.find(x=>x.i+1===Number(body.row)):matches.length===1?matches[0]:undefined
-                if(col<0||(!match&&(kind==='custom'||matches.length)))return message(409,'Could not uniquely locate judgment cell.')
+                const match=kind==='custom'?matches.find(x=>x.i+1===Number(body.row)):(matches.filter(x=>String(x.row[col]||'').trim()&&!/^(?:-|N\/A|#N\/A)$/i.test(String(x.row[col]).trim())).pop()||matches[matches.length-1])
+                if(col<0)return message(409,'Judgment column missing: '+field+' in '+tab+'.')
+                if(!match&&kind==='custom')return message(409,'Could not locate custom chart row.')
                 let column='';for(let n=col+1;n;n=Math.floor((n-1)/26))column=String.fromCharCode(65+(n-1)%26)+column
                 const range="'"+tab+"'!"+column+(match?match.i+1:rows.length+1)
                 const label=({'lowest-':'Lowest-','last place':'Last Place','lower':'Lower','appropriate':'Appropriate','high':'High','top':'Top','top+':'Top+','unclear':'Unclear'} as Record<string,string>)[body.tier]+((body.toggleIndividual?!judgment.endsWith('***'):judgment.endsWith('***'))?'*':'')
