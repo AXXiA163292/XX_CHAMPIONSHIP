@@ -921,9 +921,9 @@ export function judgmentConstant(level: number, judgment: string, diff: Official
     const key = aliases[raw] ?? raw
     const offsets: Record<string, number> = diff === 'ms' || diff === 'ap'
         ? isPlus
-            ? {'top+': 1.9, top: 1.3, high: 0.9, unclear: 0.7, appropriate: 0.5, lower: 0.1, 'last place': -0.3, 'lowest-': -1.0}
-            : {'top+': 1.4, top: 0.8, high: 0.4, unclear: 0.2, appropriate: 0, lower: -0.4, 'last place': -0.8, 'lowest-': -1.5}
-        : {'top+': 1.4, top: 0.8, high: 0.5, unclear: 0.4, appropriate: 0.2, lower: -0.1, 'last place': -0.4, 'lowest-': -1}
+            ? {'top+': 2.0, top: 1.3, high: 0.9, unclear: 0.7, appropriate: 0.5, lower: 0.1, 'last place': -0.3, 'lowest-': -1.0}
+            : {'top+': 1.5, top: 0.8, high: 0.4, unclear: 0.2, appropriate: 0, lower: -0.4, 'last place': -0.8, 'lowest-': -1.5}
+        : {'top+': 1.5, top: 0.8, high: 0.5, unclear: 0.4, appropriate: 0.2, lower: -0.1, 'last place': -0.4, 'lowest-': -1}
     const offset = offsets[key]
     return offset === undefined ? null : Math.round((level + offset) * 10) / 10
 }
