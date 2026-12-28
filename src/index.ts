@@ -2241,7 +2241,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(!user)return message(401,'Sign in first.')
             if(!['official','custom','hololive'].includes(kind)||!id||id.length>200||!['ez','nm','hd','ex','ms','ap'].includes(d))return message(400,'Invalid chart.')
             const body=await req.json() as {tier?:string,row?:number}
-            const tiers=['lowest-','last place','lower','appropriate','high','top','top+']
+            const tiers=['lowest-','last place','lower','appropriate','high','top','top+','unclear']
             if(!body.tier||!tiers.includes(body.tier))return message(400,'Invalid tier.')
             const query=new URL('/api/songs',url.origin);query.searchParams.set('kind',kind);query.searchParams.set('id',id);query.searchParams.set('row',String(body.row||2))
             const response=await songRoute(query,env.SONOLUS_ASSETS_BUCKET)
@@ -2250,7 +2250,10 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const judgment=String(song[d+'Judgment_en']||'')
             const admin=user.handle===TOURNAMENT_HOST_HANDLE&&await isWebsiteAdmin(req,env)
             if(user.handle===TOURNAMENT_HOST_HANDLE&&!admin)return message(403,'Admin authorization required.')
-            if(!judgment.includes('**'))return message(403,'Read-only judgment.')
+            const judgmentKey=judgment.replaceAll('*','').trim().toLowerCase()
+            const unrated=!judgmentKey||judgmentKey==='-'||judgmentKey==='none'
+            if(!Number(song[d+'PlayLevel']))return message(400,'Invalid difficulty.')
+            if((!unrated&&!judgment.includes('**'))||(!admin&&(judgmentKey==='unclear'||body.tier==='unclear')))return message(403,'Read-only judgment.')
             if(admin){
                 const sheetId='1Fpp_sJbGjuKxUAcWhZOM1YqHJJrUHTWE56lO4dthhak'
                 const tab=kind==='hololive'?'judgment_hololive':kind==='official'?'judgment_XX!':'custom'
@@ -2264,11 +2267,11 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 const col=headers.indexOf(field)
                 const matches=rows.map((row,i)=>({row,i})).filter(x=>x.i>headerIndex&&String(x.row[idCol]||'').trim()===id)
                 const match=kind==='custom'?matches.find(x=>x.i+1===Number(body.row)):matches.length===1?matches[0]:undefined
-                if(col<0||!match)return message(409,'Could not uniquely locate judgment cell.')
+                if(col<0||(!match&&(kind==='custom'||matches.length)))return message(409,'Could not uniquely locate judgment cell.')
                 let column='';for(let n=col+1;n;n=Math.floor((n-1)/26))column=String.fromCharCode(65+(n-1)%26)+column
-                const range="'"+tab+"'!"+column+(match.i+1)
-                const label=({'lowest-':'Lowest-','last place':'Last Place','lower':'Lower','appropriate':'Appropriate','high':'High','top':'Top','top+':'Top+'} as Record<string,string>)[body.tier]
-                await googleSheetsRequest(env,'/values/'+encodeURIComponent(range)+'?valueInputOption=RAW',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({values:[[label]]})},sheetId)
+                const range="'"+tab+"'!"+column+(match?match.i+1:rows.length+1)
+                const label=({'lowest-':'Lowest-','last place':'Last Place','lower':'Lower','appropriate':'Appropriate','high':'High','top':'Top','top+':'Top+','unclear':'Unclear'} as Record<string,string>)[body.tier]
+                if(!match){const newRow=Array.from({length:Math.max(idCol,col)+1},()=> '');newRow[idCol]=id;newRow[col]=label;await googleSheetsRequest(env,'/values/'+encodeURIComponent("'"+tab+"'")+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({values:[newRow]})},sheetId)}else await googleSheetsRequest(env,'/values/'+encodeURIComponent(range)+'?valueInputOption=RAW',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({values:[[label]]})},sheetId)
                 const chartPrefix=prefix+kind+'/'+encodeURIComponent(id)+'/'+d+'/'
                 let suggestionCursor:string|undefined
                 do{
