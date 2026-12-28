@@ -545,7 +545,7 @@ select{color-scheme:light dark;background-color:var(--surface2);color:var(--ink)
 .topbar.has-admin-sub{height:auto;padding:0;overflow:hidden}.topbar.has-admin-sub:after{bottom:auto;height:68px}@media(max-width:600px){.topbar.has-admin-sub:after{height:61px}}.topbar.has-admin-sub .topbar-inner{height:68px;padding:0 24px;box-sizing:border-box}.topbar.has-admin-sub .xx-sub-banner{position:relative;z-index:2;margin:0;border-radius:0;color:var(--ink);padding:4px 12px;min-height:26px;font-size:12px}.topbar.has-admin-sub .xx-sub-banner span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.topbar.has-admin-sub .xx-sub-banner button{flex:none;min-height:24px;padding:3px 8px;font-size:10px}@media(max-width:600px){.topbar.has-admin-sub .topbar-inner{height:61px;padding:0 11px}}
 .castRow{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
 .castRow [aria-pressed=true]{background:var(--accent);color:white}
-#characterSearch{width:100%;margin:12px 0}
+#charactersPage .music-popular-search{margin:12px 0}#characterViews .rank-tab{min-height:44px;font-size:15px}#characterBody .sorter-tier-buttons{width:100%}#characterBody .sorter-tier-buttons button[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:-2px}
 #characterGrid,.castGallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(138px,45%),1fr));gap:10px}
 .castCard,#characterBody{display:flex;align-items:center;text-align:center;flex-direction:column;gap:8px}
 .castCard{background:var(--surface2);color:var(--ink);border:1px solid transparent;border-radius:20px;padding:14px 6px;cursor:pointer;font:inherit}
@@ -580,9 +580,10 @@ select{color-scheme:light dark;background-color:var(--surface2);color:var(--ink)
 
 <section class="page hidden" id="charactersPage">
 <div class="page-heading"><h1>Characters</h1></div>
-<div class="castRow" id="characterTabs"></div>
-<input type="search" aria-label="Search characters" id="characterSearch" placeholder="Search by name or group">
-<div role="status" id="characterStatus"></div><div id="characterGrid"></div>
+<div class="favorite-kind-switch" id="characterViews" role="group" aria-label="Character view" style="display:grid;grid-template-columns:1fr 1fr;margin-bottom:12px"></div>
+<div class="panel"><div class="favorite-kind-switch" id="characterTabs" role="group" aria-label="Game" style="display:grid;grid-template-columns:1fr 1fr"></div>
+<div class="music-popular-search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><input type="search" aria-label="Search characters" id="characterSearch" placeholder="Search by name or group" autocomplete="off"></div>
+<div role="status" id="characterStatus"></div><div id="characterGrid"></div></div>
 <dialog id="characterProfile" class="art-dialog"><form method="dialog"><button class="button small">Close</button></form><div id="characterBody"></div></dialog>
 </section>
 <section class="page hidden" id="usersPage"><div class="page-heading"><h1>Users</h1></div><div id="publicUsers" class="public-user-grid" aria-live="polite"></div></section><section class="page hidden" id="newsPage">
@@ -1406,23 +1407,18 @@ const cast={
  hololive:Object.entries(holoCharacterAssets).map(([name,id])=>({name,id,group:({'00':'hololive Japan','03':'hololive Indonesia','04':'hololive English','06':'DEV_IS'})[id.slice(0,2)],bio:'Hololive Dreams · '+id,icon:holoCharacterIcon(id)})).sort((a,b)=>a.id.localeCompare(b.id))
 };
 const dialog=$('characterProfile'),grid=$('characterGrid'),status=$('characterStatus'),cache=new Map();
-let game='pjsk',popular=false,selected=null,modelUrl='',speech=null,busy=false;
+let game='pjsk',popular=false,selected=null,busy=false;
 function button(label,fn){
  const b=make('button','button small',label);b.type='button';b.onclick=fn;return b;
 }
 function portrait(src){
  const img=make('img');img.alt='';img.loading='lazy';img.src=src;return img;
 }
-function cleanup(){
- if(modelUrl)URL.revokeObjectURL(modelUrl);
- modelUrl='';
- if(speech)window.speechSynthesis?.cancel();
- speech=null;selected=null;
-}
+function cleanup(){selected=null;}
 dialog.addEventListener('close',cleanup);
 function profile(c){
  selected=c;
- const box=$('characterBody'),hero=portrait(c.icon),caption=make('p','',c.bio),ratings=make('div','castRow');
+ const box=$('characterBody'),hero=portrait(c.icon),caption=make('p','',c.bio),ratings=make('div','sorter-tier-buttons');
  hero.className='castHero';hero.loading='eager';
  box.replaceChildren(hero,make('h2','',c.name),make('strong','',c.group),caption,ratings);
  const data=cache.get(game);
@@ -1441,24 +1437,10 @@ function profile(c){
     }catch(e){error.textContent=e.message}
     finally{busy=false;tiers();if(selected&&selected!==c)profile(selected)}
    });
-   b.disabled=busy;b.setAttribute('aria-pressed',String((data.mine[c.id]||'')===tier));ratings.append(b);
+   b.disabled=busy;b.dataset.tier=tier;b.setAttribute('aria-pressed',String((data.mine[c.id]||'')===tier));ratings.append(b);
   }
  }
  const error=make('div');error.setAttribute('role','alert');box.append(error);tiers();
- const lines=['Hi, I’m '+c.name+'! Thanks for coming to the show.', 'Ready for another song? Count me in!', 'That was fun! Let’s play again soon.'];
- box.append(make('h3','','Voice lines · Device voice'));
- for(const line of lines){
-  const b=button('▷ '+line,()=>{
-   window.speechSynthesis.cancel();speech=new SpeechSynthesisUtterance(line);speech.lang='en-US';window.speechSynthesis.speak(speech);
-  });b.disabled=!window.speechSynthesis;box.append(b);
- }
- const local=make('input');local.type='file';local.accept='image/webp,image/gif,image/apng';
- local.onchange=()=>{
-  const file=local.files[0];if(!file)return;
-  if(modelUrl)URL.revokeObjectURL(modelUrl);
-  modelUrl=URL.createObjectURL(file);hero.src=modelUrl;
- };
- box.append(button('Open local animation',()=>local.click()));
  const gallery=make('div','castGallery');box.append(gallery);
  const show=cards=>{
   if(selected!==c)return;
@@ -1483,14 +1465,14 @@ function profile(c){
 function render(){
  const data=cache.get(game),query=$('characterSearch').value.trim().toLowerCase();
  grid.replaceChildren();
- for(const b of $('characterTabs').children)b.setAttribute('aria-pressed',String([game,popular?'popular':'data'].includes(b.value)));
+ for(const b of [...$('characterTabs').children,...$('characterViews').children]){const active=[game,popular?'popular':'data'].includes(b.value);b.setAttribute('aria-pressed',String(active));b.classList.toggle('active',active);}
  const rows=popular?(data?.popular||[]).map((v,i)=>({c:cast[game].find(c=>c.id===v.id),v,i})):cast[game].map(c=>({c}));
  for(const {c,v,i} of rows){
   if(!c||!(c.name+' '+c.group+' '+c.bio).toLowerCase().includes(query))continue;
   const b=button('',()=>profile(c));b.className='castCard';
   b.append(portrait(c.icon),make('strong','',c.name),make('small','',c.group));
   const tier=v?(i+1)+' · '+v.tier+' · '+v.average.toFixed(1)+' ('+v.count+')':data?.mine[c.id];
-  if(tier)b.append(make('b','',tier));grid.append(b);
+  if(tier){const badge=make('span','sorter-tier-badge',v?v.tier:tier);badge.dataset.tier=v?v.tier:tier;b.append(badge);if(v)b.append(make('small','',(i+1)+' · '+v.average.toFixed(1)+' ('+v.count+')'));}grid.append(b);
  }
  status.textContent=!data?'Loading ratings…':popular&&!rows.length?'Two ratings per character are needed for Popular.':!grid.children.length?'No matches':'';
 }
@@ -1505,7 +1487,7 @@ async function load(){
 }
 for(const [id,title] of [['pjsk','Project SEKAI'],['hololive','Hololive Dreams'],['data','Data'],['popular','Popular']]){
  const b=button(title,()=>{if(cast[id]){game=id;$('characterSearch').value='';load()}else{popular=id==='popular';render()}});
- b.value=id;$('characterTabs').append(b);
+ b.value=id;b.className='rank-tab';$(cast[id]?'characterTabs':'characterViews').append(b);
 }
 $('characterSearch').oninput=render;
 window.addEventListener('xx-page',e=>{if(e.detail==='characters')load();else if(dialog.open)dialog.close()});
