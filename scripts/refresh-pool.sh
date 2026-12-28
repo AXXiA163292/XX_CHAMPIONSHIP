@@ -61,7 +61,14 @@ call_refresh() {
 call_refresh custom
 
 # Prepare includes Project SEKAI and Hololive Dreams metadata in R2.
-call_refresh prepare
+if ! node scripts/prepare-ranked-metadata.mjs; then
+  FAILED=1
+  FAILED_PARTS+=("prepare")
+else
+  echo "SUCCESS: prepare"
+fi
+# Do not rebuild official tiers from a stale or missing snapshot.
+if [[ ! " ${FAILED_PARTS[*]} " =~ " prepare " ]]; then
 # Each official tier refresh includes both native game pools.
 call_refresh official master
 call_refresh official diamond
@@ -70,6 +77,7 @@ call_refresh official gold
 call_refresh official silver
 call_refresh official bronze
 call_refresh official beginner
+fi
 
 call_refresh lobby
 

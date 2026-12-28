@@ -31,6 +31,7 @@ import {
     getCustomLevels,
     getPlaylists,
     refreshDailyAssets,
+    storeRankedMetadataRows,
     recentRankedEntries,
     getCurrentEdition,
     getLiveEdition,
@@ -2232,14 +2233,14 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 const user=await effectiveWebsiteUser(req,env)
                 if(!user||user.handle!==TOURNAMENT_HOST_HANDLE||!await isWebsiteAdmin(req,env))return message(403,'Admin only.')
                 const handle=url.searchParams.get('handle')||''
-                if(!['official','custom','hololive'].includes(kind)||!id||id.length>200||!['ez','nm','hd','ex','ms','ap'].includes(d)||!handle||handle.length>200)return message(400,'Invalid suggestion.')
+                if(!['official','custom','hololive'].includes(kind)||!id||id.length>200||!['ez','nm','hr','ex','ms','ap'].includes(d)||!handle||handle.length>200)return message(400,'Invalid suggestion.')
                 await bucket.delete(prefix+kind+'/'+encodeURIComponent(id)+'/'+d+'/'+encodeURIComponent(handle))
                 return Response.json({ok:true})
             }
             if(req.method!=='POST')return message(405,'Method not allowed.')
             const user=await effectiveWebsiteUser(req,env)
             if(!user)return message(401,'Sign in first.')
-            if(!['official','custom','hololive'].includes(kind)||!id||id.length>200||!['ez','nm','hd','ex','ms','ap'].includes(d))return message(400,'Invalid chart.')
+            if(!['official','custom','hololive'].includes(kind)||!id||id.length>200||!['ez','nm','hr','ex','ms','ap'].includes(d))return message(400,'Invalid chart.')
             const body=await req.json() as {tier?:string,row?:number,toggleIndividual?:boolean}
             const tiers=['lowest-','last place','lower','appropriate','high','top','top+','unclear']
             if(!body.tier||!tiers.includes(body.tier))return message(400,'Invalid tier.')
@@ -2253,7 +2254,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const judgmentKey=judgment.replaceAll('*','').trim().toLowerCase()
             const unrated=!judgmentKey||judgmentKey==='-'||judgmentKey==='none'
             if(!Number(song[d+'PlayLevel']))return message(400,'Invalid difficulty.')
-            if((!unrated&&!judgment.includes('**'))||(!admin&&(judgmentKey==='unclear'||body.tier==='unclear')))return message(403,'Read-only judgment.')
+            if((kind!=='custom'&&!unrated&&!judgment.includes('**'))||(!admin&&(judgmentKey==='unclear'||body.tier==='unclear')))return message(403,'Read-only judgment.')
             if(admin){
                 const sheetId='1Fpp_sJbGjuKxUAcWhZOM1YqHJJrUHTWE56lO4dthhak'
                 const tab=kind==='hololive'?'judgment_hololive':kind==='official'?'judgment_XX!':'custom'
@@ -2266,12 +2267,15 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 const field=kind==='hololive'?d+'judgment':kind==='official'?d+'judgment_xx!':'judgement_en'
                 const col=headers.indexOf(field)
                 const matches=rows.map((row,i)=>({row,i})).filter(x=>x.i>headerIndex&&String(x.row[idCol]||'').trim()===id)
-                const match=kind==='custom'?matches.find(x=>x.i+1===Number(body.row)):(matches.filter(x=>String(x.row[col]||'').trim()&&!/^(?:-|N\/A|#N\/A)$/i.test(String(x.row[col]).trim())).pop()||matches[matches.length-1])
+                const inputCol=headers.indexOf('input')
+                const customMatches=kind==='custom'&&inputCol>=0&&song[d+'LevelLink']?matches.filter(x=>normalizedLink(x.row[inputCol])===normalizedLink(song[d+'LevelLink'])):[]
+                const match=kind==='custom'?(customMatches.length===1?customMatches[0]:undefined):(matches.filter(x=>String(x.row[col]||'').trim()&&!/^(?:-|N\/A|#N\/A)$/i.test(String(x.row[col]).trim())).pop()||matches[matches.length-1])
                 if(col<0)return message(409,'Judgment column missing: '+field+' in '+tab+'.')
                 if(!match&&kind==='custom')return message(409,'Could not locate custom chart row.')
                 let column='';for(let n=col+1;n;n=Math.floor((n-1)/26))column=String.fromCharCode(65+(n-1)%26)+column
                 const range="'"+tab+"'!"+column+(match?match.i+1:rows.length+1)
-                const label=({'lowest-':'Lowest-','last place':'Last Place','lower':'Lower','appropriate':'Appropriate','high':'High','top':'Top','top+':'Top+','unclear':'Unclear'} as Record<string,string>)[body.tier]+((body.toggleIndividual?!judgment.endsWith('***'):body.tier!==judgmentKey&&judgment.endsWith('***'))?'*':'')
+                const individual=/\*+$/.exec(judgment)?.[0].length===1||judgment.endsWith('***')
+                const label=({'lowest-':'Lowest-','last place':'Last Place','lower':'Lower','appropriate':'Appropriate','high':'High','top':'Top','top+':'Top+','unclear':'Unclear'} as Record<string,string>)[body.tier]+((body.toggleIndividual?!individual:body.tier!==judgmentKey&&individual)?'*':'')
                 if(!match){const newRow=Array.from({length:Math.max(idCol,col)+1},()=> '');newRow[idCol]=id;newRow[col]=label;await googleSheetsRequest(env,'/values/'+encodeURIComponent("'"+tab+"'")+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({values:[newRow]})},sheetId)}else await googleSheetsRequest(env,'/values/'+encodeURIComponent(range)+'?valueInputOption=RAW',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({values:[[label]]})},sheetId)
                 await env.SONOLUS_ASSETS_BUCKET!.put('songs/judgment-overrides/'+kind+'/'+encodeURIComponent(id)+'/'+d,label,{customMetadata:{tier:label}})
                 const chartPrefix=prefix+kind+'/'+encodeURIComponent(id)+'/'+d+'/'
@@ -3565,6 +3569,15 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 return new Response(null,{status:405})
             }
             if (part === 'prepare') {
+                if (req.method === 'POST') {
+                    try {
+                        const rows = await storeRankedMetadataRows(env, await req.json())
+                        return json({ok:true,part,rows})
+                    } catch (error) {
+                        console.error('[Refresh] Metadata upload failed:',error)
+                        return message(400,'Invalid or unavailable ranked metadata.')
+                    }
+                }
                 const summary = await refreshDailyAssets(env, {
                     type: 'prepare',
                 })

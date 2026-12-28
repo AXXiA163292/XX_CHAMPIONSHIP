@@ -523,6 +523,13 @@ async function getMetadataRows(
     }
 }
 
+    const rows = await buildRankedMetadataRows()
+    if (env) await writeBucketJson(env, R2_METADATA_ROWS_KEY, rows)
+    return rows
+}
+
+// Run the large CSV merge in CI, outside the Worker's CPU budget.
+export async function buildRankedMetadataRows(): Promise<string[][]> {
     const [main,extra,community,holo,ratings]=await Promise.all([
         fetchSheet(CUSTOM_SHEET_ID,METADATA_TAB),
         fetchSheet(CUSTOM_SHEET_ID,XX_JUDGMENT_TAB),
@@ -543,11 +550,17 @@ async function getMetadataRows(
         }
     }
 
-    if (env) {
-        await writeBucketJson(env, R2_METADATA_ROWS_KEY, rows)
-    }
-
     return rows
+}
+
+export async function storeRankedMetadataRows(env: Env, input: unknown): Promise<number> {
+    if (!Array.isArray(input) || input.length < 700 || input.length > 20000 || !input.every(row => Array.isArray(row) && row.length <= 100 && row.every(cell => typeof cell === 'string'))) throw Error('Invalid ranked metadata rows')
+    const rows = projectMetadataRows(input as string[][])
+    const header = rows[0]!
+    const id = header.findIndex(cell => rankingCompactHeader(cell) === 'id')
+    if (id < 0 || !header.some(cell => rankingCompactHeader(cell) === 'displaytitle') || !header.some(cell => rankingCompactHeader(cell) === 'jacketurl') || rows.filter(row => /^\d+$/.test(row[id] || '')).length < 700 || rows.filter(row => /^m\d{4,}$/.test(row[id] || '')).length < 260) throw Error('Incomplete ranked metadata')
+    await writeBucketJson(env, R2_METADATA_ROWS_KEY, rows)
+    return rows.length - 1
 }
 function buildCustomLevels(rows: Row[]): SheetChart[] {
     return rows

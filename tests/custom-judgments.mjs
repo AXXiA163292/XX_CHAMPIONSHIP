@@ -13,7 +13,7 @@ const judgmentSource=[
 ];
 const judgmentBody=Buffer.from(buildCustomCatalogFromRows(judgmentNames,judgmentRaw,judgmentColumns,judgmentSource));
 const judgmentRows=JSON.parse(judgmentBody.subarray(65536,65536+judgmentBody.readUInt32LE(0)).toString());
-assert.deepEqual(judgmentRows.map(x=>x.msJudgment_en),['Top*','High',undefined,'Appropriate']);
+assert.deepEqual(judgmentRows.map(x=>x.msJudgment_en),['Top***','High**',undefined,'Appropriate**']);
 const detailAt=row=>JSON.parse(judgmentBody.subarray(judgmentBody.readUInt32LE(row.row*8),judgmentBody.readUInt32LE(row.row*8)+judgmentBody.readUInt32LE(row.row*8+4)).toString());
 assert.equal(detailAt(judgmentRows[0]).msRanked,'32.8');
 assert.equal(detailAt(judgmentRows[1]).msRanked,'32.4');
@@ -38,7 +38,7 @@ assert.equal(parsed.ranked,'TRUE')
 const sourceDescription=[['60010','https://example.test/one','true','Unlisted','server','master','32','https://cdn.untitledcharts.com/1','BPM • 180\nLength • 2:15\nJudgment • Appropriate*\nElements • Trill\nCombo • 1234','1000','Top*','Lower']]
 const descriptionBody=Buffer.from(buildCustomCatalogFromRows(judgmentNames,judgmentRaw,judgmentColumns,sourceDescription))
 const descriptionRow=JSON.parse(descriptionBody.subarray(65536,65536+descriptionBody.readUInt32LE(0)).toString())[0]
-assert.equal(descriptionRow.msJudgment_en,'Appropriate*')
+assert.equal(descriptionRow.msJudgment_en,'Appropriate***')
 assert.equal(descriptionRow.msRanked,'32')
 assert.equal(descriptionRow.msTotalNoteCount,'1234')
 assert.equal(descriptionRow.msElements_en,'Trill')
@@ -46,3 +46,7 @@ assert.equal(descriptionRow.bpm,'180')
 assert.equal(descriptionRow.gameLength,'2:15')
 const [described]=parseCustomRows([['id','input','serverId','privacy','difficulty','Judgement_en','description','Ranked'],['60010','https://untitledcharts.com/levels/test','server','Unlisted','MASTER','Top','Judgment • Appropriate*','TRUE']])
 assert.equal(described.tier,'Appropriate')
+
+const {customJudgmentMarker}=await import('../src/songs.ts')
+for(const [input,expected] of [['Top','Top**'],['Top*','Top***'],['Top**','Top**'],['Top***','Top***']])assert.equal(customJudgmentMarker(input),expected)
+assert.equal(rankedCustomOnly({id:'42',msPlayLevel:'32',msRankedEligible:'true',msJudgment_en:'Top*'}).msJudgment_en,'Top***')

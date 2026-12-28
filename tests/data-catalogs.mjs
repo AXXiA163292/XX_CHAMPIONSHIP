@@ -6,7 +6,7 @@ import {songScript} from '../src/songs-ui.ts'
 
 test('All preserves source when two charts have the same ID',async()=>{
  const covers=[],links=[],cards=[],requests=[]
- function make(){return {style:{setProperty(){}},value:'',options:[],selectedOptions:[],setAttribute(){},append(){},replaceChildren(){}}}
+ function make(){return {style:{setProperty(){}},value:'',options:[],selectedOptions:[],setAttribute(){},addEventListener(){},append(){},replaceChildren(){}}}
  function btn(text,click,style){if(style==='sb-data-card')cards.push(click);return make()}
  const context={
   location:{hash:'#community/all/rankings'},document:{getElementById:make},make,btn,
@@ -14,7 +14,7 @@ test('All preserves source when two charts have the same ID',async()=>{
   window:{dispatchEvent(){},xxSongCover:{set(img,s,source){covers.push(source)}}},
   get:async url=>{requests.push(url);return [{id:'42',displayTitle:'Shared',msPlayLevel:30}]},
   diffs:()=>['ms'],yes:()=>false,select(){},judgementOptions:()=>[],chip:make,
-  judgementKey:()=>'',judgementFootnotes(){},judgementResultRank:()=>0,names:{},level(){},tintJudgement(){},judgementPalette:{},unknown:'',bindTierHold(){},tierSuggestions:[]
+  judgementKey:()=>'',judgementFootnotes(){},judgementResultRank:()=>0,names:{},level(){},tintJudgement(){},judgementPalette:{},unknown:'',bindTierHold(){},watchTierDot(){},refreshTierSuggestions:async()=>{},judgementMeta:()=>({label:"",fallback:false}),tierSuggestions:[]
  }
  const code=songScript.slice(songScript.indexOf('let dataVersion=0'),songScript.indexOf(previewScript,songScript.indexOf('async function renderData()')))
  await runInNewContext(code+';renderData()',context)

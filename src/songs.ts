@@ -520,7 +520,7 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
         const describedJudgment=(desc||item[d+'Description']||'').match(/(?:^|\r?\n)\s*Judg(?:e)?ment\s*[•:]\s*([^\r\n]+)/i)?.[1]?.trim()
         const judgment=[describedJudgment,get('Judgement_en'),get('Judgment_en'),get('Tier'),item[d+'Judgment_en'],item[d+'Judgment']]
             .find(value=>value&&judgmentConstant(30,value,d as 'hr'|'ex'|'ms'|'ap',false)!==null)
-        if(judgment)item[d+'Judgment_en']=judgment.trim().replace(/\s*\*+$/,'*')+'**'
+        if(judgment)item[d+'Judgment_en']=customJudgmentMarker(judgment)
         else delete item[d+'Judgment_en']
         delete item[d+'Judgment']
         item[d+'IsPlus']=String(/^(true|1)$/i.test(get('isPlus')))
@@ -562,11 +562,18 @@ function clearCustomDifficulty(item:Record<string,string|number>,d:string){
 
 // The explicit marker is set only by a ranked=true source chart. Older catalogs
 // have no verifiable eligibility and must not expose unranked difficulty data.
+// Custom judgments belong to XX! even in snapshots predating the source marker.
+export function customJudgmentMarker(value:string){
+    const raw=value.trim(), marks=raw.match(/\*+$/)?.[0].length||0
+    return raw.replace(/\s*\*+$/,'')+(marks===1||marks>=3?'***':'**')
+}
 export function rankedCustomOnly<T extends Record<string,string|number>>(item:T):T|null {
     const clean={...item}
     for(const d of modes){
         delete clean[d+'Constant']
         if(!(Number(clean[d+'PlayLevel'])>0)||(clean[d+'RankedEligible']!=='true'&&!(clean[d+'RankedEligible']==='false'&&Number.isSafeInteger(Number(clean[d+'TotalNoteCount']))&&Number(clean[d+'TotalNoteCount'])>0))){clearCustomDifficulty(clean,d);continue}
+        const judgment=String(clean[d+'Judgment_en']||clean[d+'Judgment']||'')
+        if(judgmentConstant(30,judgment,d as 'hr'|'ex'|'ms'|'ap',false)!==null)Object.assign(clean,{[d+'Judgment_en']:customJudgmentMarker(judgment)})
         if(d==='hr'||d==='ex'||d==='ms'||d==='ap'){
             const level=Number(clean[d+'PlayLevel']),plus=/^(true|1)$/i.test(String(clean[d+'IsPlus']))
             const constant=judgmentConstant(level,String(clean[d+'Judgment_en']||clean[d+'Judgment']||''),d,plus)
@@ -942,7 +949,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
         const data=bucket?await snapshot(bucket,1,kind==='custom'):null
         return new Response(data?.body||'{}',{headers:{'Content-Type':'application/json','Cache-Control':data?'public, max-age=300':'no-store'}})
     }
-    const key = new Request(url.origin+'/api/songs?v=14'+(!chart&&!cover&&!audioPreview&&!audioFull&&!sorterVocals?'&judgmentScale='+JUDGMENT_SCALE_VERSION:'')+(audioFull?'&audioFull=1':'')+'&sorterVocals='+Number(sorterVocals)+'&vocalId='+encodeURIComponent(vocalId)+'&audioPreview='+Number(audioPreview)+'&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
+    const key = new Request(url.origin+'/api/songs?v=15'+(!chart&&!cover&&!audioPreview&&!audioFull&&!sorterVocals?'&judgmentScale='+JUDGMENT_SCALE_VERSION:'')+(audioFull?'&audioFull=1':'')+'&sorterVocals='+Number(sorterVocals)+'&vocalId='+encodeURIComponent(vocalId)+'&audioPreview='+Number(audioPreview)+'&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
     const cache = caches.default
     const visible=(_id:string)=>true
     try {

@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/refresh-pool.yml'
       - 'scripts/refresh-pool.sh'
+      - 'scripts/prepare-ranked-metadata.mjs'
       - 'scripts/catalog.mjs'
       - 'scripts/match-jackets.py'
       - 'src/hololive.ts'
@@ -21,18 +22,20 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - name: Refresh ranked assets
         run: bash scripts/refresh-pool.sh
         env:
           WORKER_URL: https://xx.axxia163292.workers.dev
           RANKING_ADMIN_KEY: ${{ secrets.RANKING_ADMIN_KEY }}
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
       - name: Install image matcher
+        if: ${{ !cancelled() }}
         run: |
           python3 -m pip install --only-binary=:all: Pillow
       - name: Publish catalog
+        if: ${{ !cancelled() }}
         run: node scripts/catalog.mjs
         env:
           RANKING_ADMIN_KEY: ${{ secrets.RANKING_ADMIN_KEY }}
