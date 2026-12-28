@@ -2248,8 +2248,10 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(!response.ok)return message(404,'Chart unavailable.')
             const song=await response.json() as Record<string,unknown>
             const judgment=String(song[d+'Judgment_en']||'')
-            if(!judgment.includes('**'))return message(403,'Read-only judgment.')
-            if(user.handle===TOURNAMENT_HOST_HANDLE&&await isWebsiteAdmin(req,env)){
+            const admin=user.handle===TOURNAMENT_HOST_HANDLE&&await isWebsiteAdmin(req,env)
+            if(user.handle===TOURNAMENT_HOST_HANDLE&&!admin)return message(403,'Admin authorization required.')
+            if(!judgment.includes('**')&&!admin)return message(403,'Read-only judgment.')
+            if(admin){
                 const sheetId='1Fpp_sJbGjuKxUAcWhZOM1YqHJJrUHTWE56lO4dthhak'
                 const tab=kind==='hololive'?'judgment_hololive':kind==='official'?'judgment_XX!':'custom'
                 const values=await googleSheetsRequest<{values?:string[][]}>(env,'/values/'+encodeURIComponent("'"+tab+"'"),{},sheetId)
