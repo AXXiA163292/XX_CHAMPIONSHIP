@@ -1423,7 +1423,7 @@ function cleanup(){selected=null;}
 dialog.addEventListener('close',cleanup);
 dialog.addEventListener('click',e=>{if(e.target!==dialog)return;const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();});
 function profile(c){
- selected=c;dialog.classList.toggle('holoProfileDialog',game==='hololive');
+ dialog.dispatchEvent(new Event('holoProfileChange'));selected=c;dialog.classList.toggle('holoProfileDialog',game==='hololive');
  const box=$('characterBody'),hero=portrait(game==='hololive'?(officialHoloArtwork[c.name]?.art||c.icon):c.icon),ratings=make('div','sorter-tier-buttons');
  hero.className='castHero';hero.loading='eager';
  if(game==='hololive'){
@@ -1448,6 +1448,19 @@ function profile(c){
    };
  }
  const error=make('div');error.setAttribute('role','alert');box.append(error);tiers();
+ let activeVoiceCard=null,voiceQueue=[],cardVoice=null;
+ function playCardVoice(card){
+ if(game!=='hololive'||!card||card[1].split('-')[1]!=='5')return;
+ const id=card[1],prefix=id.split('-')[0];
+ if(activeVoiceCard!==id){activeVoiceCard=id;voiceQueue=[];}
+ if(!voiceQueue.length){const blooms=[1,2,3,4,5];for(let i=blooms.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[blooms[i],blooms[j]]=[blooms[j],blooms[i]];}voiceQueue=['get',...blooms,'conversation'];}
+ const line=voiceQueue.shift(),stem=line==='get'?'vo_live_dial_card_'+prefix+'_'+id+'_myself':'vo_card_cmn_'+prefix+'_'+id+'_'+(line==='conversation'?'situation':'potential-00'+line);
+ if(cardVoice){cardVoice.pause();cardVoice.removeAttribute('src');}
+ cardVoice=new Audio('https://cdn.holodori.dev/assets/resources/'+stem+'.acb/'+stem+'.mp3');cardVoice.play().catch(()=>{});
+ }
+ let displayedCard=null;hero.addEventListener('click',()=>{if(displayedCard)playCardVoice(displayedCard)});
+ const stopCardVoice=()=>{if(cardVoice){cardVoice.pause();cardVoice.removeAttribute('src');cardVoice=null;}};
+ dialog.addEventListener('close',stopCardVoice,{once:true});dialog.addEventListener('holoProfileChange',stopCardVoice,{once:true});
  const gallery=make('div','castGallery');box.append(gallery);if(game==='hololive'){gallery.hidden=true;const nav=make('div','holoProfileNav'),rows=cast.hololive,index=rows.indexOf(c),prev=button('‹',()=>profile(rows[(index+rows.length-1)%rows.length])),next=button('›',()=>profile(rows[(index+1)%rows.length])),cardsButton=button('Cards',()=>{gallery.hidden=!gallery.hidden;box.classList.toggle('holoBrowsingCards',!gallery.hidden);cardsButton.textContent=gallery.hidden?'Cards':'Back'}),close=button('×',()=>dialog.close());prev.setAttribute('aria-label','Previous character');next.setAttribute('aria-label','Next character');close.setAttribute('aria-label','Close profile');nav.append(prev,cardsButton,close,next);nav.style.setProperty('--holo-primary',(holoProfileColors[c.name]||['#8899bb'])[0]);box.append(nav);}
  const show=cards=>{
   if(selected!==c)return;
@@ -1456,7 +1469,7 @@ function profile(c){
   function more(){
    gallery.lastElementChild?.matches('.more')&&gallery.lastElementChild.remove();
    for(const card of cards.slice(i,i+6)){
-    const b=button('',()=>{hero.src=artCardUrl(card,false);if(game==='hololive'){hero.classList.add('holoSelectedCard');gallery.hidden=true;box.classList.remove('holoBrowsingCards');const toggle=box.querySelector('.holoProfileNav button:nth-child(2)');if(toggle)toggle.textContent='Cards'}});
+    const b=button('',()=>{hero.src=artCardUrl(card,false);displayedCard=card;playCardVoice(card);if(game==='hololive'){hero.classList.add('holoSelectedCard');gallery.hidden=true;box.classList.remove('holoBrowsingCards');const toggle=box.querySelector('.holoProfileNav button:nth-child(2)');if(toggle)toggle.textContent='Cards'}});
     b.setAttribute('aria-label','View card '+String(card[0]));
     b.append(portrait(game==='pjsk'?artCardThumb(card,false):artCardUrl(card,false)));gallery.append(b);
    }
