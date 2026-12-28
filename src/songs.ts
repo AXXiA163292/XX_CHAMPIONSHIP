@@ -880,20 +880,18 @@ export async function currentSongRoute(url:URL,bucket?:R2Bucket):Promise<Respons
     const response=await songRoute(url,bucket)
     const kind=url.searchParams.get('kind')||''
     if(!bucket||!response.ok||!['official','custom','hololive'].includes(kind)||['external','measurements','changes','patterns','cover','chart','watch','preview','audioPreview','audioFull','sorterVocals','downloadChart','exportAssets'].some(k=>url.searchParams.has(k)))return response
-    const catalog=await bucket.head(catalogKey(kind==='custom'))
     const prefix='songs/judgment-overrides/'
     const overrides=new Map<string,string>()
     let cursor:string|undefined
     do{
         const page=await bucket.list({prefix,cursor,limit:1000,include:['customMetadata']})
         for(const object of page.objects){
-            if(catalog&&object.uploaded.getTime()<catalog.uploaded.getTime())continue
             const tier=object.customMetadata?.tier
             if(tier)overrides.set(object.key.slice(prefix.length),tier)
         }
         cursor=page.truncated?page.cursor:undefined
     }while(cursor)
-    if(!overrides.size)return response
+    if(!overrides.size)return new Response(response.body,{status:response.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}})
     const data=await response.json<Fields|Fields[]>()
     for(const song of Array.isArray(data)?data:[data]){
         const source=song.hololive?'hololive':kind
