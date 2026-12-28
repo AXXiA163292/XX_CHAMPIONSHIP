@@ -211,7 +211,7 @@ async function renderCatalogChanges(){
  const changes=results.flat(),changeKey=feedKey+'.changesSnapshot',signature=JSON.stringify(changes.map(x=>[x.kind,x.id,x.d,x.from,x.to,x.at])),previous=localStorage.getItem(changeKey);if(previous!==null&&previous!==signature&&changes.length)markUnread('home');localStorage.setItem(changeKey,signature);
  const root=$('judgmentChangesList')
  root.replaceChildren()
- const format=(node,v)=>{if(v.level)node.append(document.createTextNode(String(v.level)+' '));if(v.judgment)node.append(make('i','',String(v.judgment).replace(/\*\*/g,'')));if(v.constant)node.append(document.createTextNode(' ('+v.constant+')'))}
+ const format=(node,v)=>{if(v.level)node.append(document.createTextNode(String(v.level)+' '));if(v.judgment)node.append(make('i','',String(v.judgment).replace(/\*\*/g,'')));if(v.constant)node.append(document.createTextNode(' ('+String(v.constant).replace(',','.')+')'))}
  for(const entry of results.flat().sort((a,b)=>b.at-a.at)){
   const link=make('a','xx-release'),copy=make('span')
   link.href='#songs/'+entry.kind+'/'+encodeURIComponent(entry.id)+'?difficulty='+entry.d
