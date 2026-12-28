@@ -2259,6 +2259,13 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 const range="'"+tab+"'!"+column+(match.i+1)
                 const label=({'lowest-':'Lowest-','last place':'Last Place','lower':'Lower','appropriate':'Appropriate','high':'High','top':'Top','top+':'Top+'} as Record<string,string>)[body.tier]
                 await googleSheetsRequest(env,'/values/'+encodeURIComponent(range)+'?valueInputOption=RAW',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({values:[[label]]})},sheetId)
+                const chartPrefix=prefix+kind+'/'+encodeURIComponent(id)+'/'+d+'/'
+                let suggestionCursor:string|undefined
+                do{
+                    const page=await bucket.list({prefix:chartPrefix,cursor:suggestionCursor,limit:1000})
+                    if(page.objects.length)await bucket.delete(page.objects.map(object=>object.key))
+                    suggestionCursor=page.truncated?page.cursor:undefined
+                }while(suggestionCursor)
                 return Response.json({ok:true,updated:true,tier:label})
             }
             const key=prefix+kind+'/'+encodeURIComponent(id)+'/'+d+'/'+encodeURIComponent(user.handle)
