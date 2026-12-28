@@ -16,6 +16,16 @@ test('suggestion offsets match the actual rating scales',()=>{
  }
 })
 
+test('admin taps toggle the current star, switching tiers uses the press duration',()=>{
+ const star=runInNewContext(songScript.slice(songScript.indexOf('function adminTierStar'),songScript.indexOf('function judgementMeta'))+';adminTierStar')
+ for(const prior of [true,false]){
+  assert.equal(star('appropriate','appropriate',prior,false,false),!prior)
+  assert.equal(star('appropriate','high',prior,false,false),false)
+  assert.equal(star('appropriate','high',prior,true,false),true)
+ }
+ assert.equal(star('appropriate','appropriate',false,false,true),false)
+})
+
 test('starred charts block only the immediately adjacent tiers',()=>{
  const ui=runInNewContext(songScript.slice(songScript.indexOf('const suggestionTierOrder='),songScript.indexOf('function judgementDisplay'))+';individualTierSuggestionAllowed')
  const tiers=['lowest-','last place','lower','appropriate','high','top','top+']

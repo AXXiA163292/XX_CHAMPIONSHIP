@@ -904,7 +904,7 @@ export async function currentSongRoute(url:URL,bucket?:R2Bucket):Promise<Respons
         const source=song.hololive?'hololive':kind
         for(const d of modes){
             const tier=overrides.get(source+'/'+encodeURIComponent(String(song.id))+'/'+d)
-            if(tier)song[d+'Judgment_en']=tier+'**'
+            if(tier){song[d+'Judgment_en']=tier+'**';song[d+'JudgmentOverride']='1'}
         }
     }
     return Response.json(data,{headers:{'Cache-Control':'no-store'}})
