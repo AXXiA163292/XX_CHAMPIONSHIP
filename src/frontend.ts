@@ -554,15 +554,7 @@ select{color-scheme:light dark;background-color:var(--surface2);color:var(--ink)
 .castCard b{color:var(--accent);margin-top:auto}
 #characterProfile .castClose{display:flex;justify-content:flex-end;margin:0}#characterProfile .castClose button{border:0;background:transparent;color:var(--ink);font-size:28px;line-height:1;cursor:pointer;padding:4px 8px}#characterProfile{width:min(94vw,540px);max-height:88dvh;overflow:auto}
 #characterBody :is(h2,h3,p){margin:0}
-.castHero{width:100%;height:24vh;object-fit:contain}.holoProfileDialog{overflow:hidden!important;max-height:94dvh;padding:8px!important}.holoProfileDialog .castClose{display:none}.holoProfileDialog #characterBody{max-height:88dvh;overflow:hidden;gap:6px}.holoProfileDialog .holoPhoneFrame{width:100%;box-sizing:border-box;min-height:0;flex:1;overflow:hidden}.holoProfileDialog .holoPhonePanel{min-height:0;display:flex;flex-direction:column;max-height:76dvh;padding:10px 12px 0}.holoProfileDialog .holoProfileVideo{max-height:24dvh;flex-shrink:0;margin-bottom:8px}.holoProfileDialog .holoPhonePanel .castHero{min-height:0;height:32dvh;max-height:32dvh;flex-shrink:1}.holoProfileDialog .holoPhonePanel .holoSelectedCard{height:auto;max-height:28dvh}.holoProfileNav{display:flex;justify-content:space-between;align-items:center;width:100%;gap:8px;flex-shrink:0}.holoProfileNav button{border:2px solid var(--holo-primary);color:var(--holo-primary);background:var(--panel);border-radius:24px;padding:8px 14px;font-weight:700}.holoProfileDialog .castGallery[hidden]{display:none}.holoProfileDialog .holoBrowsingCards .holoPhoneFrame{display:none}.holoProfileDialog .holoBrowsingCards .castGallery{overflow:auto;max-height:72dvh;width:100%}.holoOfficialCover{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;z-index:4}.holoPhoneFrame{position:relative;padding:10px;border:2px solid #fff9;border-radius:32px;background:color-mix(in srgb,var(--holo-primary) 30%,white);box-shadow:inset 0 0 0 3px #ffffff80,0 4px 16px #0002;overflow:hidden}.holoPhonePanel{position:relative;isolation:isolate;overflow:hidden;border-radius:23px;background:color-mix(in srgb,var(--holo-primary) 9%,white);padding:20px 14px 0;color:white;min-height:320px}.holoPhonePanel:before,.holoPhonePanel:after{content:'';position:absolute;z-index:-1;pointer-events:none}.holoPhonePanel:before{inset:-40% -30% 28% -30%;background:var(--holo-primary);border-radius:35% 45% 48% 42%;transform:rotate(-12deg)}.holoPhonePanel:after{width:60%;height:36%;right:-18%;top:-12%;border-radius:50%;background:var(--holo-secondary)}.holoPhonePanel .castHero{display:block;width:100%;height:clamp(240px,45vh,460px);object-fit:contain;object-position:center bottom}.holoProfileVideo{pointer-events:none;display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#0002;border:3px solid white;border-radius:16px;margin-bottom:16px}.holoProfileHeading{display:flex;align-items:center;justify-content:space-between;gap:8px}.holoProfileHeading>div:first-child{min-width:0;flex:1}.holoProfileHeading .sorter-tier-buttons{flex:none;margin:0}.holoProfileHeading .castTierSelect{min-width:64px;max-width:100px;padding:8px 12px;background:color-mix(in srgb,var(--holo-primary) 55%,white);color:#18202a;border:2px solid #fff9}.holoPhonePanel h2{margin:8px 0;color:white;font-size:clamp(22px,5vw,36px);font-weight:900;text-align:left}.holoPhonePanel strong{display:block;text-align:left;letter-spacing:2px}.castTierSelect{appearance:none;-webkit-appearance:none;background-image:none;text-align:center;border-radius:12px;padding:8px 20px;min-width:100px;font-weight:700;color:inherit;background-color:var(--panel);border:1px solid currentColor}.holoPhonePanel .castHero{object-fit:contain;object-position:center bottom;height:clamp(200px,36vh,380px);width:100%;max-width:100%;margin:0 auto}.holoPhonePanel .castHero.holoSelectedCard{width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;object-position:center;border:3px solid white;border-radius:16px;background:#0002;margin:16px auto 20px;box-sizing:border-box}.holoPhonePanel strong{color:white}.holoProfileDialog{background:transparent!important;border:0!important;box-shadow:none!important;width:min(92vw,480px)!important;max-width:none!important;padding:0!important;overflow:visible!important}.holoProfileDialog::backdrop{background:rgba(127,174,219,.75);backdrop-filter:blur(7px)}.holoProfileDialog>button,.holoProfileDialog .castClose{display:none!important}.holoProfileDialog #characterBody{overflow:visible!important;display:flex;flex-direction:column;align-items:stretch;gap:12px}.holoProfileDialog .holoPhoneFrame{overflow:visible;flex:none;width:100%;padding:10px;border-radius:28px}.holoProfileDialog .holoPhoneFrame.hasOfficialCover{border:0;background:transparent;box-shadow:none;padding:2.5% 3.5% 3% 3.5%}.holoProfileDialog .holoOfficialCover{left:-8%;width:108%;top:0;height:100%;max-width:none;object-fit:fill}.holoProfileDialog .holoPhonePanel{padding:10px 12px 0;max-height:73dvh;border-radius:20px}.holoProfileDialog .holoProfileHeading{display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center;width:100%;gap:6px}.holoProfileDialog .holoProfileHeading>div:first-child{width:auto!important;min-width:0}.holoProfileDialog .holoProfileHeading strong,.holoProfileDialog .holoProfileHeading h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:0;font-size:clamp(12px,3.8vw,22px);margin:3px 0}.holoProfileDialog .holoProfileHeading strong{font-size:clamp(10px,2.7vw,15px)}.holoProfileDialog .holoProfileHeading .sorter-tier-buttons{position:static!important;display:flex!important;width:auto!important;justify-content:flex-end;transform:none!important;margin:0!important}.holoProfileDialog .holoProfileNav{padding:0 2px}.holoProfileDialog .holoProfileNav button{background:#fff;color:var(--holo-primary);width:44px;height:44px;padding:0;font-size:30px;line-height:1;border-radius:50%}.holoProfileDialog .holoProfileNav button:nth-child(2){width:auto;background:transparent;color:white;border:0;font-size:23px;border-radius:0}.holoProfileDialog .castHero{touch-action:pan-y;user-select:none}.pjskProfileDialog{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;width:min(88vw,420px)!important;max-height:94dvh!important;overflow:visible!important}.pjskProfileDialog::backdrop{background:rgba(110,145,185,.48);backdrop-filter:blur(12px)}.pjskProfileDialog #characterBody{display:flex;flex-direction:column;align-items:center;gap:12px;padding:0}.holoHeroSlot{position:relative}
-.profileModelCanvas{position:absolute;inset:0;touch-action:none;cursor:grab;z-index:1}
-.pjskProfileCard:has(.profileModelCanvas){background:linear-gradient(165deg,#51556f,#282938)}
-#characterBody .pjskProfileCard .sorter-tier-buttons{z-index:3}
-.profileModelControls{position:absolute;bottom:2%;right:4%;display:flex;gap:4px;z-index:3}
-.profileModelControls button.button{background:#383950e6;color:white;border:1px solid #ffffff80;border-radius:12px;font-size:13px;font-weight:700;min-height:34px;padding:4px 10px}
-.profileModelControls [hidden],.profileModelNote[hidden]{display:none!important}
-.profileModelNote{position:absolute;inset:auto 4% 19%;z-index:3;background:#252635eb;color:white;font-size:13px;border-radius:10px;padding:8px}
-.pjskProfileCard{position:relative;width:min(78vw,34dvh,350px);aspect-ratio:9/20;overflow:hidden;border-radius:12px}.pjskProfileCard .castHero{display:block;width:100%;height:100%;max-height:none;object-fit:contain;margin:0;border-radius:0}#characterBody .pjskProfileCard .sorter-tier-buttons{position:absolute;bottom:1.6%;left:5%;margin:0;width:21%;height:6.5%;display:flex}.pjskProfileCard .castTierSelect{background:#494962!important;color:white!important;border:0!important;border-radius:0!important;font-family:Rodin,sans-serif;font-weight:900;font-size:clamp(12px,min(3.6vw,1.9dvh),19px);padding:0;min-width:0;width:100%;height:100%;text-align-last:center}.pjskProfileDialog .holoProfileNav{display:flex;width:100%;align-items:center;justify-content:space-between}.pjskProfileDialog .holoProfileNav button{border-radius:50%;width:44px;height:44px;background:white;color:#596579;border:2px solid #596579;font-size:24px}.pjskProfileDialog .holoProfileNav button:nth-child(2){width:auto;background:transparent;color:white;border:0;font-size:18px;font-weight:900}.pjskProfileDialog .castGallery[hidden]{display:none}.holoProfileDialog .holoPhonePanel{height:min(68dvh,740px);max-height:none;box-sizing:border-box}.holoProfileDialog .holoProfileHeading h2{font-size:clamp(20px,5.5vw,32px);font-weight:900}.holoProfileDialog .holoProfileHeading strong{font-size:clamp(12px,3.2vw,17px);font-weight:800}.holoProfileDialog .holoPhonePanel .castHero,.holoProfileDialog .holoPhonePanel .castHero.holoSelectedCard{flex:1 1 0;min-height:0;height:0;max-height:none;width:100%;margin:0 auto;object-fit:contain;object-position:center bottom;aspect-ratio:auto;box-sizing:border-box;-webkit-touch-callout:none}.holoProfileDialog .holoHeroSlot{flex:1 1 0;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;overflow:hidden}.holoProfileDialog .holoHeroSlot .castHero{flex:none;height:100%;max-height:100%;width:100%}.holoProfileDialog .holoHeroSlot .castHero.holoSelectedCard{height:auto;max-height:100%;aspect-ratio:16/9;object-position:center;object-fit:contain;border:3px solid white;border-radius:16px;background:transparent}.holoProfileDialog .holoProfileVideo{background:white;flex:none}.holoProfileDialog .holoProfileHeading{flex:none}
+.castHero{width:100%;height:24vh;object-fit:contain}.holoProfileDialog{overflow:hidden!important;max-height:94dvh;padding:8px!important}.holoProfileDialog .castClose{display:none}.holoProfileDialog #characterBody{max-height:88dvh;overflow:hidden;gap:6px}.holoProfileDialog .holoPhoneFrame{width:100%;box-sizing:border-box;min-height:0;flex:1;overflow:hidden}.holoProfileDialog .holoPhonePanel{min-height:0;display:flex;flex-direction:column;max-height:76dvh;padding:10px 12px 0}.holoProfileDialog .holoProfileVideo{max-height:24dvh;flex-shrink:0;margin-bottom:8px}.holoProfileDialog .holoPhonePanel .castHero{min-height:0;height:32dvh;max-height:32dvh;flex-shrink:1}.holoProfileDialog .holoPhonePanel .holoSelectedCard{height:auto;max-height:28dvh}.holoProfileNav{display:flex;justify-content:space-between;align-items:center;width:100%;gap:8px;flex-shrink:0}.holoProfileNav button{border:2px solid var(--holo-primary);color:var(--holo-primary);background:var(--panel);border-radius:24px;padding:8px 14px;font-weight:700}.holoProfileDialog .castGallery[hidden]{display:none}.holoProfileDialog .holoBrowsingCards .holoPhoneFrame{display:none}.holoProfileDialog .holoBrowsingCards .castGallery{overflow:auto;max-height:72dvh;width:100%}.holoOfficialCover{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;z-index:4}.holoPhoneFrame{position:relative;padding:10px;border:2px solid #fff9;border-radius:32px;background:color-mix(in srgb,var(--holo-primary) 30%,white);box-shadow:inset 0 0 0 3px #ffffff80,0 4px 16px #0002;overflow:hidden}.holoPhonePanel{position:relative;isolation:isolate;overflow:hidden;border-radius:23px;background:color-mix(in srgb,var(--holo-primary) 9%,white);padding:20px 14px 0;color:white;min-height:320px}.holoPhonePanel:before,.holoPhonePanel:after{content:'';position:absolute;z-index:-1;pointer-events:none}.holoPhonePanel:before{inset:-40% -30% 28% -30%;background:var(--holo-primary);border-radius:35% 45% 48% 42%;transform:rotate(-12deg)}.holoPhonePanel:after{width:60%;height:36%;right:-18%;top:-12%;border-radius:50%;background:var(--holo-secondary)}.holoPhonePanel .castHero{display:block;width:100%;height:clamp(240px,45vh,460px);object-fit:contain;object-position:center bottom}.holoProfileVideo{pointer-events:none;display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#0002;border:3px solid white;border-radius:16px;margin-bottom:16px}.holoProfileHeading{display:flex;align-items:center;justify-content:space-between;gap:8px}.holoProfileHeading>div:first-child{min-width:0;flex:1}.holoProfileHeading .sorter-tier-buttons{flex:none;margin:0}.holoProfileHeading .castTierSelect{min-width:64px;max-width:100px;padding:8px 12px;background:color-mix(in srgb,var(--holo-primary) 55%,white);color:#18202a;border:2px solid #fff9}.holoPhonePanel h2{margin:8px 0;color:white;font-size:clamp(22px,5vw,36px);font-weight:900;text-align:left}.holoPhonePanel strong{display:block;text-align:left;letter-spacing:2px}.castTierSelect{appearance:none;-webkit-appearance:none;background-image:none;text-align:center;border-radius:12px;padding:8px 20px;min-width:100px;font-weight:700;color:inherit;background-color:var(--panel);border:1px solid currentColor}.holoPhonePanel .castHero{object-fit:contain;object-position:center bottom;height:clamp(200px,36vh,380px);width:100%;max-width:100%;margin:0 auto}.holoPhonePanel .castHero.holoSelectedCard{width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;object-position:center;border:3px solid white;border-radius:16px;background:#0002;margin:16px auto 20px;box-sizing:border-box}.holoPhonePanel strong{color:white}.holoProfileDialog{background:transparent!important;border:0!important;box-shadow:none!important;width:min(92vw,480px)!important;max-width:none!important;padding:0!important;overflow:visible!important}.holoProfileDialog::backdrop{background:rgba(127,174,219,.75);backdrop-filter:blur(7px)}.holoProfileDialog>button,.holoProfileDialog .castClose{display:none!important}.holoProfileDialog #characterBody{overflow:visible!important;display:flex;flex-direction:column;align-items:stretch;gap:12px}.holoProfileDialog .holoPhoneFrame{overflow:visible;flex:none;width:100%;padding:10px;border-radius:28px}.holoProfileDialog .holoPhoneFrame.hasOfficialCover{border:0;background:transparent;box-shadow:none;padding:2.5% 3.5% 3% 3.5%}.holoProfileDialog .holoOfficialCover{left:-8%;width:108%;top:0;height:100%;max-width:none;object-fit:fill}.holoProfileDialog .holoPhonePanel{padding:10px 12px 0;max-height:73dvh;border-radius:20px}.holoProfileDialog .holoProfileHeading{display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center;width:100%;gap:6px}.holoProfileDialog .holoProfileHeading>div:first-child{width:auto!important;min-width:0}.holoProfileDialog .holoProfileHeading strong,.holoProfileDialog .holoProfileHeading h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:0;font-size:clamp(12px,3.8vw,22px);margin:3px 0}.holoProfileDialog .holoProfileHeading strong{font-size:clamp(10px,2.7vw,15px)}.holoProfileDialog .holoProfileHeading .sorter-tier-buttons{position:static!important;display:flex!important;width:auto!important;justify-content:flex-end;transform:none!important;margin:0!important}.holoProfileDialog .holoProfileNav{padding:0 2px}.holoProfileDialog .holoProfileNav button{background:#fff;color:var(--holo-primary);width:44px;height:44px;padding:0;font-size:30px;line-height:1;border-radius:50%}.holoProfileDialog .holoProfileNav button:nth-child(2){width:auto;background:transparent;color:white;border:0;font-size:23px;border-radius:0}.holoProfileDialog .castHero{touch-action:pan-y;user-select:none}.pjskProfileDialog{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;width:min(88vw,420px)!important;max-height:94dvh!important;overflow:visible!important}.pjskProfileDialog::backdrop{background:rgba(110,145,185,.48);backdrop-filter:blur(12px)}.pjskProfileDialog #characterBody{display:flex;flex-direction:column;align-items:center;gap:12px;padding:0}.pjskProfileCard{position:relative;width:min(78vw,34dvh,350px);aspect-ratio:9/20;overflow:hidden;border-radius:12px}.pjskProfileCard .castHero{display:block;width:100%;height:100%;max-height:none;object-fit:contain;margin:0;border-radius:0}#characterBody .pjskProfileCard .sorter-tier-buttons{position:absolute;bottom:1.6%;left:5%;margin:0;width:21%;height:6.5%;display:flex}.pjskProfileCard .castTierSelect{background:#494962!important;color:white!important;border:0!important;border-radius:0!important;font-family:Rodin,sans-serif;font-weight:900;font-size:clamp(12px,min(3.6vw,1.9dvh),19px);padding:0;min-width:0;width:100%;height:100%;text-align-last:center}.pjskProfileDialog .holoProfileNav{display:flex;width:100%;align-items:center;justify-content:space-between}.pjskProfileDialog .holoProfileNav button{border-radius:50%;width:44px;height:44px;background:white;color:#596579;border:2px solid #596579;font-size:24px}.pjskProfileDialog .holoProfileNav button:nth-child(2){width:auto;background:transparent;color:white;border:0;font-size:18px;font-weight:900}.pjskProfileDialog .castGallery[hidden]{display:none}.holoProfileDialog .holoPhonePanel{height:min(68dvh,740px);max-height:none;box-sizing:border-box}.holoProfileDialog .holoProfileHeading h2{font-size:clamp(20px,5.5vw,32px);font-weight:900}.holoProfileDialog .holoProfileHeading strong{font-size:clamp(12px,3.2vw,17px);font-weight:800}.holoProfileDialog .holoPhonePanel .castHero,.holoProfileDialog .holoPhonePanel .castHero.holoSelectedCard{flex:1 1 0;min-height:0;height:0;max-height:none;width:100%;margin:0 auto;object-fit:contain;object-position:center bottom;aspect-ratio:auto;box-sizing:border-box;-webkit-touch-callout:none}.holoProfileDialog .holoHeroSlot{flex:1 1 0;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;overflow:hidden}.holoProfileDialog .holoHeroSlot .castHero{flex:none;height:100%;max-height:100%;width:100%}.holoProfileDialog .holoHeroSlot .castHero.holoSelectedCard{height:auto;max-height:100%;aspect-ratio:16/9;object-position:center;object-fit:contain;border:3px solid white;border-radius:16px;background:transparent}.holoProfileDialog .holoProfileVideo{background:white;flex:none}.holoProfileDialog .holoProfileHeading{flex:none}
 .castGallery{width:100%;grid-template-columns:repeat(3,1fr)}
 .castGallery img{width:100%;height:88px;object-fit:contain}
 </style>
@@ -1432,121 +1424,6 @@ function portrait(src){
 function cleanup(){selected=null;refreshSelectedTiers=null;}
 dialog.addEventListener('close',cleanup);
 dialog.addEventListener('click',e=>{if(e.target!==dialog)return;const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();});
-let modelRuntime;
-function loadModelRuntime(){
- if(!modelRuntime)modelRuntime=(async()=>{
-  const script=src=>new Promise((resolve,reject)=>{
-   const el=document.createElement('script');el.src=src;el.onload=resolve;
-   el.onerror=()=>{el.remove();reject(Error('Live2D could not load. Check your connection.'))};document.head.append(el);
-  });
-  const cdn='https://cdn.jsdelivr.net/npm/';
-  if(!window.fflate)await script(cdn+'fflate@0.8.2/umd/index.js');
-  if(!window.PIXI)await script(cdn+'pixi.js@6.5.10/dist/browser/pixi.min.js');
-  if(!window.Live2DCubismCore)await script('https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js');
-  if(!window.PIXI.live2d)await script(cdn+'pixi-live2d-display@0.4.0/dist/cubism4.min.js');
- })().catch(e=>{modelRuntime=null;throw e});
- return modelRuntime;
-}
-function profileModelStore(key,value){
- return new Promise((resolve,reject)=>{
-  const req=indexedDB.open('xx-profile-models',1);
-  req.onupgradeneeded=()=>req.result.createObjectStore('models');
-  req.onerror=()=>reject(req.error);
-  req.onsuccess=()=>{
-   const db=req.result,tx=db.transaction('models',value===undefined?'readonly':'readwrite'),os=tx.objectStore('models');
-   const op=value===undefined?os.get(key):value===null?os.delete(key):os.put(value,key);
-   tx.oncomplete=()=>{db.close();resolve(op.result)};
-   tx.onabort=()=>{db.close();reject(tx.error)};
-  };
- });
-}
-async function modelFiles(zip){
- if(zip.size>64000000)throw Error('Choose a model ZIP under 64 MB.');
- const data=new Uint8Array(await zip.arrayBuffer());
- let total=0,oversized=false;
- const entries=await new Promise((resolve,reject)=>window.fflate.unzip(data,{filter:entry=>{
-  if(entry.name.startsWith('__MACOSX/')||!/[.](json|moc3|png)$/i.test(entry.name))return false;
-  total+=entry.originalSize;
-  if(total>160000000){oversized=true;return false}
-  return true;
- }},(err,files)=>err?reject(err):resolve(files)));
- if(oversized)throw Error('Expanded model exceeds 160 MB.');
- const paths=Object.keys(entries),models=paths.filter(p=>p.endsWith('.model3.json'));
- if(models.length!==1)throw Error('Choose a ZIP containing one .model3.json model.');
- const settings=JSON.parse(new TextDecoder().decode(entries[models[0]])),refs=settings.FileReferences;
- if(!refs?.Moc||!refs.Textures?.length)throw Error('Missing model or textures.');
- for(const group of Object.values(refs.Motions||{}))for(const motion of group)delete motion.Sound;
- entries[models[0]]=new TextEncoder().encode(JSON.stringify(settings));
- return paths.map(path=>{
-  const file=new File([entries[path]],path.split('/').pop(),{type:path.endsWith('.png')?'image/png':path.endsWith('.json')?'application/json':'application/octet-stream'});
-  Object.defineProperty(file,'webkitRelativePath',{value:path});return file;
- });
-}
-function mountProfileModel(host,hero,key,onTap,onHold){
- const picker=make('input'),controls=make('div','profileModelControls'),toggle=button('Live2D',()=>{if(app)hide();else if(saved)show(saved,false);else picker.click()}),remove=button('×',async()=>{
-  hide();saved=null;remove.hidden=true;
-  try{await profileModelStore(key,null)}catch{message('Could not remove the saved model.')}
- });
- remove.title='Remove saved model';remove.setAttribute('aria-label',remove.title);remove.hidden=true;
- picker.type='file';picker.accept='.zip,application/zip';picker.hidden=true;
- toggle.title='Import a Live2D model ZIP';const note=make('div','profileModelNote');note.setAttribute('role','status');note.hidden=true;
- controls.append(toggle,remove,picker);host.append(controls,note);
- let saved=null,app=null,observer=null,version=0,hold,closed=false;
- function message(value){note.textContent=value;note.hidden=!value}
- function hide(){
-  version++;clearTimeout(hold);observer?.disconnect();observer=null;
-  if(app){app.destroy(true,{children:true,texture:true,baseTexture:true});app=null}
-  hero.style.visibility='';toggle.textContent='Live2D';toggle.title=saved?'Show saved model':'Import a Live2D model ZIP';toggle.disabled=false;message('');
- }
- async function show(file,persist){
-  hide();const token=version;toggle.disabled=true;toggle.textContent='Loading…';
-  let model;
-  try{
-   await loadModelRuntime();if(closed||token!==version)return;
-   const files=await modelFiles(file);if(closed||token!==version)return;
-   const pixi=window.PIXI;
-   model=await pixi.live2d.Live2DModel.from(files,{autoInteract:false,autoUpdate:true});
-   if(closed||token!==version){model.destroy();return}
-   app=new pixi.Application({width:1,height:1,backgroundAlpha:0,resolution:Math.min(devicePixelRatio,2),autoDensity:true,antialias:true});
-   const canvas=app.view;canvas.className='profileModelCanvas';host.prepend(canvas);
-   const w=model.width,h=model.height;model.anchor.set(.5,.5);app.stage.addChild(model);
-   function fit(){
-    if(!app)return;
-    const width=host.clientWidth,height=host.clientHeight;
-    if(!width||!height)return;
-    app.renderer.resize(width,height);model.scale.set(Math.min(width/w,height/h));model.position.set(width/2,height/2);
-   }
-   observer=new ResizeObserver(fit);observer.observe(host);fit();
-   hero.style.visibility='hidden';toggle.textContent='Art';toggle.title='Show artwork';toggle.disabled=false;
-   let start=null;
-   const focus=e=>{const r=canvas.getBoundingClientRect();model.focus(e.clientX-r.left,e.clientY-r.top)};
-   canvas.onpointerdown=e=>{
-    if(!e.isPrimary||e.button!==0)return;
-    canvas.setPointerCapture(e.pointerId);focus(e);start=[e.clientX,e.clientY];
-    hold=setTimeout(()=>{start=null;onHold()},550);
-   };
-   canvas.onpointermove=e=>{if(!e.isPrimary)return;focus(e);if(start&&Math.hypot(e.clientX-start[0],e.clientY-start[1])>12){clearTimeout(hold);start=null}};
-   canvas.onpointercancel=()=>{clearTimeout(hold);start=null};
-   canvas.oncontextmenu=e=>e.preventDefault();
-   canvas.onpointerup=e=>{
-    if(!e.isPrimary)return;clearTimeout(hold);if(!start)return;start=null;
-    onTap();
-    const groups=Object.keys(model.internalModel.settings.motions||{}).filter(g=>g.toLowerCase()!=='idle');
-    if(groups.length)model.motion(groups[Math.floor(Math.random()*groups.length)]).catch(()=>{});
-    if(model.internalModel.motionManager.expressionManager)model.expression().catch(()=>{});
-   };
-   saved=file;remove.hidden=false;
-   if(persist)try{await profileModelStore(key,file)}catch{if(token===version)message('Model active for this session only.')}
-  }catch(e){
-   if(token!==version||closed)return;
-   if(model&&!app)model.destroy();
-   hide();message(e.message?.startsWith('Live2D')||e.message?.startsWith('Choose')?e.message:'Could not open model. Check the ZIP for .model3.json, .moc3 and textures.');
-  }
- }
- picker.onchange=()=>{const file=picker.files[0];picker.value='';if(file)show(file,true)};
- profileModelStore(key).then(file=>{if(!closed&&!version&&file){saved=file;remove.hidden=false;show(file,false)}}).catch(()=>{});
- return ()=>{closed=true;hide()};
-}
 function holoSized(src,width){return src?.startsWith('https://images.microcms-assets.io/')?src+'?w='+width+'&fm=webp&q=82':src}
 function holoThumb(c){return holoSized(officialHoloArtwork[c.name]?.thumb,224)||c.icon}
 function profile(c){
@@ -1626,10 +1503,7 @@ function profile(c){
  }
  if(profileGame==='hololive'){hero.onerror=()=>{hero.onerror=null;hero.src=c.icon};displayArt(null)}
  const cancelHold=()=>{clearTimeout(holdTimer);holdTimer=null};
- const disposeModel=mountProfileModel(hero.parentElement,hero,profileGame+':'+c.id,()=>{
-  if(displayedCard)playCardVoice(displayedCard);else playProfileReaction();
- },()=>window.xxOpenImageLightbox?.(hero.src,c.name));
- const cleanupGestures=()=>{disposeModel();artVersion++;cancelHold();down=null;stopCardVoice();stopProfileMusic();dialog.removeEventListener('close',cleanupGestures);dialog.removeEventListener('holoProfileChange',cleanupGestures)};
+ const cleanupGestures=()=>{artVersion++;cancelHold();down=null;stopCardVoice();stopProfileMusic();dialog.removeEventListener('close',cleanupGestures);dialog.removeEventListener('holoProfileChange',cleanupGestures)};
  dialog.addEventListener('close',cleanupGestures,{once:true});dialog.addEventListener('holoProfileChange',cleanupGestures,{once:true});
  if(profileGame==='hololive'){
   gallery.hidden=true;const nav=make('div','holoProfileNav'),rows=cast.hololive,index=rows.indexOf(c),prev=button('‹',()=>profile(rows[(index+rows.length-1)%rows.length])),next=button('›',()=>profile(rows[(index+1)%rows.length])),close=button('CLOSE ×',()=>dialog.close());prev.setAttribute('aria-label','Previous character');next.setAttribute('aria-label','Next character');close.setAttribute('aria-label','Close profile');nav.append(prev,close,next);nav.style.setProperty('--holo-primary',(holoProfileColors[c.name]||['#8899bb'])[0]);box.append(nav);
