@@ -554,7 +554,7 @@ select{color-scheme:light dark;background-color:var(--surface2);color:var(--ink)
 .castCard b{color:var(--accent);margin-top:auto}
 #characterProfile .castClose{display:flex;justify-content:flex-end;margin:0}#characterProfile .castClose button{border:0;background:transparent;color:var(--ink);font-size:28px;line-height:1;cursor:pointer;padding:4px 8px}#characterProfile{width:min(94vw,540px);max-height:88dvh;overflow:auto}
 #characterBody :is(h2,h3,p){margin:0}
-.castHero{width:100%;height:24vh;object-fit:contain}.holoPhoneFrame{position:relative;padding:10px;border:2px solid #fff9;border-radius:32px;background:color-mix(in srgb,var(--holo-primary) 30%,white);box-shadow:inset 0 0 0 3px #ffffff80,0 4px 16px #0002;overflow:hidden}.holoPhonePanel{position:relative;isolation:isolate;overflow:hidden;border-radius:23px;background:color-mix(in srgb,var(--holo-primary) 9%,white);padding:20px 14px 0;color:white;min-height:320px}.holoPhonePanel:before,.holoPhonePanel:after{content:'';position:absolute;z-index:-1;pointer-events:none}.holoPhonePanel:before{inset:-40% -30% 28% -30%;background:var(--holo-primary);border-radius:35% 45% 48% 42%;transform:rotate(-12deg)}.holoPhonePanel:after{width:60%;height:36%;right:-18%;top:-12%;border-radius:50%;background:var(--holo-secondary)}.holoPhonePanel .castHero{display:block;width:100%;height:clamp(240px,45vh,460px);object-fit:contain;object-position:center bottom}.holoPhonePanel h2{margin:8px 0;color:white}.holoPhonePanel strong{color:white}
+.castHero{width:100%;height:24vh;object-fit:contain}.holoPhoneFrame{position:relative;padding:10px;border:2px solid #fff9;border-radius:32px;background:color-mix(in srgb,var(--holo-primary) 30%,white);box-shadow:inset 0 0 0 3px #ffffff80,0 4px 16px #0002;overflow:hidden}.holoPhonePanel{position:relative;isolation:isolate;overflow:hidden;border-radius:23px;background:color-mix(in srgb,var(--holo-primary) 9%,white);padding:20px 14px 0;color:white;min-height:320px}.holoPhonePanel:before,.holoPhonePanel:after{content:'';position:absolute;z-index:-1;pointer-events:none}.holoPhonePanel:before{inset:-40% -30% 28% -30%;background:var(--holo-primary);border-radius:35% 45% 48% 42%;transform:rotate(-12deg)}.holoPhonePanel:after{width:60%;height:36%;right:-18%;top:-12%;border-radius:50%;background:var(--holo-secondary)}.holoPhonePanel .castHero{display:block;width:100%;height:clamp(240px,45vh,460px);object-fit:contain;object-position:center bottom}.holoPhonePanel h2{margin:8px 0;color:white;font-size:clamp(22px,5vw,36px);font-weight:900;text-align:left}.holoPhonePanel strong{display:block;text-align:left;letter-spacing:2px}.castTierSelect{appearance:none;-webkit-appearance:none;background-image:none;text-align:center;border-radius:12px;padding:8px 20px;min-width:100px;font-weight:700;color:inherit;background-color:var(--panel);border:1px solid currentColor}.holoPhonePanel .castHero{object-fit:cover;object-position:center top;height:clamp(260px,48vh,480px);width:calc(100% + 28px);max-width:none;margin:0 -14px}.holoPhonePanel strong{color:white}
 .castGallery{width:100%;grid-template-columns:repeat(3,1fr)}
 .castGallery img{width:100%;height:88px;object-fit:contain}
 </style>
@@ -1422,20 +1422,19 @@ dialog.addEventListener('close',cleanup);
 dialog.addEventListener('click',e=>{if(e.target!==dialog)return;const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();});
 function profile(c){
  selected=c;
- const box=$('characterBody'),hero=portrait(game==='hololive'?(officialHoloArtwork[c.name]?.art||c.icon):c.icon),caption=make('p','',c.bio),ratings=make('div','sorter-tier-buttons');
+ const box=$('characterBody'),hero=portrait(game==='hololive'?(officialHoloArtwork[c.name]?.art||c.icon):c.icon),ratings=make('div','sorter-tier-buttons');
  hero.className='castHero';hero.loading='eager';
  if(game==='hololive'){
  const colors=holoProfileColors[c.name]||['#8899bb','#ccddee'],frame=make('div','holoPhoneFrame'),panel=make('div','holoPhonePanel');
  frame.style.setProperty('--holo-primary',colors[0]);frame.style.setProperty('--holo-secondary',colors[1]||colors[0]);
- panel.append(make('strong','',c.group),make('h2','',c.name),hero);frame.append(panel);box.replaceChildren(frame,caption,ratings);
- }else box.replaceChildren(hero,make('h2','',c.name),make('strong','',c.group),caption,ratings);
+ panel.append(make('strong','',c.group),make('h2','',c.name),hero);frame.append(panel);box.replaceChildren(frame,ratings);
+ }else box.replaceChildren(hero,make('h2','',c.name),make('strong','',c.group),ratings);
  const data=cache.get(game);
  function tiers(){
   ratings.replaceChildren();
   if(!data)return;
   if(!data.signedIn){ratings.append(button('Sign in to rate',()=>{dialog.close();openLoginDialog()}));return}
-  for(const tier of [...sorterTiers,'']){
-   const b=button(tier||'None',async()=>{
+  const select=make('select','castTierSelect');select.setAttribute('aria-label','Character tier');for(const tier of [...sorterTiers,'']){const option=make('option','',tier||'None');option.value=tier;select.append(option)}select.value=data.mine[c.id]||'';select.disabled=busy;select.dataset.tier=select.value;ratings.append(select);select.onchange=async()=>{const tier=select.value;
     if(busy||data.mine[c.id]===tier)return;
     const target=game;
     busy=true;tiers();error.textContent='';
@@ -1444,15 +1443,13 @@ function profile(c){
      data.time=Date.now();render();
     }catch(e){error.textContent=e.message}
     finally{busy=false;tiers();if(selected&&selected!==c)profile(selected)}
-   });
-   b.disabled=busy;b.dataset.tier=tier;b.setAttribute('aria-pressed',String((data.mine[c.id]||'')===tier));ratings.append(b);
-  }
+   };
  }
  const error=make('div');error.setAttribute('role','alert');box.append(error);tiers();
  const gallery=make('div','castGallery');box.append(gallery);
  const show=cards=>{
   if(selected!==c)return;
-  caption.textContent=c.bio+' · '+cards.length+' cards';
+  
   let i=0;
   function more(){
    gallery.lastElementChild?.matches('.more')&&gallery.lastElementChild.remove();
@@ -1467,7 +1464,7 @@ function profile(c){
  };
  if(game==='hololive')show(holoArtCards.filter(x=>x[1].startsWith(c.id+'-')));
  else if(c.cards)show(c.cards);
- else api('/api/live-art/cards?character='+c.id).then(cards=>{c.cards=cards;show(cards)}).catch(()=>{if(selected===c)caption.textContent=c.bio+' · Cards unavailable'});
+ else api('/api/live-art/cards?character='+c.id).then(cards=>{c.cards=cards;show(cards)}).catch(()=>{if(selected===c)error.textContent='Cards unavailable'});
  if(!dialog.open)dialog.showModal();
 }
 function render(){
