@@ -16,17 +16,16 @@ test('suggestion offsets match the actual rating scales',()=>{
  }
 })
 
-test('individual difference suggestions require a full constant point in either direction',()=>{
- const ui=runInNewContext(songScript.slice(songScript.indexOf('const tierSuggestionOffsets='),songScript.indexOf('function judgementDisplay'))+';individualTierSuggestionAllowed')
+test('starred charts block only the immediately adjacent tiers',()=>{
+ const ui=runInNewContext(songScript.slice(songScript.indexOf('const suggestionTierOrder='),songScript.indexOf('function judgementDisplay'))+';individualTierSuggestionAllowed')
+ const tiers=['lowest-','last place','lower','appropriate','high','top','top+']
  for(const fn of [individualTierSuggestionAllowed,ui]){
-  assert.equal(fn(true,false,'ex','high','top+'),true) // exactly +1.0
-  assert.equal(fn(true,false,'ex','top+','high'),true) // exactly -1.0
-  assert.equal(fn(true,false,'ms','appropriate','top'),false)
-  assert.equal(fn(true,false,'ms','top','lower'),true)
-  assert.equal(fn(true,true,'ex','top','appropriate'),false)
-  assert.equal(fn(true,true,'ex','lower','top'),true)
-  assert.equal(fn(false,false,'ms','appropriate','high'),true)
-  assert.equal(fn(true,false,'ms','appropriate','appropriate'),true) // retract
+  for(const [holo,diff] of [[true,'ex'],[false,'ms'],[false,'ap'],[false,'ex']]){
+   for(const [i,current] of tiers.entries())for(const [j,proposed] of tiers.entries()){
+    assert.equal(fn(true,holo,diff,current,proposed),Math.abs(i-j)!==1,current+' to '+proposed)
+    assert.equal(fn(false,holo,diff,current,proposed),true)
+   }
+  }
  }
  assert.equal(hasIndividualTierMarker('Top*',''),true)
  assert.equal(hasIndividualTierMarker('Top***',''),true)

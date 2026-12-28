@@ -2275,7 +2275,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const unrated=!judgmentKey||judgmentKey==='-'||judgmentKey==='none'
             if(!Number(song[d+'PlayLevel']))return message(400,'Invalid difficulty.')
             if((kind!=='custom'&&!unrated&&!judgment.includes('**'))||(!admin&&(judgmentKey==='unclear'||body.tier==='unclear')))return message(403,'Read-only judgment.')
-            if(!admin&&!individualTierSuggestionAllowed(hasIndividualTierMarker(judgment,song[d+'Elements_en']),kind==='hololive'||song.hololive==='true',d,judgmentKey,body.tier))return message(400,'Individual-difference charts require a judgment change of at least 1.0 level.')
+            if(!admin&&!individualTierSuggestionAllowed(hasIndividualTierMarker(judgment,song[d+'Elements_en']),kind==='hololive'||song.hololive==='true',d,judgmentKey,body.tier))return message(400,'Choose a tier at least two positions away for individual-difference charts.')
             if(admin){
                 const sheetId='1Fpp_sJbGjuKxUAcWhZOM1YqHJJrUHTWE56lO4dthhak'
                 const tab=kind==='hololive'?'judgment_hololive':kind==='official'?'judgment_XX!':'custom'
