@@ -552,7 +552,7 @@ select{color-scheme:light dark;background-color:var(--surface2);color:var(--ink)
 .castCard:hover,.castCard:focus-visible{border-color:var(--accent)}
 .castCard img{width:84px;aspect-ratio:1;object-fit:contain}
 .castCard b{color:var(--accent);margin-top:auto}
-#characterProfile{width:min(94vw,540px);max-height:88dvh;overflow:auto}
+#characterProfile .castClose{display:flex;justify-content:flex-end;margin:0}#characterProfile .castClose button{border:0;background:transparent;color:var(--ink);font-size:28px;line-height:1;cursor:pointer;padding:4px 8px}#characterProfile{width:min(94vw,540px);max-height:88dvh;overflow:auto}
 #characterBody :is(h2,h3,p){margin:0}
 .castHero{width:100%;height:24vh;object-fit:contain}
 .castGallery{width:100%;grid-template-columns:repeat(3,1fr)}
@@ -584,7 +584,7 @@ select{color-scheme:light dark;background-color:var(--surface2);color:var(--ink)
 <div class="panel"><div class="favorite-kind-switch" id="characterTabs" role="group" aria-label="Game" style="display:grid;grid-template-columns:1fr 1fr"></div>
 <div class="music-popular-search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><input type="search" aria-label="Search characters" id="characterSearch" placeholder="Search by name or group" autocomplete="off"></div>
 <div role="status" id="characterStatus"></div><div id="characterGrid"></div></div>
-<dialog id="characterProfile" class="art-dialog"><form method="dialog"><button class="button small">Close</button></form><div id="characterBody"></div></dialog>
+<dialog id="characterProfile" class="art-dialog"><form method="dialog" class="castClose"><button type="submit" aria-label="Close character profile">×</button></form><div id="characterBody"></div></dialog>
 </section>
 <section class="page hidden" id="usersPage"><div class="page-heading"><h1>Users</h1></div><div id="publicUsers" class="public-user-grid" aria-live="polite"></div></section><section class="page hidden" id="newsPage">
 <div class="page-heading"><div><h1>Latest updates</h1><p id="postTotal">Community updates</p></div><button class="button primary hidden" id="createPostOpen" type="button">＋ Create post</button></div>
@@ -1416,6 +1416,7 @@ function portrait(src){
 }
 function cleanup(){selected=null;}
 dialog.addEventListener('close',cleanup);
+dialog.addEventListener('click',e=>{if(e.target!==dialog)return;const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();});
 function profile(c){
  selected=c;
  const box=$('characterBody'),hero=portrait(c.icon),caption=make('p','',c.bio),ratings=make('div','sorter-tier-buttons');
