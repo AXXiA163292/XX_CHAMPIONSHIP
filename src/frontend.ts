@@ -550,7 +550,7 @@ select{color-scheme:light dark;background-color:var(--surface2);color:var(--ink)
 .castCard,#characterBody{display:flex;align-items:center;text-align:center;flex-direction:column;gap:8px}
 .castCard{background:var(--surface2);color:var(--ink);border:1px solid transparent;border-radius:20px;padding:14px 6px;cursor:pointer;font:inherit}
 .castCard:hover,.castCard:focus-visible{border-color:var(--accent)}
-.castCard img{width:min(84px,100%);aspect-ratio:1;object-fit:contain}#characterGrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.castCard{min-width:0;overflow-wrap:anywhere}.castCard.holoCast{padding:0;background:transparent;border-radius:12px}.castCard.holoCast img{width:100%;aspect-ratio:auto;object-fit:contain}
+.castCard img{width:min(84px,100%);aspect-ratio:1;object-fit:contain}#characterGrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#characterGrid[data-game=hololive]{grid-template-columns:repeat(3,minmax(0,1fr))}.castCard{min-width:0;overflow-wrap:anywhere}.castCard.holoCast{padding:0;background:transparent;border-radius:12px}.castCard.holoCast img{width:100%;aspect-ratio:auto;object-fit:contain}
 .castCard b{color:var(--accent);margin-top:auto}
 #characterProfile .castClose{display:flex;justify-content:flex-end;margin:0}#characterProfile .castClose button{border:0;background:transparent;color:var(--ink);font-size:28px;line-height:1;cursor:pointer;padding:4px 8px}#characterProfile{width:min(94vw,540px);max-height:88dvh;overflow:auto}
 #characterBody :is(h2,h3,p){margin:0}
@@ -1472,13 +1472,13 @@ function profile(c){
 }
 function render(){
  const data=cache.get(game),query=$('characterSearch').value.trim().toLowerCase();
- grid.replaceChildren();
+ grid.dataset.game=game;grid.replaceChildren();
  for(const b of [...$('characterTabs').children,...$('characterViews').children]){const active=[game,popular?'popular':'data'].includes(b.value);b.setAttribute('aria-pressed',String(active));b.classList.toggle('active',active);}
  const rows=popular?(data?.popular||[]).map((v,i)=>({c:cast[game].find(c=>c.id===v.id),v,i})):cast[game].map(c=>({c}));
  for(const {c,v,i} of rows){
   if(!c||!(c.name+' '+c.group+' '+c.bio).toLowerCase().includes(query))continue;
   const b=button('',()=>profile(c));b.className='castCard';
-  if(game==='hololive'){b.classList.add('holoCast');b.setAttribute('aria-label',c.name);b.append(portrait(officialHoloArtwork[c.name]?.thumb||officialHoloArtwork[c.name]?.art||c.icon));}else b.append(portrait(c.icon),make('strong','',c.name),make('small','',c.group));
+  if(game==='hololive'){b.classList.add('holoCast');b.setAttribute('aria-label',c.name);const thumb=portrait(officialHoloArtwork[c.name]?.thumb||c.icon);if(c.name==='Vestia Zeta'){thumb.loading='eager';thumb.onerror=()=>{thumb.onerror=null;thumb.src=c.icon;};}b.append(thumb);}else b.append(portrait(c.icon),make('strong','',c.name),make('small','',c.group));
   const tier=v?(i+1)+' · '+v.tier+' · '+v.average.toFixed(1)+' ('+v.count+')':data?.mine[c.id];
   if(tier){const badge=make('span','sorter-tier-badge',v?v.tier:tier);badge.dataset.tier=v?v.tier:tier;b.append(badge);if(v)b.append(make('small','',(i+1)+' · '+v.average.toFixed(1)+' ('+v.count+')'));}grid.append(b);
  }
