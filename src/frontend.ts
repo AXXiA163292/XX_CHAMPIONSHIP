@@ -1428,7 +1428,7 @@ function profile(c){
  if(game==='hololive'){
  const colors=holoProfileColors[c.name]||['#8899bb','#ccddee'],frame=make('div','holoPhoneFrame'),panel=make('div','holoPhonePanel');
  frame.style.setProperty('--holo-primary',colors[0]);frame.style.setProperty('--holo-secondary',colors[1]||colors[0]);
- const videoUrl=holoPreviewVideos[c.name.toLowerCase().replace(/[^a-z0-9]/g,'')];if(videoUrl){const video=make('video','holoProfileVideo');video.src=videoUrl;video.preload='auto';video.playsInline=true;video.controls=false;video.loop=true;video.muted=true;video.defaultMuted=true;video.autoplay=true;video.disablePictureInPicture=true;video.setAttribute('disableRemotePlayback','');video.setAttribute('aria-label',c.name+' 3D preview');panel.append(video);dialog.addEventListener('close',()=>{video.pause();video.removeAttribute('src');video.load()},{once:true});} panel.append(make('strong','',c.group),make('h2','',c.name),hero);frame.append(panel);box.replaceChildren(frame,ratings);
+ const videoUrl=holoPreviewVideos[c.name.toLowerCase().replace(/[^a-z0-9]/g,'')];if(videoUrl){const video=make('video','holoProfileVideo');video.src=videoUrl;video.preload='auto';video.playsInline=true;video.controls=false;video.loop=true;video.muted=false;video.defaultMuted=false;video.autoplay=true;video.disablePictureInPicture=true;video.setAttribute('disableRemotePlayback','');video.setAttribute('aria-label',c.name+' 3D preview');panel.append(video);dialog.addEventListener('close',()=>{video.pause();video.removeAttribute('src');video.load()},{once:true});} panel.append(make('strong','',c.group),make('h2','',c.name),hero);frame.append(panel);box.replaceChildren(frame,ratings);
  }else box.replaceChildren(hero,make('h2','',c.name),make('strong','',c.group),ratings);
  const data=cache.get(game);
  function tiers(){
@@ -1467,6 +1467,7 @@ function profile(c){
  else if(c.cards)show(c.cards);
  else api('/api/live-art/cards?character='+c.id).then(cards=>{c.cards=cards;show(cards)}).catch(()=>{if(selected===c)error.textContent='Cards unavailable'});
  if(!dialog.open)dialog.showModal();
+ const preview=box.querySelector('.holoProfileVideo');if(preview)preview.play().catch(()=>{});
 }
 function render(){
  const data=cache.get(game),query=$('characterSearch').value.trim().toLowerCase();
