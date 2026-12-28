@@ -2250,7 +2250,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const judgment=String(song[d+'Judgment_en']||'')
             const admin=user.handle===TOURNAMENT_HOST_HANDLE&&await isWebsiteAdmin(req,env)
             if(user.handle===TOURNAMENT_HOST_HANDLE&&!admin)return message(403,'Admin authorization required.')
-            if(!judgment.includes('**')&&!admin)return message(403,'Read-only judgment.')
+            if(!judgment.includes('**'))return message(403,'Read-only judgment.')
             if(admin){
                 const sheetId='1Fpp_sJbGjuKxUAcWhZOM1YqHJJrUHTWE56lO4dthhak'
                 const tab=kind==='hololive'?'judgment_hololive':kind==='official'?'judgment_XX!':'custom'
