@@ -10,7 +10,8 @@ from collections import defaultdict
 from PIL import Image, ImageStat, ImageChops
 
 HOSTS = {'storage.sekai.best', 'cdn.holodori.dev', 'cdn.untitledcharts.com',
-         'coconut-tree.sonolus.com', 'cc-assets.milkbun.org'}
+         'coconut-tree.sonolus.com', 'cc-assets.milkbun.org', 'storage.pjsk.moe',
+         'storage.googleapis.com', 'assets.sekai.best'}
 Image.MAX_IMAGE_PIXELS = 12000000
 
 
@@ -24,7 +25,8 @@ def thumbnail(url):
         parts = urllib.parse.urlsplit(url)
         if parts.scheme != 'https' or parts.netloc not in HOSTS:
             return None
-        with urllib.request.build_opener(Direct).open(url, timeout=6) as response:
+        request = urllib.request.Request(url, headers={'User-Agent': 'XX-Catalog/1.0'})
+        with urllib.request.build_opener(Direct).open(request, timeout=12) as response:
             data = response.read(5000001)
         if len(data) > 5000000:
             return None
@@ -35,9 +37,10 @@ def thumbnail(url):
 
 
 def same(a, b):
-    if a is None or b is None or max(ImageStat.Stat(a).stddev) < 12:
+    if a is None or b is None:
         return False
-    return max(ImageStat.Stat(ImageChops.difference(a, b)).rms) <= 8
+    error = max(ImageStat.Stat(ImageChops.difference(a, b)).rms)
+    return error <= 1 or (max(ImageStat.Stat(a).stddev) >= 12 and error <= 12)
 
 
 def match(songs):
@@ -50,6 +53,9 @@ def match(songs):
     urls = sorted({s['url'] for group in groups for s in group if s['url']})
     with concurrent.futures.ThreadPoolExecutor(6) as pool:
         images = dict(zip(urls, pool.map(thumbnail, urls)))
+    failed = [url for url, image in images.items() if image is None]
+    if failed:
+        print(f'Jacket downloads failed: {len(failed)}/{len(urls)}; hosts: {sorted({urllib.parse.urlsplit(url).hostname for url in failed})}', file=sys.stderr)
     pairs = set()
     for group in groups:
         for i, a in enumerate(group):
