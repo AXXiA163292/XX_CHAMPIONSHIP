@@ -1,10 +1,14 @@
 
-name: Refresh Ranked Pools
+name: Refresh Ranked Assets and Song Catalog
 
 on:
   schedule:
     - cron: '0 */3 * * *'
+    - cron: '17 */8 * * *'
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['src/hololive.ts', 'src/chart-metadata.ts', 'src/sheets.ts', 'src/songs.ts', 'scripts/catalog.mjs', 'scripts/match-jackets.py', '.github/workflows/refresh-pool.yml']
 
 permissions:
   contents: read
@@ -15,6 +19,7 @@ concurrency:
 
 jobs:
   refresh:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.event.schedule == '0 */3 * * *')
     runs-on: ubuntu-latest
 
     steps:
@@ -113,3 +118,18 @@ jobs:
 
           echo "ALL RANKED ASSETS REFRESHED SUCCESSFULLY"
 
+  publish:
+    if: github.event_name != 'schedule' || github.event.schedule == '17 */8 * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: python3 -m pip install --only-binary=:all: Pillow
+      - run: node scripts/catalog.mjs
+        env:
+          RANKING_ADMIN_KEY: ${{ secrets.RANKING_ADMIN_KEY }}
