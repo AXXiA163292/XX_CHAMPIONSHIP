@@ -2241,7 +2241,7 @@ $('imageLightbox').addEventListener('close',resetImageGestures);
 
 function renderPosts(){
 window.xxTrackNews?.(state.posts);
-var announcements=$('announcementList');$('updatesPanel').before($('announcementsPanel'));$('announcementsPanel').after($('judgmentChangesPanel'));announcements.replaceChildren();var latest=state.posts.filter(p=>p.category==='announcements').sort((a,b)=>(Date.parse(b.time)||Number(b.time)||0)-(Date.parse(a.time)||Number(a.time)||0))[0];if(latest){var card=make('button','home-announcement');card.type='button';card.append(make('strong','',latest.title||'Untitled'),make('small','',dateText(latest.time)));card.onclick=()=>openPost(latest);announcements.append(card)}$('announcementsPanel').hidden=!latest;
+var announcements=$('announcementList');$('updatesPanel').before($('announcementsPanel'));$('updatesPanel').after($('judgmentChangesPanel'));announcements.replaceChildren();var latest=state.posts.filter(p=>p.category==='announcements').sort((a,b)=>(Date.parse(b.time)||Number(b.time)||0)-(Date.parse(a.time)||Number(a.time)||0))[0];if(latest){var card=make('button','home-announcement');card.type='button';card.append(make('strong','',latest.title||'Untitled'),make('small','',dateText(latest.time)));card.onclick=()=>openPost(latest);announcements.append(card)}$('announcementsPanel').hidden=!latest;
 var list=$('postList');
 var visible=state.posts.filter(p=>state.filter==='all'||p.category===state.filter);
 list.textContent='';
