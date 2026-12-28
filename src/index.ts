@@ -2228,6 +2228,14 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 do{const page=await bucket.list({prefix,cursor,limit:1000,include:['customMetadata']});for(const object of page.objects){const parts=object.key.slice(prefix.length).split('/');if(parts.length===4)rows.push({kind:parts[0],id:decodeURIComponent(parts[1]),d:parts[2],handle:decodeURIComponent(parts[3]),tier:object.customMetadata?.tier,username:object.customMetadata?.username})}cursor=page.truncated?page.cursor:undefined}while(cursor)
                 return Response.json(rows,{headers:{'Cache-Control':'no-store'}})
             }
+            if(req.method==='DELETE'){
+                const user=await effectiveWebsiteUser(req,env)
+                if(!user||user.handle!==TOURNAMENT_HOST_HANDLE||!await isWebsiteAdmin(req,env))return message(403,'Admin only.')
+                const handle=url.searchParams.get('handle')||''
+                if(!['official','custom','hololive'].includes(kind)||!id||id.length>200||!['ez','nm','hd','ex','ms','ap'].includes(d)||!handle||handle.length>200)return message(400,'Invalid suggestion.')
+                await bucket.delete(prefix+kind+'/'+encodeURIComponent(id)+'/'+d+'/'+encodeURIComponent(handle))
+                return Response.json({ok:true})
+            }
             if(req.method!=='POST')return message(405,'Method not allowed.')
             const user=await effectiveWebsiteUser(req,env)
             if(!user)return message(401,'Sign in first.')
