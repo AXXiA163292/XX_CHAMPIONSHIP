@@ -3,17 +3,18 @@ name: Refresh Ranked Assets and Song Catalog
 on:
   schedule:
     - cron: '0 */3 * * *'
-  workflow_dispatch:
+  workflow_dispatch: {}
   push:
-    branches: [main]
+    branches:
+      - main
     paths:
-      - 'src/hololive.ts'
-      - 'src/chart-metadata.ts'
-      - 'src/sheets.ts'
-      - 'src/songs.ts'
-      - 'scripts/catalog.mjs'
-      - 'scripts/match-jackets.py'
-      - '.github/workflows/refresh-pool.yml'
+      - src/hololive.ts
+      - src/chart-metadata.ts
+      - src/sheets.ts
+      - src/songs.ts
+      - scripts/catalog.mjs
+      - scripts/match-jackets.py
+      - .github/workflows/refresh-pool.yml
 
 permissions:
   contents: read
@@ -124,9 +125,8 @@ jobs:
 
   publish:
     needs: refresh
-    if: ${{ success() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
