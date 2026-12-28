@@ -1,9 +1,10 @@
-import {judgmentConstant} from './sheets.ts'
-import {hololiveConstant} from './hololive.ts'
-
-const tiers=['lowest-','last place','lower','appropriate','high','top','top+','unclear']
 // Integer tenths keep exactly 1.0 changes eligible without floating-point errors.
-export const tierSuggestionOffsets=Object.fromEntries(['hololive','master','other'].map(scale=>[scale,Object.fromEntries(tiers.map(tier=>[tier,Math.round(10*(scale==='hololive'?hololiveConstant(23,tier):judgmentConstant(30,tier,scale==='master'?'ms':'ex',false)!))]))]))
+// The regression test checks these offsets against the live rating formulas.
+export const tierSuggestionOffsets:Record<string,Record<string,number>>={
+    hololive:{'lowest-':-15,'last place':-8,lower:-4,appropriate:0,high:4,top:8,'top+':15,unclear:2},
+    master:{'lowest-':-15,'last place':-8,lower:-4,appropriate:0,high:4,top:8,'top+':15,unclear:2},
+    other:{'lowest-':-10,'last place':-4,lower:-1,appropriate:2,high:5,top:8,'top+':15,unclear:4},
+}
 export function individualTierSuggestionAllowed(individual:boolean,hololive:boolean,difficulty:string,current:string,proposed:string){
     if(!individual||current===proposed)return true // selecting the current tier retracts a suggestion
     const offsets=tierSuggestionOffsets[hololive?'hololive':difficulty==='ms'||difficulty==='ap'?'master':'other']!

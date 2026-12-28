@@ -1,9 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {runInNewContext} from 'node:vm'
-import {individualTierSuggestionAllowed,hasIndividualTierMarker} from '../src/tier-suggestions.ts'
+import {individualTierSuggestionAllowed,hasIndividualTierMarker,tierSuggestionOffsets} from '../src/tier-suggestions.ts'
+import {judgmentConstant} from '../src/sheets.ts'
+import {hololiveConstant} from '../src/hololive.ts'
 import {songScript} from '../src/songs-ui.ts'
 import {previewScript} from '../src/songs-preview.ts'
+
+test('suggestion offsets match the actual rating scales',()=>{
+ for(const tier of Object.keys(tierSuggestionOffsets.master)){
+  assert.equal(tierSuggestionOffsets.master[tier],Math.round((judgmentConstant(30,tier,'ms',false)-30)*10))
+  assert.equal(tierSuggestionOffsets.master[tier],Math.round((judgmentConstant(30,tier,'ap',true)-30.5)*10))
+  assert.equal(tierSuggestionOffsets.other[tier],Math.round((judgmentConstant(30,tier,'ex',false)-30)*10))
+  assert.equal(tierSuggestionOffsets.hololive[tier],Math.round((hololiveConstant(23,tier)-hololiveConstant(23))*10))
+ }
+})
 
 test('individual difference suggestions require a full constant point in either direction',()=>{
  const ui=runInNewContext(songScript.slice(songScript.indexOf('const tierSuggestionOffsets='),songScript.indexOf('function judgementDisplay'))+';individualTierSuggestionAllowed')
