@@ -292,7 +292,7 @@ function preview(parent,s,d,path,audio){
   }
   const img=make('img'),label=make('div','sb-sheet-loading','Loading chart…')
   let index=0
-  img.alt='Full chart · '+names[d];img.hidden=true;img.style.cursor='zoom-in';img.tabIndex=0;img.onclick=()=>window.xxOpenImageLightbox?.(img.currentSrc||img.src,img.alt);img.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();img.click()}}
+  img.alt='Full chart · '+names[d];img.hidden=true
   function failed(){
    if(token!==generation)return
    if(++index<images.length){img.src=images[index];return}
