@@ -966,20 +966,51 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
             if(!ranked||!visible(ranked.id)||chart&&!Number(ranked[chart+'PlayLevel']))return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}})
             data=ranked
         }
+        // Persist small public media objects across edge locations. Source changes
+        // invalidate the stored object without tying it to every catalog refresh.
+        let mediaKey=''
+        if(bucket&&id&&!Array.isArray(data)&&(cover||audioPreview||audioFull)){
+            const source=JSON.stringify([data.jacketUrl,data.audioPreLink,data.audioLink,...modes.flatMap(d=>[data[d+'LevelLink'],data[d+'LevelLinkSbuga']])])
+            const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(source))
+            const version=Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,24)
+            mediaKey='song-media/v1/'+(holo?'hololive':kind)+'/'+encodeURIComponent(id)+'/'+(cover?'cover':audioFull?'full':'preview')+(vocalId?'-'+vocalId:'')+'/'+version
+            const object=await bucket.get(mediaKey).catch(()=>null)
+            if(object&&Date.now()-object.uploaded.getTime()<30*86400000){
+                const headers=new Headers({'Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'})
+                object.writeHttpMetadata(headers)
+                return new Response(object.body,{headers})
+            }
+        }
+        const persistMedia=async(result:Response)=>{
+            if(!bucket||!mediaKey||!result.ok)return result
+            const limit=cover?2*1024*1024:16*1024*1024
+            const size=Number(result.headers.get('Content-Length')||0)
+            if(size>limit)return result
+            try{
+                const reader=result.clone().body?.getReader()
+                if(!reader)return result
+                const chunks:Uint8Array[]=[];let total=0
+                while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>limit){void reader.cancel();return result}chunks.push(value)}
+                const bytes=new Uint8Array(total);let offset=0
+                for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength}
+                if(total)await bucket.put(mediaKey,bytes,{httpMetadata:{contentType:result.headers.get('Content-Type')||'application/octet-stream'}})
+            }catch{/* Media remains available even when R2 is unavailable. */}
+            return result
+        }
         if((audioPreview||audioFull)&&!Array.isArray(data)){
             if(!vocalId&&(holo||kind==='custom')){
                 const sources=audioFull?[data.audioLink]:[data.audioPreLink,...(holo?[]:[data.audioLink])]
                 for(const src of sources){
                     if(!src)continue
-                    try{const audio=await chartFetch(new URL(src));if(audio?.body&&audio.headers.get('Content-Type')?.startsWith('audio/')){const result=new Response(audio.body,{headers:{'Content-Type':audio.headers.get('Content-Type')||'audio/mpeg','Cache-Control':'public, max-age=86400'}});await cache.put(key,result.clone()).catch(()=>{});return result}}catch{}
+                    try{const audio=await chartFetch(new URL(src));if(audio?.body&&audio.headers.get('Content-Type')?.startsWith('audio/')){const result=new Response(audio.body,{headers:{'Content-Type':audio.headers.get('Content-Type')||'audio/mpeg','Cache-Control':'public, max-age=86400'}});await cache.put(key,result.clone()).catch(()=>{});return persistMedia(result)}}catch{}
                 }
-                for(const mode of modes){const link=data[mode+'LevelLink'];if(!link)continue;const audio=await sonolusData(link,audioFull?'bgm':'preview');if(audio?.body){const result=new Response(audio.body,{headers:{'Content-Type':'audio/mpeg','Cache-Control':'public, max-age=86400'}});await cache.put(key,result.clone()).catch(()=>{});return result}}
+                for(const mode of modes){const link=data[mode+'LevelLink'];if(!link)continue;const audio=await sonolusData(link,audioFull?'bgm':'preview');if(audio?.body){const result=new Response(audio.body,{headers:{'Content-Type':'audio/mpeg','Cache-Control':'public, max-age=86400'}});await cache.put(key,result.clone()).catch(()=>{});return persistMedia(result)}}
             }
             for(const mode of ['ms','ex','ap','hr','nm','ez']){
                 let link=data[mode+'LevelLinkSbuga'];if(!link)continue
                 if(vocalId){const match=link.match(/^(https:\/\/sonolus\.sbuga\.com\/levels\/[\w-]+-\d+)-\d+(-(easy|normal|hard|expert|master|append)\/?$)/i);if(!match)continue;link=match[1]+'-'+vocalId+match[2]}
                 const audio=await sonolusData(link,audioFull?'bgm':'preview')
-                if(audio?.body){const result=new Response(audio.body,{headers:{'Content-Type':'audio/mpeg','Cache-Control':'public, max-age=86400'}});await cache.put(key,result.clone()).catch(()=>{});return result}
+                if(audio?.body){const result=new Response(audio.body,{headers:{'Content-Type':'audio/mpeg','Cache-Control':'public, max-age=86400'}});await cache.put(key,result.clone()).catch(()=>{});return persistMedia(result)}
             }
             return new Response(null,{status:404})
         }
@@ -1003,7 +1034,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
         if(preview&&!Array.isArray(data))return customPreview(data,chart,bucket)
         if(watch&&!Array.isArray(data))return serveWatch(data,chart,kind==='custom',url,watch)
         let result:Response
-        if (cover && !Array.isArray(data))result=await coverFor(data)
+        if (cover && !Array.isArray(data))result=await persistMedia(await coverFor(data))
         else if (chart && !Array.isArray(data)) {
             const src = data[chart+(kind==='custom'?'ChartData':'ChartSus')]
             const allowed = kind==='custom' ? /^https:\/\/cdn\.untitledcharts\.com\/[a-f0-9/]+$/i
