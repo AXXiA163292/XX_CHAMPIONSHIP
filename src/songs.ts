@@ -875,6 +875,36 @@ async function externalChart(url:URL,bucket?:R2Bucket){
  if(url.searchParams.get('exportAssets'))return exportAssets(song,true,selected,url.searchParams.get('exportAssets')==='all','',matched?'':song.id,difficulty<0&&!matched)
  return Response.json({title:item.title,artist:item.artists,author:item.author,cover:resourceUrl(item.cover,endpoint),audio:resourceUrl(item.bgm,endpoint),preview:resourceUrl(item.preview,endpoint),description:item.description||'',rating:item.rating,difficulty:difficulty<0&&!matched?'':exportNames[modes.indexOf(selected)],id:song.id,matched,all:matched&&modes.filter(m=>song[m+'LevelLink']).length>1})
 }
+
+export async function currentSongRoute(url:URL,bucket?:R2Bucket):Promise<Response>{
+    const response=await songRoute(url,bucket)
+    const kind=url.searchParams.get('kind')||''
+    if(!bucket||!response.ok||!['official','custom','hololive'].includes(kind)||['external','measurements','changes','patterns','cover','chart','watch','preview','audioPreview','audioFull','sorterVocals','downloadChart','exportAssets'].some(k=>url.searchParams.has(k)))return response
+    const catalog=await bucket.head(catalogKey(kind==='custom'))
+    const prefix='songs/judgment-overrides/'
+    const overrides=new Map<string,string>()
+    let cursor:string|undefined
+    do{
+        const page=await bucket.list({prefix,cursor,limit:1000,include:['customMetadata']})
+        for(const object of page.objects){
+            if(catalog&&object.uploaded.getTime()<catalog.uploaded.getTime())continue
+            const tier=object.customMetadata?.tier
+            if(tier)overrides.set(object.key.slice(prefix.length),tier)
+        }
+        cursor=page.truncated?page.cursor:undefined
+    }while(cursor)
+    if(!overrides.size)return response
+    const data=await response.json<Fields|Fields[]>()
+    for(const song of Array.isArray(data)?data:[data]){
+        const source=song.hololive?'hololive':kind
+        for(const d of modes){
+            const tier=overrides.get(source+'/'+encodeURIComponent(String(song.id))+'/'+d)
+            if(tier)song[d+'Judgment_en']=tier+'**'
+        }
+    }
+    return Response.json(data,{headers:{'Cache-Control':'no-store'}})
+}
+
 export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:(id:string)=>boolean):Promise<Response> {
     if(url.searchParams.has('external'))return externalChart(url,bucket)
     const holo=url.searchParams.get('kind')==='hololive'
@@ -914,7 +944,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
         const data=bucket?await snapshot(bucket,1,kind==='custom'):null
         return new Response(data?.body||'{}',{headers:{'Content-Type':'application/json','Cache-Control':data?'public, max-age=300':'no-store'}})
     }
-    const key = new Request(url.origin+'/api/songs?v=13'+(!chart&&!cover&&!audioPreview&&!audioFull&&!sorterVocals?'&judgmentScale='+JUDGMENT_SCALE_VERSION:'')+(audioFull?'&audioFull=1':'')+'&sorterVocals='+Number(sorterVocals)+'&vocalId='+encodeURIComponent(vocalId)+'&audioPreview='+Number(audioPreview)+'&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
+    const key = new Request(url.origin+'/api/songs?v=14'+(!chart&&!cover&&!audioPreview&&!audioFull&&!sorterVocals?'&judgmentScale='+JUDGMENT_SCALE_VERSION:'')+(audioFull?'&audioFull=1':'')+'&sorterVocals='+Number(sorterVocals)+'&vocalId='+encodeURIComponent(vocalId)+'&audioPreview='+Number(audioPreview)+'&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
     const cache = caches.default
     const visible=(_id:string)=>true
     try {
