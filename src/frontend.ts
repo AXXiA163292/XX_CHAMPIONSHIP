@@ -1714,13 +1714,13 @@ function sorterTracks(song,detail){
   Object.keys(detail).filter(k=>/^v[0-9]+url$/i.test(k)).forEach(k=>{var p=k.slice(0,-3),src=detail[k],label=[detail[p+'musicVocalType'],detail[p+'version'],detail[p+'label']].filter(Boolean).join(' · '),type=sorterVersionType(label);if(!['sekai','virtual','another','original','instrumental'].includes(type)||!/^https:\\/\\//i.test(src)||blocked.test(label+' '+src))return;tracks.push({id:'url:'+src,type,singers:detail[p+'singers']||'',label,src});});
  }
  if(!tracks.some(t=>t.type!=='archive')&&['ms','ex','ap','hr','nm','ez'].some(d=>detail[d+'LevelLinkSbuga']))tracks.unshift({id:'game',type:'game',singers:detail.singers||detail.vocalists||'',label:'Game version',src:base});
- return tracks.filter((t,i,all)=>all.findIndex(x=>x.id===t.id||x.src===t.src)===i);
+ if(!tracks.some(t=>t.type!=='archive')&&(detail.audioPreLink||song.audioPreLink))tracks.unshift({id:'preview',type:'game',label:'Game version',src:detail.audioPreLink||song.audioPreLink});for(const track of tracks)if(track.id==='game'&&!track.fallback)track.fallback=detail.audioPreLink||song.audioPreLink;return tracks.filter((t,i,all)=>all.findIndex(x=>x.id===t.id||x.src===t.src)===i);
 }
 async function sorterGetTracks(item){if(item.versionTracks)return item.versionTracks;if(!item.tracksPromise)item.tracksPromise=(async()=>{var song=item.song;if(song.hololive){
   const detail=song.audioLink&&song.chorusStart!=null?song:await api('/api/songs?kind=hololive&row='+song.row+'&id='+encodeURIComponent(song.id));
   item.audioDetail=detail;
   const timing=window.xxChorus(detail);
-  return detail.audioLink?[{id:'hololive',src:detail.audioLink,label:'',type:'hololive',...timing}]:[];
+  return detail.audioLink?[{id:'hololive',src:detail.audioLink,label:'',type:'hololive',...timing,fallback:detail.audioPreLink||song.audioPreLink}]:detail.audioPreLink?[{id:'hololive-preview',src:detail.audioPreLink,label:'',type:'game'}]:[];
  }if(item.kind==='custom'){var direct=song.audioPreLink||song.audioLink||song.v00url;if(direct)return [{id:'custom',src:direct,label:'',type:'custom'}];}var detail=await api('/api/songs?kind='+item.kind+'&row='+encodeURIComponent(song.row||2)+'&id='+encodeURIComponent(song.id)+(item.kind==='official'?'&sorterVocals=1':''));item.audioDetail=detail;if(item.kind==='official')return sorterTracks(song,detail);var src=detail.audioPreLink||detail.audioLink||detail.v00url;return src?[{id:'custom',src,label:'',type:'custom'}]:[];})();try{const tracks=await item.tracksPromise;if(tracks.length)item.versionTracks=tracks;return tracks;}finally{item.tracksPromise=null;}}
 function favoriteAudioUrl(value){try{var u=new URL(value);return u.protocol==='https:'?u.href:'';}catch{return '';}}
 function favoriteFullSources(item,track){
