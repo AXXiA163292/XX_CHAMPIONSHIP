@@ -8,7 +8,14 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['src/hololive.ts', 'src/chart-metadata.ts', 'src/sheets.ts', 'src/songs.ts', 'scripts/catalog.mjs', 'scripts/match-jackets.py', '.github/workflows/refresh-pool.yml']
+    paths:
+      - 'src/hololive.ts'
+      - 'src/chart-metadata.ts'
+      - 'src/sheets.ts'
+      - 'src/songs.ts'
+      - 'scripts/catalog.mjs'
+      - 'scripts/match-jackets.py'
+      - '.github/workflows/refresh-pool.yml'
 
 permissions:
   contents: read
@@ -19,7 +26,7 @@ concurrency:
 
 jobs:
   refresh:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.event.schedule == '0 */3 * * *')
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'schedule' && github.event.schedule == '0 */3 * * *') }}
     runs-on: ubuntu-latest
 
     steps:
@@ -120,7 +127,7 @@ jobs:
 
   publish:
     needs: refresh
-    if: ${{ !cancelled() && (needs.refresh.result == 'success' || needs.refresh.result == 'skipped') && (github.event_name != 'schedule' || github.event.schedule == '17 */8 * * *') }}
+    if: ${{ always() && !cancelled() && (needs.refresh.result == 'success' || needs.refresh.result == 'skipped') && (github.event_name != 'schedule' || github.event.schedule == '17 */8 * * *') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
