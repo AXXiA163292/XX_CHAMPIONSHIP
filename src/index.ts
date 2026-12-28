@@ -19,7 +19,7 @@ import { recoverFavoriteRanks } from './favorite-ranking.ts'
 import { importScpScores } from './scp-run.ts'
 import { personalScoreJudgements } from './personal-score.ts'
 import { spotlightLeaderboardMember, bestRankedImports, saveImportedScore, scanUnchScore, testLeaderboardPlayers, type ReplayCapture, importDifficulties, normalizedLink, retainPersonalBest } from './score-import.ts'
-import { chartFetch, snapshot, songRoute, storeCatalog, previewJobs, storePreview, replayRoute, replayEndpoint, uploadedReplayRoute } from './songs.ts'
+import { chartFetch, snapshot, songRoute, currentSongRoute, storeCatalog, previewJobs, storePreview, replayRoute, replayEndpoint, uploadedReplayRoute } from './songs.ts'
 import {
     SERVER_TITLE,
     STAFF_CHAT_HANDLES,
@@ -2244,7 +2244,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const tiers=['lowest-','last place','lower','appropriate','high','top','top+','unclear']
             if(!body.tier||!tiers.includes(body.tier))return message(400,'Invalid tier.')
             const query=new URL('/api/songs',url.origin);query.searchParams.set('kind',kind);query.searchParams.set('id',id);query.searchParams.set('row',String(body.row||2))
-            const response=await songRoute(query,env.SONOLUS_ASSETS_BUCKET)
+            const response=await currentSongRoute(query,env.SONOLUS_ASSETS_BUCKET)
             if(!response.ok)return message(404,'Chart unavailable.')
             const song=await response.json() as Record<string,unknown>
             const judgment=String(song[d+'Judgment_en']||'')
@@ -2272,6 +2272,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 const range="'"+tab+"'!"+column+(match?match.i+1:rows.length+1)
                 const label=({'lowest-':'Lowest-','last place':'Last Place','lower':'Lower','appropriate':'Appropriate','high':'High','top':'Top','top+':'Top+','unclear':'Unclear'} as Record<string,string>)[body.tier]
                 if(!match){const newRow=Array.from({length:Math.max(idCol,col)+1},()=> '');newRow[idCol]=id;newRow[col]=label;await googleSheetsRequest(env,'/values/'+encodeURIComponent("'"+tab+"'")+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({values:[newRow]})},sheetId)}else await googleSheetsRequest(env,'/values/'+encodeURIComponent(range)+'?valueInputOption=RAW',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({values:[[label]]})},sheetId)
+                await env.SONOLUS_ASSETS_BUCKET!.put('songs/judgment-overrides/'+kind+'/'+encodeURIComponent(id)+'/'+d,label,{customMetadata:{tier:label}})
                 const chartPrefix=prefix+kind+'/'+encodeURIComponent(id)+'/'+d+'/'
                 let suggestionCursor:string|undefined
                 do{
@@ -2288,7 +2289,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         }
         if (path === '/api/songs' && req.method === 'GET') {
             // songRoute uses ranked eligibility from the catalog; the legacy visibility callback is unused.
-            return songRoute(url,env.SONOLUS_ASSETS_BUCKET)
+            return currentSongRoute(url,env.SONOLUS_ASSETS_BUCKET)
         }
 
         if (path === '/api/diagnostics' && req.method === 'GET') {
