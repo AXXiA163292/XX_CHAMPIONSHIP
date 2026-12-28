@@ -131,7 +131,7 @@ function syncDirectoryAdminControls(){
   gear.hidden=!admin;gear.style.display=admin?'grid':'none'
  }
 }
-setInterval(syncDirectoryAdminControls,500)
+
 window.addEventListener('xx-page',e=>{if(e.detail==='users')loadPublicDirectory()})
 if(location.hash.split('/')[0]==='#users')loadPublicDirectory()
 const prefs=JSON.parse(localStorage.getItem('xx.catalog.controls')||'{}')
@@ -229,7 +229,7 @@ async function checkCatalog(){
  try{
   const response=await fetch('/api/songs?v=5&kind=official')
   if(!response.ok)return
-  const official=await response.json();const holo=await api('/api/songs?v=5&kind=hololive').catch(()=>[]);const rows=[...official.filter(s=>!s.hololive),...holo]
+  const rows=await response.json()
   if(!Array.isArray(rows)||!rows.length)return
   const key='xx.baseline.'+(prefs.region||'all'),old=JSON.parse(localStorage.getItem(key)||'null'),next={},batch=[]
   for(const s of rows){

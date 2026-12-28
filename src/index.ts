@@ -1,3 +1,4 @@
+import {characterRatings} from './character-ratings.ts'
 import {livePickPool} from './ultimate-pool.ts'
 import {recognizeCataloguePhoto} from './photo-recognition.ts'
 import type {PhotoChart} from './photo-score-matching.ts'
@@ -2163,6 +2164,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             return json({users:profiles})
         }
         if(profile&&req.method==='GET')return publicProfile(env,url,profile[1],Boolean(profile[2]))
+        if(path==='/api/user/characters')return characterRatings(req,env.COMMUNITY_BUCKET,(await effectiveWebsiteUser(req,env))?.handle)
         const personalAccount=await personalAccountRoute(req,env,path,url)
         if(personalAccount)return personalAccount
         const discordAuth=await discordAuthRoute(req,env,path,url)
