@@ -157,12 +157,12 @@ export class Ranking extends DurableObject<Env> {
         return {constant:item.rating,playLevel:Number(item.song[item.d+'PlayLevel']),judgment:String(item.song[item.d+'Judgment_en']||item.song[item.d+'Judgment']||'')||null}
     }
 
-    async playerPosition(handle: string): Promise<{rank:number|null;index:number}> {
+    async playerPosition(handle: string, final = false): Promise<{rank:number|null;index:number}> {
         await this.ensureRatings()
         const normalizedHandle = String(handle).trim()
         if (!normalizedHandle) return {rank:null,index:0}
 
-        const season = seasonAt()
+        const season = final ? seasonAt(seasonAt().startsAt-1) : seasonAt()
         const generation = this.generation(season.id).generation
         const sql = this.ctx.storage.sql
         const player = sql.exec(
