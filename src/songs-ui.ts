@@ -1551,7 +1551,7 @@ async function renderData(){
    let grid=null,group=''
    for(const x of list){
      const key=x.d+':'+x.n
-     if(key!==group){group=key;const heading=chip(make('h3','sb-data-heading',level(x.s,x.d)),x.d);grid=make('div','sb-data-grid');results.append(heading,grid)}
+     if(key!==group){group=key;const heading=chip(make('h3','sb-data-heading',level(x.s,x.d)),x.d);const rating=source==='hololive'?Math.round(x.n*(1.04+((x.n-23)/22)**2)*10)/10:x.d==='ap'?x.n*Math.pow(1+((39-x.n)/13)**2,1/13.06):0;if(rating>0){const converted=make('span','',rating.toFixed(source==='hololive'?1:2));converted.style.cssText='font-size:0.48em;color:#8795a1;margin-left:8px;font-weight:600;vertical-align:baseline';heading.append(converted)}grid=make('div','sb-data-grid');results.append(heading,grid)}
      const row=btn('',()=>{history.pushState({},'','#songs/'+x.kind+'/'+encodeURIComponent(x.s.id)+'?difficulty='+x.d);window.dispatchEvent(new PopStateEvent('popstate'))},'sb-data-card')
      const cover=make('img');cover.loading='lazy';cover.alt='';window.xxSongCover.set(cover,x.s,x.kind,unknown)
      const copy=make('span','sb-data-copy'),individual=x.elements.some(e=>/individual differences?/i.test(e)),judgement=judgementKey(x.tier)
