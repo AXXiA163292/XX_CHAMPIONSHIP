@@ -1637,7 +1637,8 @@ function sorterIndexAliases(kind,keys){
     const other=sorterCatalog.get(prior).song;
     const same=['jacketUrl','audioLink'].some(field=>String(song[field]||'').startsWith('https://')&&song[field]===other[field]);
     const matched=String(song.favoriteMatches||'').split(',').includes(sorterRawIdentity(prior))&&String(other.favoriteMatches||'').split(',').includes(id);
-    if(same||matched)parents.set(find(key),find(prior));
+    const knownDuplicate=/^(?:hao|ハオ|hatsune miku no gekishou|初音ミクの激唱|gekishou)$/.test(title)&&key.startsWith('official:')&&prior.startsWith('official:')&&!song.hololive&&!other.hololive&&!/remix|メドレー|medley/i.test(String(song.type||'')+' '+String(other.type||''));
+    if(same||matched||knownDuplicate)parents.set(find(key),find(prior));
    }
    entries.push(key);byTitle.set(title,entries);
   }
