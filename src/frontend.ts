@@ -580,7 +580,7 @@ select{color-scheme:light dark;background-color:var(--surface2);color:var(--ink)
 
 <section class="page hidden" id="charactersPage">
 <div class="page-heading"><h1>Characters</h1></div>
-<div class="favorite-kind-switch" id="characterViews" role="group" aria-label="Character view" style="display:grid;grid-template-columns:1fr 1fr;margin-bottom:12px"></div>
+<div class="favorite-kind-switch" id="characterViews" role="group" aria-label="Character view" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px"></div>
 <div class="panel"><div class="favorite-kind-switch" id="characterTabs" role="group" aria-label="Game" style="display:grid;grid-template-columns:1fr 1fr"></div>
 <div class="music-popular-search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><input type="search" aria-label="Search characters" id="characterSearch" placeholder="Search by name or group" autocomplete="off"></div>
 <div role="status" id="characterStatus"></div><div id="characterGrid"></div></div>
@@ -1412,7 +1412,7 @@ const cast={
  hololive:Object.entries(holoCharacterAssets).filter(([,id])=>holoArtCards.some(card=>card[1].startsWith(id+'-'))).map(([name,id])=>({name,id,group:({'00':'hololive Japan','03':'hololive Indonesia','04':'hololive English','06':'DEV_IS'})[id.slice(0,2)],bio:'Hololive Dreams · '+id,icon:holoCharacterIcon(id)})).sort((a,b)=>a.id.localeCompare(b.id))
 };
 const dialog=$('characterProfile'),grid=$('characterGrid'),status=$('characterStatus'),cache=new Map();
-let game='pjsk',popular=false,selected=null,busy=false;
+let game='pjsk',popular=false,managing=false,selected=null,busy=false;
 function button(label,fn){
  const b=make('button','button small',label);b.type='button';b.onclick=fn;return b;
 }
@@ -1495,14 +1495,15 @@ function profile(c){
 function render(){
  const data=cache.get(game),query=$('characterSearch').value.trim().toLowerCase();
  grid.dataset.game=game;grid.replaceChildren();
- for(const b of [...$('characterTabs').children,...$('characterViews').children]){const active=[game,popular?'popular':'data'].includes(b.value);b.setAttribute('aria-pressed',String(active));b.classList.toggle('active',active);}
+ for(const b of [...$('characterTabs').children,...$('characterViews').children]){const active=[game,popular?'popular':managing?'manage':'data'].includes(b.value);b.setAttribute('aria-pressed',String(active));b.classList.toggle('active',active);}
  const rows=popular?(data?.popular||[]).map((v,i)=>({c:cast[game].find(c=>c.id===v.id),v,i})):cast[game].map(c=>({c}));
+ if(!popular&&!managing){const rank=c=>{const i=sorterTiers.indexOf(data?.mine[c.id]);return i<0?sorterTiers.length:i};rows.sort((a,b)=>rank(a.c)-rank(b.c));}
  for(const {c,v,i} of rows){
   if(!c||!(c.name+' '+c.group+' '+c.bio).toLowerCase().includes(query))continue;
   const b=button('',()=>profile(c));b.className='castCard';
   if(game==='hololive'){b.classList.add('holoCast');b.setAttribute('aria-label',c.name);const thumb=portrait(officialHoloArtwork[c.name]?.thumb||c.icon);if(c.name==='Vestia Zeta'){thumb.loading='eager';thumb.onerror=()=>{thumb.onerror=null;thumb.src=c.icon;};}b.append(thumb);}else{b.classList.add('pjskCast');b.setAttribute('aria-label',c.name);b.append(portrait(c.icon));}
   const tier=v?(i+1)+' · '+v.tier+' · '+v.average.toFixed(1)+' ('+v.count+')':data?.mine[c.id];
-  if(tier){const badge=make('span','sorter-tier-badge',v?v.tier:tier);badge.dataset.tier=v?v.tier:tier;b.append(badge);if(v)b.append(make('small','',(i+1)+' · '+v.average.toFixed(1)+' ('+v.count+')'));}grid.append(b);
+  if(tier&&(popular||managing)){const badge=make('span','sorter-tier-badge',v?v.tier:tier);badge.dataset.tier=v?v.tier:tier;b.append(badge);if(v)b.append(make('small','',(i+1)+' · '+v.average.toFixed(1)+' ('+v.count+')'));}grid.append(b);
  }
  status.textContent=!data?'Loading ratings…':popular&&!rows.length?'Two ratings per character are needed for Popular.':!grid.children.length?'No matches':'';
 }
@@ -1515,8 +1516,8 @@ async function load(){
   if(target===game){render();if(selected&&!busy)profile(selected)}
  }catch(e){if(target===game)status.replaceChildren(e.message+' ',button('Retry',load))}
 }
-for(const [id,title] of [['pjsk','Project SEKAI'],['hololive','Hololive Dreams'],['data','Data'],['popular','Popular']]){
- const b=button(title,()=>{if(cast[id]){game=id;$('characterSearch').value='';load()}else{popular=id==='popular';render()}});
+for(const [id,title] of [['pjsk','Project SEKAI'],['hololive','Hololive Dreams'],['data','Browse'],['manage','Manage'],['popular','Popular']]){
+ const b=button(title,()=>{if(cast[id]){game=id;$('characterSearch').value='';load()}else{popular=id==='popular';managing=id==='manage';render()}});
  b.value=id;b.className='rank-tab';$(cast[id]?'characterTabs':'characterViews').append(b);
 }
 $('characterSearch').oninput=render;
