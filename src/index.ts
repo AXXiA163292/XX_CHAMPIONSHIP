@@ -2240,7 +2240,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const user=await effectiveWebsiteUser(req,env)
             if(!user)return message(401,'Sign in first.')
             if(!['official','custom','hololive'].includes(kind)||!id||id.length>200||!['ez','nm','hd','ex','ms','ap'].includes(d))return message(400,'Invalid chart.')
-            const body=await req.json() as {tier?:string,row?:number}
+            const body=await req.json() as {tier?:string,row?:number,toggleIndividual?:boolean}
             const tiers=['lowest-','last place','lower','appropriate','high','top','top+','unclear']
             if(!body.tier||!tiers.includes(body.tier))return message(400,'Invalid tier.')
             const query=new URL('/api/songs',url.origin);query.searchParams.set('kind',kind);query.searchParams.set('id',id);query.searchParams.set('row',String(body.row||2))
@@ -2270,7 +2270,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 if(col<0||(!match&&(kind==='custom'||matches.length)))return message(409,'Could not uniquely locate judgment cell.')
                 let column='';for(let n=col+1;n;n=Math.floor((n-1)/26))column=String.fromCharCode(65+(n-1)%26)+column
                 const range="'"+tab+"'!"+column+(match?match.i+1:rows.length+1)
-                const label=({'lowest-':'Lowest-','last place':'Last Place','lower':'Lower','appropriate':'Appropriate','high':'High','top':'Top','top+':'Top+','unclear':'Unclear'} as Record<string,string>)[body.tier]
+                const label=({'lowest-':'Lowest-','last place':'Last Place','lower':'Lower','appropriate':'Appropriate','high':'High','top':'Top','top+':'Top+','unclear':'Unclear'} as Record<string,string>)[body.tier]+((body.toggleIndividual?!judgment.endsWith('***'):judgment.endsWith('***'))?'*':'')
                 if(!match){const newRow=Array.from({length:Math.max(idCol,col)+1},()=> '');newRow[idCol]=id;newRow[col]=label;await googleSheetsRequest(env,'/values/'+encodeURIComponent("'"+tab+"'")+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({values:[newRow]})},sheetId)}else await googleSheetsRequest(env,'/values/'+encodeURIComponent(range)+'?valueInputOption=RAW',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({values:[[label]]})},sheetId)
                 await env.SONOLUS_ASSETS_BUCKET!.put('songs/judgment-overrides/'+kind+'/'+encodeURIComponent(id)+'/'+d,label,{customMetadata:{tier:label}})
                 const chartPrefix=prefix+kind+'/'+encodeURIComponent(id)+'/'+d+'/'
