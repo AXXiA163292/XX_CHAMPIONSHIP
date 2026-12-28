@@ -1,10 +1,8 @@
-
 name: Refresh Ranked Assets and Song Catalog
 
 on:
   schedule:
     - cron: '0 */3 * * *'
-    - cron: '17 */8 * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -26,7 +24,6 @@ concurrency:
 
 jobs:
   refresh:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'schedule' && github.event.schedule == '0 */3 * * *') }}
     runs-on: ubuntu-latest
 
     steps:
@@ -127,7 +124,7 @@ jobs:
 
   publish:
     needs: refresh
-    if: ${{ always() && !cancelled() && (needs.refresh.result == 'success' || needs.refresh.result == 'skipped') && (github.event_name != 'schedule' || github.event.schedule == '17 */8 * * *') }}
+    if: ${{ success() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
