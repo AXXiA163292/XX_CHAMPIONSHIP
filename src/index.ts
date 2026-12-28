@@ -2225,7 +2225,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const prefix='tier-suggestions/v1/'
             if(req.method==='GET'){
                 const rows=[];let cursor:string|undefined
-                do{const page=await bucket.list({prefix,cursor,limit:1000});for(const object of page.objects){const parts=object.key.slice(prefix.length).split('/');if(parts.length===4)rows.push({kind:parts[0],id:decodeURIComponent(parts[1]),d:parts[2],handle:decodeURIComponent(parts[3]),tier:object.customMetadata?.tier,username:object.customMetadata?.username})}cursor=page.truncated?page.cursor:undefined}while(cursor)
+                do{const page=await bucket.list({prefix,cursor,limit:1000,include:['customMetadata']});for(const object of page.objects){const parts=object.key.slice(prefix.length).split('/');if(parts.length===4)rows.push({kind:parts[0],id:decodeURIComponent(parts[1]),d:parts[2],handle:decodeURIComponent(parts[3]),tier:object.customMetadata?.tier,username:object.customMetadata?.username})}cursor=page.truncated?page.cursor:undefined}while(cursor)
                 return Response.json(rows,{headers:{'Cache-Control':'no-store'}})
             }
             if(req.method!=='POST')return message(405,'Method not allowed.')
