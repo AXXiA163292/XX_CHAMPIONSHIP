@@ -1,3 +1,4 @@
+import {directReplay,replaySettings,replayEnabled} from './sonolus-replay.ts'
 import {hasIndividualTierMarker,individualTierSuggestionAllowed} from './tier-suggestions.ts'
 import {characterRatings} from './character-ratings.ts'
 import {livePickPool} from './ultimate-pool.ts'
@@ -19,7 +20,7 @@ import { readRatingComparison, listRatingComparisonUsers, communityRatingPage } 
 import { recoverFavoriteRanks } from './favorite-ranking.ts'
 import { importScpScores } from './scp-run.ts'
 import { personalScoreJudgements } from './personal-score.ts'
-import { spotlightLeaderboardMember, createScpScoreSaver, bestRankedImports, saveImportedScore, scanUnchScore, testLeaderboardPlayers, type ReplayCapture, importDifficulties, normalizedLink, retainPersonalBest } from './score-import.ts'
+import { spotlightLeaderboardMember, bestRankedImports, saveImportedScore, scanUnchScore, testLeaderboardPlayers, type ReplayCapture, importDifficulties, normalizedLink, retainPersonalBest } from './score-import.ts'
 import { chartFetch, snapshot, songRoute, currentSongRoute, storeCatalog, previewJobs, storePreview, replayRoute, replayEndpoint, uploadedReplayRoute } from './songs.ts'
 import {
     SERVER_TITLE,
@@ -1389,10 +1390,8 @@ async function personalCatalogVersion(env:WorkerEnv){
     const versions=await Promise.all(['songs/official-v1.bin','songs/custom-v1.bin'].map(key=>bucket.head(key)))
     return versions.every(Boolean)?JSON.stringify([JUDGMENT_SCALE_VERSION,...versions.map(object=>object!.etag)]):''
 }
-async function personalRatingLookup(env:WorkerEnv,url:URL,knownKey?:string){
+async function personalCatalogs(env:WorkerEnv,url:URL):Promise<[Record<string,unknown>[],Record<string,unknown>[]]>{
     const bucket=env.SONOLUS_ASSETS_BUCKET!
-    const key=knownKey??await personalCatalogVersion(env)
-    if(key&&personalRatingCache?.key===key)return personalRatingCache
     const catalogs=await Promise.all([false,true].map(async custom=>{
         const query=new URL('/api/songs',url.origin);query.searchParams.set('kind',custom?'custom':'official')
         if(!custom){const latest=await snapshot(bucket,0,false);if(latest)return latest.json<Record<string,unknown>[]>()}
@@ -1401,6 +1400,13 @@ async function personalRatingLookup(env:WorkerEnv,url:URL,knownKey?:string){
         if(!response.ok)throw Error('Score catalog temporarily unavailable ('+response.status+')')
         return response.json<Record<string,unknown>[]>()
     }))
+    return [catalogs[0],catalogs[1]]
+}
+
+async function personalRatingLookup(env:WorkerEnv,url:URL,knownKey?:string){
+    const key=knownKey??await personalCatalogVersion(env)
+    if(key&&personalRatingCache?.key===key)return personalRatingCache
+    const catalogs=await personalCatalogs(env,url)
     const value={key,lookup:ratingIndex(catalogs[0],catalogs[1]),customAvailable:catalogs[1].length>0}
     if(key)personalRatingCache=value
     return value
@@ -1591,6 +1597,11 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
     if(path==='/api/user/scores'){
         const bucket=env.COMMUNITY_BUCKET,prefix='personal/'+user.handle+'/scores/'
         const importSource=url.searchParams.get('import')
+        if(importSource==='direct-replay'){
+            const actor=await discordWebsiteSession(req,env)
+            if(actor?.handle!==user.handle||user.handle===user.discordId||!/^\d{1,24}$/.test(user.handle))return message(403,'Use your own linked Sonolus account.')
+            return replaySettings(req,bucket,user.handle)
+        }
         if(importSource==='google-photos'&&req.method==='GET'){
             return json({clientId:env.GOOGLE_PHOTOS_CLIENT_ID||null,scope:'https://www.googleapis.com/auth/photospicker.mediaitems.readonly https://www.googleapis.com/auth/drive.file'})
         }
@@ -1677,25 +1688,6 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                     })()
                     return new Response(readable,{headers:{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store'}})
                 }catch(error){console.warn('SCP import',error);return message(400,'SCP import failed: '+(error instanceof Error?error.message:'Unknown error'))}
-            }
-            if(importSource==='ranked-session'){
-                const actor=await discordWebsiteSession(req,env)
-                if(!registered||actor?.handle!==user.handle||req.headers.get('X-XX-Sync-Handle')!==user.handle)return message(403,'Check Ranked Match account.')
-                const since=Number(url.searchParams.get('since')),until=Number(url.searchParams.get('until')),offset=Number(url.searchParams.get('offset')||0)
-                if(!Number.isSafeInteger(since)||!Number.isSafeInteger(until)||since<=0||until<=since||until-since>7*86400000||until>Date.now()+300000||!Number.isSafeInteger(offset)||offset<0)return message(400,'Invalid sync window.')
-                try{
-                    const recent=await rankingStub(env).personalImportRows(user.handle,since,until)
-                    const batch=recent.slice(offset,offset+20),counts={added:0,updated:0,unchanged:0}
-                    if(!batch.length)return Response.json({...counts,nextOffset:null})
-                    const [official,custom]=await Promise.all([getCatalog(false),getCatalog(true)])
-                    if(!official.ok||!custom.ok)return message(503,'Song catalog unavailable.')
-                    const scores=bestRankedImports(batch,await official.json<Record<string,unknown>[]>(),await custom.json<Record<string,unknown>[]>(),true)
-                    const saver=createScpScoreSaver(bucket,user.handle)
-                    for(const score of scores)counts[await saver.save(score)]++
-                    await saver.finalize()
-                    const next=offset+batch.length
-                    return Response.json({...counts,nextOffset:next<recent.length?next:null})
-                }catch(error){console.warn('Ranked session sync',error);return message(503,'Ranked session sync unavailable.')}
             }
             if(importSource==='ranked'){
                 if(!registered)return message(403,'Ranked Match registration required.')
@@ -3773,6 +3765,11 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
 
         if (siteResponse) return siteResponse
 
+        if(/^\/sonolus\/(?:levels\/result\/(?:info|submit|upload)|replays\/(?:info|create|upload))$/.test(path)){
+            if(!env.COMMUNITY_BUCKET||!env.SONOLUS_ASSETS_BUCKET)return message(503,'Replay storage unavailable.')
+            const session=await sessionOf(req,env,url)
+            return directReplay(req,env.COMMUNITY_BUCKET,env.SESSION_SECRET,session?.user?.handle||'',()=>personalCatalogs(env,url))
+        }
         if (path === '/sonolus/info' && req.method === 'GET') {
             const session = await sessionOf(req, env, url)
             const canChat = Boolean(session && isStaffChatHandle(session.user.handle))
@@ -3840,6 +3837,8 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                         : []),
                     { type: 'level' },
                     { type: 'playlist' },
+                    ...(session?.user?.handle&&await replayEnabled(env.COMMUNITY_BUCKET,session.user.handle)
+                        ? [{type:'replay',title:'Save replay to XX!'}] : []),
                     { type: 'configuration' },
                 ],
                 configuration: {

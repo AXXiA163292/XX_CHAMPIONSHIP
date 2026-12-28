@@ -999,23 +999,42 @@ $('loginDialogClose').addEventListener('click',()=>$('loginDialog').close());
 $('headerHandle').addEventListener('input',()=>updateAdminPasswordVisibility('headerHandle','headerPasswordField'));
 $('playerHandle').addEventListener('input',()=>updateAdminPasswordVisibility('playerHandle','adminPasswordField'));
 
-if(window.XXSonolusSync){
- const panel=make('section','panel'),status=make('p','muted','Off'),configure=make('button','button small','Manage sync');
- configure.type='button';
- configure.onclick=()=>window.XXSonolusSync.configure(String(state.handle||''));
- panel.append(make('h2','','Sonolus • B39 sync'),status,configure);
- $('catalogSettings').after(panel);
- let cursor;
- window.xxSonolusSyncState=(stamp,label)=>{
-  status.textContent=label;
-  const changed=cursor!==undefined&&stamp>cursor;
-  cursor=stamp;
-  if(changed&&state.handle){scoreCheckedAt=0;scoreMutationEpoch++;invalidatePublicScores();if(personalScoresReady)loadPersonalScores(true)}
- };
- window.XXSonolusSync.refresh();
+if(window.XXNativeMusic){
+ const section=make('section','panel'),toggle=make('input'),label=make('label','','Sonolus replay backup'),status=make('p','muted');
+ const endpoint='/api/user/scores?import=direct-replay';
+ toggle.type='checkbox';toggle.disabled=true;
+ label.style.cssText='display:flex;align-items:center;justify-content:space-between';
+ toggle.style.cssText='width:20px;height:20px;accent-color:var(--accent)';
+ label.append(toggle);section.append(label,make('p','muted','Sign in to XX! in Sonolus. Submit a result to XX! or select a saved replay under Replays. Eligible scores update B39.'),status);
+ $('catalogSettings').after(section);
+ let version=0,lastSeen=0,viewer='';
+ async function refreshBackup(change=false){
+  const handle=String(state.handle||''),id=++version;
+  if(handle!==viewer){viewer=handle;lastSeen=0;toggle.checked=false}
+  toggle.disabled=true;
+  if(!handle){status.textContent='Sign in to use replay backup.';return}
+  const wanted=toggle.checked;
+  try{
+   const result=await api(endpoint+(change?'&enabled='+(wanted?'1':'0'):''),change?{method:'POST',headers:{'X-XX-Sync-Handle':handle}}:{cache:'no-store'});
+   if(id!==version||handle!==String(state.handle))return;
+   toggle.checked=!!result.enabled;
+   const last=result.last;
+   status.textContent=last?last.title+' · '+new Date(last.at).toLocaleString()+' · '+(last.rejected?'Backed up only. '+last.reason:last.added||last.updated?'Score saved':'Already recorded'):(result.enabled?'Ready for a replay.':'Off');
+   if(last&&last.at>lastSeen){
+    lastSeen=last.at;scoreCheckedAt=0;scoreMutationEpoch++;invalidatePublicScores();
+    if(personalScoresReady)loadPersonalScores(true);
+   }
+  }catch(e){if(id===version){if(change)toggle.checked=!wanted;status.textContent=e.message}}
+  finally{if(id===version)toggle.disabled=false}
+ }
+ toggle.onchange=()=>refreshBackup(true);
+ window.addEventListener('xx-page',e=>{if(e.detail==='settings')refreshBackup()});
+ window.addEventListener('xx-replay-return',()=>{if(state.handle)refreshBackup()});
+ window.xxRefreshBackup=()=>refreshBackup();
 }
 function setPlayer(handle,name,data){
 state.handle=handle;
+if(state.page==='settings')window.xxRefreshBackup?.();
 var resolvedName=(name&&name!=='Admin')?name:(state.playerNames[String(handle)]||'Player');
 state.playerName=resolvedName;
 state.playerData=data||null;

@@ -12,13 +12,6 @@ const rows=bestRankedImports([row,{...row,chart_key:'https://sonolus.sekai.best:
 assert.equal(rows.length,2)
 assert.equal(rows[0].chart,'custom:60017');assert.ok(rows[0].pp>rows[1].pp);rows.reverse();assert.equal(rows[0].chart,'17');assert.equal(rows[0].rating,31);assert.equal(rows[0].playedAt,date+1000)
 assert.equal(rows[0].combo,800);assert.equal(rows[1].chart,'custom:60017');assert.equal(rows[1].source,'ranked')
-// Android sync needs each attempt before the existing account retention policy runs.
-const sessionAttempts=bestRankedImports([row,{...row,played_at:date+1},{...row,speed:1.2},{...row,miss:null}],official,[],true)
-assert.deepEqual(sessionAttempts.map(x=>x.playedAt),[date,date+1])
-assert.equal(sessionAttempts[1].perfect,1190)
-assert.equal(sessionAttempts[1].chart,'17')
-assert.equal(sessionAttempts[1].combo,800)
-assert.equal(sessionAttempts[1].difficulty,'MASTER')
 const records=new Map(),bucket={list:async({prefix})=>({objects:[...records.keys()].filter(k=>k.startsWith(prefix)).map(key=>({key})),truncated:false}),get:async k=>records.has(k)?{json:async()=>JSON.parse(records.get(k))}:null,put:async(k,v)=>records.set(k,v)}
 assert.equal(await saveImportedScore(bucket,'163292',rows[0]),'added')
 assert.equal(await saveImportedScore(bucket,'163292',rows[0]),'unchanged')
