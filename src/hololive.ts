@@ -16,7 +16,7 @@ export function hololiveRows(rows:string[][],judgments:string[][]=[]){
     if(keys?.includes('id'))for(const row of objects(keys,values)){
         for(const [d,mode] of Object.entries(modes)){
             const value=Object.entries(row).find(([key])=>key.toLowerCase()===d+'judgment')?.[1]||([d,mode].includes(row.difficulty?.toLowerCase())?row.judgment:'')
-            if(value)overrides.set(row.id+'/'+d,value)
+            if(value&&Object.hasOwn(judgmentOffsets,value.toLowerCase().replace(/\s+/g,'').replace(/−/g,'-')))overrides.set(row.id+'/'+d,value)
         }
     }
     const seen=new Set<string>()
@@ -32,7 +32,9 @@ export function hololiveRows(rows:string[][],judgments:string[][]=[]){
             if(!(level>0&&level<=60&&Number.isSafeInteger(count)&&count>=0)||s[d+'LevelLink']!=='https://sonolus.holodori.best/levels/holodori-'+s.id+'-'+mode)throw Error('Invalid Hololive chart '+s.id+'/'+mode)
             if(!count){s[d+'RankedEligible']='false';continue}
             s[d+'TotalNoteCount']=String(count)
-            s[d+'Ranked']=String(hololiveConstant(level,overrides.get(s.id+'/'+d)))
+            const rating=overrides.get(s.id+'/'+d)
+            if(rating)s[d+'Judgment_en']=rating+'**'
+            s[d+'Ranked']=String(hololiveConstant(level,rating))
             s[d+'RankedEligible']='true'
         }
         return s

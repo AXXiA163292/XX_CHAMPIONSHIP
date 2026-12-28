@@ -1,10 +1,41 @@
-import { buildCatalog, buildCustomCatalog } from '../src/songs.ts'
+import {execFileSync} from 'node:child_process'
+import { buildCatalog, buildCustomCatalog, pack } from '../src/songs.ts'
 import assert from 'node:assert/strict'
 const modes=['ap','ms','ex','hr','nm','ez']
 const hasRankedChart=s=>modes.some(d=>s[d+'PlayLevel']&&s[d+'RankedEligible']==='true')&&modes.every(d=>!s[d+'PlayLevel']||s[d+'RankedEligible']==='true'||(s[d+'RankedEligible']==='false'&&Number.isSafeInteger(Number(s[d+'TotalNoteCount']))&&Number(s[d+'TotalNoteCount'])>0))
+const sources=[]
+const candidates=[]
 for(const kind of ['official','custom']){
- const custom=kind==='custom'
- const body=Buffer.from(await (custom?buildCustomCatalog():buildCatalog()))
+ const body=Buffer.from(await (kind==='custom'?buildCustomCatalog():buildCatalog()))
+ const index=JSON.parse(body.subarray(65536,65536+body.readUInt32LE(0)))
+ sources.push({kind,body,index})
+ for(const song of index){
+  if(!song.jacketUrl||!modes.some(d=>Number(song[d+'PlayLevel'])>0))continue
+  const titles=Object.entries(song).filter(([k,v])=>typeof v==='string'&&/^(displayTitle|title_[a-z]+|romanizedTitle|translatedTitle|chineseTitle|hangulTitle)$/i.test(k)).map(([,v])=>v)
+  candidates.push({id:kind+':'+song.id,titles,url:song.jacketUrl})
+ }
+}
+let pairs=[]
+try{
+ pairs=JSON.parse(execFileSync('python3',['scripts/match-jackets.py'],{input:JSON.stringify(candidates),timeout:180000,env:{PATH:process.env.PATH,HOME:process.env.HOME}}))
+}catch{
+ console.warn('::warning::Jacket comparison failed. Only identical asset links will be matched.')
+}
+console.log('Matching jacket pairs',pairs.length)
+for(const source of sources){
+ const {kind,index:entries}=source, custom=kind==='custom'
+ const chunks=[]
+ for(let i=1;i<8192;i++){
+  const start=source.body.readUInt32LE(i*8),size=source.body.readUInt32LE(i*8+4)
+  if(size)chunks[i]=source.body.subarray(start,start+size)
+ }
+ for(const s of entries){
+  const id=kind+':'+s.id
+  const matches=pairs.filter(pair=>pair.includes(id)).flat().filter(k=>k!==id)
+  if(matches.length)s.favoriteMatches=matches.join(',')
+ }
+ if(!custom)chunks[8191]=Buffer.from(JSON.stringify(entries.filter(s=>s.hololive)))
+ const body=Buffer.from(pack(entries,chunks))
  const index=JSON.parse(body.subarray(65536,65536+body.readUInt32LE(0)).toString())
  const start=body.readUInt32LE(8),size=body.readUInt32LE(12)
  const stats=JSON.parse(body.subarray(start,start+size))
@@ -17,6 +48,8 @@ for(const kind of ['official','custom']){
   assert.deepEqual([dream?.feverChanceNotes,dream?.feverNotes,Math.round(dream?.feverWeight*10)],[115,79,115],'Unexpected Dream Kiss Fever metrics')
   const view=slot=>JSON.parse(body.subarray(body.readUInt32LE(slot*8),body.readUInt32LE(slot*8)+body.readUInt32LE(slot*8+4)))
   const hololive=index.filter(s=>s.hololive==='true'),dead=hololive.find(s=>s.id==='m0302')
+  assert(index.some(s=>!s.hololive&&['ex','ms','ap'].some(d=>s[d+'Judgment_en']?.endsWith('**'))),'Missing XX! judgments')
+  assert(hololive.some(s=>s.exJudgment_en?.endsWith('**')),'Missing Hololive judgments')
   assert.deepEqual(view(8191),hololive)
   assert.deepEqual(view(8190)['m0302/ex'],stats['m0302/ex'])
   console.log('Hololive',hololive.length,'songs',hololive.reduce((n,s)=>n+modes.filter(d=>s[d+'RankedEligible']==='true').length,0),'measured charts')

@@ -10,7 +10,17 @@ export const chartMetadataStyle=`
 .sb .cm-table th:first-child{z-index:3;background:var(--surface2)}
 .sb .cm-table button{color:inherit;font:inherit;font-weight:700;background:transparent;padding:0;border:none;text-align:inherit;cursor:pointer;white-space:nowrap;word-break:normal;overflow-wrap:normal}
 .sb .cm-table [aria-sort],.cm-best{color:var(--accent);font-weight:bold}
-.cm-song{display:block;position:relative;width:52px;height:52px}.cm-song img{width:52px!important;height:52px!important}.sb .cm-table :is(th,td):first-child{min-width:52px;width:52px;padding:5px}.cm-diff-badge{position:absolute;top:2px;left:2px;border-radius:4px;padding:2px 4px;color:white;background:#555;font-size:9px;font-weight:800}.cm-diff-badge[data-diff=ap]{background:#bd65cb}.cm-diff-badge[data-diff=ms]{background:#923dc6}.cm-diff-badge[data-diff=ex]{background:#df4357}.cm-diff-badge[data-diff=hr]{background:#e5a129}.cm-diff-badge[data-diff=nm]{background:#4389df}.cm-diff-badge[data-diff=ez]{background:#43a76a}.cm-diff-toggles{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.cm-diff-toggles button{border:1px solid var(--line);border-radius:8px;background:var(--surface2);color:var(--ink);padding:8px}.cm-diff-toggles button[aria-pressed=true]{background:var(--accent);color:white}
+.cm-song{display:block;position:relative;width:52px;height:52px}.cm-song img{width:52px!important;height:52px!important}.sb .cm-table :is(th,td):first-child{min-width:52px;width:52px;padding:5px}
+.sb table.cm-grid{table-layout:fixed;min-width:0}
+.sb table.cm-grid :is(th,td){box-sizing:border-box;text-align:center;white-space:normal;overflow-wrap:anywhere;vertical-align:middle}
+.sb table.cm-grid :is(th,td):nth-child(3){text-align:left}
+.sb table.cm-grid th button{width:100%;white-space:normal;overflow-wrap:anywhere}
+.sb table.cm-grid :is(th,td):first-child{width:64px;min-width:64px}
+.sb table.cm-grid tbody td:nth-child(odd){background:var(--surface)}
+.sb table.cm-grid tbody td:nth-child(even){background:var(--surface2)}
+.sb table.cm-grid th:nth-child(even){background:color-mix(in srgb,var(--accent) 12%,var(--surface2))}
+.sb table.cm-grid .cm-song{container-type:inline-size;display:block;width:52px;height:52px;min-width:0;overflow:hidden;border-radius:6px}
+.cm-diff-toggles{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.cm-diff-toggles button{border:1px solid var(--line);border-radius:8px;background:var(--surface2);color:var(--ink);padding:8px}.cm-diff-toggles button[aria-pressed=true]{background:var(--accent);color:white}
 .cm-song small{font-weight:500;opacity:.8}
 .cm-pager,.cm-chips{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0;font-size:13px}
 .cm-pager button{width:auto}.cm-pager button:disabled{opacity:.45}
@@ -75,7 +85,7 @@ const cmMemory=new Map()
 async function showMetadata(source,controls,results,token){
  const key=location.hash,settings=cmMemory.get(key)||{sort:'songSeconds',dir:1,page:0}
  cmMemory.set(key,settings)
- const fields={title:'Song',difficulty:'Difficulty',level:'Level',constant:'Constant',judgment:'Judgment',songId:'Song ID',release:'Release date',notesPerSecond:'Notes/s',charter:'Charter',rankedEligible:'Ranked eligible',songSeconds:'Song length',feverChanceSeconds:'Fever Chance duration',feverSeconds:'Fever duration',totalNoteCount:'Notes',lastNoteSeconds:'Last note',bpmMin:'Min BPM',bpmMax:'Max BPM',...noteLabels}
+ const fields={songId:'Song ID',title:'Song',difficulty:'Difficulty',level:'Level',constant:'Constant',judgment:'Judgment',release:'Release date',notesPerSecond:'Notes/s',charter:'Charter',rankedEligible:'Ranked eligible',songSeconds:'Song length',feverChanceSeconds:'Fever Chance duration',feverSeconds:'Fever duration',totalNoteCount:'Notes',lastNoteSeconds:'Last note',bpmMin:'Min BPM',bpmMax:'Max BPM',...noteLabels}
  for(const [k,v] of windows)for(const [part,text] of [['Start','start'],['End','end'],['Notes','notes'],['Weight','weight']])if(k!=='feverChance'||part!=='Weight')fields[k+part]=v+' '+text
  let rows=[]
  try{
@@ -104,6 +114,12 @@ async function showMetadata(source,controls,results,token){
   const filtered=[...unique.values()].sort((a,b)=>compareMetrics(a,b,k,dir)||a.title.localeCompare(b.title))
   info.textContent=filtered.length+' charts'
   const keys=Object.keys(fields),table=make('table','cm-table'),header=table.createTHead().insertRow(),body=table.createTBody()
+  table.classList.add('cm-grid')
+  const widths=[64,...keys.map(field=>field==='title'?220:field==='songId'?88:Math.max(112,Math.min(230,fields[field].length*8+40)))]
+  table.style.width=widths.reduce((sum,w)=>sum+w,0)+'px'
+  const columns=document.createElement('colgroup')
+  for(const w of widths){const col=document.createElement('col');col.style.width=w+'px';columns.append(col)}
+  table.prepend(columns)
   table.setAttribute('aria-label','Song metadata')
   header.append(make('th','','Jacket'))
   for(const field of keys){
@@ -116,8 +132,12 @@ async function showMetadata(source,controls,results,token){
   function append(){
    for(const r of filtered.slice(offset,offset+60)){
     const tr=body.insertRow(),open=btn('',()=>{history.pushState({},'','#songs/'+r.kind+'/'+encodeURIComponent(r.s.id)+'?difficulty='+r.d);window.dispatchEvent(new PopStateEvent('popstate'))},'cm-song')
-    const img=make('img');img.loading='lazy';img.alt='';img.style.cssText='width:44px;height:44px;border-radius:6px;object-fit:cover';window.xxSongCover.set(img,r.s,r.kind,'');const badge=make('span','cm-diff-badge',r.d.toUpperCase());badge.dataset.diff=r.d;open.append(img,badge);open.title=r.title;tr.insertCell().append(open);tr.insertCell().textContent=r.title
-    for(const field of keys.slice(1))tr.insertCell().textContent=cmValue(field,r[field])
+    const img=make('img');img.loading='lazy';img.alt='';img.style.cssText='width:44px;height:44px;border-radius:6px;object-fit:cover';window.xxSongCover.set(img,r.s,r.kind,'');const badge=make('span','score-jacket-level',level(r.s,r.d));badge.dataset.diff=r.d;open.append(img,badge);open.title=r.title+' · '+names[r.d]+' '+level(r.s,r.d);open.setAttribute('aria-label',open.title);tr.insertCell().append(open)
+    for(const field of keys){
+     const cell=tr.insertCell()
+     if(field==='judgment'&&r.judgment){const meta=judgementMeta(r.judgment);cell.textContent=meta.label;if(meta.fallback)cell.style.fontStyle='italic'}
+     else cell.textContent=cmValue(field,r[field])
+    }
    }
    offset+=60;if(offset>=filtered.length)observer?.disconnect()
   }

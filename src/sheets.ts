@@ -8,7 +8,7 @@ const METADATA_TAB = 'METADATA_RAW'
 const R2_LEVEL_LIST_KEY = 'server/level-list/index.json'
 const R2_PLAYLISTS_KEY = 'server/playlists/index.json'
 const R2_CONSTANTS_KEY = 'server/constants/index-v4.json'
-const R2_METADATA_ROWS_KEY = 'ranked-match/metadata-raw-v9.json'
+const R2_METADATA_ROWS_KEY = 'ranked-match/metadata-raw-v10.json'
 const REFRESH_CACHE_MS = 2 * 60 * 60 * 1000
 const rankedTierKey = (tier: RankedTier) =>
     `ranked-match/${tier.toUpperCase()}/pool.json`
@@ -525,10 +525,10 @@ async function getMetadataRows(
 
     const [main,extra,community,holo,ratings]=await Promise.all([
         fetchSheet(CUSTOM_SHEET_ID,METADATA_TAB),
-        fetchSheet(CUSTOM_SHEET_ID,XX_JUDGMENT_TAB).catch(()=>[]),
+        fetchSheet(CUSTOM_SHEET_ID,XX_JUDGMENT_TAB),
         fetchSheet(CUSTOM_SHEET_ID,'community').catch(()=>[]),
         fetchSheet(CUSTOM_SHEET_ID,'hololive'),
-        fetchSheet(CUSTOM_SHEET_ID,'judgement_hololive').catch(()=>[]),
+        fetchSheet(CUSTOM_SHEET_ID,'judgment_hololive'),
     ])
     const header=main.findIndex(row=>row.some(cell=>rankingCompactHeader(cell)==='displaytitle'))
     if(header>=0){fillCommunityJudgments(main[header],main.slice(header+1),community);fillMissingJudgments(main[header],main.slice(header+1),extra)}
@@ -913,7 +913,7 @@ const canonicalMusicId = (value: string) => {
 }
 
 // Increment when judgment offsets change to invalidate derived PP and metadata caches.
-export const JUDGMENT_SCALE_VERSION = '4'
+export const JUDGMENT_SCALE_VERSION = '5'
 
 export function judgmentConstant(level: number, judgment: string, diff: OfficialDiff, isPlus: boolean): number | null {
     const aliases: Record<string, string> = {appro: 'appropriate', low: 'lower', lp: 'last place'}

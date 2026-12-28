@@ -73,11 +73,12 @@ async function headerFor(sheet:string) {
 }
 
 async function communityJudgments(){return csv('community',{range:'A1:J2521'}).catch(()=>[])}
-function xxJudgments(){
-    return csv(XX_JUDGMENT_TAB,{range:'A1:F'}).catch(error=>{
-        console.warn('XX! judgment fallback unavailable',error)
-        return []
-    })
+async function xxJudgments(){
+    // Avoid retrieving the 30 element columns between successive judgments.
+    const rows=await csv(XX_JUDGMENT_TAB,{tq:'select B,C,AI,BO,CU'})
+    if(!['id','hrJudgment_XX!','exJudgment_XX!','msJudgment_XX!','apJudgment_XX!'].every(k=>rows[0]?.includes(k)))
+        throw Error('XX! judgment columns changed')
+    return rows
 }
 
 async function metadata(custom:boolean, row:number) {
@@ -425,7 +426,7 @@ export async function buildCatalog(){
         chunks[row]=encoder.encode(JSON.stringify(item))
         seen.add(titleKey(title))
     }
-    const [holo,ratings]=await Promise.all([csv('hololive',{}),csv('judgment_hololive',{}).catch(()=>[])])
+    const [holo,ratings]=await Promise.all([csv('hololive',{}),csv('judgment_hololive',{})])
     for(const s of hololiveRows(holo,ratings)){
         s.mv=s.mvUrl
         const row=chunks.length
@@ -575,7 +576,7 @@ export function rankedCustomOnly<T extends Record<string,string|number>>(item:T)
     return modes.some(d=>clean[d+'RankedEligible']==='true'&&Number(clean[d+'PlayLevel'])>0)?clean:null
 }
 
-function pack(index:unknown[],chunks:Uint8Array[]){
+export function pack(index:unknown[],chunks:Uint8Array[]){
     const header=new Uint8Array(directorySize),view=new DataView(header.buffer)
     const summaryBytes=new TextEncoder().encode(JSON.stringify(index))
     view.setUint32(0,summaryBytes.length,true)

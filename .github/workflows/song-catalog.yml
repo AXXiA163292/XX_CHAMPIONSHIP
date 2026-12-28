@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['src/hololive.ts', 'src/chart-metadata.ts', 'src/sheets.ts', 'src/songs.ts', 'scripts/catalog.mjs', '.github/workflows/song-catalog.yml']
+    paths: ['src/hololive.ts', 'src/chart-metadata.ts', 'src/sheets.ts', 'src/songs.ts', 'scripts/catalog.mjs', 'scripts/match-jackets.py', '.github/workflows/song-catalog.yml']
 permissions:
   contents: read
 concurrency: official-song-catalog
@@ -20,6 +20,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - run: python3 -m pip install --only-binary=:all: Pillow
       - run: node scripts/catalog.mjs
         env:
           RANKING_ADMIN_KEY: ${{ secrets.RANKING_ADMIN_KEY }}
