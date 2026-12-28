@@ -1402,6 +1402,7 @@ const holoArtCards=[["card-00012-5-uniq-0062-00","00012-5-uniq-0062-00","Oozora 
 {
 const jpProfiles=[["星乃 一歌","161"],["天馬 咲希","159"],["望月 穂波","166"],["日野森 志歩","159"],["花里 みのり","158"],["桐谷 遥","163"],["桃井 愛莉","156"],["日野森 雫","168"],["小豆沢 こはね","156"],["白石 杏","160"],["東雲 彰人","174"],["青柳 冬弥","178"],["天馬 司","172"],["鳳 えむ","152"],["草薙 寧々","156"],["神代 類","180"],["宵崎 奏","154"],["朝比奈 まふゆ","162"],["東雲 絵名","158"],["暁山 瑞希","163"],["初音 ミク","158"],["鏡音 リン","152"],["鏡音 レン","156"],["巡音 ルカ","162"],["MEIKO","167"],["KAITO","175"]];
 const units=['Leo/need','MORE MORE JUMP!','Vivid BAD SQUAD','Wonderlands×Showtime','Nightcord at 25:00','VIRTUAL SINGER'];
+const officialHoloArtwork={'Tokino Sora':{thumb:'https://images.microcms-assets.io/assets/f5f18e8e6a3c4c81af28f013b94e7f38/3a7e997f00454eefb330a41df03f63ea/tokino-sora-thumb.png?fm=webp&w=320',art:'https://images.microcms-assets.io/assets/f5f18e8e6a3c4c81af28f013b94e7f38/769e132ff8644baead78c058d3000b27/tokino-sora.png?fm=webp&w=1000'}};
 const cast={
  pjsk:artCharacters.map((name,i)=>({name,id:String(i+1),group:units[Math.min(5,Math.floor(i/4))],bio:jpProfiles[i][0]+' · '+jpProfiles[i][1]+' cm',icon:favoriteVocalistIconBase+(i+1)+'.png'})),
  hololive:Object.entries(holoCharacterAssets).filter(([,id])=>holoArtCards.some(card=>card[1].startsWith(id+'-'))).map(([name,id])=>({name,id,group:({'00':'hololive Japan','03':'hololive Indonesia','04':'hololive English','06':'DEV_IS'})[id.slice(0,2)],bio:'Hololive Dreams · '+id,icon:holoCharacterIcon(id)})).sort((a,b)=>a.id.localeCompare(b.id))
@@ -1419,7 +1420,7 @@ dialog.addEventListener('close',cleanup);
 dialog.addEventListener('click',e=>{if(e.target!==dialog)return;const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();});
 function profile(c){
  selected=c;
- const box=$('characterBody'),hero=portrait(c.icon),caption=make('p','',c.bio),ratings=make('div','sorter-tier-buttons');
+ const box=$('characterBody'),hero=portrait(game==='hololive'?(officialHoloArtwork[c.name]?.art||c.icon):c.icon),caption=make('p','',c.bio),ratings=make('div','sorter-tier-buttons');
  hero.className='castHero';hero.loading='eager';
  box.replaceChildren(hero,make('h2','',c.name),make('strong','',c.group),caption,ratings);
  const data=cache.get(game);
@@ -1471,7 +1472,7 @@ function render(){
  for(const {c,v,i} of rows){
   if(!c||!(c.name+' '+c.group+' '+c.bio).toLowerCase().includes(query))continue;
   const b=button('',()=>profile(c));b.className='castCard';
-  b.append(portrait(c.icon),make('strong','',c.name),make('small','',c.group));
+  b.append(portrait(game==='hololive'?(officialHoloArtwork[c.name]?.thumb||c.icon):c.icon),make('strong','',c.name),make('small','',c.group));
   const tier=v?(i+1)+' · '+v.tier+' · '+v.average.toFixed(1)+' ('+v.count+')':data?.mine[c.id];
   if(tier){const badge=make('span','sorter-tier-badge',v?v.tier:tier);badge.dataset.tier=v?v.tier:tier;b.append(badge);if(v)b.append(make('small','',(i+1)+' · '+v.average.toFixed(1)+' ('+v.count+')'));}grid.append(b);
  }
