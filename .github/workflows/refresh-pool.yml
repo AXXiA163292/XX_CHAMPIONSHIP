@@ -1,140 +1,42 @@
 name: Refresh Ranked Assets and Song Catalog
-
 on:
-  schedule:
-    - cron: '0 */3 * * *'
-  workflow_dispatch: {}
   push:
     branches:
       - main
     paths:
-      - src/hololive.ts
-      - src/chart-metadata.ts
-      - src/sheets.ts
-      - src/songs.ts
-      - scripts/catalog.mjs
-      - scripts/match-jackets.py
-      - .github/workflows/refresh-pool.yml
-
-permissions:
-  contents: read
-
-concurrency:
-  group: ranked-pool-refresh
-  cancel-in-progress: false
-
+      - '.github/workflows/refresh-pool.yml'
+      - 'scripts/refresh-pool.sh'
+      - 'scripts/catalog.mjs'
+      - 'scripts/match-jackets.py'
+      - 'src/hololive.ts'
+      - 'src/chart-metadata.ts'
+      - 'src/sheets.ts'
+      - 'src/songs.ts'
+  schedule:
+    - cron: '0 */3 * * *'
+  workflow_dispatch:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 60
     steps:
-      - name: Refresh all ranked assets
+      - uses: actions/checkout@v4
+      - name: Refresh ranked assets
+        run: bash scripts/refresh-pool.sh
         env:
           WORKER_URL: https://xx.axxia163292.workers.dev
           RANKING_ADMIN_KEY: ${{ secrets.RANKING_ADMIN_KEY }}
-        run: |
-          set -euo pipefail
-
-          test -n "$RANKING_ADMIN_KEY"
-
-          response_file=$(mktemp)
-          trap 'rm -f "$response_file"' EXIT
-
-          FAILED=0
-          FAILED_PARTS=()
-
-          call_refresh() {
-            local part="$1"
-            local tier="${2:-}"
-            local url="$WORKER_URL/refresh?part=$part"
-            local label="$part${tier:+ $tier}"
-            local response=""
-
-            if [ -n "$tier" ]; then
-              url="$url&tier=$tier"
-            fi
-
-            echo ""
-            echo "========================================"
-            echo "Refreshing $label"
-            echo "========================================"
-
-            if ! curl \
-              --output "$response_file" \
-              --fail-with-body \
-              --silent \
-              --show-error \
-              --retry 3 \
-              --retry-delay 10 \
-              --max-time 120 \
-              -H "Authorization: Bearer $RANKING_ADMIN_KEY" \
-              "$url"; then
-
-              cat "$response_file"
-              echo "FAILED: $label"
-
-              FAILED=1
-              FAILED_PARTS+=("$label")
-              return 0
-            fi
-
-            response=$(cat "$response_file")
-            echo "$response"
-
-            if ! printf '%s' "$response" | jq -e '.ok == true' >/dev/null; then
-              echo "FAILED: $label"
-
-              FAILED=1
-              FAILED_PARTS+=("$label")
-              return 0
-            fi
-
-            echo "SUCCESS: $label"
-          }
-
-          call_refresh custom
-
-          # Prepare includes Project SEKAI and Hololive Dreams metadata in R2.
-          call_refresh prepare
-          # Each official tier refresh includes both native game pools.
-          call_refresh official master
-          call_refresh official diamond
-          call_refresh official platinum
-          call_refresh official gold
-          call_refresh official silver
-          call_refresh official bronze
-          call_refresh official beginner
-
-          call_refresh lobby
-
-          echo ""
-          echo "========================================"
-
-          if [ "$FAILED" -ne 0 ]; then
-            echo "RANKED POOL REFRESH COMPLETED WITH ERRORS"
-            echo ""
-
-            for item in "${FAILED_PARTS[@]}"; do
-              echo "- $item"
-            done
-
-            exit 1
-          fi
-
-          echo "ALL RANKED ASSETS REFRESHED SUCCESSFULLY"
-
-  publish:
-    needs: refresh
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
-      - run: python3 -m pip install --only-binary=:all: Pillow
-      - run: node scripts/catalog.mjs
+          node-version: '24'
+      - name: Install image matcher
+        run: python3 -m pip install --only-binary=:all: Pillow
+      - name: Publish catalog
+        run: node scripts/catalog.mjs
         env:
           RANKING_ADMIN_KEY: ${{ secrets.RANKING_ADMIN_KEY }}
+concurrency:
+  group: ranked-pool-refresh
+  cancel-in-progress: false
+permissions:
+  contents: read
