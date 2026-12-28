@@ -2125,6 +2125,17 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 return new Response(upstream.body,{headers})
              }catch(error){const detail=error instanceof Error?error.name+': '+error.message:'Unknown network error';console.error('Studio Samplecut connection failed',detail);return message(502,'Samplecut connection failed: '+detail.replace(/sc_[A-Za-z0-9_-]+/g,'[redacted]').slice(0,240))}
         }
+        const profileVoice=path.match(/^\/api\/profile-voice\/(vo_(?:sys|park_call|live_dial_card|card_cmn)_[a-zA-Z0-9_-]{1,110})\.mp3$/)
+        if(profileVoice&&req.method==='GET'){
+            const stem=profileVoice[1],key=new Request(url.origin+path),cache=caches.default
+            const hit=await cache.match(key)
+            if(hit)return hit
+            const voice=await fetch('https://cdn.holodori.dev/assets/resources/'+stem+'.acb/'+stem+'.mp3',{signal:AbortSignal.timeout(8000)}).catch(()=>null)
+            if(!voice?.ok||!voice.body||! /^(audio\/|application\/octet-stream)/i.test(voice.headers.get('Content-Type')||''))return message(404,'Voice unavailable.')
+            const response=new Response(voice.body,{headers:{'Content-Type':'audio/mpeg','Cache-Control':'public, max-age=604800','X-Content-Type-Options':'nosniff'}})
+            await cache.put(key,response.clone()).catch(()=>{})
+            return response
+        }
         const profileMusic=path.match(/^\/api\/character-profile-music\/([0-9]{5})\.mp3$/)
         if(profileMusic&&['GET','HEAD'].includes(req.method)){
             const bucket=assetsBucket(env)
