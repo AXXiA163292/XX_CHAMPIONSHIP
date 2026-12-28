@@ -8,7 +8,9 @@ on:
     paths: ['src/hololive.ts', 'src/chart-metadata.ts', 'src/sheets.ts', 'src/songs.ts', 'scripts/catalog.mjs', 'scripts/match-jackets.py', '.github/workflows/song-catalog.yml']
 permissions:
   contents: read
-concurrency: official-song-catalog
+concurrency:
+  group: ranked-pool-refresh
+  cancel-in-progress: false
 jobs:
   publish:
     runs-on: ubuntu-latest
