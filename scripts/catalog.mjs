@@ -93,6 +93,22 @@ for(const source of sources){
    assert.deepEqual(liveStats['696/ms'],stats['696/ms'])
    console.log('Verified Dream Kiss Master',liveStats['696/ms'].feverChanceNotes,liveStats['696/ms'].feverNotes,liveStats['696/ms'].feverWeight)
   }
+  // Verify a bounded sample of each source without downloading full tracks.
+  const groups=custom?[['custom',songs]]:[['official',songs.filter(s=>!s.hololive)],['hololive',songs.filter(s=>s.hololive)]]
+  for(const [source,items] of groups){
+   for(const song of items.filter(s=>s.jacketUrl).slice(0,3)){
+    const endpoint='https://xx.axxia163292.workers.dev/api/songs?kind='+source+'&row='+song.row+'&id='+encodeURIComponent(song.id)
+    for(const [flag,type] of [['cover','image/'],['audioPreview','audio/']]){
+     try{
+      const response=await fetch(endpoint+'&'+flag+'=1',{signal:AbortSignal.timeout(30000)})
+      const valid=response.ok&&response.headers.get('content-type')?.startsWith(type)
+      await response.body?.cancel()
+      if(!valid)console.warn('::warning::'+source+' '+song.id+' '+flag+' unavailable: '+response.status)
+      else console.log('Verified asset',source,song.id,flag)
+     }catch(error){console.warn('::warning::'+source+' '+song.id+' '+flag+' '+error.message)}
+    }
+   }
+  }
   console.log('Live index and song detail verified',songs.length,sample.game_jp)
  }
 }
