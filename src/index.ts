@@ -4655,8 +4655,10 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             let title: string | undefined
 
             if (session) {
+                const now = new Date()
+                const finalRanking = now.getUTCDate() >= 27 && [1,4,7,10].includes(now.getUTCMonth())
                 const position = await rankingStub(env)
-                    .playerPosition(session.user.handle)
+                    .playerPosition(session.user.handle, finalRanking)
                     .catch((error) => {
                         console.error('[ROOMS] Could not load player ranking:', error)
                         return { rank: null, index: 0 }
@@ -4669,7 +4671,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
 
                     title = [
                         `Hi ${username}!`,
-                        `Ranking ${position.rank ?? 'N/A'} • !NDEX ${position.index}`,
+                        `${finalRanking ? 'Final Ranking' : 'Ranking'} ${position.rank ?? 'N/A'} • !NDEX ${position.index}`,
                     ].join('\n')
                 }
             }
