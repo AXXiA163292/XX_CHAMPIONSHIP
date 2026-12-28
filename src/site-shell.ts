@@ -216,7 +216,10 @@ async function renderCatalogChanges(){
   const link=make('a','xx-release'),copy=make('span')
   link.href='#songs/'+entry.kind+'/'+encodeURIComponent(entry.id)+'?difficulty='+entry.d
   const change=make('small');format(change,entry.from);change.append(document.createTextNode(' → '));format(change,entry.to);copy.append(make('strong','',entry.title+' · '+(personalScoreModes[entry.d]||entry.d.toUpperCase())),change)
-  link.append(copy);root.append(link)
+  const tiers=['Lowest-','Lowest -','Last Place','Lower','Appropriate','High','Top','Top+'],num=v=>Number(String(v??'').replace(',','.')),rank=v=>tiers.indexOf(String(v??'').replace(/\*\*/g,'').trim()),before=entry.from||{},after=entry.to||{};
+  const added=(!before.level&&!!after.level)||(!before.judgment&&!!after.judgment)||(!before.constant&&!!after.constant),delta=(num(after.constant)-num(before.constant))||(num(after.level)-num(before.level))||(rank(after.judgment)-rank(before.judgment)),type=added?'add':delta>0?'buff':delta<0?'nerf':'change';
+  const badge=make('span','',type==='add'?'+':type==='buff'?'↑':type==='nerf'?'↓':'↔');badge.setAttribute('aria-label',type);badge.style.cssText='display:grid;place-items:center;flex:0 0 32px;width:32px;height:32px;border-radius:10px;font-size:23px;font-weight:800;line-height:1;background:'+(type==='add'?'#ffdfb8;color:#b85b00':type==='buff'?'#c9e4ff;color:#1768bd':type==='nerf'?'#ffd0d5;color:#bd2639':'#e0e4eb;color:#596579');
+  link.append(badge,copy);root.append(link)
  }
  if(!root.childElementCount)root.append(make('p','','No recent changes'))
  $('judgmentChangesPanel').hidden=false
