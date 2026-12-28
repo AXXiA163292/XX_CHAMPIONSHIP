@@ -30,7 +30,8 @@ jobs:
         with:
           node-version: '24'
       - name: Install image matcher
-        run: python3 -m pip install --only-binary=:all: Pillow
+        run: |
+          python3 -m pip install --only-binary=:all: Pillow
       - name: Publish catalog
         run: node scripts/catalog.mjs
         env:
