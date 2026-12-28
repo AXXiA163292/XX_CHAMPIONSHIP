@@ -2192,6 +2192,22 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             await cache.put(key,response.clone()).catch(()=>{})
             return response
         }
+        if(path==='/api/live-art/hololive'&&req.method==='GET'){
+            const id=url.searchParams.get('id')||''
+            if(!/^\d{5}-[45]-(?:cmmn|uniq)-\d{4}-\d{2}$/.test(id))return message(400,'Invalid card ID.')
+            const key=new Request(url.origin+path+'?id='+id),cache=caches.default
+            const cached=await cache.match(key)
+            if(cached)return cached
+            const base='https://cdn.holodori.dev/assets/assetbundles/img_card_full_'+id+'/img_card_full_'+id
+            for(const suffix of ['_unsquished.webp','.webp']){
+                const upstream=await fetch(base+suffix).catch(()=>null)
+                if(!upstream?.ok||!upstream.headers.get('Content-Type')?.startsWith('image/'))continue
+                const response=new Response(upstream.body,{headers:{'Content-Type':upstream.headers.get('Content-Type')!,'Cache-Control':'public, max-age=86400'}})
+                await cache.put(key,response.clone()).catch(()=>{})
+                return response
+            }
+            return message(404,'Card artwork unavailable.')
+        }
         if(path==='/api/live-art/cards'&&req.method==='GET'){
             const character=Number(url.searchParams.get('character'))
             if(!Number.isInteger(character)||character<1||character>26)return message(400,'Choose a character.')
