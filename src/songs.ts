@@ -612,7 +612,7 @@ function catalogChanges(before:CatalogEntry[],after:CatalogEntry[]){
             if(!(Number(old[d+'PlayLevel'])>0&&Number(song[d+'PlayLevel'])>0))continue
             const values=(s:CatalogEntry)=>({level:String(s[d+'PlayLevel'])+(/^(true|1)$/i.test(String(s[d+'IsPlus']))?'+':''),judgment:String(s[d+'Judgment_en']||s[d+'Judgment']||''),constant:String(s[d+'Constant']||s[d+'Ranked']||'')})
             const from=values(old),to=values(song)
-            if(genuineCatalogChange(from,to))changes.push({id:song.id,title:song.displayTitle,d,from,to,hololive:!!song.hololive})
+            if(genuineCatalogChange(from,to))changes.push({id:song.id,title:song.displayTitle,jacketUrl:song.jacketUrl,d,from,to,hololive:!!song.hololive})
         }
     }
     return changes
