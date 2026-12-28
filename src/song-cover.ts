@@ -7,6 +7,6 @@ window.xxSongCover={set(img,song,kind,unknown){
  const sources=[...new Set(urls)];let index=0;
  img.referrerPolicy='no-referrer';img.decoding='async';
  img.onerror=()=>{index++;if(index<sources.length)img.src=sources[index];else img.onerror=null;};
- if(sources.length&&img.getAttribute('src')!==sources[0])img.src=sources[0];
+ if(sources.length&&(img.getAttribute?.('src')??img.src)!==sources[0])img.src=sources[0];
 }};
 `
