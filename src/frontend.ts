@@ -1404,7 +1404,7 @@ const jpProfiles=[["星乃 一歌","161"],["天馬 咲希","159"],["望月 穂�
 const units=['Leo/need','MORE MORE JUMP!','Vivid BAD SQUAD','Wonderlands×Showtime','Nightcord at 25:00','VIRTUAL SINGER'];
 const cast={
  pjsk:artCharacters.map((name,i)=>({name,id:String(i+1),group:units[Math.min(5,Math.floor(i/4))],bio:jpProfiles[i][0]+' · '+jpProfiles[i][1]+' cm',icon:favoriteVocalistIconBase+(i+1)+'.png'})),
- hololive:Object.entries(holoCharacterAssets).map(([name,id])=>({name,id,group:({'00':'hololive Japan','03':'hololive Indonesia','04':'hololive English','06':'DEV_IS'})[id.slice(0,2)],bio:'Hololive Dreams · '+id,icon:holoCharacterIcon(id)})).sort((a,b)=>a.id.localeCompare(b.id))
+ hololive:Object.entries(holoCharacterAssets).filter(([,id])=>holoArtCards.some(card=>card[1].startsWith(id+'-'))).map(([name,id])=>({name,id,group:({'00':'hololive Japan','03':'hololive Indonesia','04':'hololive English','06':'DEV_IS'})[id.slice(0,2)],bio:'Hololive Dreams · '+id,icon:holoCharacterIcon(id)})).sort((a,b)=>a.id.localeCompare(b.id))
 };
 const dialog=$('characterProfile'),grid=$('characterGrid'),status=$('characterStatus'),cache=new Map();
 let game='pjsk',popular=false,selected=null,busy=false;
