@@ -19,7 +19,7 @@ import { readRatingComparison, listRatingComparisonUsers, communityRatingPage } 
 import { recoverFavoriteRanks } from './favorite-ranking.ts'
 import { importScpScores } from './scp-run.ts'
 import { personalScoreJudgements } from './personal-score.ts'
-import { spotlightLeaderboardMember, bestRankedImports, saveImportedScore, scanUnchScore, testLeaderboardPlayers, type ReplayCapture, importDifficulties, normalizedLink, retainPersonalBest } from './score-import.ts'
+import { spotlightLeaderboardMember, createScpScoreSaver, bestRankedImports, saveImportedScore, scanUnchScore, testLeaderboardPlayers, type ReplayCapture, importDifficulties, normalizedLink, retainPersonalBest } from './score-import.ts'
 import { chartFetch, snapshot, songRoute, currentSongRoute, storeCatalog, previewJobs, storePreview, replayRoute, replayEndpoint, uploadedReplayRoute } from './songs.ts'
 import {
     SERVER_TITLE,
@@ -1677,6 +1677,25 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                     })()
                     return new Response(readable,{headers:{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store'}})
                 }catch(error){console.warn('SCP import',error);return message(400,'SCP import failed: '+(error instanceof Error?error.message:'Unknown error'))}
+            }
+            if(importSource==='ranked-session'){
+                const actor=await discordWebsiteSession(req,env)
+                if(!registered||actor?.handle!==user.handle||req.headers.get('X-XX-Sync-Handle')!==user.handle)return message(403,'Check Ranked Match account.')
+                const since=Number(url.searchParams.get('since')),until=Number(url.searchParams.get('until')),offset=Number(url.searchParams.get('offset')||0)
+                if(!Number.isSafeInteger(since)||!Number.isSafeInteger(until)||since<=0||until<=since||until-since>7*86400000||until>Date.now()+300000||!Number.isSafeInteger(offset)||offset<0)return message(400,'Invalid sync window.')
+                try{
+                    const recent=await rankingStub(env).personalImportRows(user.handle,since,until)
+                    const batch=recent.slice(offset,offset+20),counts={added:0,updated:0,unchanged:0}
+                    if(!batch.length)return Response.json({...counts,nextOffset:null})
+                    const [official,custom]=await Promise.all([getCatalog(false),getCatalog(true)])
+                    if(!official.ok||!custom.ok)return message(503,'Song catalog unavailable.')
+                    const scores=bestRankedImports(batch,await official.json<Record<string,unknown>[]>(),await custom.json<Record<string,unknown>[]>(),true)
+                    const saver=createScpScoreSaver(bucket,user.handle)
+                    for(const score of scores)counts[await saver.save(score)]++
+                    await saver.finalize()
+                    const next=offset+batch.length
+                    return Response.json({...counts,nextOffset:next<recent.length?next:null})
+                }catch(error){console.warn('Ranked session sync',error);return message(503,'Ranked session sync unavailable.')}
             }
             if(importSource==='ranked'){
                 if(!registered)return message(403,'Ranked Match registration required.')

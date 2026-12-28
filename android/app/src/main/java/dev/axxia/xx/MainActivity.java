@@ -7,6 +7,16 @@ import android.net.Uri;
 import android.view.View;
 public class MainActivity extends Activity {
  private WebView web, authWeb;
+ private final android.content.SharedPreferences.OnSharedPreferenceChangeListener syncListener=(prefs,key)->{
+  if("since".equals(key)||"owner".equals(key)||"status".equals(key))runOnUiThread(this::publishSyncState);
+ };
+ private void publishSyncState(){
+  if(web==null||isDestroyed()||!trustedPage())return;
+  android.content.SharedPreferences p=SonolusSync.prefs(this);
+  long cursor=p.getLong("since",0);
+  String status=p.getString("status","Off");
+  web.evaluateJavascript("window.xxSonolusSyncState?.("+cursor+","+org.json.JSONObject.quote(status)+")",null);
+ }
  private android.widget.FrameLayout root;
  private NativeMusic nativeMusic;
  private ValueCallback<Uri[]> fileCallback;
@@ -105,6 +115,16 @@ public class MainActivity extends Activity {
   web.getSettings().setJavaScriptEnabled(true); web.getSettings().setDomStorageEnabled(true);
   web.getSettings().setMediaPlaybackRequiresUserGesture(false);
   web.getSettings().setAllowFileAccess(false); web.getSettings().setAllowContentAccess(true);
+  SonolusSync.prefs(this).registerOnSharedPreferenceChangeListener(syncListener);
+  web.addJavascriptInterface(new Object(){
+   @JavascriptInterface public void refresh(){runOnUiThread(MainActivity.this::publishSyncState);}
+   @JavascriptInterface public void configure(String handle){
+    runOnUiThread(()->{
+     if(!isFinishing()&&trustedPage()&&web!=null&&handle!=null&&handle.length()<=64)
+      SonolusSync.settings(MainActivity.this,handle);
+    });
+   }
+  },"XXSonolusSync");
   nativeMusic=new NativeMusic(this,web);
   web.addJavascriptInterface(nativeMusic,"XXNativeMusic");web.addJavascriptInterface(new Object(){
    @JavascriptInterface public void broadcast(boolean active){runOnUiThread(()->setBroadcast(active));}
@@ -316,7 +336,7 @@ public class MainActivity extends Activity {
  private void enterLivePip(){if(android.os.Build.VERSION.SDK_INT>=26&&(broadcasting||watchingLive())&&!isInPictureInPictureMode()){try{enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder().setAspectRatio(new android.util.Rational(16,9)).build());}catch(Exception ignored){}}}
  @Override protected void onUserLeaveHint(){super.onUserLeaveHint();enterLivePip();}
  @Override public void onPictureInPictureModeChanged(boolean active,android.content.res.Configuration config){super.onPictureInPictureModeChanged(active,config);if(web!=null)web.evaluateJavascript("document.body.classList.toggle('live-pip',"+active+")",null);}
- @Override protected void onResume(){super.onResume();iconExecutor.execute(()->{
+ @Override protected void onResume(){super.onResume();publishSyncState();SonolusSync.resume(this);iconExecutor.execute(()->{
   try{
    java.net.HttpURLConnection c=(java.net.HttpURLConnection)new java.net.URL(HOME+"/api/championship").openConnection();
    c.setConnectTimeout(10000);c.setReadTimeout(10000);
@@ -343,7 +363,7 @@ public class MainActivity extends Activity {
   pm.setComponentEnabledSetting(target,android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,android.content.pm.PackageManager.DONT_KILL_APP);
   for(String other:codes)if(!other.equals(code))pm.setComponentEnabledSetting(new android.content.ComponentName(this,getPackageName()+".Icon"+other),android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,android.content.pm.PackageManager.DONT_KILL_APP);
  }
- @Override protected void onDestroy(){mediaPageTrusted=false;endMediaBlob(false);setBroadcast(false);closeArchive();if(fileCallback!=null){fileCallback.onReceiveValue(null);fileCallback=null;}closeDiscordLogin();iconExecutor.shutdownNow();if(nativeMusic!=null)nativeMusic.close();super.onDestroy();}
+ @Override protected void onDestroy(){SonolusSync.prefs(this).unregisterOnSharedPreferenceChangeListener(syncListener);mediaPageTrusted=false;endMediaBlob(false);setBroadcast(false);closeArchive();if(fileCallback!=null){fileCallback.onReceiveValue(null);fileCallback=null;}closeDiscordLogin();iconExecutor.shutdownNow();if(nativeMusic!=null)nativeMusic.close();super.onDestroy();}
  @Override protected void onSaveInstanceState(Bundle state){web.saveState(state);super.onSaveInstanceState(state);}
  @Override public void onBackPressed(){if(authWeb!=null){closeDiscordLogin();return;}if(web.canGoBack())web.goBack();else super.onBackPressed();}
 }

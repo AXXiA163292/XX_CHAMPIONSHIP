@@ -327,13 +327,13 @@ export class Ranking extends DurableObject<Env> {
             WHERE p.handle=? AND p.generation=COALESCE(s.generation,0) AND p.perfect IS NOT NULL AND p.great IS NOT NULL AND p.good IS NOT NULL AND p.miss IS NOT NULL AND p.combo IS NOT NULL AND p.total_count IS NOT NULL LIMIT 1`,handle).toArray().length>0
     }
 
-    async personalImportRows(handle:string) {
+    async personalImportRows(handle:string,since=0,until=Number.MAX_SAFE_INTEGER) {
         // Compare every attempt at today's rating, including scores from older seasons.
         return this.ctx.storage.sql.exec(`SELECT p.chart_key,p.difficulty,p.title,p.jacket_url,p.played_at,
             p.perfect,p.great,p.good,p.miss,p.combo,p.total_count,p.grade
             FROM performances p LEFT JOIN seasons s ON s.season=p.season
-            WHERE p.handle=? AND p.generation=COALESCE(s.generation,0) AND p.perfect IS NOT NULL AND p.great IS NOT NULL AND p.good IS NOT NULL AND p.miss IS NOT NULL AND p.combo IS NOT NULL AND p.total_count IS NOT NULL
-            ORDER BY p.id`,handle).toArray()
+            WHERE p.handle=? AND p.played_at>? AND p.played_at<=? AND p.generation=COALESCE(s.generation,0) AND p.perfect IS NOT NULL AND p.great IS NOT NULL AND p.good IS NOT NULL AND p.miss IS NOT NULL AND p.combo IS NOT NULL AND p.total_count IS NOT NULL
+            ORDER BY p.id`,handle,since,until).toArray()
     }
 
     async availableSeasons() {

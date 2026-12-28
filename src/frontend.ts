@@ -999,6 +999,21 @@ $('loginDialogClose').addEventListener('click',()=>$('loginDialog').close());
 $('headerHandle').addEventListener('input',()=>updateAdminPasswordVisibility('headerHandle','headerPasswordField'));
 $('playerHandle').addEventListener('input',()=>updateAdminPasswordVisibility('playerHandle','adminPasswordField'));
 
+if(window.XXSonolusSync){
+ const panel=make('section','panel'),status=make('p','muted','Off'),configure=make('button','button small','Manage sync');
+ configure.type='button';
+ configure.onclick=()=>window.XXSonolusSync.configure(String(state.handle||''));
+ panel.append(make('h2','','Sonolus • B39 sync'),status,configure);
+ $('catalogSettings').after(panel);
+ let cursor;
+ window.xxSonolusSyncState=(stamp,label)=>{
+  status.textContent=label;
+  const changed=cursor!==undefined&&stamp>cursor;
+  cursor=stamp;
+  if(changed&&state.handle){scoreCheckedAt=0;scoreMutationEpoch++;invalidatePublicScores();if(personalScoresReady)loadPersonalScores(true)}
+ };
+ window.XXSonolusSync.refresh();
+}
 function setPlayer(handle,name,data){
 state.handle=handle;
 var resolvedName=(name&&name!=='Admin')?name:(state.playerNames[String(handle)]||'Player');
