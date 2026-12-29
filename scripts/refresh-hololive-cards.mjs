@@ -11,7 +11,7 @@ else art.push([x.id,d.assetId,name,false,null,null,0])
 async function replace(path,pattern,value){const file=new URL('../'+path,import.meta.url),old=await readFile(file,'utf8');if(!pattern.test(old))throw Error('Missing catalogue in '+path);await writeFile(file,old.replace(pattern,()=>value))}
 const playable=new Set(art.map(card=>card[1].slice(0,5)))
 for(const key of Object.keys(groups))if(!playable.has(String(Number(key)-100000).padStart(5,'0')))delete groups[key]
-await replace('src/frontend.ts',/^const holoArtCards=.*;$/m,'const holoArtCards='+JSON.stringify(art)+';')
+await replace('src/profile-game-art.ts',/^export const holoArtCards:.*$/m,'export const holoArtCards:[string,string,string,boolean,string|null,string|null,number][]= '+JSON.stringify(art))
 await replace('src/frontend.ts',/^const holoCharacterAssets=.*;$/m,'const holoCharacterAssets='+JSON.stringify(Object.fromEntries(characters.filter(x=>playable.has(String(x.data.assetId).padStart(5,'0'))).map(x=>[x.data.nameEng,String(x.data.assetId).padStart(5,'0')])) )+';')
 await replace('src/live-card-selection.ts',/^const holoCards:.*$/m,'const holoCards:Record<number,[number,string,string,boolean,string|null,string|null,number][]>= '+JSON.stringify(groups))
 

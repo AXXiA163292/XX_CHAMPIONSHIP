@@ -1,3 +1,4 @@
+import {approvedGameArt,composeArtRect,fullArtRect,normalizeArtRect,renderApprovedGameArt,type GameArtSelection} from './profile-game-art.ts'
 import {directReplay} from './sonolus-replay.ts'
 import {hasIndividualTierMarker,individualTierSuggestionAllowed} from './tier-suggestions.ts'
 import {characterRatings} from './character-ratings.ts'
@@ -1375,7 +1376,7 @@ async function effectiveWebsiteUser(req:Request,env:WorkerEnv){
     if(!sub||sub.kind!=='admin-sub'||sub.actor!==actor.handle)return actor
     return (await readUserDirectory(env)).users.find(u=>u.handle===sub.handle)||null
 }
-type PersonalAccount = {liveCard?:BroadcastCard;resultArtCharacter?:number;resultArtCard?:number;resultArt?:number;resultArtCrop?:{x:number;y:number;size:number};customAvatar?:boolean;displayName?:string;discordAvatar?:string;settings?:Record<string,unknown>;favorites?:string[];songTiers?:Record<string,string>}
+type PersonalAccount = {liveCard?:BroadcastCard;resultArtCharacter?:number;resultArtCard?:number;resultArtSelection?:GameArtSelection;resultArt?:number;resultArtCrop?:{x:number;y:number;size:number};customAvatar?:boolean;displayName?:string;discordAvatar?:string;settings?:Record<string,unknown>;favorites?:string[];songTiers?:Record<string,string>}
 function profileAvatar(account:PersonalAccount,handle:string){
     return account.customAvatar?'/api/profile/'+handle+'/avatar':account.discordAvatar||broadcastCharacterIcon(account.liveCard)||null
 }
@@ -1482,12 +1483,12 @@ async function publicProfile(env:WorkerEnv,url:URL,handle:string,scores:boolean)
     }
     if(url.pathname.endsWith('/result-art')){
         const object=await bucket.get('personal/'+handle+'/result-art.png')
-        return object?new Response(object.body,{headers:{'Content-Type':'image/png','Cache-Control':'private, max-age=300','X-Content-Type-Options':'nosniff'}}):message(404,'No result artwork.')
+        return object?new Response(object.body,{headers:{'Content-Type':object.httpMetadata?.contentType||'image/png','Cache-Control':'private, max-age=300','X-Content-Type-Options':'nosniff'}}):message(404,'No result artwork.')
     }
     if(url.pathname.endsWith('/avatar')){
         const account=await readPersonalAccount(env,handle)
         const object=account.customAvatar?await bucket.get('personal/'+handle+'/avatar.png'):null
-        return object?new Response(object.body,{headers:{'Content-Type':'image/png','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}}):message(404,'No custom avatar.')
+        return object?new Response(object.body,{headers:{'Content-Type':object.httpMetadata?.contentType||'image/png','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}}):message(404,'No custom avatar.')
     }
     if(scores&&url.searchParams.get('replay')==='info'){
         const id=url.searchParams.get('id')||''
@@ -1847,6 +1848,29 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             delete account.resultArtCrop
             delete account.resultArtCharacter
             delete account.resultArtCard
+            delete account.resultArtSelection
+        }else if(req.method==='PUT'&&!adminArt){
+            if(!req.headers.get('Content-Type')?.startsWith('application/json'))return message(403,'Choose a game card. Image uploads are disabled.')
+            if(Number(req.headers.get('Content-Length')||0)>4096)return message(413,'Selection too large.')
+            let data:any;try{const raw=await req.text();if(raw.length>4096)return message(413,'Selection too large.');data=JSON.parse(raw)}catch{return message(400,'Invalid card selection.')}
+            const rect=normalizeArtRect(data?.rect),crop=data?.crop
+            if(!rect||!crop||![crop.x,crop.y,crop.size].every(Number.isFinite)||crop.size<.1||crop.size>1||crop.x<0||crop.y<0||crop.x+crop.size*9/16>1.000001||crop.y+crop.size>1.000001)return message(400,'Invalid crop.')
+            if(data.selection?.existing===true&&!account.resultArt)return message(400,'Choose a game card.')
+            if(data.selection?.existing===true&&!account.resultArtSelection){
+                // Existing artwork may still be reframed for square cards without accepting new image bytes.
+            }else{
+                const prior=data.selection?.existing===true?account.resultArtSelection:undefined
+                const selected=approvedGameArt(prior||data.selection)
+                const framing=prior?composeArtRect(prior.rect,rect):rect
+                if(!selected)return message(400,'Choose a released game card.')
+                const image=await renderApprovedGameArt(selected,framing,1280,720)
+                if(!image)return message(502,'Game artwork unavailable. Try another card.')
+                await env.COMMUNITY_BUCKET.put(key,image,{httpMetadata:{contentType:'image/svg+xml'}})
+                account.resultArtSelection={character:selected.character,id:selected.id,trained:selected.trained,rect:framing}
+                account.resultArtCharacter=selected.character
+                if(typeof selected.id==='number')account.resultArtCard=selected.id;else delete account.resultArtCard
+            }
+            account.resultArt=Date.now();account.resultArtCrop={x:crop.x,y:crop.y,size:crop.size}
         }else if(req.method==='PUT'){
             const limit=4500000
             if(!req.body||Number(req.headers.get('Content-Length')||0)>limit)return message(413,'Artwork too large.')
@@ -1874,18 +1898,19 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             if(size<33||view.getUint32(0)!==0x89504e47||view.getUint32(4)!==0x0d0a1a0a||view.getUint32(12)!==0x49484452||!((view.getUint32(16)===960&&view.getUint32(20)===540)||(view.getUint32(16)===1280&&view.getUint32(20)===720)))return message(400,'Expected a 16:9 PNG (1280 × 720 or 960 × 540).')
             await env.COMMUNITY_BUCKET.put(key,bytes.subarray(0,size),{httpMetadata:{contentType:'image/png'}})
             account.resultArt=Date.now()
+            delete account.resultArtSelection
             if(character!==undefined)account.resultArtCharacter=character;else delete account.resultArtCharacter
             if(cardId!==undefined)account.resultArtCard=cardId;else delete account.resultArtCard
             if(crop)account.resultArtCrop=crop;else delete account.resultArtCrop
         }else return message(405,'Method not allowed.')
         await env.COMMUNITY_BUCKET.put('personal/'+user.handle+'/profile.json',JSON.stringify(account))
-        return json({resultArt:account.resultArt||null,resultArtCrop:account.resultArtCrop||null,resultArtCharacter:account.resultArtCharacter||null,resultArtCard:account.resultArtCard||null,liveCard:account.liveCard||null})
+        return json({resultArt:account.resultArt||null,resultArtCrop:account.resultArtCrop||null,resultArtCharacter:account.resultArtCharacter||null,resultArtCard:account.resultArtCard||null,resultArtSelection:account.resultArtSelection||null,liveCard:account.liveCard||null})
     }
     if(path==='/api/user/avatar'){
         const key='personal/'+user.handle+'/avatar.png'
         if(req.method==='GET'){
             const object=await env.COMMUNITY_BUCKET.get(key)
-            return object?new Response(object.body,{headers:{'Content-Type':'image/png','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}}):message(404,'No custom avatar.')
+            return object?new Response(object.body,{headers:{'Content-Type':object.httpMetadata?.contentType||'image/png','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}}):message(404,'No custom avatar.')
         }
         if(req.method==='DELETE'){
             if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
@@ -1895,12 +1920,13 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             return json({ok:true})
         }
         if(req.method!=='PUT'||req.headers.get('Origin')!==url.origin)return message(403,'Invalid request.')
-        if(Number(req.headers.get('Content-Length')||0)>524288)return message(413,'Avatar too large.')
-        const bytes=await req.arrayBuffer()
-        if(bytes.byteLength<33||bytes.byteLength>524288)return message(400,'Invalid avatar size.')
-        const view=new DataView(bytes)
-        if(view.getUint32(0)!==0x89504e47||view.getUint32(4)!==0x0d0a1a0a||view.getUint32(12)!==0x49484452||view.getUint32(16)!==256||view.getUint32(20)!==256)return message(400,'Avatar must be a 256 × 256 PNG.')
-        await env.COMMUNITY_BUCKET.put(key,bytes,{httpMetadata:{contentType:'image/png'}})
+        if(!req.headers.get('Content-Type')?.startsWith('application/json'))return message(403,'Choose a game card. Image uploads are disabled.')
+        if(Number(req.headers.get('Content-Length')||0)>4096)return message(413,'Selection too large.')
+        let data:any;try{const raw=await req.text();if(raw.length>4096)return message(413,'Selection too large.');data=JSON.parse(raw)}catch{return message(400,'Invalid card selection.')}
+        if(!approvedGameArt(data))return message(400,'Choose a released game card.')
+        const image=await renderApprovedGameArt(data,fullArtRect,256,256)
+        if(!image)return message(502,'Game artwork unavailable. Try another card.')
+        await env.COMMUNITY_BUCKET.put(key,image,{httpMetadata:{contentType:'image/svg+xml'}})
         account.customAvatar=true
         await env.COMMUNITY_BUCKET.put('personal/'+user.handle+'/profile.json',JSON.stringify(account))
         return json({ok:true})
