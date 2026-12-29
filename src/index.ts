@@ -1546,9 +1546,11 @@ async function publicProfile(env:WorkerEnv,url:URL,handle:string,scores:boolean)
 }
 
 async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:URL):Promise<Response|null>{
-    if(path!=='/api/user/account'&&path!=='/api/user/avatar'&&path!=='/api/user/result-art'&&path!=='/api/user/scores'&&path!=='/api/user/sorter'&&path!=='/api/user/rating-comparison')return null
-    const user=await effectiveWebsiteUser(req,env)
-    if(!user)return message(401,'Not authenticated.')
+    if(path!=='/api/admin/user-result-art'&&path!=='/api/user/account'&&path!=='/api/user/avatar'&&path!=='/api/user/result-art'&&path!=='/api/user/scores'&&path!=='/api/user/sorter'&&path!=='/api/user/rating-comparison')return null
+    const adminArt=path==='/api/admin/user-result-art'
+    if(adminArt&&(!await isWebsiteAdmin(req,env)||req.headers.get('Origin')!==url.origin))return message(403,'Administrator only.')
+    const user=adminArt?(await readUserDirectory(env)).users.find(u=>u.handle===url.searchParams.get('handle')):await effectiveWebsiteUser(req,env)
+    if(!user)return message(adminArt?404:401,adminArt?'User unavailable.':'Not authenticated.')
     if(!env.COMMUNITY_BUCKET)return message(503,'Personal storage unavailable.')
     if(path==='/api/user/rating-comparison'){
         if(req.method!=='GET')return message(405,'Method not allowed.')
@@ -1836,7 +1838,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
         return json({scores:valid,cursor:page.truncated?page.cursor:null})
     }
     const account=await readPersonalAccount(env,user.handle)
-    if(path==='/api/user/result-art'){
+    if(path==='/api/user/result-art'||adminArt){
         if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
         const key='personal/'+user.handle+'/result-art.png'
         if(req.method==='DELETE'){
@@ -2142,14 +2144,6 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             await cache.put(key,response.clone()).catch(()=>{})
             return response
         }
-        const profileMusic=path.match(/^\/api\/character-profile-music\/([0-9]{5})\.mp3$/)
-        if(profileMusic&&['GET','HEAD'].includes(req.method)){
-            const bucket=assetsBucket(env)
-            const key='character-profile-music/'+profileMusic[1]+'.mp3'
-            const object=await getBucketObject(bucket,[key])
-            if(!object)return new Response(null,{status:404,headers:{'Cache-Control':'public, max-age=60'}})
-            return new Response(req.method==='HEAD'?null:object.body,{headers:{'Content-Type':'audio/mpeg','Content-Length':String(object.size),'Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'}})
-        }
         if(path==='/api/media/download'&&['GET','HEAD'].includes(req.method))return mediaDownload(url,req.method)
         if(path==='/admin/score-import'&&req.method==='GET'){
             if(!await websiteAdminSession(req,env))return message(403,'Administrator only.')
@@ -2221,7 +2215,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         }
         if(path==='/api/live-art/hololive'&&req.method==='GET'){
             const id=url.searchParams.get('id')||''
-            if(!/^\d{5}-[45]-(?:cmmn|uniq)-\d{4}-\d{2}$/.test(id))return message(400,'Invalid card ID.')
+            if(!/^\d{5}-(?:[45]-(?:cmmn|uniq)|3-nrml)-\d{4}-\d{2}$/.test(id)||!validCharacter(100000+Number(id.slice(0,5))))return message(400,'Invalid card ID.')
             const key=new Request(url.origin+path+'?id='+id),cache=caches.default
             const cached=await cache.match(key)
             if(cached)return cached
@@ -2237,7 +2231,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         }
         if(path==='/api/live-art/cards'&&req.method==='GET'){
             const character=Number(url.searchParams.get('character'))
-            if(!Number.isInteger(character)||character<1||character>26)return message(400,'Choose a character.')
+            if(!validCharacter(character))return message(400,'Choose a character.')
             return Response.json((url.searchParams.get('rarity')==='2'?twoStarCards(character):(liveArtCards[character]||[]).filter(card=>card[6]<=Date.now()&&card[3])),{headers:{'Cache-Control':'public, max-age=3600'}})
         }
         if (path === '/api/leaderboard/replay' && req.method === 'GET') {
@@ -3114,6 +3108,14 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             }
         }
 
+        if(path==='/api/admin/user-edit'&&req.method==='PUT'){
+            if(!await isWebsiteAdmin(req,env)||req.headers.get('Origin')!==url.origin)return message(403,'Administrator only.')
+            const oldHandle=url.searchParams.get('handle')||''
+            let body:any;try{body=await req.json()}catch{return message(400,'Invalid user data.')}
+            if(!/^[0-9]{1,24}$/.test(oldHandle)||!/^[0-9]{1,24}$/.test(String(body?.handle||''))||body?.discordId&&!/^[0-9]{1,32}$/.test(String(body.discordId)))return message(400,'Invalid handle or Discord UID.')
+            if(oldHandle===TOURNAMENT_HOST_HANDLE&&String(body.handle)!==oldHandle||oldHandle!==TOURNAMENT_HOST_HANDLE&&String(body.handle)===TOURNAMENT_HOST_HANDLE)return message(403,'The host handle cannot be changed.')
+            try{const user=await env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('user-directory')).directoryEdit(oldHandle,body);return json({user})}catch(error){return message(409,error instanceof Error?error.message:'Unable to edit user.')}
+        }
         if(path==='/api/admin/user-live-card'){
             if(!await isWebsiteAdmin(req,env))return message(403,'Administrator only.')
             const handle=url.searchParams.get('handle')||''
@@ -3123,6 +3125,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const details=()=>({hasArt:!!account.resultArt,artCharacter:account.resultArtCharacter||null,artCard:account.resultArtCard||null,card:broadcastCard(account.liveCard,account.resultArtCharacter)})
             if(req.method==='GET')return json(details())
             if(req.method!=='PUT')return message(405,'Method not allowed.')
+            if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
             let body:any
             try{body=await req.json()}catch{return message(400,'Invalid card selection.')}
             if(!body||!Object.hasOwn(body,'card'))return message(400,'Choose a card or remove it.')

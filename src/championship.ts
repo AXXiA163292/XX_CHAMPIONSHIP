@@ -722,6 +722,39 @@ export class Championship extends DurableObject<Env> {
         })
     }
 
+    async directoryEdit(oldHandle:string,value:unknown):Promise<userDirectory.DirectoryUser>{
+        return this.serialize(async()=>{
+            const store=await this.directoryLoad(),old=store.users.find(u=>u.handle===oldHandle)
+            if(!old)throw Error('User no longer exists.')
+            const next=userDirectory.normalizeDirectoryUser({...old,...(value as object),createdAt:old.createdAt,updatedAt:new Date().toISOString()})
+            if(!next||store.users.some(u=>u.handle!==oldHandle&&(u.handle===next.handle||!!next.discordId&&u.discordId===next.discordId)))throw Error('Handle or Discord UID already exists.')
+            const bucket=this.communityBucket
+            if(!bucket)throw Error('Profile storage unavailable.')
+            const from='personal/'+oldHandle+'/',to='personal/'+next.handle+'/',copied:string[]=[],originals:string[]=[]
+            if(from!==to){
+                if((await bucket.list({prefix:to,limit:1})).objects.length)throw Error('Target handle already has profile data.')
+                try{
+                    let cursor:string|undefined
+                    do{
+                        const page=await bucket.list({prefix:from,cursor,limit:100})
+                        for(const entry of page.objects){
+                            const object=await bucket.get(entry.key);if(!object)throw Error('Profile changed during migration. Retry.')
+                            const key=to+entry.key.slice(from.length)
+                            const saved=await bucket.put(key,object.body,{httpMetadata:object.httpMetadata,customMetadata:object.customMetadata,onlyIf:{etagDoesNotMatch:'*'}})
+                            if(!saved)throw Error('Target profile changed during migration.')
+                            copied.push(key);originals.push(entry.key)
+                        }
+                        cursor=page.truncated?page.cursor:undefined
+                    }while(cursor)
+                }catch(error){if(copied.length)await bucket.delete(copied).catch(()=>{});throw error}
+            }
+            store.users=store.users.map(u=>u.handle===oldHandle?next:u);store.updatedAt=next.updatedAt
+            try{await this.state.storage.put('user-directory:v1',store)}catch(error){if(copied.length)await bucket.delete(copied).catch(()=>{});throw error}
+            if(originals.length)for(let i=0;i<originals.length;i+=1000)await bucket.delete(originals.slice(i,i+1000))
+            return next
+        })
+    }
+
     async directoryRegister(provider:'sonolus'|'discord',id:string,name:string,sonolusHandle=''):Promise<userDirectory.DirectoryUser>{
         return this.serialize(async()=>{
             const store=await this.directoryLoad()

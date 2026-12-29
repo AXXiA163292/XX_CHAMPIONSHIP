@@ -46,19 +46,21 @@ function userEditGear(handle){
 async function editPublicDirectoryUser(handle){
  if(!state.admin)return
  const dialog=make('dialog'),form=make('form'),title=make('h3','','Edit user'),status=make('div'),save=make('button','button primary','Save'),cancel=make('button','button','Cancel')
- dialog.style.cssText='width:min(420px,90vw);max-width:90vw;border:1px solid var(--line);border-radius:16px;padding:20px;background:var(--surface2);color:var(--ink)'
+ dialog.style.cssText='width:min(420px,90vw);max-width:90vw;max-height:86dvh;overflow:auto;border:1px solid var(--line);border-radius:16px;padding:20px;background:var(--surface2);color:var(--ink)'
  form.style.cssText='display:grid;gap:12px'
  function field(label,value,type){
-  const wrap=make('label'),input=make('input');wrap.style.cssText='display:grid;gap:5px';input.type=type||'text';input.value=value||'';wrap.append(make('span','',label),input);form.append(wrap);return input
+  const wrap=make('label','field'),input=make('input');wrap.style.cssText='display:grid;gap:5px';input.type=type||'text';input.value=value||'';input.style.cssText='appearance:none;border-radius:9px;min-height:44px;font:inherit;padding:10px 12px;background:var(--surface);color:var(--ink);border:1px solid var(--line)';wrap.append(make('span','',label),input);form.append(wrap);return input
  }
  form.append(title)
- const name=field('Display name',''),discord=field('Discord UID',''),ranked=field('Ranked Match','','checkbox')
- discord.inputMode='numeric';ranked.style.width='22px'
+ const name=field('Display name',''),handleInput=field('Sonolus handle',''),discord=field('Discord UID','')
+ handleInput.inputMode=discord.inputMode='numeric';handleInput.maxLength=24;discord.maxLength=32
+ const ranked=make('button','button');ranked.type='button';ranked.setAttribute('role','switch');ranked.setAttribute('aria-label','Ranked Match');ranked.style.cssText='display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:9px';const rankLabel=make('span','','Ranked Match'),rankValue=make('span');ranked.append(rankLabel,rankValue);let rankedOn=false;function setRanked(value){rankedOn=value;ranked.setAttribute('aria-checked',String(value));rankValue.textContent=value?'On':'Off';rankValue.style.color=value?'var(--accent)':'var(--muted)'}ranked.onclick=()=>setRanked(!rankedOn);form.append(ranked)
+ const artField=make('div','field'),artPreview=make('img'),artActions=make('div'),chooseArtButton=make('button','button small','Choose artwork'),uploadArt=make('button','button small','Upload'),removeArtButton=make('button','button small','Remove'),artFile=make('input');artPreview.style.cssText='width:100%;max-height:140px;object-fit:cover;border-radius:9px';artPreview.hidden=true;artFile.type='file';artFile.accept='image/*';artFile.hidden=true;artActions.style.cssText='display:flex;gap:6px;flex-wrap:wrap';for(const button of [chooseArtButton,uploadArt,removeArtButton])button.type='button';artActions.append(chooseArtButton,uploadArt,removeArtButton);artField.append(make('span','','Display Art'),artPreview,artActions,artFile);form.append(artField)
  const liveField=make('fieldset'),legend=make('legend','','Live card · Project SEKAI 2★ / Hololive 3★'),character=make('select'),grid=make('div'),cardStatus=make('p'),clear=make('button','button small','Remove card')
  liveField.style.cssText='min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;gap:8px'
  grid.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;max-height:240px;overflow:auto'
  cardStatus.style.cssText='margin:0;font-size:12px';clear.type='button';character.setAttribute('aria-label','Card character')
- character.append(new Option('Choose character',''));artCharacters.forEach((v,i)=>character.append(new Option(v,String(i+1))));[[104004,"Gawr Gura"],[100009,"Murasaki Shion"],[104005,"Watson Amelia"],[104007,"IRyS"],[104009,"Ceres Fauna"],[104010,"Ouro Kronii"],[104011,"Nanashi Mumei"],[104012,"Hakos Baelz"],[104013,"Shiori Novella"],[104014,"Koseki Bijou"],[106005,"Todoroki Hajime"],[104015,"Nerissa Ravencroft"],[104016,"Fuwawa Abyssgard"],[104017,"Mococo Abyssgard"],[106001,"Hiodoshi Ao"],[106002,"Otonose Kanade"],[106003,"Ichijou Ririka"],[106004,"Juufuutei Raden"],[100001,"Tokino Sora"],[100002,"Robocosan"],[100004,"Aki Rosenthal"],[100005,"Akai Haato"],[100006,"Shirakami Fubuki"],[100007,"Natsuiro Matsuri"],[100010,"Nakiri Ayame"],[100013,"AZKi"],[100018,"Hoshimachi Suisei"],[100019,"Usada Pekora"],[100021,"Shiranui Flare"],[100022,"Shirogane Noel"],[100023,"Houshou Marine"],[100026,"Tsunomaki Watame"],[100027,"Tokoyami Towa"],[100028,"Himemori Luna"],[100030,"Yukihana Lamy"],[100031,"Momosuzu Nene"],[100032,"Shishiro Botan"],[100034,"Omaru Polka"],[100035,"La+ Darknesss"],[100036,"Takane Lui"],[100037,"Hakui Koyori"],[100038,"Sakamata Chloe"],[100039,"Kazama Iroha"],[103001,"Ayunda Risu"],[103002,"Moona Hoshinova"],[100011,"Yuzuki Choco"],[100012,"Oozora Subaru"],[100016,"Nekomata Okayu"],[100017,"Inugami Korone"],[100024,"Amane Kanata"],[103003,"Airani Iofifteen"],[103004,"Kureiji Ollie"],[103005,"Anya Melfissa"],[103009,"Kobo Kanaeru"],[100014,"Ookami Mio"],[100015,"Sakura Miko"],[103006,"Pavolia Reine"],[103007,"Vestia Zeta"],[103008,"Kaela Kovalskia"],[104001,"Mori Calliope"],[104002,"Takanashi Kiara"],[104003,"Ninomae Ina'nis"]].forEach(([id,name])=>character.append(new Option('Hololive · '+name,String(id))))
+ character.append(new Option('Choose character',''));artCharacters.forEach((v,i)=>character.append(new Option(v,String(i+1))));Object.entries(holoCharacterAssets).forEach(([name,id])=>character.append(new Option(name,String(100000+Number(id)))))
  liveField.append(legend,character,cardStatus,grid,clear);form.append(liveField)
  let liveInfo=null,selected=null,cardDirty=false,cardRequest=0
  function publishSelection(){
@@ -75,7 +77,7 @@ async function editPublicDirectoryUser(handle){
    if(request!==cardRequest||!dialog.open)return
    for(const card of cards){
     const button=make('button','art-game-card'),img=make('img');button.type='button';button.dataset.id=String(card[0]);button.title=card[2];button.setAttribute('aria-label',card[2]);button.style.cssText='padding:3px;min-width:0;border-radius:8px'
-    img.src=char>=100000?'https://cdn.holodori.dev/assets/assetbundles/img_card_full_'+card[1]+'/img_card_full_'+card[1]+'_unsquished.webp':artCardThumb(card,false);img.loading='lazy';img.alt=card[2];img.style.cssText='display:block;width:100%;aspect-ratio:1;object-fit:contain';button.append(img)
+    img.src=char>=100000?'/api/live-art/hololive?id='+encodeURIComponent(card[1]):artCardThumb(card,false);if(char>=100000)img.onerror=()=>{img.onerror=null;img.src='https://cdn.holodori.dev/assets/assetbundles/img_card_full_'+card[1]+'/img_card_full_'+card[1]+'_unsquished.webp'};img.loading='lazy';img.alt=card[2];img.style.cssText='display:block;width:100%;aspect-ratio:1;object-fit:contain';button.append(img)
     button.onclick=()=>{selected={character:char,id:card[0]};cardDirty=true;publishSelection()}
     grid.append(button)
    }
@@ -89,19 +91,24 @@ async function editPublicDirectoryUser(handle){
  try{
   const [data,cardInfo]=await Promise.all([api('/api/admin/users'),api('/api/admin/user-live-card?handle='+encodeURIComponent(handle))]),user=(data.users||[]).find(u=>String(u.handle)===String(handle))
   if(!user)throw Error('User is not in the registered directory.')
-  name.value=user.displayName||'';discord.value=user.discordId||'';ranked.checked=user.rankedMatch!==false;liveInfo=cardInfo;selected=cardInfo.card;character.value=String(cardInfo.artCharacter||selected?.character||'');character.disabled=!!cardInfo.artCharacter;loadTwoStarChoices();status.textContent='';save.disabled=false
+  name.value=user.displayName||'';handleInput.value=String(user.handle);handleInput.disabled=String(user.handle)==='163292';discord.value=user.discordId||'';setRanked(user.rankedMatch!==false);
+  function syncArt(info){liveInfo=info;selected=info.card;cardDirty=false;character.value=String(info.artCharacter||selected?.character||'');character.disabled=!!info.artCharacter;artPreview.hidden=!info.hasArt;if(info.hasArt)artPreview.src='/api/profile/'+encodeURIComponent(handle)+'/result-art?v='+Date.now();else artPreview.removeAttribute('src');removeArtButton.disabled=!info.hasArt;loadTwoStarChoices()}
+  const owner={adminArt:true,handle,active:()=>dialog.open,onError:e=>{status.textContent=e.message},onSaved:async()=>{syncArt(await api('/api/admin/user-live-card?handle='+encodeURIComponent(handle)));status.textContent='Artwork updated.'}};
+  chooseArtButton.onclick=()=>openManagedArt(owner);uploadArt.onclick=()=>artFile.click();artFile.onchange=async()=>{try{if(artFile.files[0])await openArtEditor(artFile.files[0],null,owner)}catch(e){status.textContent=e.message}finally{artFile.value=''}};removeArtButton.onclick=async()=>{try{await updateArt(null,null,owner)}catch(e){status.textContent=e.message}};
+  syncArt(cardInfo);status.textContent='';save.disabled=false
   form.onsubmit=async e=>{
    e.preventDefault();if(!state.admin||save.disabled)return
+   const newHandle=handleInput.value.trim();if(!/^[0-9]{1,24}$/.test(newHandle)){status.textContent='Enter a valid Sonolus handle.';return}
    const uid=discord.value.trim();if(uid&&!/^[0-9]{1,32}$/.test(uid)){status.textContent='Discord UID must contain digits only.';return}
    save.disabled=true;status.textContent='Saving…'
    try{
     const latest=await api('/api/admin/users'),users=latest.users||[]
     if(!users.some(u=>String(u.handle)===String(handle)))throw Error('User no longer exists.')
     if(uid&&users.some(u=>String(u.handle)!==String(handle)&&String(u.discordId||'')===uid))throw Error('Discord UID already exists.')
-    const next=users.map(u=>String(u.handle)===String(handle)?{...u,displayName:name.value.trim(),discordId:uid,rankedMatch:ranked.checked}:u)
+    if(users.some(u=>String(u.handle)!==String(handle)&&String(u.handle)===newHandle))throw Error('Handle already exists.')
     if(cardDirty)await api('/api/admin/user-live-card?handle='+encodeURIComponent(handle),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({card:selected,artCharacter:Number(character.value)||null})})
-    await api('/api/admin/users',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({users:next})})
-    publicDirectoryPromise=null;publicDirectoryAt=0;dialog.close();if(state.page==='users')loadPublicDirectory();if($('publicPlayer').open&&profilePath()===String(handle))showPublicPlayer(handle)
+    await api('/api/admin/user-edit?handle='+encodeURIComponent(handle),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({handle:newHandle,displayName:name.value.trim(),discordId:uid,rankedMatch:rankedOn})})
+    publicDirectoryPromise=null;publicDirectoryAt=0;dialog.close();if(state.page==='users')loadPublicDirectory();if($('publicPlayer').open&&profilePath()===String(handle))showPublicPlayer(newHandle)
    }catch(err){status.textContent=err.message||'Could not save user.';save.disabled=false}
   }
  }catch(err){status.textContent=err.message||'Could not load user.'}
