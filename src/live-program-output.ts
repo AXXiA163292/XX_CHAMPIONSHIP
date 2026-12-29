@@ -893,7 +893,7 @@ function renderProgramFrame(){
  const lastHighlight=cutKey.startsWith(id.value+'/countdown/')&&cutKey.includes('/highlight/')
  if(lastHighlight&&s.scene==='countdown'&&finalHighlightEnded(state.qualificationCountdown,Date.now()+liveClockOffset))return
  if(state.preparingAt!=null){
-  if(lastHighlight||s.scene==='gameplay'&&cutKey.startsWith(id.value+'/'))return
+  if(lastHighlight&&s.scene==='groups')return
   fullWait(ctx,s);return
  }
  if(s.scene==='countdown'&&Date.now()+liveClockOffset<countdownStart(state)){

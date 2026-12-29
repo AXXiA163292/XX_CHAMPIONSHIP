@@ -310,8 +310,8 @@ function recordingControls(parent){
    try{
     let blob=item.blob||await archiveChunks(item.chunkKey,item.mime)
     if(!blob.size)throw Error('Recording unavailable')
-    if(!item.partial&&await recordingFormat(blob)==='mp4'){
-     try{blob=await editableMp4(blob)}
+    if(await recordingFormat(blob,!item.partial)==='mp4'){
+     try{blob=await editableMp4(blob,!!item.partial)}
      catch(error){status.textContent='Could not rebuild MP4 timeline. Downloading original recording. '+error.message}
     }
     if(window.XXNativeArchive?.begin){

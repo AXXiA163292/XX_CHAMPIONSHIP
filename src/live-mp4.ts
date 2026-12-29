@@ -1,7 +1,7 @@
 // Convert browser fMP4 to a non-fragmented movie. Only read metadata into JS.
 // Byte offsets refer to the unchanged media samples copied into the output Blob.
 export const liveMp4Script=String.raw`
-async function editableMp4(blob){
+async function editableMp4(blob,partial=false){
  const fail=()=>{throw Error('Unsupported or incomplete MP4 timeline')}
  const read=async(a,b)=>new DataView(await blob.slice(a,b).arrayBuffer())
  const u=(v,i)=>v.getUint32(i),wide=(v,i)=>Number(v.getBigUint64(i))
@@ -20,13 +20,16 @@ async function editableMp4(blob){
  const data=[],frags=[]
  let movie,ftyp
  for(let pos=0;pos<blob.size;){
-  const header=await read(pos,pos+16),kind=type(header,0),len=u(header,0)
+  const header=await read(pos,pos+16)
+  if(partial&&(header.byteLength<8||u(header,0)===1&&header.byteLength<16))break
+  const kind=type(header,0),len=u(header,0)
   const n=len===1?wide(header,8):len||blob.size-pos
-  if(n<(len===1?16:8)||pos+n>blob.size)fail()
+  if(partial&&pos+n>blob.size&&kind!=='mdat')break
+  if(n<(len===1?16:8)||!partial&&pos+n>blob.size)fail()
   if(kind==='ftyp')ftyp=blob.slice(pos,pos+n)
   if(kind==='moov')movie=await read(pos,pos+n)
   if(kind==='moof')frags.push({pos,n})
-  if(kind==='mdat')data.push({pos,end:pos+n,header:len===1?16:8})
+  if(kind==='mdat')data.push({pos,end:Math.min(pos+n,blob.size),header:len===1?16:8})
   pos+=n
  }
  if(!frags.length)return blob
@@ -79,16 +82,21 @@ async function editableMp4(blob){
     else if(flags&1&&i===16&&cursor===pos+n)cursor=base
     const first=f&4?next():mask
     if(!count)continue
-    while(di<data.length&&cursor>=data[di].end)di++
+    while(di>=0&&di<data.length&&cursor>=data[di].end)di++
     if(!data[di]||cursor<data[di].pos)di=data.findIndex(d=>cursor>=d.pos&&cursor<d.end)
     const d=data[di]
+    if(!d&&partial&&cursor>=data.at(-1).end)continue
     if(!d)fail()
     if(cursor===d.pos)cursor+=d.header
-    if(cursor<d.pos+d.header||count>d.end-cursor)fail()
-    t.chunks.push([cursor+d.shift,count,desc||1])
+    if(cursor<d.pos+d.header||!partial&&count>d.end-cursor)fail()
+    const chunk=[cursor+d.shift,0,desc||1]
     for(let j=0;j<count;j++){
      const dt=f&256?next():duration,bytes=f&512?next():size,mode=f&1024?next():j?mask:first
+     // A checkpoint can end inside a sample. Index only complete packets.
+     if(partial&&d===data.at(-1)&&cursor+bytes>d.end){cursor=d.end;break}
      if(!bytes||cursor+bytes>d.end)fail()
+     if(chunk[1]===0)t.chunks.push(chunk)
+     chunk[1]++
      t.dur.push(dt);t.sizes.push(bytes);cursor+=bytes
      t.cts.push(f&2048?(run.getUint8(8)?next()|0:next()):0)
      if(t.video&&!(mode&65536))t.sync.push(t.sizes.length)
