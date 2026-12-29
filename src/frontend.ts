@@ -458,7 +458,23 @@ border-top:1px solid var(--accent);background:var(--accent);box-shadow:0 -5px 20
 @media(max-width:600px){.group-play>.championship-result-performance-summary{grid-template-columns:70px minmax(0,1fr) auto}.group-round-tab{font-size:13px}}
 
 .championship-season-card .championship-results-heading{font-size:22px;line-height:1.2;color:var(--season-ink);margin:20px 0 12px}.championship-season-card .group-results>summary{font-size:18px}.championship-season-card .championship-results-users,.championship-season-card .championship-round-results,.championship-season-card .group-results,.championship-season-card .championship-group,.championship-season-card .championship-phase{border-color:var(--season-border)}.championship-season-card .championship-card-edit-actions{border-top:0!important}.championship-season-card .championship-results-participant-editor,.championship-season-card .qualification-user-results{border-color:var(--season-border)!important}
-.championship-standard-row{display:flex;align-items:center;gap:8px;margin:6px 0;color:var(--season-ink);font-weight:700}.championship-standard-row input{width:110px;margin-left:auto}.championship-standards{margin:12px 0}.group-reset-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}.group-reset-actions:empty{display:none}.championship-qualification-stats{display:grid;gap:4px;margin:8px 0;color:var(--season-ink);font-size:12px}.championship-results-card>:last-child{border-bottom:0!important}.championship-results-card>.championship-card-edit-actions{border:0!important}.championship-results-card>:has(+.championship-card-edit-actions){border-bottom:0!important}${songStyle}
+.championship-standard-row{display:flex;align-items:center;gap:8px;margin:6px 0;color:var(--season-ink);font-weight:700}.championship-standard-row input{width:110px;margin-left:auto}
+.championship-standards .qs-toggle{margin-left:auto;background:var(--season-ink);color:var(--season-sheet);font-weight:800;font-size:20px;border:0;border-radius:50%;width:32px;height:32px;min-height:0;padding:0}
+.qs-panel{color:var(--season-ink);font-size:13px;container-type:inline-size}
+.qs-chart{padding:9px 0;border-top:1px solid var(--season-border)}
+.qs-head,.qs-options:not([hidden]){display:flex;align-items:center;gap:6px}
+.qs-head strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.qs-options:not([hidden]){flex-wrap:wrap;justify-content:flex-end;margin-top:6px}
+.qs-panel button.qs-diff{color:white;opacity:1;font-size:11px;font-weight:800;border:0;border-radius:9px;padding:5px 8px;min-height:29px;white-space:nowrap;width:auto}
+.qs-head button.qs-diff:enabled:after{content:' ▾'}
+.qs-fields{display:grid;grid-template-columns:1fr 1fr .85fr .85fr .8fr 1.1fr 1fr;gap:clamp(2px,1cqi,7px);margin-top:5px;text-align:center}
+.qs-fields>*{min-width:0;display:grid;gap:3px;font-size:clamp(9px,3cqi,12px);font-weight:700;color:inherit}
+.qs-panel .qs-fields input{appearance:textfield;box-sizing:border-box;width:100%;min-width:0;padding:0;height:34px;border:0;border-radius:8px;text-align:center;background:#ffffffbf;color:var(--season-ink);font:inherit;font-size:clamp(10px,3.35cqi,14px)}
+.qs-fields input::-webkit-inner-spin-button,.qs-fields input::-webkit-outer-spin-button{appearance:none;margin:0}
+.qs-pp,.qs-total{font-weight:900;color:#a52e67;font-variant-numeric:tabular-nums}
+.qs-pp{line-height:34px;font-size:clamp(11px,3.7cqi,16px)}
+.qs-total{display:block;text-align:right;padding-bottom:8px}
+.championship-standards{margin:12px 0}.group-reset-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}.group-reset-actions:empty{display:none}.championship-qualification-stats{display:grid;gap:4px;margin:8px 0;color:var(--season-ink);font-size:12px}.championship-results-card>:last-child{border-bottom:0!important}.championship-results-card>.championship-card-edit-actions{border:0!important}.championship-results-card>:has(+.championship-card-edit-actions){border-bottom:0!important}${songStyle}
  .bottom-nav{grid-template-columns:repeat(7,minmax(0,1fr))!important;gap:2px}.bottom-tab{min-width:0;padding:2px 0}
 #homePage>.panel{background:transparent;border:0;padding:0;box-shadow:none}
 #homePage #personalContent{display:grid;gap:12px}#homePage #personalContent.hidden{display:none}
@@ -3187,7 +3203,7 @@ spotlight.xxSpotlightTick();
 voteButton.onclick=async()=>{if(spotlightPhase==='closed'||!voteOpen)return;if(!voting){voting=true;selected=own.slice().sort((a,b)=>b.points-a.points).map(c=>c.id);voteButton.textContent='Done';refreshTiles();return;}voteButton.disabled=true;try{var r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:selected})});if(!r.ok)throw Error('Vote could not be saved');own=(await r.json()).choices||[];voting=false;voteButton.textContent='Vote';refreshTiles();refreshOpenSpotlightDetails();loadSpotlightResults();}catch(e){alert(e.message);}finally{voteButton.disabled=false;}};}}
 
 editing=editingEdition&&champCardEditPhase==='qualification';var qA=(q.A||[]).slice(),qB=ultimate?[]:(q.B||[]).slice();while(qA.length<6)qA.push({id:'Q-A'+(qA.length+1),url:'',title:'',jacketUrl:''});if(qB.length)while(qB.length<6)qB.push({id:'Q-B'+(qB.length+1),url:'',title:'',jacketUrl:''});var qSets=[{title:'Set A',charts:qA,startIndex:0},{title:'Set B',charts:qB,startIndex:0}];
-if(editing){q.A=qA;q.B=qB;}var qualificationStarted=Date.parse(periods.qualification&&periods.qualification.startsAt||''),qualificationSection=championshipPhaseSection(cardDetails,editing?'Qualifications':'Qualification Phase',qSets,'qualification',state.admin||(Number.isFinite(qualificationStarted)&&Date.now()>=qualificationStarted),periods.qualification,ultimate,editing);if(!editing&&Date.now()>=Date.parse(periods.qualification&&periods.qualification.startsAt||'')&&Date.now()<Date.parse(periods.qualification&&periods.qualification.endsAt||'')){var playRoom=(state.qualificationRooms||[]).find(function(room){return room.type==='tournament'&&room.group==='Q'&&room.visibility==='public'&&String(room.edition).toUpperCase()===String(edition.name).toUpperCase();});if(playRoom){var playHead=qualificationSection.querySelector('.championship-phase-heading'),playLink=make('a','button primary small','Play'),oldCountdown=playHead.querySelector('.championship-countdown');if(oldCountdown)oldCountdown.remove();playLink.href='https://open.sonolus.com/'+location.host+'/rooms/'+encodeURIComponent(playRoom.name);playHead.appendChild(playLink);}}var standards=make('div','championship-standards');var qEnd=Date.parse(periods.qualification&&periods.qualification.endsAt||'');if(editing||state.admin||(Date.now()>=qualificationStarted&&Date.now()<qEnd)){(ultimate?[['entryStandard','Entry Standard']]:[['qualificationStandard','Qualification Standard'],['entryStandard','Entry Standard']]).forEach(function(pair){var line=make('div','championship-standard-row');if(editing){var field=make('input','');field.type='number';field.min='0';field.step='1';field.value=edition[pair[0]]==null?'':edition[pair[0]];field.setAttribute('aria-label',pair[1]);field.addEventListener('input',function(){edition[pair[0]]=field.value===''?null:Math.max(0,Number(field.value));});line.append(make('span','',pair[1]),field);}else if(edition[pair[0]]!=null||state.admin){line.textContent=pair[1]+' • '+(edition[pair[0]]==null?'Not set':edition[pair[0]]+'pp');}standards.appendChild(line);});qualificationSection.querySelector('.championship-phase-heading').after(standards);if(!editing)qualificationSimulator(standards,qSets,ultimate);}if(editing&&!ultimate)appendChampionshipInlineSetActions(qualificationSection,qB.length>0,function(){q.B=Array.from({length:6},function(_,i){return {id:'Q-B'+(i+1),url:'',title:'',jacketUrl:''};});renderChampionship();},function(){q.B=[];renderChampionship();});
+if(editing){q.A=qA;q.B=qB;}var qualificationStarted=Date.parse(periods.qualification&&periods.qualification.startsAt||''),qualificationSection=championshipPhaseSection(cardDetails,editing?'Qualifications':'Qualification Phase',qSets,'qualification',state.admin||(Number.isFinite(qualificationStarted)&&Date.now()>=qualificationStarted),periods.qualification,ultimate,editing);if(!editing&&Date.now()>=Date.parse(periods.qualification&&periods.qualification.startsAt||'')&&Date.now()<Date.parse(periods.qualification&&periods.qualification.endsAt||'')){var playRoom=(state.qualificationRooms||[]).find(function(room){return room.type==='tournament'&&room.group==='Q'&&room.visibility==='public'&&String(room.edition).toUpperCase()===String(edition.name).toUpperCase();});if(playRoom){var playHead=qualificationSection.querySelector('.championship-phase-heading'),playLink=make('a','button primary small','Play'),oldCountdown=playHead.querySelector('.championship-countdown');if(oldCountdown)oldCountdown.remove();playLink.href='https://open.sonolus.com/'+location.host+'/rooms/'+encodeURIComponent(playRoom.name);playHead.appendChild(playLink);}}var standards=make('div','championship-standards');var qEnd=Date.parse(periods.qualification&&periods.qualification.endsAt||'');if(editing||state.admin||(Date.now()>=qualificationStarted&&Date.now()<qEnd)){(ultimate?[['entryStandard','Entry Standard']]:[['qualificationStandard','Qualification Standard'],['entryStandard','Entry Standard']]).forEach(function(pair){var line=make('div','championship-standard-row');if(editing){var field=make('input','');field.type='number';field.min='0';field.step='1';field.value=edition[pair[0]]==null?'':edition[pair[0]];field.setAttribute('aria-label',pair[1]);field.addEventListener('input',function(){edition[pair[0]]=field.value===''?null:Math.max(0,Number(field.value));});line.append(make('span','',pair[1]),field);}else if(edition[pair[0]]!=null||state.admin){line.textContent=pair[1]+' • '+(edition[pair[0]]==null?'Not set':edition[pair[0]]+'pp');}standards.appendChild(line);if(!editing&&line.textContent)qualificationSimulator(line,qSets,ultimate?33:pair[0]==='entryStandard'?28.5:32);});qualificationSection.querySelector('.championship-phase-heading').after(standards);}if(editing&&!ultimate)appendChampionshipInlineSetActions(qualificationSection,qB.length>0,function(){q.B=Array.from({length:6},function(_,i){return {id:'Q-B'+(i+1),url:'',title:'',jacketUrl:''};});renderChampionship();},function(){q.B=[];renderChampionship();});
 bindChampionshipPhaseHold(qualificationSection.querySelector('h3'),edition,'qualification');editing=editingEdition&&champCardEditPhase==='group';var groupA=(gs.A||[]).slice(),groupB=(gs.B||[]).slice();if(!ultimate){while(groupA.length<6)groupA.push({id:'G-A'+(groupA.length+1),url:'',title:'',jacketUrl:''});if(groupB.length)while(groupB.length<6)groupB.push({id:'G-B'+(groupB.length+1),url:'',title:'',jacketUrl:''});}var groupSets=[{title:'Set A',charts:groupA,startIndex:0},{title:'Set B',charts:groupB,startIndex:0}],groupEnded=Date.parse(myGroupPeriod&&myGroupPeriod.endsAt||'');if(!editing&&myGroup&&groupB.length)groupSets=groupSets.filter(function(set){return set.title==='Set '+(String(myGroup.set||'A').toUpperCase()==='B'?'B':'A');});
 if(editing){gs.A=groupA;gs.B=groupB;edition.groups=groups;periods.groups=periods.groups||{};}var groupSection=null;if(!ultimate){groupSection=championshipPhaseSection(cardDetails,editing?'Group Phase':myGroup?championshipGroupLabel(myGroup.id):'Group Phase',groupSets,'group',state.admin||(Boolean(myGroup)&&!isCharterGroup(myGroup.id)&&Number.isFinite(groupEnded)&&Date.now()>=groupEnded),participant&&myGroup?myGroupPeriod:periods.groupPhase||null,ultimate,editing);if(editing)appendChampionshipInlineSetActions(groupSection,groupB.length>0,function(){gs.B=Array.from({length:6},function(_,i){return {id:'G-B'+(i+1),url:'',title:'',jacketUrl:''};});renderChampionship();},function(){gs.B=[];renderChampionship();});if(editing){var groupManager=make('div','championship-group-manager'),groupRows=make('div','championship-group-manager-rows'),groupHeading=groupSection.querySelector('.championship-phase-heading'),add=make('button','button small championship-group-add','+ Add group');function renderInlineGroups(){groupRows.textContent='';groups.slice().sort(function(a,b){var at=Date.parse(championshipGroupPeriod(edition,a).startsAt||''),bt=Date.parse(championshipGroupPeriod(edition,b).startsAt||'');return (Number.isFinite(at)?at:Infinity)-(Number.isFinite(bt)?bt:Infinity)||String(a.id).localeCompare(String(b.id));}).forEach(function(group){var id=String(group.id).toUpperCase(),period=championshipGroupPeriod(edition,group),row=make('div','championship-edit-group-date-row'),name=make('div','championship-group-name-editor'),prefix=make('strong','','Group '),letter=make('input','championship-group-letter'),setSelect=make('select','championship-group-set-select'),remove=make('button','button small danger','Delete');group.period=period;periods.groups[id]=period;letter.type='text';letter.value=id;letter.maxLength=4;letter.setAttribute('aria-label','Group letter');letter.autocomplete='off';letter.addEventListener('input',function(){this.value=this.value.replace(/[^a-z!]/gi,'').toUpperCase().slice(0,4);});letter.addEventListener('change',function(){var next=this.value.toUpperCase(),previous=id;if(!/^(?:[A-Z]|XX!L?)$/.test(next)||groups.some(function(other){return other!==group&&String(other.id).toUpperCase()===next;})){this.value=previous;return;}group.id=next;group.name=championshipGroupLabel(next);delete periods.groups[previous];periods.groups[next]=period;(edition.participants||[]).forEach(function(p){if(String(p.groupId||'').toUpperCase()===previous)p.groupId=next;});renderInlineGroups();});if(groupB.length){['A','B'].forEach(function(value){var option=make('option','', 'Set '+value);option.value=value;setSelect.appendChild(option);});setSelect.value=String(group.set||'A').toUpperCase()==='B'?'B':'A';setSelect.setAttribute('aria-label','Chart set for Group '+id);setSelect.addEventListener('change',function(){group.set=this.value;});}else setSelect.classList.add('hidden');remove.type='button';remove.addEventListener('click',function(){if(!confirm('Delete Group '+id+'?'))return;edition.groups=groups.filter(function(item){return item!==group;});groups.splice(groups.indexOf(group),1);delete periods.groups[id];(edition.participants||[]).forEach(function(p){if(String(p.groupId||'').toUpperCase()===id)p.groupId='';});renderInlineGroups();});name.append(prefix,letter);if(groupB.length)name.appendChild(setSelect);row.append(name,make('div','championship-group-date-actions'));var actions=row.lastChild;var groupDateInput=appendChampionshipDateControl(actions,period,'startsAt');groupDateInput.addEventListener('change',function(){period.endsAt=period.startsAt;periods.groups[id]=period;});actions.appendChild(remove);groupRows.appendChild(row);});}add.type='button';add.addEventListener('click',function(){var used=groups.map(function(g){return String(g.id).toUpperCase();}),id='';for(var n=0;n<26;n++){var candidate=String.fromCharCode(65+n);if(!used.includes(candidate)){id=candidate;break;}}if(!id)return;var startsAt=nextChampionshipGroupStart(edition);if(!startsAt){setStatus($('championshipAdminStatus'),'Set the Qualification end date before adding the first group.','error');return;}var period={startsAt:startsAt,endsAt:startsAt},group={id:id,name:championshipGroupLabel(id),set:'A',period:period};groups.push(group);periods.groups[id]=period;renderInlineGroups();});renderInlineGroups();groupManager.appendChild(groupRows);groupSection.insertBefore(groupManager,groupSection.querySelector('.championship-song-grid')||groupSection.lastChild);if(groupHeading)groupHeading.appendChild(add);}}
 if(groupSection)bindChampionshipPhaseHold(groupSection.querySelector('h3'),edition,'group');editing=editingEdition&&champCardEditPhase==='finals';var standard=fs.standard||[],separateMiddle=!ultimate&&fs.separateBrackets===true,upperCharts=ultimate?[]:(fs.upper||[]),middleCharts=ultimate?[]:(separateMiddle?(fs.middle||[]):upperCharts),lowerCharts=ultimate?[]:(fs.lower||[]),finalSets=[],finalA=[],upperPeriod=periods.finals||(periods.finals={startsAt:'',endsAt:''}),middlePeriod={startsAt:'',endsAt:''},lowerPeriod={startsAt:'',endsAt:''};
@@ -3529,41 +3545,30 @@ function renderChampGroups(){var ed=selectedEdition(),root=$('champGroupList');r
 function syncChampResultsEdition(){var sel=$('champResultsEdition');if(!sel)return;var old=sel.value;sel.textContent='';sortedChampionshipEditions(champStore.editions).forEach(function(ed){var option=make('option','',ed.name);option.value=ed.code;sel.appendChild(option);});var target=(champStore.editions||[]).find(e=>e.code===old)||selectedEdition()||sortedChampionshipEditions(champStore.editions)[0];if(target)sel.value=target.code;}
 function participantEdition(){var code=$('champParticipantEdition')&&$('champParticipantEdition').value;return (champStore.editions||[]).find(e=>e.code===code)||selectedEdition();}function resultsEdition(codeOverride){var code=codeOverride||($('champResultsEdition')&&$('champResultsEdition').value);return (champStore.editions||[]).find(e=>e.code===code)||selectedEdition();}var champResultsEditCode='';
 function renderChampParticipants(){var ed=participantEdition(),root=$('champParticipantList');root.textContent='';if(!ed)return;var ultimateEdition=isUltimateChampionship(ed);(ed.participants||[]).forEach(function(p,i){if(ultimateEdition&&p.finalsBracket){p.finalsBracket='';markChampionshipDraftDirty();}var row=make('div','admin-entry'),info=make('div','admin-entry-info'),actions=make('div','admin-entry-actions'),groupSelect=make('select','participant-inline-edit'),bracketSelect=make('select','participant-inline-edit'),groupNone=make('option','','Unassigned'),bracketNone=make('option','','Not qualified');groupNone.value='';bracketNone.value='';groupSelect.appendChild(groupNone);(ed.groups||[]).forEach(function(g){var o=make('option','',g.name||('Group '+g.id));o.value=g.id;groupSelect.appendChild(o);});bracketSelect.append(bracketNone);[['upper','Upper Bracket'],['middle','Middle Bracket'],['lower','Lower Bracket']].forEach(function(x){var o=make('option','',x[1]);o.value=x[0];bracketSelect.appendChild(o);});bracketSelect.classList.toggle('hidden',ultimateEdition);groupSelect.value=p.groupId||'';bracketSelect.value=ultimateEdition?'':p.finalsBracket||'';info.append(playerLink(p.handle,p.displayName||p.handle,''),make('span','',p.handle));groupSelect.addEventListener('change',function(){p.groupId=this.value;renderChampParticipants();renderChampResults();markChampionshipDraftDirty();});bracketSelect.addEventListener('change',function(){p.finalsBracket=this.value;renderChampParticipants();renderChampResults();markChampionshipDraftDirty();});info.append(groupSelect,bracketSelect);var del=make('button','button small danger','Remove');del.type='button';del.addEventListener('click',function(){ed.participants.splice(i,1);renderChampParticipants();renderChampResults();markChampionshipDraftDirty();});actions.append(del);row.append(info,actions);root.appendChild(row);});if(!ed.participants.length)root.appendChild(make('div','muted','No entries'))}
-function qualificationSimulator(parent,sets,ultimate){
- const menu=make('details',''),summary=make('summary','','Simulate scores'),panel=make('div','')
- summary.style.cssText='cursor:pointer;padding:10px 0;font-weight:800'
- panel.style.cssText='display:grid;gap:12px;min-width:0;font-size:14px;font-weight:500'
- menu.append(summary,panel);parent.append(menu)
+function qualificationSimulator(line,sets,target){
+ const panel=make('div','qs-panel'),toggle=make('button','qs-toggle','+')
+ toggle.type='button';toggle.setAttribute('aria-label',line.textContent+' simulator')
+ toggle.setAttribute('aria-expanded','false');panel.hidden=true;line.append(toggle);line.after(panel)
  let ready=false
- menu.ontoggle=async()=>{
-  if(!menu.open||ready)return
-  ready=true;panel.textContent='Loading chart constants…'
+ toggle.onclick=async()=>{
+  panel.hidden=!panel.hidden;toggle.textContent=panel.hidden?'+':'−';toggle.setAttribute('aria-expanded',String(!panel.hidden))
+  if(panel.hidden||ready)return
+  ready=true;panel.textContent='Loading…'
   let catalog=[]
   try{catalog=await ppLoadCatalog()}catch{}
-  panel.textContent=''
-  const preset=make('select'),average=make('div'),list=make('div'),total=make('strong'),rows=[]
-  const grid=el=>el.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(74px,1fr));gap:7px'
-  grid(average)
+  const list=make('div'),total=make('strong','qs-total'),rows=[]
+  panel.replaceChildren(list,total)
   function field(box,label,value,max,step=1){
    const wrap=make('label','',label),input=make('input')
-   wrap.style.cssText='display:grid;gap:4px;font-size:12px;min-width:0'
-   input.style.cssText='width:100%;min-width:0;padding:7px;box-sizing:border-box'
-   input.type='number';input.min='0';input.step=step;input.max=max;input.value=value
+   input.type='number';input.inputMode=step===1?'numeric':'decimal';input.min='0';input.step=step;input.max=max;input.value=value
+   input.onfocus=()=>input.select()
    wrap.append(input);box.append(wrap);return input
   }
-  for(const [target,label] of ultimate?[[33,'Ultimate entry']]:[[32,'Qualification'],[28.5,'Entry']]){
-   const option=make('option','',label+' · '+target.toFixed(1));option.value=target;preset.append(option)
-  }
-  preset.setAttribute('aria-label','Target constant')
-  const rates=['Great','Good','Miss','Combo %'].map((name,i)=>field(average,name,i===3?100:0,i===3?100:1000,'any'))
-  const reset=make('button','button small','Apply average to closest difficulties')
-  reset.type='button'
-  panel.append(preset,make('span','','Average per 1,000 notes · Max combo as % of notes. Starts at AP.'),average,reset,make('small','','≈ Estimated constant. Edit any value below. APPEND uses its adjusted constant for selection. Simulations do not change results.'),total,list)
   const normalize=x=>String(x||'').trim().toLowerCase().replace(/\\/$/,'')
   const effective=v=>v.rating*(v.name==='APPEND'?Math.pow(1+((39-v.rating)/13)**2,1/13.06):1)
   for(const set of sets)for(const chart of set.charts){
    if(!chart.url&&!chart.title)continue
-   const links=[chart,...chart.alternateCharts||[]].filter(Boolean)
+   const links=[chart,...(chart.alternateCharts||[]).filter(v=>v?.url&&v.url!==chart.url&&Number(v.noteCount)>0)]
    const kind=/untitledcharts/i.test(chart.url)?'custom':'official'
    const matches=catalog.filter(i=>i.kind===kind&&normalize(i.song.displayTitle)===normalize(chart.title))
    const item=catalog.find(i=>i.kind===kind&&Object.values(ppModes).some(d=>i.song[d+'LevelLink']&&links.some(v=>normalize(v.url)===normalize(i.song[d+'LevelLink']))))||(matches.length===1?matches[0]:null)
@@ -3580,60 +3585,61 @@ function qualificationSimulator(parent,sets,ultimate){
     if(found){found.nc||=nc;continue}
     variants.push({name,nc,rating:Number(v.rating||0)+(v.isPlus&&Number.isInteger(Number(v.rating))?.5:0),estimate:true})
    }
-   const box=make('div'),pick=make('select'),fields=make('div'),output=make('strong')
-   box.style.cssText='display:grid;gap:8px;padding:12px 0;border-top:1px solid #8885'
-   pick.style.cssText='width:100%;min-width:0';pick.setAttribute('aria-label',chart.title+' difficulty')
-   grid(fields)
-   box.append(make('strong','',chart.title||chart.id),pick,fields,output);list.append(box)
-   const rating=field(fields,'Constant',0,60,'any'),notes=field(fields,'Notes',0,100000)
+
+   if(variants.length>1&&variants.some(v=>v.nc&&v.rating))for(let i=variants.length-1;i>=0;i--)if(!variants[i].nc||!variants[i].rating)variants.splice(i,1)
+   const box=make('div','qs-chart'),head=make('div','qs-head'),pick=make('button','qs-diff'),choices=make('div','qs-options'),fields=make('div','qs-fields'),output=make('strong','qs-pp')
+   const colors={APPEND:'#aa427e',MASTER:'#7748ae',EXPERT:'#b73f51',HARD:'#946206',NORMAL:'#246ea4',EASY:'#31784b'}
+   pick.type='button';pick.disabled=variants.length===1;choices.hidden=true
+   pick.setAttribute('aria-expanded','false')
+   pick.onclick=()=>{choices.hidden=!choices.hidden;pick.setAttribute('aria-expanded',String(!choices.hidden))}
+   head.append(make('strong','',chart.title||chart.id),pick)
+   box.append(head,choices,fields);list.append(box)
+   const rating=field(fields,'Const.',0,60,'any'),notes=field(fields,'Notes',0,100000)
    const scores=['Great','Good','Miss','Combo'].map(n=>field(fields,n,0,100000))
+   const pp=make('span','','PP');pp.append(output);fields.append(pp)
    const row={pp:null,version:0};rows.push(row)
-   const current=()=>variants[pick.selectedIndex]
-   function options(){
-    variants.forEach((v,i)=>{
-     if(!pick.options[i])pick.append(new Option('',String(i)))
-     pick.options[i].textContent=v.name+' · '+(v.estimate?'≈ ':'')+(v.rating||'?')+' · '+(v.nc||'?')+' notes'
-    })
+   const distance=v=>v.rating?Math.abs(effective(v)-target):Infinity
+   let active=variants.reduce((a,b)=>distance(b)<distance(a)?b:a)
+   const current=()=>active
+   function paint(button,v){
+    button.style.background=colors[v.name]||'#555'
+    button.textContent=v.name+' '+(v.estimate?'≈':'')+(v.rating||'?')
    }
-   options()
+   for(const v of variants){
+    const button=make('button','qs-diff');button.type='button';paint(button,v)
+    button.onclick=()=>{active=v;pick.click();load()}
+    choices.append(button)
+   }
    let timer
    function calculate(){
     const version=++row.version;clearTimeout(timer);row.pp=null;sum()
     const v=current(),[great,good,miss,combo]=scores.map(x=>+x.value),perfect=v.nc-great-good-miss
-    if(!v.nc||!v.rating||[rating,notes,...scores].some(x=>!x.value||!x.validity.valid)||perfect<0||combo>v.nc-good-miss){output.textContent='Check constant, notes, judgments and combo.';return}
-    output.textContent=perfect+' Perfect · Calculating…'
+    if(!v.nc||!v.rating||[rating,notes,...scores].some(x=>!x.value||!x.validity.valid)||perfect<0||combo>v.nc-good-miss){output.textContent='—';return}
+    output.textContent='…'
     timer=setTimeout(async()=>{
      try{
       const data=await api('/api/pp/calculate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rating:v.rating,noteCount:v.nc,difficulty:v.name,perfect,great,good,bad:0,miss,combo})})
       if(version!==row.version)return
-      row.pp=data.pp;output.textContent=perfect+' Perfect · '+data.pp.toFixed(1)+' pp';sum()
-     }catch{if(version===row.version)output.textContent='PP unavailable. Reapply to retry.'}
+      row.pp=data.pp;output.textContent=String(Math.round(data.pp));sum()
+     }catch{if(version===row.version)output.textContent='—'}
     },250)
    }
    function load(){
     const v=current();rating.value=v.rating;notes.value=v.nc
-    scores.forEach((el,i)=>el.value=Math.round(v.nc*Number(rates[i].value)/(i===3?100:1000)))
+    paint(pick,v);scores.forEach((el,i)=>el.value=i===3?v.nc:0)
     scores[3].value=Math.min(+scores[3].value,Math.max(0,v.nc-scores[1].value-scores[2].value))
     calculate()
    }
-   row.apply=()=>{
-    const distance=v=>v.rating?Math.abs(effective(v)-Number(preset.value)):Infinity
-    pick.selectedIndex=variants.indexOf(variants.reduce((a,b)=>distance(b)<distance(a)?b:a));load()
-   }
-   pick.onchange=load
-   rating.oninput=()=>{current().rating=+rating.value;current().estimate=false;options();calculate()}
-   notes.oninput=()=>{current().nc=+notes.value;options();load()}
+
+   rating.oninput=()=>{active.rating=+rating.value;active.estimate=false;paint(pick,active);paint(choices.children[variants.indexOf(active)],active);calculate()}
+   notes.oninput=()=>{if(+scores[3].value===active.nc)scores[3].value=notes.value;active.nc=+notes.value;calculate()}
    scores.forEach(el=>el.oninput=calculate)
+   load()
   }
   function sum(){
    const pp=rows.map(r=>r.pp)
-   total.textContent=!pp.length?'No charts available':pp.some(x=>x===null)?'Waiting for all scores…':'Simulated SK!LL · '+pp.sort((a,b)=>b-a).slice(0,6).reduce((a,x,i)=>a+x*.6**i,0).toFixed(2)+' pp'
+   total.textContent='SK!LL · '+(pp.some(x=>x===null)?'—':Math.round(pp.sort((a,b)=>b-a).slice(0,6).reduce((a,x,i)=>a+x*.6**i,0)))
   }
-  function apply(){
-   if(rates.some(x=>!x.value||!x.validity.valid)){total.textContent='Check average values.';return}
-   rows.forEach(r=>r.apply());sum()
-  }
-  preset.onchange=reset.onclick=apply;rates.forEach(x=>x.onchange=apply);apply()
  }
 }
 function qualificationChartEntries(ed){var published=(state.championships||[]).find(x=>x.code===ed.code)||ed,storedQ=ed.qualification||{},publicQ=published.qualification||{},all=[];[storedQ.A||[],storedQ.B||[]].forEach(function(list,setIndex){var pub=setIndex===0?publicQ.A||[]:publicQ.B||[];list.forEach(function(chart,index){var metadata=pub[index]||{},url=chart&&chart.url||metadata.url||'',title=String(metadata.title||(chart&&chart.title)||'').trim();if(!url||!title||title.toLowerCase()==='untitled song')return;all.push({id:String(chart&&chart.id||url||metadata.id||'chart-'+(all.length+1)),title:title,jacketUrl:metadata.jacketUrl||(chart&&chart.jacketUrl)||'',url:url,rating:metadata.rating,noteCount:metadata.noteCount,difficulty:metadata.difficulty,alternateCharts:Array.isArray(metadata.alternateCharts)?metadata.alternateCharts:[]});});});return all;}
