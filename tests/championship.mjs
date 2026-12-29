@@ -13,7 +13,7 @@ const mocks = {
     './google-sheets.ts': `
         export const ensureChampionshipSheets=()=>{},ensureEditionSheets=()=>{},deleteChampionshipSheetTabs=()=>{},
         listChampionshipSheetNames=()=>['W27'],readChampionshipSheetRanges=()=>[],
-        readChampionshipSheetTabs=()=>structuredClone(globalThis.tabs),
+        readChampionshipSheetTabs=()=>{globalThis.sheetReads++;return structuredClone(globalThis.tabs)},
         replaceChampionshipSheetTabs=(_,tabs)=>{
             if(globalThis.offline)throw Error('offline')
             for(const [code,rows] of Object.entries(tabs))globalThis.tabs[code]=rows.map(r=>r.map(String))
@@ -46,6 +46,22 @@ assert.equal(parseSettings('type=rankedRoom&scoring=pp').scoring,'rankedMatch')
 const html=renderSitePage({base:'https://test',config:DEFAULT_SITE_CONFIG})
 for(const [,script] of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))new Script(script)
 assert.ok(!html.includes('/api/championship/revision'))
+const pasteSource=html.slice(html.indexOf('async function pasteChartText('),html.indexOf('var $=function(id)',html.indexOf('async function pasteChartText(')))
+const web={clipboard:{readText:async()=> 'browser'}}
+const native={XXNativeMedia:{readClipboard:()=> '  https://untitledcharts.com/levels/test  '}}
+const paste=new Script(pasteSource+';pasteChartText').runInNewContext({window:native,navigator:web})
+let focused=false
+const field={isConnected:true,value:'old',focus(){focused=true}}
+const apply=value=>field.value=value
+await paste(field,apply)
+assert.equal(field.value,'https://untitledcharts.com/levels/test')
+native.XXNativeMedia.readClipboard=()=>null
+await paste(field,apply)
+assert.equal(field.value,'browser')
+delete web.clipboard
+await paste(field,apply)
+assert.ok(focused)
+assert.equal(field.value,'browser')
 const spotlightCode=html.slice(html.indexOf('function spotlightPhaseTiming('),html.indexOf('function updateChampionshipCountdowns('))
 const spotlightTiming=new Script(spotlightCode+';spotlightPhaseTiming').runInNewContext()
 const visibleEditions=new Script(spotlightCode+';championshipVisibleEditions').runInNewContext()
@@ -153,9 +169,16 @@ globalThis.offline=false
 await q.alarm()
 assert.equal(q.st.pendingRounds.length,0)
 assert.equal((await read()).participants[0].skill,skill+skill*0.6)
+globalThis.sheetReads=0
+await Promise.all(Array.from({length:10},()=>writer.publicSheetSnapshot()))
+assert.equal(globalThis.sheetReads,1)
 const admin=await readChampionshipStore(env)
 admin.editions[0].rounds=admin.editions[0].rounds.filter(r=>r.group!=='XX!')
+const beforeSave=globalThis.sheetReads
 await writeChampionshipStore(env,admin,admin.updatedAt)
+assert.equal(globalThis.sheetReads-beforeSave,2)
+assert.equal((await writer.publicSheetSnapshot()).editions[0].rounds.length,3)
+assert.equal(globalThis.sheetReads-beforeSave,3)
 assert.equal((await read()).rounds.length,3)
 console.log('Championship tests passed')
 const {Lobby}=await import('../src/lobby.ts')

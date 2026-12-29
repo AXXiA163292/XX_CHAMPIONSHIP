@@ -2905,7 +2905,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         }
 
         if (path === '/api/championship' && req.method === 'GET') {
-            const store = await readChampionshipStore(env)
+            const store = await env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('main')).publicSheetSnapshot()
             const directory = await readUserDirectory(env)
             const names = new Map(directory.users.map(user => [user.handle, user.displayName]))
             const isSpoilerAdmin = await isWebsiteAdmin(req, env)

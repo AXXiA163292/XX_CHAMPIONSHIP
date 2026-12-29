@@ -77,7 +77,11 @@ export async function googleSheetsRequest<T>(
                 headers:{Authorization:'Bearer '+await accessToken(env),'Content-Type':'application/json',...(init.headers||{})},
             })
         }catch(error){if(!read||attempt>=2)throw error;await new Promise(resolve=>setTimeout(resolve,500*2**attempt));continue}
-        if(!read||attempt>=2||!(response.status===429||response.status>=500))break
+        if(response.status===429){
+            await response.body?.cancel().catch(()=>{})
+            throw new Error('Google Sheets is busy. Wait one minute and try again.')
+        }
+        if(!read||attempt>=2||response.status<500)break
         await response.body?.cancel().catch(()=>{})
         await new Promise(resolve=>setTimeout(resolve,500*2**attempt))
     }
@@ -91,11 +95,11 @@ async function listSheetProperties(env: Env): Promise<{title:string;sheetId:numb
     return (result.sheets || []).map(sheet => sheet.properties)
 }
 
-async function ensureNamedSheets(env: Env, definitions: Record<string,string[]>): Promise<void> {
+async function ensureNamedSheets(env: Env, definitions: Record<string,string[]>) {
     const existing = await listSheetProperties(env)
     const existingNames = new Set(existing.map(sheet => sheet.title))
     const missing = Object.entries(definitions).filter(([title]) => !existingNames.has(title))
-    if (!missing.length) return
+    if (!missing.length) return existing
     if (missing.length) {
         await googleSheetsRequest(env,':batchUpdate',{method:'POST',body:JSON.stringify({requests:missing.map(([title])=>({addSheet:{properties:{title,gridProperties:{frozenRowCount:1}}}}))})})
     }
@@ -115,6 +119,7 @@ async function ensureNamedSheets(env: Env, definitions: Record<string,string[]>)
         headers.forEach((header,index)=>requests.push({updateDimensionProperties:{range:{sheetId,dimension:'COLUMNS',startIndex:index,endIndex:index+1},properties:{pixelSize:/JSON|Description|URL|Note/i.test(header)?260:/Title|Name|Handle/i.test(header)?180:125},fields:'pixelSize'}}))
     }
     if (requests.length) await googleSheetsRequest(env,':batchUpdate',{method:'POST',body:JSON.stringify({requests})})
+    return refreshed
 }
 
 let sheetsReadyAt = 0
@@ -167,8 +172,7 @@ export async function replaceChampionshipSheetTabs(env:Env,tabs:Record<string,(s
     if(!names.length)return
     const definitions:Record<string,string[]>={}
     for(const [name,rows] of Object.entries(tabs))definitions[name]=(rows[0]||[]).map(String)
-    await ensureNamedSheets(env,definitions)
-    const properties=await listSheetProperties(env)
+    const properties=await ensureNamedSheets(env,definitions)
     const requests:unknown[]=[]
     for(const [name,rows] of Object.entries(tabs)){
         const sheet=properties.find(item=>item.title===name)
@@ -188,6 +192,7 @@ export async function listChampionshipSheetNames(env: Env): Promise<string[]> {
 }
 
 export async function deleteChampionshipSheetTabs(env: Env,names: string[]): Promise<void> {
+    if(!names.length)return
     const sheets=await listSheetProperties(env)
     const byName=new Map(sheets.map(sheet=>[sheet.title,sheet.sheetId]))
     const requests=names.filter(name=>name!=='Index').flatMap(name=>{const sheetId=byName.get(name);return sheetId===undefined?[]:[{deleteSheet:{sheetId}}]})

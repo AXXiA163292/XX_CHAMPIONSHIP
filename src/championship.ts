@@ -6,7 +6,7 @@ import {persistRoundReplay} from './live-state.ts'
 import {initializeBroadcast,readBroadcast,changeBroadcast,type BroadcastState,type BroadcastCommand} from './live-state.ts'
 import { DurableObject } from 'cloudflare:workers'
 import type { Env } from './types.ts'
-import { ensureChampionshipSheets, ensureEditionSheets, readChampionshipSheetTabs, readChampionshipSheetRanges, replaceChampionshipSheetTabs, listChampionshipSheetNames, deleteChampionshipSheetTabs } from './google-sheets.ts'
+import { ensureChampionshipSheets, readChampionshipSheetTabs, readChampionshipSheetRanges, replaceChampionshipSheetTabs, listChampionshipSheetNames, deleteChampionshipSheetTabs } from './google-sheets.ts'
 
 const textColumns = ['id','group','endedAtUTC','label','kind','mode','chartId','song','difficulty','handle','player','grade','levelUrl'] as const
 const numberColumns = ['rating','constant','noteCount','perfect','great','good','miss','combo','points'] as const
@@ -898,11 +898,24 @@ export class Championship extends DurableObject<Env> {
         return await this.state.storage.get<string>('resultsRevision') || ''
     }
 
+    private publicSnapshot?: {expires:number;store:ChampionshipStore}
+
+    // Share only the underlying sheet data. Visibility is evaluated for each request.
+    publicSheetSnapshot() {
+        return this.serialize(async()=>{
+            if(this.publicSnapshot && this.publicSnapshot.expires>Date.now())return this.publicSnapshot.store
+            const store=await loadChampionshipStore(this.env)
+            this.publicSnapshot={expires:Date.now()+10000,store}
+            return store
+        })
+    }
+
     saveSheets(value: ChampionshipStore, base: string) {
         return this.serialize(async () => {
             const current = await loadChampionshipStore(this.env)
             if (base !== current.updatedAt) throw new Error('CONFLICT: Championship results changed. Reload before editing again.')
-            const saved = await writeChampionshipSheetStore(this.env, value)
+            this.publicSnapshot=undefined
+            const saved = await writeChampionshipSheetStore(this.env, value, current)
             await this.state.storage.put('resultsRevision',crypto.randomUUID())
             return saved
         })
@@ -915,6 +928,7 @@ export class Championship extends DurableObject<Env> {
                 const row=qualificationPlay(edition,attempt)
                 if(!row||recordPlays(edition,[row]).duplicate)continue
                 edition.updatedAt=new Date().toISOString()
+                this.publicSnapshot=undefined
                 await replaceChampionshipSheetTabs(this.env,{[edition.code]:editionSheetRows(edition)})
                 await this.state.storage.put('resultsRevision',row.id)
             }
@@ -931,6 +945,7 @@ export class Championship extends DurableObject<Env> {
             const {duplicate,skills} = recordPlays(edition,rows.flatMap(cleanPlay))
             if (!duplicate) {
                 edition.updatedAt = new Date().toISOString()
+                this.publicSnapshot=undefined
                 await replaceChampionshipSheetTabs(this.env,{[code]:editionSheetRows(edition)})
             }
             await this.state.storage.put('resultsRevision',rows[0]!.id)
@@ -1299,18 +1314,17 @@ async function sheetStoreFingerprint(store:ChampionshipStore):Promise<string>{
     return 'sheets:'+Array.from(digest,byte=>byte.toString(16).padStart(2,'0')).join('')
 }
 
-async function writeChampionshipSheetStore(env:Env,value:unknown):Promise<ChampionshipStore>{
+async function writeChampionshipSheetStore(env:Env,value:unknown,current:ChampionshipStore):Promise<ChampionshipStore>{
     const store=normalizeChampionshipStore(value)
     const now=new Date().toISOString()
     store.updatedAt=now
     for(const edition of store.editions)edition.updatedAt=now
-    const definitions=store.editions.map(edition=>({code:edition.code,name:edition.name}))
-    await ensureEditionSheets(env,definitions)
+    let stored:Record<string,string[][]>={}
     const output:Record<string,(string|number|boolean)[][]>={}
     for(const edition of store.editions)output[edition.code]=editionSheetRows(edition)
     if(Object.keys(output).length){
         await replaceChampionshipSheetTabs(env,output)
-        const stored=await readChampionshipSheetTabs(env,Object.keys(output))
+        stored=await readChampionshipSheetTabs(env,Object.keys(output))
         for(const [code,rows] of Object.entries(output)){
             const actual=stored[code]||[]
             for(let row=0;row<Math.max(rows.length,actual.length);row++){
@@ -1325,17 +1339,20 @@ async function writeChampionshipSheetStore(env:Env,value:unknown):Promise<Champi
         }
         console.info('Google Sheets Championship write confirmed',{editions:Object.keys(output),rows:Object.values(output).reduce((sum,rows)=>sum+rows.length,0)})
     }
-    const names=await listChampionshipSheetNames(env)
+    const names=current.editions.map(e=>e.code)
     const activeCodes=new Set(store.editions.map(edition=>edition.code))
     await deleteChampionshipSheetTabs(env,names.filter(name=>/^[WPSFU]\d{2}$/.test(name)&&!activeCodes.has(name)))
-    const verified=await readChampionshipSheetStoreNoLegacy(env)
-    return verified
+    return storeFromSheetTabs(Object.keys(output),stored)
 }
 
 async function readChampionshipSheetStoreNoLegacy(env:Env):Promise<ChampionshipStore>{
     const names=await listChampionshipSheetNames(env)
     const codes=names.filter(name=>/^[WPSFU]\d{2}$/.test(name))
     const tabs=await readChampionshipSheetTabs(env,codes)
+    return storeFromSheetTabs(codes,tabs)
+}
+
+async function storeFromSheetTabs(codes:string[],tabs:Record<string,string[][]>):Promise<ChampionshipStore>{
     const editions=codes.flatMap(code=>{const edition=readEditionSheet(code,tabs[code]||[]);if(!edition)throw new Error('Unrecognized championship sheet layout: '+code);return [edition]})
     const store=normalizeChampionshipStore({editions})
     store.updatedAt=await sheetStoreFingerprint(store)
