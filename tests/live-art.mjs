@@ -19,11 +19,14 @@ test('phase standings retain eight seconds per page without separate winner scen
 })
 test('standing art uses the assigned card without cropping winner artwork',()=>{
  const card={naturalWidth:156,naturalHeight:156},avatar={naturalWidth:64,naturalHeight:64},calls=[],ctx={}
- const makeDraw=entries=>runInNewContext(script.slice(script.indexOf('function drawStandingArt'),script.indexOf('function resultPanel'))+';drawStandingArt',{livePortrait:()=>avatar,loadedPortrait:v=>v,fitImage:(...args)=>calls.push(args),cardImages:new Map(entries)})
+ const fallback={naturalWidth:156,naturalHeight:156}
+ const makeDraw=(entries,defaultLiveCard=fallback)=>runInNewContext(script.slice(script.indexOf('function drawStandingArt'),script.indexOf('function resultPanel'))+';drawStandingArt',{defaultLiveCard,livePortrait:()=>avatar,loadedPortrait:v=>v,fitImage:(...args)=>calls.push(args),cardImages:new Map(entries)})
  assert.equal(makeDraw([['1',{card,art:{naturalWidth:1280,naturalHeight:720}}]])(ctx,'1',10,20,200,100),true)
  assert.deepEqual(calls[0],[ctx,card,10,20,200,100,false])
  assert.equal(makeDraw([])(ctx,'1',10,20,200,100),true)
- assert.deepEqual(calls[1],[ctx,avatar,10,20,200,100,false])
+ assert.deepEqual(calls[1],[ctx,fallback,10,20,200,100,false])
+ assert.equal(makeDraw([],null)(ctx,'1',10,20,200,100),false)
+ assert.equal(calls.length,2)
 })
 test('Display Art editor shows the banner and low-rarity live cards, not crop sliders',()=>{
  const editor=frontend.slice(frontend.indexOf('<dialog id="artEditor"'),frontend.indexOf('</dialog>',frontend.indexOf('<dialog id="artEditor"')))
@@ -41,4 +44,20 @@ test('character catalogue uses compact game metadata and training variants',()=>
  assert.ok(Object.values(liveArtCards).flat().length>1000)
  assert.ok(liveArtCards[1].some(c=>c[3]&&c[5]))
  assert.ok(liveArtCards[1].every(c=>/^res\d+_no\d+$/.test(c[1])))
+})
+
+test('only AP and FC receive a name band',()=>{
+ const band=runInNewContext(script.slice(script.indexOf('function resultBand'),script.indexOf('function replayTitleCard'))+';resultBand')
+ assert.equal(band('AP'),'#b8e4ff')
+ assert.equal(band('FC'),'#ffd0e7')
+ assert.equal(band('clear'),null)
+})
+test('hold at the final highlight boundary only',()=>{
+ const ended=runInNewContext(script.slice(script.indexOf('function finalHighlightEnded'),script.indexOf('function renderProgramFrame'))+';finalHighlightEnded')
+ const schedule={startsAt:100,segments:[{kind:'highlight',endMs:900}]}
+ assert.equal(ended(schedule,999),false)
+ assert.equal(ended(schedule,1000),true)
+ schedule.segments.push({kind:'slides',endMs:1200})
+ assert.equal(ended(schedule,1300),false)
+ assert.equal(ended(null,1300),false)
 })

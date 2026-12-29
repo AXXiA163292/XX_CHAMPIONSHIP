@@ -322,7 +322,7 @@ function sceneCut(ctx,s,accent){
   const t=state.timeline,pos=t.positionMs+(t.playing?Math.max(0,Date.now()+liveClockOffset-t.anchorMs):0)
   const span=transitionSpan()
   if(pos<-span){ctx.drawImage(previousFrame,0,0,1280,720);return}
-  age=(pos+span)*1100/1000
+  age=(pos+span)*1100/1500
  }
  if(!previousFrame)return
  const radial=s.scene==='gameplay'||s.scene==='new-music'&&!cutKey.endsWith('/round-status')
@@ -491,7 +491,7 @@ function drawLineup(ctx,s,base,accent){
  })
 }
 const cardImages=new Map()
-let defaultPortrait
+let defaultPortrait,defaultLiveCard
 function portraitImage(url){
  const image=new Image()
  image.crossOrigin='anonymous';image.decoding='async';image.fetchPriority='low'
@@ -501,6 +501,7 @@ function portraitImage(url){
 }
 function loadedPortrait(image){return image?.complete&&image.naturalWidth>0?image:null}
 function livePortrait(handle,art=false){
+ if(!defaultLiveCard)defaultLiveCard=portraitImage('https://asset3.pjsekai.moe/thumbnail/chara/res021_no002_normal.png')
  if(!defaultPortrait)defaultPortrait=portraitImage('https://raw.githubusercontent.com/Sekai-World/sekai-viewer/2d2d5dc1cace22a575209c4df69f4389d8f83653/src/assets/chara_icons/chr_ts_21.png')
  const key=String(handle||'')
  if(!/^[0-9]{1,24}$/.test(key))return art?null:loadedPortrait(defaultPortrait)
@@ -537,15 +538,15 @@ function phasePresentation(snapshot){
 }
 function drawStandingArt(ctx,handle,x,y,w,h){
  livePortrait(handle)
- const card=loadedPortrait(cardImages.get(String(handle))?.card)
- if(!card){const avatar=livePortrait(handle);if(avatar)fitImage(ctx,avatar,x,y,w,h,false);return !!avatar}
+ const card=loadedPortrait(cardImages.get(String(handle))?.card)||loadedPortrait(defaultLiveCard)
+ if(!card)return false
  fitImage(ctx,card,x,y,w,h,false)
  return true
 }
 function resultPanel(ctx,r,x,y,w,h,rank,accent,base,reveal,peers){
  const aw=w-8,ah=Math.min(aw,h*.43),top=y+ah+4
- const fullCombo=['FULL COMBO','ALL PERFECT'].includes(replayResultGrade(r.grade)?.title),panelColor=fullCombo?accent:base,textColor=fullCombo?base:'#fff'
- surface(ctx,x,y,w,h,panelColor,16,fullCombo?base:accent)
+ const band=resultBand(r.grade)
+ surface(ctx,x,y,w,h,base,16,accent)
  ctx.save();roundRect(ctx,x,y,w,h,16);ctx.clip()
  surface(ctx,x+4,y+4,aw,ah,base,10)
  ctx.save();roundRect(ctx,x+4,y+4,aw,ah,10);ctx.clip();drawStandingArt(ctx,r.handle,x+4,y+4,aw,ah);ctx.restore()
@@ -554,17 +555,22 @@ function resultPanel(ctx,r,x,y,w,h,rank,accent,base,reveal,peers){
  surface(ctx,x,top,w,42,'#14182a',0)
  if(r.unavailable){ptext(ctx,'Score unavailable',x+w/2,top+21,18,'#ffffff','center',w-16);ctx.restore();return}
  livePP(ctx,r,peers,x+w/2,top+21,Math.min(32,w*.16),'center',w-12,reveal,false)
+ if(band)surface(ctx,x,top+42,w,50,band,0)
  playerBadge(ctx,r.handle,x+8,top+48,38,accent)
- ptext(ctx,playerName(r.handle),x+52,top+67,Math.min(27,w*.13),textColor,'left',w-60,900)
+ ptext(ctx,playerName(r.handle),x+52,top+67,Math.min(27,w*.13),band?'#182339':'#fff','left',w-60,900)
  const fields=[['PERFECT',r.perfect,'#89f4ea'],['GREAT',r.great,'#f1a3e4'],['GOOD',r.good,'#9cc3ff'],['BAD',r.bad,'#9be9c1'],['MISS',r.miss,'#ffffff'],['COMBO',r.combo,'#ffffff']]
  const step=(y+h-top-100)/6
  for(const [i,[name,value,col]] of fields.entries()){
   const yy=top+94+(i+.5)*step
   if(i%2===0)surface(ctx,x+7,yy-step/2+2,w-14,step-4,'#ffffff18',5)
-  ptext(ctx,name,x+13,yy,Math.min(17,w*.085),fullCombo?base:col,'left',w*.55,800)
-  ptext(ctx,value??0,x+w-13,yy,Math.min(23,w*.115),textColor,'right',w*.36,900)
+  ptext(ctx,name,x+13,yy,Math.min(17,w*.085),col,'left',w*.55,800)
+  ptext(ctx,value??0,x+w-13,yy,Math.min(23,w*.115),'#fff','right',w*.36,900)
  }
  ctx.restore()
+}
+function resultBand(grade){
+ const title=replayResultGrade(grade)?.title
+ return title==='ALL PERFECT'?'#b8e4ff':title==='FULL COMBO'?'#ffd0e7':null
 }
 function replayResultGrade(grade){
  const key=String(grade||'').toLowerCase().replace(/[^a-z]/g,'')
@@ -645,7 +651,7 @@ function replayOverlay(ctx,source,x,y,w,h,accent){
  const position=t.positionMs+(t.playing?Math.max(0,now-t.anchorMs):0)
  const introMs=position+${LIVE_REPLAY_PREROLL_MS}-(typeof transitionSpan==='function'?Math.max(0,${LIVE_REPLAY_PREROLL_MS}-transitionSpan())+1000:0)
  const u=(introMs-1000)/${LIVE_INTRO_VISUAL_MS}
- if(introMs<0||u>=1)return
+ if(u>=1)return
  ctx.save();ctx.globalAlpha=calmMotion?.matches?1:Math.min(1,(1-u)*4)
  ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip()
  const stage=liveReplayCanvas(livePlayers.get(source.id));ctx.translate(x,y);if(stage?.width&&stage.height){ctx.drawImage(introBackdrop(stage),0,0,w,h)}else{ctx.fillStyle='#35375b';ctx.fillRect(0,0,w,h)}
@@ -765,7 +771,7 @@ function standingsIntro(ctx,players,handles,elapsed,accent,seedTime=0){
   const size=Math.min(w*.75,top-y-4),roll=standingsRoll(elapsed,i)
   ctx.save();roundRect(ctx,x,y,w,h,Math.min(18,h*.1));ctx.clip()
   surface(ctx,x,y,w,h,'#27272e',0)
-  if(!drawStandingArt(ctx,r.handle,x+(w-size)/2,y+2,size,size))playerBadge(ctx,r.handle,x+(w-size)/2,y+2,size,'#d4d4d8')
+  playerBadge(ctx,r.handle,x+(w-size)/2,y+2,size,'#d4d4d8')
   surface(ctx,x,top,w,nameH,'#18181d',0)
   ptext(ctx,playerName(r.handle),x+w/2,top+nameH/2,nameH*.59,'#fff','center',w-14,800)
   surface(ctx,x,y+h-scoreH,w,scoreH,'#34343c',0)
@@ -875,9 +881,19 @@ function fullWait(ctx,s){
  ctx.font='900 387px "FOT-Rodin ProN","FOT-Rodin Pro","Arial Black",sans-serif'
  ctx.fillStyle=accent;centeredWait(ctx,640,360,1152);ctx.fillStyle='#ffffff88';centeredWait(ctx,640,360,1152);ctx.restore()
 }
+function finalHighlightEnded(schedule,now){
+ const last=schedule?.segments?.at(-1)
+ return last?.kind==='highlight'&&now>=schedule.startsAt+last.endMs
+}
 function renderProgramFrame(){
  if(!programCtx||!state)return;const ctx=programCtx,w=1280,h=720,s=state.session,scale=programCanvas.width/w;ctx.setTransform(scale,0,0,scale,0,0);
- if(state.preparingAt!=null){fullWait(ctx,s);return}
+ // Keep the last composite until the synchronized scene update arrives.
+ const lastHighlight=cutKey.startsWith(id.value+'/countdown/')&&cutKey.includes('/highlight/')
+ if(lastHighlight&&s.scene==='countdown'&&finalHighlightEnded(state.qualificationCountdown,Date.now()+liveClockOffset))return
+ if(state.preparingAt!=null){
+  if(lastHighlight||s.scene==='gameplay'&&cutKey.startsWith(id.value+'/'))return
+  fullWait(ctx,s);return
+ }
  if(s.scene==='countdown'&&Date.now()+liveClockOffset<countdownStart(state)){
   // The opening artwork is visible even before the browser unlocks audio.
  }
@@ -1047,14 +1063,14 @@ function renderProgramFrame(){
    for(const [i,source] of roster.entries()){
     const row=Math.floor(i/cols),inRow=Math.min(cols,count-row*cols),x=446-(inRow*tileW+(inRow-1)*12)/2+(i%cols)*(tileW+12),hh=tileH,y=95+(410-rows*(hh+26))/2+row*(hh+26);
     const entry=livePlayers.get(source.id),image=entry?.player&&entry.lastAnchor!==undefined&&!entry.error?liveReplayCanvas(entry):null
-    const fullCombo=['FULL COMBO','ALL PERFECT'].includes(replayResultGrade(source.grade)?.title);const tileColor=fullCombo?accent:base;
+    const band=resultBand(source.grade),tileColor=band||base
     surface(ctx,x-2,y-2,tileW+4,hh+26,tileColor,10,base)
     ctx.save();roundRect(ctx,x,y,tileW,hh,8);ctx.clip();ctx.fillStyle=image?'#090d17':base;ctx.fillRect(x,y,tileW,hh)
     if(image?.width&&image.height){const dw=hh*image.width/image.height;ctx.drawImage(image,x+(tileW-dw)/2,y,dw,hh)}else{ctx.save();ctx.font='900 36px "FOT-Rodin ProN","Arial Black",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=accent;centeredWait(ctx,x+tileW/2,y+hh/2,tileW*.9);ctx.restore()}
     const outro=elapsed-(segment.endMs-4200),grade=replayResultGrade(source.grade);
     if(outro>=0&&grade){ctx.save();ctx.globalAlpha=Math.max(0,Math.min(1,(4200-outro)/350));replayTitleCard(ctx,x,y,tileW,hh,grade.title,grade.color,grade.secondary,outro/4200);ctx.restore()}
     ctx.restore()
-    ptext(ctx,source.displayName||playerName(source.handle),x+tileW/2,y+hh+11,17,fullCombo?base:'#fff','center',tileW-12);
+    ptext(ctx,source.displayName||playerName(source.handle),x+tileW/2,y+hh+11,17,band?'#182339':'#fff','center',tileW-12);
    }
   }else if(slide.kind==='distribution'){
    ptext(ctx,'GROUP DISTRIBUTION',446,94,34,base,'center',760)
@@ -1505,7 +1521,7 @@ function syncLiveBed(){
  const role=winner?'secondary':countdown?(now<startTime?'primary':'secondary'):'theme'
  const opening=s.scene==='groups'&&s.stage!=='group'&&Number(s.round.slice(1))===1
  const preview=s.scene==='new-music'&&!!state.music?.previewUrl||s.scene==='delay-wait'&&state.announcementComplete
- const occupied=part?.kind==='highlight'||s.scene==='gameplay'||preview||s.scene==='song-pick'
+ const occupied=part?.kind==='highlight'||s.scene==='gameplay'||preview||s.scene==='song-pick'||countdown&&finalHighlightEnded(schedule,now)
  const key=role==='primary'?pair[0]:role==='secondary'?pair[1]:edition==='U'?174:147
  const identity=id.value+'/'+role+'/'+key+(role==='secondary'?'/'+startTime:'')
  const fade=state.bedFade?.target===role?state.bedFade:null

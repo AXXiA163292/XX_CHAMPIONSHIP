@@ -29,14 +29,19 @@ test('white frame precedes outward gameplay tiles',()=>{
 })
 test('difficulty backing slides from cover before the delayed replay reveal',()=>{
  const timeline={durationMs:120000,playing:false}
+ const calmMotion={matches:false}
  const draw=runInNewContext(script.slice(script.indexOf('function replayOverlay'),script.indexOf('function renderProgramFrame'))+';replayOverlay',{
-  state:{timeline,music:{difficulty:'MASTER'}},liveClockOffset:0,calmMotion:{matches:false},liveReplayCanvas:()=>null,
+  state:{timeline,music:{difficulty:'MASTER'}},liveClockOffset:0,calmMotion,transitionSpan:()=>6000,liveReplayCanvas:()=>null,
   livePlayers:new Map(),difficultyColor:()=>'',programJacket:null,imageCard(){},ptext(){},chartCredit(){}
  })
  function at(ms){
-  timeline.positionMs=ms-LIVE_REPLAY_PREROLL_MS
+  timeline.positionMs=ms-5000
   const {ctx,calls}=frame();draw(ctx,{},0,0,1000,600,'#fff')
   return calls.filter(c=>c.key==='fillRect').at(-1)
+ }
+ for(const reduced of [true,false]){
+  calmMotion.matches=reduced
+  for(const ms of [-3000,-1000,-250,0])assert.equal(at(ms).alpha,1)
  }
  assert.equal(at(1050).args[0],75)
  assert.ok(at(1400).args[0]<75&&at(1400).args[0]>at(1900).args[0])
