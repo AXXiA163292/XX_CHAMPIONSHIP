@@ -949,7 +949,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
         const data=bucket?await snapshot(bucket,1,kind==='custom'):null
         return new Response(data?.body||'{}',{headers:{'Content-Type':'application/json','Cache-Control':data?'public, max-age=300':'no-store'}})
     }
-    const key = new Request(url.origin+'/api/songs?v=15'+(!chart&&!cover&&!audioPreview&&!audioFull&&!sorterVocals?'&judgmentScale='+JUDGMENT_SCALE_VERSION:'')+(audioFull?'&audioFull=1':'')+'&sorterVocals='+Number(sorterVocals)+'&vocalId='+encodeURIComponent(vocalId)+'&audioPreview='+Number(audioPreview)+'&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
+    const key = new Request(url.origin+'/api/songs?v=15'+(audioPreview&&kind==='custom'?'&clip=2':'')+(!chart&&!cover&&!audioPreview&&!audioFull&&!sorterVocals?'&judgmentScale='+JUDGMENT_SCALE_VERSION:'')+(audioFull?'&audioFull=1':'')+'&sorterVocals='+Number(sorterVocals)+'&vocalId='+encodeURIComponent(vocalId)+'&audioPreview='+Number(audioPreview)+'&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
     const cache = caches.default
     const visible=(_id:string)=>true
     try {
@@ -1008,7 +1008,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
             const source=JSON.stringify([data.jacketUrl,data.audioPreLink,data.audioLink,...modes.flatMap(d=>[data[d+'LevelLink'],data[d+'LevelLinkSbuga']])])
             const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(source))
             const version=Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,24)
-            mediaKey='song-media/v1/'+(holo?'hololive':kind)+'/'+encodeURIComponent(id)+'/'+(cover?'cover':audioFull?'full':'preview')+(vocalId?'-'+vocalId:'')+'/'+version
+            mediaKey='song-media/v1/'+(holo?'hololive':kind)+'/'+encodeURIComponent(id)+'/'+(cover?'cover':audioFull?'full':kind==='custom'?'preview-clip':'preview')+(vocalId?'-'+vocalId:'')+'/'+version
             const object=await bucket.get(mediaKey).catch(()=>null)
             if(object&&Date.now()-object.uploaded.getTime()<30*86400000){
                 const headers=new Headers({'Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'})
@@ -1034,7 +1034,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
         }
         if((audioPreview||audioFull)&&!Array.isArray(data)){
             if(!vocalId&&(holo||kind==='custom')){
-                const sources=audioFull?[data.audioLink]:[data.audioPreLink,...(holo?[]:[data.audioLink])]
+                const sources=audioFull?[data.audioLink]:[data.audioPreLink]
                 for(const src of sources){
                     if(!src)continue
                     try{const audio=await chartFetch(new URL(src));if(audio?.body&&audio.headers.get('Content-Type')?.startsWith('audio/')){const result=new Response(audio.body,{headers:{'Content-Type':audio.headers.get('Content-Type')||'audio/mpeg','Cache-Control':'public, max-age=86400'}});await cache.put(key,result.clone()).catch(()=>{});return persistMedia(result)}}catch{}
