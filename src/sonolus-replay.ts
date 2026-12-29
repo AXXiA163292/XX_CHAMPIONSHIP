@@ -2,11 +2,10 @@ import {signToken,verifyToken} from './crypto.ts'
 import {decodeReplayPayload,limitedBytes} from './score-import.ts'
 import {importReplayEntries} from './scp-run.ts'
 
-import {receiveScp,scpLimit} from './scp-stream.ts'
+import {qualificationAttempt,type QualificationAttempt} from './qualification-replay.ts'
 
-type ScpTicket={kind:'xx-scp-v1';handle:string;route:string;exp:number;hash:string}
 type Fields=Record<string,unknown>
-type Ticket={kind:'xx-replay-v1';handle:string;route:string;exp:number;data:string;config:string;level:{name:string;source:string;engine:{name:string;version:number}};title:string}
+type Ticket={owned:boolean;kind:'xx-replay-v1';handle:string;route:string;exp:number;data:string;config:string;level:{name:string;source:string;engine:{name:string;version:number}};title:string}
 type Catalogs=()=>Promise<[Fields[],Fields[]]>
 const prefix=(handle:string)=>'personal/'+handle+'/sonolus-inbox/'
 const reply=(body:unknown,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}})
@@ -18,19 +17,17 @@ async function hashOf(bytes:Uint8Array){
     return Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')
 }
 
-export async function directReplay(req:Request,bucket:R2Bucket,secret:string,handle:string,catalogs:Catalogs){
+export async function directReplay(req:Request,bucket:R2Bucket,secret:string,handle:string,catalogs:Catalogs,qualify?:(attempt:QualificationAttempt)=>Promise<void>){
     const url=new URL(req.url),path=url.pathname.replace(/\/+$/,'')
     const result=path.startsWith('/sonolus/levels/result/')
     const route=result?'result':'collection'
     const enabled=/^\d{1,24}$/.test(handle)
     if(req.method==='GET'&&path==='/sonolus/replays/list')return reply({pageCount:1,items:[]})
     if(req.method==='GET'&&path.endsWith('/info')){
-        const action={type:'xx-replay',title:'Save replay to XX!',description:'Back up this replay and add eligible scores to your B39.',requireConfirmation:false}
+        const action={type:'xx-replay',title:'Save replay to XX!',description:'Back up this replay and add eligible scores to B39 and active qualifications.',requireConfirmation:false}
         if(result)return reply({submits:enabled?[{...action,options:[]}]:[]})
         return reply({title:'Replays',sections:[],creates:enabled?[
             {...action,options:[{type:'collectionItem',query:'replay',itemType:'replay',name:'Replay',required:true}]},
-            {type:'xx-scp',title:'Upload SCP',description:'Save a private copy of the entire .scp file (up to 200 MiB) and import eligible scores into B39.',requireConfirmation:true,
-             options:[{type:'file',query:'scp',name:'Sonolus collection (.scp)',required:true,def:'',validation:{type:'file',maxSize:scpLimit}}]},
         ]:[]})
     }
     if(!enabled)return error(401,'Sign in to XX! in Sonolus.')
@@ -41,12 +38,6 @@ export async function directReplay(req:Request,bucket:R2Bucket,secret:string,han
             if(!req.body)throw Error()
             const body=JSON.parse(new TextDecoder().decode(await limitedBytes(req.body,256*1024)))
             const values=new URLSearchParams(String(body.values||''))
-            if(!result&&values.get('type')==='xx-scp'){
-                const hash=(values.get('scp')||'').trim().toLowerCase()
-                if(!/^[a-f0-9]{40}$/.test(hash))throw Error()
-                const scp:ScpTicket={kind:'xx-scp-v1',route,handle,hash,exp:Date.now()+600000}
-                return reply({key:await signToken(secret,scp),hashes:[hash]})
-            }
             if(values.get('type')!=='xx-replay')return error(400,'Invalid submission type.')
             const item=result?body.replay:JSON.parse(values.get('replay')||'null')
             const legacy=/#(\d+)$/.exec(String(item.author||''))?.[1]
@@ -55,26 +46,19 @@ export async function directReplay(req:Request,bucket:R2Bucket,secret:string,han
             const name=String(item.level.name||''),source=String(item.level.source||'').replace(/\/(?:sonolus\/?)?$/,'')
             const engine={name:String(item.level.engine?.name||'').slice(0,100),version:Number(item.level.engine?.version)||0}
             if(![data,config].every(v=>/^[a-f0-9]{40}$/.test(v))||data===config||!name||name.length>220||source.length>240)throw Error()
-            ticket={kind:'xx-replay-v1',route,handle,exp:Date.now()+600000,data,config,level:{name,source,engine},title:String(item.level.title||name).slice(0,150)}
+            ticket={owned:legacy===handle||String(item.authorUser?.handle)===handle,kind:'xx-replay-v1',route,handle,exp:Date.now()+600000,data,config,level:{name,source,engine},title:String(item.level.title||name).slice(0,150)}
         }catch{return error(400,'Invalid replay metadata.')}
         return reply({key:await signToken(secret,ticket),hashes:[ticket.data,ticket.config]})
     }
     const key=req.headers.get('Sonolus-Upload-Key')||''
-    const ticket=key.length<=6000?await verifyToken<Ticket|ScpTicket>(secret,key):null
-    if(!ticket||!['xx-scp-v1','xx-replay-v1'].includes(ticket.kind)||ticket.route!==route||ticket.handle!==handle)return error(403,'Invalid or expired replay upload.')
-    if(ticket.kind==='xx-scp-v1'){
-        if(Number(req.headers.get('Content-Length'))>scpLimit+65536)return error(413,'SCP exceeds 200 MiB.')
-        const key=prefix(handle)+'collections/'+ticket.hash+'.scp'
-        const saved=await receiveScp(req,bucket,key,ticket.hash).catch(()=>null)
-        if(!saved?.archive.items.length)return error(400,'Choose a valid SCP with saved replays up to 200 MiB.')
-        const [official,custom]=await catalogs()
-        await importReplayEntries(saved.archive,official,custom,bucket,handle,undefined,saved.total)
-        return reply({})
-    }
+    const ticket=key.length<=6000?await verifyToken<Ticket>(secret,key):null
+    if(!ticket||ticket.kind!=='xx-replay-v1'||ticket.route!==route||ticket.handle!==handle)return error(403,'Invalid or expired replay upload.')
+    let submittedAt=0
     const payloads=new Map<string,Uint8Array>()
     try{
         if(!req.body||Number(req.headers.get('Content-Length'))>limit+65536)throw Error()
         const raw=await limitedBytes(req.body,limit+65536)
+        submittedAt=Date.now()
         const form=await new Response(raw,{headers:{'Content-Type':req.headers.get('Content-Type')||''}}).formData()
         const files=form.getAll('files')
         if(files.length!==2)throw Error()
@@ -98,5 +82,9 @@ export async function directReplay(req:Request,bucket:R2Bucket,secret:string,han
     await bucket.put(archive,JSON.stringify({replay,data,configuration}),{onlyIf:{etagDoesNotMatch:'*'}})
     const [official,custom]=await catalogs()
     await importReplayEntries({items:[replay],data:async()=>data,configuration:async()=>configuration},official,custom,bucket,handle)
+    if(qualify&&ticket.owned){
+        const attempt=qualificationAttempt(handle,ticket.data,submittedAt,ticket.level,data,configuration,official,custom)
+        if(attempt)await qualify(attempt)
+    }
     return reply({})
 }

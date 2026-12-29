@@ -3763,7 +3763,8 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         if(/^\/sonolus\/(?:levels\/result\/(?:info|submit|upload)|replays\/(?:info|list|create|upload))$/.test(path)){
             if(!env.COMMUNITY_BUCKET||!env.SONOLUS_ASSETS_BUCKET)return message(503,'Replay storage unavailable.')
             const session=await sessionOf(req,env,url)
-            return directReplay(req,env.COMMUNITY_BUCKET,env.SESSION_SECRET,session?.user?.handle||'',()=>personalCatalogs(env,url))
+            return directReplay(req,env.COMMUNITY_BUCKET,env.SESSION_SECRET,session?.user?.handle||'',()=>personalCatalogs(env,url),
+                attempt=>env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('main')).submitQualificationReplay(attempt))
         }
         if (path === '/sonolus/info' && req.method === 'GET') {
             const session = await sessionOf(req, env, url)

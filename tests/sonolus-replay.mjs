@@ -13,7 +13,8 @@ const db=new Map(),bucket={
 const origin='https://test.invalid',handle='163292',secret='test-secret',url=origin+'/sonolus/'
 const chart={id:'17',displayTitle:'Example',msPlayLevel:31,msTotalNoteCount:100,msLevelLink:'https://sonolus.sekai.best/levels/music-17-master'}
 const catalogs=async()=>[[chart],[]]
-const call=(path,opts,actor=handle)=>directReplay(new Request(url+path,opts),bucket,secret,actor,catalogs)
+const attempts=[]
+const call=(path,opts,actor=handle)=>directReplay(new Request(url+path,opts),bucket,secret,actor,catalogs,async a=>attempts.push(a))
 const root='levels/result/',now=Date.now()-10000
 const pack=data=>gzipSync(JSON.stringify(data))
 const hash=bytes=>createHash('sha1').update(bytes).digest('hex')
@@ -30,7 +31,7 @@ assert.equal((await call('replays/create',{method:'POST'},'')).status,401)
 assert.deepEqual((await (await call('replays/list')).json()).items,[])
 const menu=await (await call('replays/info')).json()
 assert.equal(menu.title,'Replays')
-assert.equal(menu.creates[1].options[0].type,'file')
+assert.deepEqual(menu.creates.map(c=>c.type),['xx-replay'])
 assert.equal((await (await call(root+'info')).json()).submits[0].type,'xx-replay')
 assert.equal((await submit({...replay,authorUser:{handle:'123'}})).status,403)
 const {key,hashes}=await (await submit()).json()
@@ -52,7 +53,25 @@ assert.equal(score.uploadedReplay.data.result.perfect,98)
 assert.equal(score.combo,100)
 assert.ok(score.pp>0)
 const invalid=await call('replays/create',{method:'POST',body:JSON.stringify({values:'type=xx-scp&scp='+hash(data)})})
-const form=new FormData()
-form.append('files',new Blob([data]),hash(data))
-assert.equal((await call('replays/upload',{method:'POST',body:form,headers:{'Sonolus-Upload-Key':(await invalid.json()).key}})).status,400)
+assert.equal(invalid.status,400)
 console.log('Direct replay and collection backup checks passed')
+
+import {qualificationAttempt,qualificationPlay} from '../src/qualification-replay.ts'
+assert.equal(attempts.length,3)
+const a=attempts[0],ed={active:true,periods:{qualification:{startsAt:new Date(now-1000).toISOString(),endsAt:new Date(now+60000).toISOString()}},participants:[{handle}],qualification:{A:[{id:'slot',title:'Example',url:'https://sonolus.sbuga.com/levels/sss-17-21-expert'}],B:[]}}
+assert.equal(qualificationPlay(ed,a).chartId,'slot')
+for(const overrides of [{playedAt:now-2000},{startedAt:now-2000},{submittedAt:now+60001},{handle:'99'},{url:'https://sonolus.sekai.best/levels/music-170-master'},{combo:101}]){
+ assert.equal(qualificationPlay(ed,{...a,...overrides}),null)
+}
+const attempt=(names,values,level=replay.level)=>qualificationAttempt(handle,'test',Date.now(),level,{saveTime:now,result:{totalCount:100,perfect:98,great:2,good:0,miss:0,combo:100,grade:'fullCombo'}},{optionNames:names,options:values},[chart],[])
+for(const [names,values] of [[['#SPEED'],[1.1]],[['#SPEED','#RANDOM'],[1,1]],[['#SPEED','#TIMESCALE'],[1,0]],[[],[]]])assert.equal(attempt(names,values),null)
+assert.ok(attempt(['#SPEED','#MIRROR'],[1,1],{source:'https://sonolus.sbuga.com',name:'sss-17-23-1-master'}))
+const custom={source:'https://untitledcharts.com',name:'UnCh-a'}
+const alt={url:custom.source+'/levels/'+custom.name,difficulty:'expert',rating:28,noteCount:100}
+ed.qualification.A[0].alternateUrls=[alt.url]
+ed.qualification.A[0].alternateCharts=[alt]
+const ca=attempt(['#SPEED'],[1],custom)
+assert.equal(qualificationPlay(ed,ca).difficulty,'EXPERT')
+assert.equal(qualificationPlay(ed,{...ca,url:alt.url+'x'}),null)
+assert.equal(qualificationPlay(ed,{...ca,submittedAt:now+70000}),null)
+console.log('Qualification replay eligibility passed')

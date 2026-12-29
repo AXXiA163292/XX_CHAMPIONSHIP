@@ -1,3 +1,4 @@
+import {qualificationPlay,type QualificationAttempt} from './qualification-replay.ts'
 import * as userDirectory from './users.ts'
 import {LiveRoom} from './live-room.ts'
 import type {RoundReplay} from './live-replays.ts'
@@ -871,6 +872,19 @@ export class Championship extends DurableObject<Env> {
             const saved = await writeChampionshipSheetStore(this.env, value)
             await this.state.storage.put('resultsRevision',crypto.randomUUID())
             return saved
+        })
+    }
+
+    submitQualificationReplay(attempt:QualificationAttempt) {
+        return this.serialize(async()=>{
+            const store=await loadChampionshipStore(this.env)
+            for(const edition of store.editions){
+                const row=qualificationPlay(edition,attempt)
+                if(!row||recordPlays(edition,[row]).duplicate)continue
+                edition.updatedAt=new Date().toISOString()
+                await replaceChampionshipSheetTabs(this.env,{[edition.code]:editionSheetRows(edition)})
+                await this.state.storage.put('resultsRevision',row.id)
+            }
         })
     }
 
