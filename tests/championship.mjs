@@ -20,7 +20,7 @@ const mocks = {
         }`,
 }
 registerHooks({
-    resolve(name,ctx,next){return mocks[name]?{shortCircuit:true,url:'data:text/javascript,'+encodeURIComponent(mocks[name])}:next(name,ctx)},
+    resolve(name,ctx,next){if(name==='./sheets.ts'&&!ctx.parentURL?.endsWith('/room.ts'))return next(name,ctx);return mocks[name]?{shortCircuit:true,url:'data:text/javascript,'+encodeURIComponent(mocks[name])}:next(name,ctx)},
     load(url,ctx,next){
         if(url.endsWith('/championship.ts'))return {shortCircuit:true,format:'module-typescript',source:readFileSync(new URL(url),'utf8')+'\nexport {editionSheetRows}'}
         return next(url,ctx)
