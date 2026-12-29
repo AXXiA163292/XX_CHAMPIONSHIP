@@ -196,7 +196,16 @@ function renderUpdates(){
   const {song,kind,d,at,label}=entry,link=make('a','xx-release'),img=make('img'),copy=make('span')
   link.href='#songs/'+kind+'/'+encodeURIComponent(song.id)+(d?'?difficulty='+d:'')
   img.loading='lazy';img.alt='';window.xxSongCover.set(img,song,kind,UNKNOWN_JACKET)
-  copy.append(make('strong','',song.displayTitle),make('small','',entry.type==='ranked'?'Added to ranked match pool':(at>Date.now()?'Upcoming · ':'')+new Date(at).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})))
+  const meta=make('small','',entry.type==='ranked'?'Added to ranked match pool':(at>Date.now()?'Upcoming · ':'')+new Date(at).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}))
+  const levels=make('span','xx-levels')
+  for(const mode of Object.keys(personalScoreModes).reverse().filter(m=>scoreLevel(song,m)>0).sort((a,b)=>scoreLevel(song,b)-scoreLevel(song,a))){
+   const value=scoreLevel(song,mode),number=make('b','',String(song[mode+'PlayLevel'])+(value>Number(song[mode+'PlayLevel'])?'+':''))
+   number.dataset.diff=mode
+   number.title=personalScoreModes[mode]
+   levels.append(number)
+  }
+  if(levels.childElementCount)meta.append(levels)
+  copy.append(make('strong','',song.displayTitle),meta)
   const cover=make('div');cover.style.cssText='position:relative;flex:0 0 44px;width:44px;height:44px;overflow:hidden;border-radius:8px';cover.append(img);if(d){const badge=make('span','score-jacket-level',song[d+'PlayLevel']+(String(song[d+'IsPlus'])==='true'?'+':''));badge.dataset.diff=d;badge.style.cssText='position:absolute;top:0;left:0;font-size:7px;width:30%;height:auto;min-width:0;min-height:0;box-sizing:border-box;padding:1px 0;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.1;white-space:nowrap;z-index:1';cover.append(badge)}link.append(cover,copy);list.append(link)
  }
  $('updatesPanel').hidden=!list.childElementCount
