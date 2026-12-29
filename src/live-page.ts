@@ -308,9 +308,12 @@ function recordingControls(parent){
    if(pendingArchive||remove.disabled)return
    remove.disabled=true;a.textContent='Preparing download…'
    try{
-    const blob=item.blob||await archiveChunks(item.chunkKey,item.mime)
+    let blob=item.blob||await archiveChunks(item.chunkKey,item.mime)
     if(!blob.size)throw Error('Recording unavailable')
-    if(!item.partial)await recordingFormat(blob)
+    if(!item.partial&&await recordingFormat(blob)==='mp4'){
+     try{blob=await editableMp4(blob)}
+     catch(error){status.textContent='Could not rebuild MP4 timeline. Downloading original recording. '+error.message}
+    }
     if(window.XXNativeArchive?.begin){
      if(pendingArchive)return
      pendingArchive={name:item.name,blob}

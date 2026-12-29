@@ -1,3 +1,4 @@
+import {liveMp4Script} from './live-mp4.ts'
 import {RESULT_PAGE_MS,LIVE_REPLAY_PREROLL_MS,LIVE_INTRO_VISUAL_MS,LIVE_OUTRO_VISUAL_MS} from './live-timeline.ts'
 // Studio composites one program for the preview, WebRTC and local recording.
 export const musicImageScript=String.raw`
@@ -235,6 +236,7 @@ const programCtx=programCanvas.getContext('2d',{alpha:false});
 let programStream=null,programAudio=null,programMix=null,programMonitor=null,programRecorder=null,programRecordStarted=0,programQuality=defaultHeight,programFps=60,programRecording=false,programFailure='',programJacketKey='',programJacket=null,programSong=null,programSongKey='';
 const programReplayInputs=new Map();
 ${musicImageScript}
+${liveMp4Script}
 function programAsset(field){return '/api/live/state?id='+encodeURIComponent(id.value)+'&round='+encodeURIComponent(state.session.stage+':'+state.session.round)+'&music='+field}
 let jacketDeadline=0,preparedRound=''
 function updateJacket(){

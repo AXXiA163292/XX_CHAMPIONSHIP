@@ -129,7 +129,8 @@ try{
  assert.equal(await s.evaluate(()=>programFailure),'')
  const sample=await s.evaluate(async()=>{
   const item=recordingDownloads.at(-1)
-  const blob=await archiveChunks(item.chunkKey,item.mime)
+  const raw=await archiveChunks(item.chunkKey,item.mime)
+  const blob=item.mime==='video/mp4'?await editableMp4(raw):raw
   const video=document.createElement('video')
   video.muted=true
   video.src=URL.createObjectURL(blob)
@@ -140,9 +141,10 @@ try{
     video.ontimeupdate=()=>{if(video.currentTime>.2){clearTimeout(timer);resolve()}}
    })
    const tracks=video.captureStream().getTracks().map(t=>t.kind)
-   return {type:await recordingFormat(blob),tracks,bytes:blob.size,width:video.videoWidth,height:video.videoHeight}
+   return {type:await recordingFormat(blob),duration:video.duration,tracks,bytes:blob.size,width:video.videoWidth,height:video.videoHeight}
   }finally{video.pause();URL.revokeObjectURL(video.src)}
  })
+ if(sample.type==='mp4')assert.ok(Number.isFinite(sample.duration)&&sample.duration>0)
  assert.deepEqual([sample.width,sample.height],[1920,1080])
  assert.ok(sample.tracks.includes('audio')&&sample.tracks.includes('video'),JSON.stringify(sample))
  const saved=s.waitForEvent('download')
