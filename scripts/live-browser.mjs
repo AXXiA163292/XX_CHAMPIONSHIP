@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
 import {LiveRoom} from '../src/live-room.ts'
@@ -182,6 +183,38 @@ try{
  assert.equal(reveal.name,'F5.'+reveal.format)
  assert.ok(reveal.frames>1,'Expected an animated chart reveal')
  console.log('Chart video played with changing frames',reveal)
+ // Live card artwork must remain reachable from Users while Home is hidden.
+ const picker=await browser.newPage({viewport:{width:376,height:740},hasTouch:true})
+ const source=readFileSync(new URL('../src/frontend.ts',import.meta.url),'utf8')
+ const fragment=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)))
+ const dialogs=fragment('<dialog id="artEditor"','<main class="shell">')
+ assert.ok(dialogs.includes('id="artCardBrowser"'))
+ await picker.route('**/*',route=>route.fulfill({contentType:'text/html',body:
+  '<meta name="viewport" content="width=device-width">'+dialogs+
+  '<main hidden id="homePage"></main><dialog id="publicPlayer"></dialog><dialog data-user-edit><input value="draft"><button>Choose artwork</button></dialog>'}))
+ await picker.goto('https://localhost/users')
+ await picker.addScriptTag({content:[
+  'const $=id=>document.getElementById(id),profilePath=()=>false,setPage=()=>{},loadArtCards=()=>{};let artManagedOwner,artAvatarMode;',
+  fragment('var dialogs=Array.from','function buildWatermark'),
+  fragment('function openManagedArt','function updateArtPreview'),
+  fragment("$('closeArtCards').onclick=","$('artCardBrowser').addEventListener"),
+  fragment("$('cancelArt').onclick=",'async function updateArt'),
+  "document.querySelector('[data-user-edit]').id='edit';document.querySelector('#edit button').onclick=()=>openManagedArt({});$('edit').showModal()"
+ ].join('\n')})
+ for(const action of ['close','back','editor']){
+  await picker.getByText('Choose artwork').tap()
+  await picker.locator('#artCardBrowser').waitFor({state:'visible',timeout:3000})
+  if(action==='close')await picker.locator('#closeArtCards').tap()
+  if(action==='back')await picker.goBack()
+  if(action==='editor'){
+   await picker.evaluate(()=>document.getElementById('artEditor').showModal())
+   await picker.locator('#cancelArt').tap()
+  }
+  await picker.waitForFunction(()=>!history.state?.xxDialogs?.length&&document.querySelectorAll('dialog[open]').length===1)
+  await picker.locator('#edit input').tap()
+  assert.equal(await picker.locator('#edit input').inputValue(),'draft')
+ }
+ await picker.close()
  assert.deepEqual(errors,[])
  console.log('Six visible replays from a nine-player pool, synchronized late join and Studio recording passed')
 }finally{await browser.close();clearInterval(room.timer)}
