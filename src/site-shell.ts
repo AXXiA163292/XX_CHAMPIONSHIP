@@ -66,7 +66,7 @@ async function editPublicDirectoryUser(handle){
  function publishSelection(){
   clear.disabled=!selected
   for(const button of grid.querySelectorAll('button'))button.setAttribute('aria-pressed',String(Number(button.dataset.id)===selected?.id&&Number(character.value)===selected?.character))
-  cardStatus.textContent=selected?'Selected live card #'+selected.id:liveInfo?.hasArt&&!liveInfo.artCharacter?'Identify the character in the existing Display Art.':'Choose a live card.'
+  cardStatus.textContent=selected&&selected.character===Number(character.value)?'Selected live card #'+selected.id:'Choose a live card.'
  }
  async function loadTwoStarChoices(){
   const request=++cardRequest,char=Number(character.value);grid.replaceChildren()
@@ -84,7 +84,7 @@ async function editPublicDirectoryUser(handle){
    publishSelection()
   }catch(err){if(request===cardRequest)cardStatus.textContent=err.message||'Cards unavailable.'}
  }
- character.onchange=()=>{if(selected?.character!==Number(character.value)){selected=null;cardDirty=true}loadTwoStarChoices()}
+ character.onchange=loadTwoStarChoices
  clear.onclick=()=>{selected=null;cardDirty=true;publishSelection()}
  const actions=make('div');actions.style.cssText='display:flex;justify-content:flex-end;gap:8px';cancel.type='button';save.type='submit';save.disabled=true;actions.append(cancel,save);form.append(status,actions);dialog.append(form);document.body.append(dialog)
  cancel.onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove());dialog.showModal();status.textContent='Loading…'
@@ -92,7 +92,7 @@ async function editPublicDirectoryUser(handle){
   const [data,cardInfo]=await Promise.all([api('/api/admin/users'),api('/api/admin/user-live-card?handle='+encodeURIComponent(handle))]),user=(data.users||[]).find(u=>String(u.handle)===String(handle))
   if(!user)throw Error('User is not in the registered directory.')
   name.value=user.displayName||'';handleInput.value=String(user.handle);handleInput.disabled=String(user.handle)==='163292';discord.value=user.discordId||'';setRanked(user.rankedMatch!==false);
-  function syncArt(info){liveInfo=info;selected=info.card;cardDirty=false;character.value=String(info.artCharacter||selected?.character||'');character.disabled=!!info.artCharacter;artPreview.hidden=!info.hasArt;if(info.hasArt)artPreview.src='/api/profile/'+encodeURIComponent(handle)+'/result-art?v='+Date.now();else artPreview.removeAttribute('src');removeArtButton.disabled=!info.hasArt;loadTwoStarChoices()}
+  function syncArt(info){liveInfo=info;selected=info.card;cardDirty=false;character.value=String(selected?.character||info.artCharacter||'');character.disabled=false;artPreview.hidden=!info.hasArt;if(info.hasArt)artPreview.src='/api/profile/'+encodeURIComponent(handle)+'/result-art?v='+Date.now();else artPreview.removeAttribute('src');removeArtButton.disabled=!info.hasArt;loadTwoStarChoices()}
   const owner={adminArt:true,handle,active:()=>dialog.open,onError:e=>{status.textContent=e.message},onSaved:async()=>{syncArt(await api('/api/admin/user-live-card?handle='+encodeURIComponent(handle)));status.textContent='Artwork updated.'}};
   chooseArtButton.onclick=()=>openManagedArt(owner);uploadArt.onclick=()=>artFile.click();artFile.onchange=async()=>{try{if(artFile.files[0])await openArtEditor(artFile.files[0],null,owner)}catch(e){status.textContent=e.message}finally{artFile.value=''}};removeArtButton.onclick=async()=>{try{await updateArt(null,null,owner)}catch(e){status.textContent=e.message}};
   syncArt(cardInfo);status.textContent='';save.disabled=false
@@ -106,7 +106,7 @@ async function editPublicDirectoryUser(handle){
     if(!users.some(u=>String(u.handle)===String(handle)))throw Error('User no longer exists.')
     if(uid&&users.some(u=>String(u.handle)!==String(handle)&&String(u.discordId||'')===uid))throw Error('Discord UID already exists.')
     if(users.some(u=>String(u.handle)!==String(handle)&&String(u.handle)===newHandle))throw Error('Handle already exists.')
-    if(cardDirty)await api('/api/admin/user-live-card?handle='+encodeURIComponent(handle),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({card:selected,artCharacter:Number(character.value)||null})})
+    if(cardDirty)await api('/api/admin/user-live-card?handle='+encodeURIComponent(handle),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({card:selected})})
     await api('/api/admin/user-edit?handle='+encodeURIComponent(handle),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({handle:newHandle,displayName:name.value.trim(),discordId:uid,rankedMatch:rankedOn})})
     publicDirectoryPromise=null;publicDirectoryAt=0;dialog.close();if(state.page==='users')loadPublicDirectory();if($('publicPlayer').open&&profilePath()===String(handle))showPublicPlayer(newHandle)
    }catch(err){status.textContent=err.message||'Could not save user.';save.disabled=false}

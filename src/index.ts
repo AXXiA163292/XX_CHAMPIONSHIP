@@ -1377,7 +1377,7 @@ async function effectiveWebsiteUser(req:Request,env:WorkerEnv){
 }
 type PersonalAccount = {liveCard?:BroadcastCard;resultArtCharacter?:number;resultArtCard?:number;resultArt?:number;resultArtCrop?:{x:number;y:number;size:number};customAvatar?:boolean;displayName?:string;discordAvatar?:string;settings?:Record<string,unknown>;favorites?:string[];songTiers?:Record<string,string>}
 function profileAvatar(account:PersonalAccount,handle:string){
-    return account.customAvatar?'/api/profile/'+handle+'/avatar':account.discordAvatar||broadcastCharacterIcon(account.liveCard,account.resultArtCharacter)||null
+    return account.customAvatar?'/api/profile/'+handle+'/avatar':account.discordAvatar||broadcastCharacterIcon(account.liveCard)||null
 }
 async function readPersonalAccount(env:WorkerEnv,handle:string):Promise<PersonalAccount>{
     const object=await env.COMMUNITY_BUCKET?.get('personal/'+handle+'/profile.json')
@@ -1478,7 +1478,7 @@ async function publicProfile(env:WorkerEnv,url:URL,handle:string,scores:boolean)
     if(url.pathname.endsWith('/live-card')){
         const account=await readPersonalAccount(env,handle)
         const base='/api/profile/'+handle
-        return Response.json({avatar:profileAvatar(account,handle),card:broadcastCardImage(account.liveCard,account.resultArtCharacter),art:account.resultArt?base+'/result-art?v='+account.resultArt:null,...(account.resultArtCrop?{artCrop:account.resultArtCrop}:{})},{headers:{'Cache-Control':'private, max-age=900'}})
+        return Response.json({avatar:profileAvatar(account,handle),card:broadcastCardImage(account.liveCard),art:account.resultArt?base+'/result-art?v='+account.resultArt:null,...(account.resultArtCrop?{artCrop:account.resultArtCrop}:{})},{headers:{'Cache-Control':'private, max-age=900'}})
     }
     if(url.pathname.endsWith('/result-art')){
         const object=await bucket.get('personal/'+handle+'/result-art.png')
@@ -1876,7 +1876,6 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             account.resultArt=Date.now()
             if(character!==undefined)account.resultArtCharacter=character;else delete account.resultArtCharacter
             if(cardId!==undefined)account.resultArtCard=cardId;else delete account.resultArtCard
-            if(account.liveCard&&account.liveCard.character!==character)delete account.liveCard
             if(crop)account.resultArtCrop=crop;else delete account.resultArtCrop
         }else return message(405,'Method not allowed.')
         await env.COMMUNITY_BUCKET.put('personal/'+user.handle+'/profile.json',JSON.stringify(account))
@@ -3122,7 +3121,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(!/^[0-9]{1,24}$/.test(handle)||!(await readUserDirectory(env)).users.some(u=>u.handle===handle))return message(404,'User unavailable.')
             if(!env.COMMUNITY_BUCKET)return message(503,'Profile storage unavailable.')
             const account=await readPersonalAccount(env,handle)
-            const details=()=>({hasArt:!!account.resultArt,artCharacter:account.resultArtCharacter||null,artCard:account.resultArtCard||null,card:broadcastCard(account.liveCard,account.resultArtCharacter)})
+            const details=()=>({hasArt:!!account.resultArt,artCharacter:account.resultArtCharacter||null,artCard:account.resultArtCard||null,card:broadcastCard(account.liveCard)})
             if(req.method==='GET')return json(details())
             if(req.method!=='PUT')return message(405,'Method not allowed.')
             if(req.headers.get('Origin')!==url.origin)return message(403,'Invalid origin.')
@@ -3131,12 +3130,9 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(!body||!Object.hasOwn(body,'card'))return message(400,'Choose a card or remove it.')
             if(body.card===null){delete account.liveCard}
             else{
-                const identified=account.resultArtCharacter||(account.resultArt&&validCharacter(body.artCharacter)?body.artCharacter:undefined)
-                if(account.resultArt&&!identified)return message(400,'Identify the character in the existing Display Art first.')
-                const selection=broadcastCard(body.card,identified)
-                if(!selection)return message(400,'Choose a released two-star card of the Display Art character.')
+                const selection=broadcastCard(body.card)
+                if(!selection)return message(400,'Choose a released Project SEKAI 2★ or Hololive 3★ card.')
                 account.liveCard=selection
-                if(account.resultArt&&identified)account.resultArtCharacter=identified
             }
             await env.COMMUNITY_BUCKET.put('personal/'+handle+'/profile.json',JSON.stringify(account),{httpMetadata:{contentType:'application/json'}})
             return json(details())

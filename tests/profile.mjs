@@ -39,6 +39,8 @@ items['profile.json'].resultArt=1234
 assert.deepEqual(await (await profile(env,new URL('https://test/api/profile/123/live-card'),'123',false)).json(),{avatar:'/api/profile/123/avatar',card:null,art:'/api/profile/123/result-art?v=1234'})
 const assigned={character:1,id:twoStarCards(1)[0][0]}
 items['profile.json'].liveCard=assigned
+// A live card selected by an administrator can have a different character from the display art.
+items['profile.json'].resultArtCharacter=9
 assert.equal((await get(false)).avatar,'/api/profile/123/avatar')
 items['profile.json'].customAvatar=false
 assert.equal((await get(false)).avatar,broadcastCharacterIcon(assigned))
