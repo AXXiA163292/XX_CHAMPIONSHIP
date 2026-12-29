@@ -172,7 +172,7 @@ window.addEventListener('xx-page',e=>{unreadPages.delete(e.detail);paintUnread()
 window.xxTrackNews=posts=>{const key='xx.news.snapshot',ids=posts.map(p=>String(p.id||p.title+'|'+p.time)),old=JSON.parse(localStorage.getItem(key)||'null');if(old&&ids.some(id=>!old.includes(id)))markUnread('news');localStorage.setItem(key,JSON.stringify(ids))};
 paintUnread();
 // Keep unread state per feed entry so opening Home does not clear unrelated updates.
-function updateItemDots(scope,entries,keyOf){
+function updateReleaseHighlights(scope,entries,keyOf){
  const storageKey=feedKey+'.itemDots.'+scope,now=Date.now(),day=86400000
  const saved=localStorage.getItem(storageKey),first=saved===null
  let rows
@@ -184,24 +184,23 @@ function updateItemDots(scope,entries,keyOf){
   rows.set(key,{at,unread:!first||at>=now-day})
  }
  if(entries.length||saved!==null)localStorage.setItem(storageKey,JSON.stringify([...rows]))
- return (entry,link,cover)=>{
+ return (entry,link)=>{
   const key=keyOf(entry)
   if(!rows.get(key)?.unread)return
-  const dot=make('span','xx-unread-dot')
-  dot.setAttribute('role','img');dot.setAttribute('aria-label','New update')
-  dot.style.cssText='position:absolute;top:3px;right:3px;z-index:2;width:8px;height:8px;border-radius:50%;background:#ff394f;box-shadow:0 0 0 1.5px rgba(0,0,0,.35);pointer-events:none'
-  cover.append(dot)
+  // Highlight the whole row without shifting its contents or changing its height.
+  link.classList.add('xx-unread-release')
+  link.setAttribute('aria-description','New update')
+  Object.assign(link.style,{background:'color-mix(in srgb,var(--accent,#b52d75) 20%,transparent)',borderRadius:'10px',marginInline:'-6px',paddingInline:'6px'})
   link.addEventListener('click',()=>{
-   // Read only the opened entry, preserving other dots and subsequent updates.
+   // Read only the opened entry, preserving other highlights and subsequent updates.
    let latest
    try{latest=new Map(JSON.parse(localStorage.getItem(storageKey)||'[]'))}catch{latest=rows}
    if(latest.has(key)){latest.get(key).unread=false;localStorage.setItem(storageKey,JSON.stringify([...latest]))}
-   dot.remove()
+   link.classList.remove('xx-unread-release');link.removeAttribute('aria-description');for(const prop of ['background','borderRadius','marginInline','paddingInline'])link.style[prop]=''
   },{once:true})
  }
 }
-function releaseDotKey(entry){return JSON.stringify([entry.kind,entry.song.id,entry.d||'',entry.at])}
-function changeDotKey(entry){return JSON.stringify([entry.kind,entry.id,entry.d,entry.at,entry.from,entry.to])}
+function releaseHighlightKey(entry){return JSON.stringify([entry.kind,entry.song.id,entry.d||'',entry.at])}
 function releaseDate(song,region){
  if(song.hololive){const raw=song.releaseDate||song.publishedAt||song.releasedAt;const n=Number(raw);return n>0?(n<1e12?n*1000:n):Date.parse(raw)||0}
  const dates=['jp','en','kr','cn','tc'].map(r=>Number(song['stamp_'+r])).filter(n=>Number.isFinite(n)&&n>0);if(region)return Number(song['stamp_'+region])||0
@@ -224,8 +223,8 @@ function renderUpdates(){
  list.replaceChildren()
 
  const visible=latestReleases.filter(r=>r.at>=Date.now()-30*86400000&&(r.at<=Date.now()||r.type!=='ranked')).slice(0,12)
- const releaseDots=updateItemDots('releases',visible.filter(x=>x.type!=='ranked'),releaseDotKey)
- const rankedDots=updateItemDots('ranked',visible.filter(x=>x.type==='ranked'),releaseDotKey)
+ const releaseHighlights=updateReleaseHighlights('releases',visible.filter(x=>x.type!=='ranked'),releaseHighlightKey)
+ const rankedHighlights=updateReleaseHighlights('ranked',visible.filter(x=>x.type==='ranked'),releaseHighlightKey)
  for(const entry of visible){
   const {song,kind,d,at,label}=entry,link=make('a','xx-release'),img=make('img'),copy=make('span')
   link.href='#songs/'+kind+'/'+encodeURIComponent(song.id)+(d?'?difficulty='+d:'')
@@ -240,7 +239,7 @@ function renderUpdates(){
   }
   if(levels.childElementCount)meta.append(levels)
   copy.append(make('strong','',song.displayTitle),meta)
-  const cover=make('div');cover.style.cssText='position:relative;flex:0 0 44px;width:44px;height:44px;overflow:hidden;border-radius:8px';cover.append(img);if(d){const badge=make('span','score-jacket-level',song[d+'PlayLevel']+(String(song[d+'IsPlus'])==='true'?'+':''));badge.dataset.diff=d;badge.style.cssText='position:absolute;top:0;left:0;font-size:7px;width:30%;height:auto;min-width:0;min-height:0;box-sizing:border-box;padding:1px 0;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.1;white-space:nowrap;z-index:1';cover.append(badge)};(entry.type==='ranked'?rankedDots:releaseDots)(entry,link,cover);link.append(cover,copy);list.append(link)
+  const cover=make('div');cover.style.cssText='position:relative;flex:0 0 44px;width:44px;height:44px;overflow:hidden;border-radius:8px';cover.append(img);if(d){const badge=make('span','score-jacket-level',song[d+'PlayLevel']+(String(song[d+'IsPlus'])==='true'?'+':''));badge.dataset.diff=d;badge.style.cssText='position:absolute;top:0;left:0;font-size:7px;width:30%;height:auto;min-width:0;min-height:0;box-sizing:border-box;padding:1px 0;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.1;white-space:nowrap;z-index:1';cover.append(badge)};(entry.type==='ranked'?rankedHighlights:releaseHighlights)(entry,link);link.append(cover,copy);list.append(link)
  }
  $('updatesPanel').hidden=!list.childElementCount
 }
@@ -253,7 +252,6 @@ async function renderCatalogChanges(){
  }))
  const changes=results.flat(),changeKey=feedKey+'.changesSnapshot',signature=JSON.stringify(changes.map(x=>[x.kind,x.id,x.d,x.from,x.to,x.at])),previous=localStorage.getItem(changeKey);if(previous!==null&&previous!==signature&&changes.length)markUnread('home');localStorage.setItem(changeKey,signature);
  const root=$('judgmentChangesList')
- const changeDots=updateItemDots('changes',changes,changeDotKey)
  root.replaceChildren()
  const format=(node,v)=>{if(v.level)node.append(document.createTextNode(String(v.level)+' '));if(v.judgment)node.append(make('i','',String(v.judgment).replace(/\*\*/g,'')));if(v.constant)node.append(document.createTextNode(' ('+String(v.constant).replace(',','.')+')'))}
  for(const entry of results.flat().sort((a,b)=>b.at-a.at)){
@@ -263,7 +261,7 @@ async function renderCatalogChanges(){
   const tiers=['lowest-','last place','lower','appropriate','high','top','top+'],num=v=>{const s=String(v??'').trim().replace(',','.');return s?Number(s):NaN},level=v=>{const s=String(v??'').trim();return s?parseFloat(s)+(s.endsWith('+')?0.5:0):NaN},rank=v=>tiers.indexOf(String(v??'').replaceAll('**','').trim().toLowerCase().replaceAll(' ','').replace('lastplace','last place')),before=entry.from||{},after=entry.to||{};
   const added=!before.level&&!before.constant&&!before.judgment,newJudgment=rank(before.judgment)<0&&rank(after.judgment)>=0,base=rank('Appropriate'),delta=(num(after.constant)-num(before.constant))||(level(after.level)-level(before.level))||(rank(after.judgment)-rank(before.judgment)),type=added?'add':newJudgment?'add':delta>0?'buff':delta<0?'nerf':'change';
   if(type==='change')continue;const badge=make('span');badge.setAttribute('aria-label',type);badge.style.cssText='display:flex;align-items:center;justify-content:center;flex:0 0 32px;width:32px;height:32px;border-radius:10px;background:'+((entry.kind==='custom'||String(after.judgment||before.judgment||'').includes('**'))?(type==='nerf'?'#b52d75;color:#fbd0e5':'#fbd0e5;color:#b52d75'):type==='add'?'#ffdfb8;color:#b85b00':type==='buff'?'#c9e4ff;color:#1768bd':'#ffd0d5;color:#bd2639');const glyph=document.createElementNS('http://www.w3.org/2000/svg','svg');glyph.setAttribute('viewBox','0 0 24 24');glyph.setAttribute('width','19');glyph.setAttribute('height','19');glyph.setAttribute('aria-hidden','true');const shape=document.createElementNS('http://www.w3.org/2000/svg','path');shape.setAttribute('d',type==='add'?'M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z':type==='buff'?'M12 5 21 19H3Z':'M3 5h18L12 19Z');shape.setAttribute('fill','currentColor');glyph.append(shape);badge.append(glyph);
-  const cover=make('div'),img=make('img');cover.style.cssText='position:relative;flex:0 0 44px;width:44px;height:44px;overflow:hidden;border-radius:8px';img.loading='lazy';img.alt='';window.xxSongCover.set(img,{id:entry.id,row:entry.row,jacketUrl:entry.jacketUrl,hololive:entry.kind==='hololive'},entry.kind,UNKNOWN_JACKET);cover.append(img);const difficulty=make('span','score-jacket-level',String(after.level||before.level||''));difficulty.dataset.diff=entry.d;difficulty.style.cssText='position:absolute;top:0;left:0;font-size:10px;min-width:0;min-height:0;padding:2px 4px;line-height:1.1;z-index:1';cover.append(difficulty);changeDots(entry,link,cover);link.append(badge,cover,copy);root.append(link)
+  const cover=make('div'),img=make('img');cover.style.cssText='position:relative;flex:0 0 44px;width:44px;height:44px;overflow:hidden;border-radius:8px';img.loading='lazy';img.alt='';window.xxSongCover.set(img,{id:entry.id,row:entry.row,jacketUrl:entry.jacketUrl,hololive:entry.kind==='hololive'},entry.kind,UNKNOWN_JACKET);cover.append(img);const difficulty=make('span','score-jacket-level',String(after.level||before.level||''));difficulty.dataset.diff=entry.d;difficulty.style.cssText='position:absolute;top:0;left:0;font-size:10px;min-width:0;min-height:0;padding:2px 4px;line-height:1.1;z-index:1';cover.append(difficulty);link.append(badge,cover,copy);root.append(link)
  }
  if(!root.childElementCount)root.append(make('p','','No recent changes'))
  $('judgmentChangesPanel').hidden=false
