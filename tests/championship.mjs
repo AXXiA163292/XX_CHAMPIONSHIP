@@ -340,6 +340,8 @@ async function verifySpotlightSplit(){
  const pick=(id,points,weight=1)=>({id,points,weight})
  const ballot=(admin,...choices)=>({admin,choices})
  const cases=[
+  [[ballot(true,pick('A',26),pick('B',13)),ballot(false,pick('A',66),pick('B',247),pick('C',343))],[503,466]],
+  [[ballot(true,pick('A',20),pick('B',11),pick('C',8)),ballot(false,pick('C',40))],[21,11]],
   [[ballot(true,pick('A',40),pick('B',40)),ballot(false,pick('A',60),pick('B',60))],[120,120]],
   [[ballot(true,pick('A',39)),...Array(20).fill(ballot(false,pick('B',39)))],[780,780]],
   [[ballot(true,pick('A',26),pick('B',13)),ballot(false,pick('B',39))],[26,52]],
@@ -353,6 +355,11 @@ async function verifySpotlightSplit(){
   const storage=new MapStorage()
   storage.set('spotlight-ballots:W27',ballots)
   const rows=await new Championship({storage},env).spotlightTotals('W27')
+  assert.ok(rows.every(r=>Number.isInteger(r.score)&&r.votes.every(v=>Number.isInteger(v.weightedPoints))))
+  if(ballots.some(b=>b.admin)&&ballots.some(b=>!b.admin)){
+   const total=admin=>rows.flatMap(r=>r.votes).filter(v=>v.admin===admin).reduce((s,v)=>s+v.weightedPoints,0)
+   assert.equal(total(true),total(false))
+  }
   assert.deepEqual(['A','B'].map(id=>Number((rows.find(r=>r.id===id)?.score||0).toFixed(2))),expected)
  }
 }

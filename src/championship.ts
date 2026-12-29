@@ -698,7 +698,29 @@ export class Championship extends DurableObject<Env> {
         }
         const sum=(m:Map<string,number>)=>Array.from(m.values()).reduce((a,b)=>a+b,0)
         const a=sum(admin),c=sum(community)
-        return Array.from(new Set([...admin.keys(),...community.keys()])).map(id=>({id,votes:Object.entries(ballots).flatMap(([voter,ballot])=>ballot.choices.filter(choice=>choice.id===id).map(choice=>({voter,admin:ballot.admin,points:choice.points,weight:choice.weight,votedAt:ballot.votedAt,rank:ballot.choices.slice().sort((x,y)=>y.points-x.points).findIndex(x=>x.id===choice.id)+1,weightedPoints:choice.points*choice.weight*(ballot.admin&&a&&c?c/a:1)}))),score:(admin.get(id)||0)*(a&&c?c/a:1)+(community.get(id)||0)})).sort((a,b)=>b.score-a.score)
+        // Allocate whole points while keeping both pools exactly equal.
+        const votes=Object.entries(ballots).flatMap(([voter,ballot])=>{
+            const ranked=ballot.choices.slice().sort((x,y)=>y.points-x.points)
+            return ballot.choices.map(choice=>{
+                const units=choice.points*choice.weight
+                const scaled=ballot.admin&&a&&c?units*c:units
+                const divisor=ballot.admin&&a&&c?a:1
+                return {id:choice.id,remainder:scaled%divisor,vote:{
+                    voter,admin:ballot.admin,points:choice.points,weight:choice.weight,
+                    votedAt:ballot.votedAt,rank:ranked.indexOf(choice)+1,
+                    weightedPoints:Math.floor(scaled/divisor)
+                }}
+            })
+        })
+        if(a&&c){
+            const host=votes.filter(x=>x.vote.admin).sort((x,y)=>y.remainder-x.remainder||x.vote.rank-y.vote.rank)
+            const leftover=c-host.reduce((sum,x)=>sum+x.vote.weightedPoints,0)
+            for(const x of host.slice(0,leftover))x.vote.weightedPoints++
+        }
+        return Array.from(new Set([...admin.keys(),...community.keys()])).map(id=>{
+            const entries=votes.filter(x=>x.id===id).map(x=>x.vote)
+            return {id,votes:entries,score:entries.reduce((sum,v)=>sum+v.weightedPoints,0)}
+        }).sort((a,b)=>b.score-a.score)
     }
 
     // Dedicated named instance of the existing Championship Durable Object.
