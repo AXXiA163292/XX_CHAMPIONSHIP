@@ -459,14 +459,14 @@ border-top:1px solid var(--accent);background:var(--accent);box-shadow:0 -5px 20
 
 .championship-season-card .championship-results-heading{font-size:22px;line-height:1.2;color:var(--season-ink);margin:20px 0 12px}.championship-season-card .group-results>summary{font-size:18px}.championship-season-card .championship-results-users,.championship-season-card .championship-round-results,.championship-season-card .group-results,.championship-season-card .championship-group,.championship-season-card .championship-phase{border-color:var(--season-border)}.championship-season-card .championship-card-edit-actions{border-top:0!important}.championship-season-card .championship-results-participant-editor,.championship-season-card .qualification-user-results{border-color:var(--season-border)!important}
 .championship-standard-row{display:flex;align-items:center;gap:8px;margin:6px 0;color:var(--season-ink);font-weight:700}.championship-standard-row input{width:110px;margin-left:auto}
-.championship-standards .qs-toggle{margin-left:auto;background:var(--season-ink);color:var(--season-sheet);font-weight:800;font-size:20px;border:0;border-radius:50%;width:32px;height:32px;min-height:0;padding:0}
+.championship-standards .qs-toggle{margin-left:auto;background:transparent;color:inherit;font:inherit;border:0;box-shadow:none;padding:0 6px;min-height:0;cursor:pointer}
 .qs-panel{color:var(--season-ink);font-size:13px;container-type:inline-size}
 .qs-chart{padding:9px 0;border-top:1px solid var(--season-border)}
 .qs-head,.qs-options:not([hidden]){display:flex;align-items:center;gap:6px}
 .qs-head strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
 .qs-options:not([hidden]){flex-wrap:wrap;justify-content:flex-end;margin-top:6px}
 .qs-panel button.qs-diff{color:white;opacity:1;font-size:11px;font-weight:800;border:0;border-radius:9px;padding:5px 8px;min-height:29px;white-space:nowrap;width:auto}
-.qs-head button.qs-diff:enabled:after{content:' ▾'}
+.qs-head button.qs-diff[aria-expanded]:after{content:' ▾'}
 .qs-fields{display:grid;grid-template-columns:1fr 1fr .85fr .85fr .8fr 1.1fr 1fr;gap:clamp(2px,1cqi,7px);margin-top:5px;text-align:center}
 .qs-fields>*{min-width:0;display:grid;gap:3px;font-size:clamp(9px,3cqi,12px);font-weight:700;color:inherit}
 .qs-panel .qs-fields input{appearance:textfield;box-sizing:border-box;width:100%;min-width:0;padding:0;height:34px;border:0;border-radius:8px;text-align:center;background:#ffffffbf;color:var(--season-ink);font:inherit;font-size:clamp(10px,3.35cqi,14px)}
@@ -3545,6 +3545,17 @@ function renderChampGroups(){var ed=selectedEdition(),root=$('champGroupList');r
 function syncChampResultsEdition(){var sel=$('champResultsEdition');if(!sel)return;var old=sel.value;sel.textContent='';sortedChampionshipEditions(champStore.editions).forEach(function(ed){var option=make('option','',ed.name);option.value=ed.code;sel.appendChild(option);});var target=(champStore.editions||[]).find(e=>e.code===old)||selectedEdition()||sortedChampionshipEditions(champStore.editions)[0];if(target)sel.value=target.code;}
 function participantEdition(){var code=$('champParticipantEdition')&&$('champParticipantEdition').value;return (champStore.editions||[]).find(e=>e.code===code)||selectedEdition();}function resultsEdition(codeOverride){var code=codeOverride||($('champResultsEdition')&&$('champResultsEdition').value);return (champStore.editions||[]).find(e=>e.code===code)||selectedEdition();}var champResultsEditCode='';
 function renderChampParticipants(){var ed=participantEdition(),root=$('champParticipantList');root.textContent='';if(!ed)return;var ultimateEdition=isUltimateChampionship(ed);(ed.participants||[]).forEach(function(p,i){if(ultimateEdition&&p.finalsBracket){p.finalsBracket='';markChampionshipDraftDirty();}var row=make('div','admin-entry'),info=make('div','admin-entry-info'),actions=make('div','admin-entry-actions'),groupSelect=make('select','participant-inline-edit'),bracketSelect=make('select','participant-inline-edit'),groupNone=make('option','','Unassigned'),bracketNone=make('option','','Not qualified');groupNone.value='';bracketNone.value='';groupSelect.appendChild(groupNone);(ed.groups||[]).forEach(function(g){var o=make('option','',g.name||('Group '+g.id));o.value=g.id;groupSelect.appendChild(o);});bracketSelect.append(bracketNone);[['upper','Upper Bracket'],['middle','Middle Bracket'],['lower','Lower Bracket']].forEach(function(x){var o=make('option','',x[1]);o.value=x[0];bracketSelect.appendChild(o);});bracketSelect.classList.toggle('hidden',ultimateEdition);groupSelect.value=p.groupId||'';bracketSelect.value=ultimateEdition?'':p.finalsBracket||'';info.append(playerLink(p.handle,p.displayName||p.handle,''),make('span','',p.handle));groupSelect.addEventListener('change',function(){p.groupId=this.value;renderChampParticipants();renderChampResults();markChampionshipDraftDirty();});bracketSelect.addEventListener('change',function(){p.finalsBracket=this.value;renderChampParticipants();renderChampResults();markChampionshipDraftDirty();});info.append(groupSelect,bracketSelect);var del=make('button','button small danger','Remove');del.type='button';del.addEventListener('click',function(){ed.participants.splice(i,1);renderChampParticipants();renderChampResults();markChampionshipDraftDirty();});actions.append(del);row.append(info,actions);root.appendChild(row);});if(!ed.participants.length)root.appendChild(make('div','muted','No entries'))}
+const simDescriptions=new Map()
+function unchSimulatorConstant(description,name,base){
+ const text=String(description||'').normalize('NFKC')
+ const rating=text.match(/^\\s*Rating\\s*[•:=]\\s*(\\d+(?:[.,]\\d+)?)(\\s*\\+)?/im)
+ const judgment=text.match(/^\\s*Judg(?:e)?ment\\s*[•:=]\\s*([^\\r\\n]+)/im)
+ const tier=judgment?.[1].replace(/\\*/g,'').trim().toLowerCase()
+ const master=name==='MASTER'||name==='APPEND'
+ const offsets={'top+':1.5,top:.8,high:master?.4:.5,unclear:master?.2:.4,appropriate:master?0:.2,lower:master?-.4:-.1,'last place':master?-.8:-.4,'lowest-':master?-1.5:-1}
+ const level=rating?Number(rating[1].replace(',','.'))+(rating[2]?0.5:0):base
+ return level>0&&Object.hasOwn(offsets,tier)?Math.round((level+offsets[tier])*10)/10:null
+}
 function qualificationSimulator(line,sets,target){
  const panel=make('div','qs-panel'),toggle=make('button','qs-toggle','+')
  toggle.type='button';toggle.setAttribute('aria-label',line.textContent+' simulator')
@@ -3583,18 +3594,22 @@ function qualificationSimulator(line,sets,target){
     const name=String(v.difficulty||'Unknown').toUpperCase(),nc=Number(v.noteCount)||0
     const found=variants.find(x=>x.name===name&&(!nc||!x.nc||x.nc===nc))
     if(found){found.nc||=nc;continue}
-    variants.push({name,nc,rating:Number(v.rating||0)+(v.isPlus&&Number.isInteger(Number(v.rating))?.5:0),estimate:true})
+    const base=Number(v.rating||0)+(v.isPlus&&Number.isInteger(Number(v.rating))?.5:0)
+    const detected=kind==='custom'?unchSimulatorConstant(v.description,name,base):null
+    variants.push({name,nc,rating:detected??base,estimate:!detected,url:v.url})
    }
 
    if(variants.length>1&&variants.some(v=>v.nc&&v.rating))for(let i=variants.length-1;i>=0;i--)if(!variants[i].nc||!variants[i].rating)variants.splice(i,1)
    const box=make('div','qs-chart'),head=make('div','qs-head'),pick=make('button','qs-diff'),choices=make('div','qs-options'),fields=make('div','qs-fields'),output=make('strong','qs-pp')
    const colors={APPEND:'#aa427e',MASTER:'#7748ae',EXPERT:'#b73f51',HARD:'#946206',NORMAL:'#246ea4',EASY:'#31784b'}
-   pick.type='button';pick.disabled=variants.length===1;choices.hidden=true
-   pick.setAttribute('aria-expanded','false')
-   pick.onclick=()=>{choices.hidden=!choices.hidden;pick.setAttribute('aria-expanded',String(!choices.hidden))}
+   pick.type='button';choices.hidden=true
+   if(variants.length>1)pick.setAttribute('aria-expanded','false')
+   pick.onclick=()=>{if(variants.length===1){rating.focus();rating.select();return}choices.hidden=!choices.hidden;pick.setAttribute('aria-expanded',String(!choices.hidden))}
    head.append(make('strong','',chart.title||chart.id),pick)
    box.append(head,choices,fields);list.append(box)
    const rating=field(fields,'Const.',0,60,'any'),notes=field(fields,'Notes',0,100000)
+   rating.type='text';rating.inputMode='decimal';rating.setAttribute('aria-label',chart.title+' constant')
+   if(variants.length===1)pick.setAttribute('aria-label','Edit '+chart.title+' constant')
    const scores=['Great','Good','Miss','Combo'].map(n=>field(fields,n,0,100000))
    const pp=make('span','','PP');pp.append(output);fields.append(pp)
    const row={pp:null,version:0};rows.push(row)
@@ -3631,10 +3646,20 @@ function qualificationSimulator(line,sets,target){
     calculate()
    }
 
-   rating.oninput=()=>{active.rating=+rating.value;active.estimate=false;paint(pick,active);paint(choices.children[variants.indexOf(active)],active);calculate()}
+   rating.oninput=()=>{const val=rating.value.trim().replace(',','.');active.rating=/^[0-9]+(?:[.][0-9]*)?$/.test(val)&&Number(val)<=60?Number(val):0;active.estimate=false;paint(pick,active);paint(choices.children[variants.indexOf(active)],active);calculate()}
    notes.oninput=()=>{if(+scores[3].value===active.nc)scores[3].value=notes.value;active.nc=+notes.value;calculate()}
    scores.forEach(el=>el.oninput=calculate)
    load()
+   for(const v of variants)if(v.estimate&&v.url?.startsWith('https://untitledcharts.com/')){
+    if(!simDescriptions.has(v.url))simDescriptions.set(v.url,api('/api/songs?external='+encodeURIComponent(v.url)).catch(()=>{simDescriptions.delete(v.url);return null}))
+    simDescriptions.get(v.url).then(data=>{
+     if(!v.estimate||!data||!box.isConnected)return
+     const constant=unchSimulatorConstant(data.description,v.name,v.rating||Number(data.rating))
+     if(!constant)return
+     v.rating=constant;v.estimate=false;paint(choices.children[variants.indexOf(v)],v)
+     if(active===v){rating.value=constant;paint(pick,v);calculate()}
+    })
+   }
   }
   function sum(){
    const pp=rows.map(r=>r.pp)

@@ -860,7 +860,7 @@ async function externalChart(url:URL,bucket?:R2Bucket){
  const link=raw.replace('/sonolus/levels/','/levels/').replace(/\/$/,'')
  const endpoint=new URL(link.replace('/levels/','/sonolus/levels/'))
  const response=await chartFetch(endpoint)
- const payload=await response?.json<{item?:any}>()
+ const payload=await response?.json<{item?:any,description?:string}>()
  const item=payload?.item;if(!item)return new Response(null,{status:404})
  const tag=(item.tags||[]).map((t:any)=>String(t.title||'')).join(' ')
  const difficulty=exportNames.findIndex(n=>new RegExp('\\b'+n+'\\b','i').test(String(item.difficulty||'')+' '+tag+' '+String(item.description||'')))
@@ -880,7 +880,7 @@ async function externalChart(url:URL,bucket?:R2Bucket){
  if(url.searchParams.get('downloadChart')==='1'){const resource=await sonolusData(link,'data');if(!resource)return new Response(null,{status:502});const bytes=new Uint8Array(await resource.arrayBuffer());const body=bytes[0]===31&&bytes[1]===139?bytes:new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'));return new Response(body,{headers:{'Content-Type':'application/gzip','Content-Disposition':'attachment; filename="'+(difficulty<0&&!matched?'chart':exportNames[modes.indexOf(selected)])+'.json.gz"'}})}
  if(url.searchParams.get('audioPreview')==='1'){const resource=await sonolusData(link,'preview');return resource?new Response(resource.body,{headers:{'Content-Type':'audio/mpeg'}}):new Response(null,{status:404})}
  if(url.searchParams.get('exportAssets'))return exportAssets(song,true,selected,url.searchParams.get('exportAssets')==='all','',matched?'':song.id,difficulty<0&&!matched)
- return Response.json({title:item.title,artist:item.artists,author:item.author,cover:resourceUrl(item.cover,endpoint),audio:resourceUrl(item.bgm,endpoint),preview:resourceUrl(item.preview,endpoint),description:item.description||'',rating:item.rating,difficulty:difficulty<0&&!matched?'':exportNames[modes.indexOf(selected)],id:song.id,matched,all:matched&&modes.filter(m=>song[m+'LevelLink']).length>1})
+ return Response.json({title:item.title,artist:item.artists,author:item.author,cover:resourceUrl(item.cover,endpoint),audio:resourceUrl(item.bgm,endpoint),preview:resourceUrl(item.preview,endpoint),description:payload?.description||item.description||'',rating:item.rating,difficulty:difficulty<0&&!matched?'':exportNames[modes.indexOf(selected)],id:song.id,matched,all:matched&&modes.filter(m=>song[m+'LevelLink']).length>1})
 }
 
 export async function currentSongRoute(url:URL,bucket?:R2Bucket):Promise<Response>{
