@@ -60,7 +60,7 @@ window.xxMountPersonalReplay=function(host,id,publicHandle,externalReplay){
 }
 function holodoriImages(id,difficulty){
  const music=encodeURIComponent(id),stem='chart_'+music+'_'+difficulty
- return ['https://cdn.holodori.dev/assets/resources/'+stem+'.sus/'+stem+'.png',
+ return ['https://cdn.holodori.dev/assets/resources/'+stem+'.sus/'+stem+'_eng.png',
          'https://holodori.best/api/chart?music_id='+music+'&difficulty='+difficulty]
 }
 function preview(parent,s,d,path,audio){
