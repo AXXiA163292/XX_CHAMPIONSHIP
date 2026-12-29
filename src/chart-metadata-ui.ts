@@ -20,7 +20,16 @@ export const chartMetadataStyle=`
 .sb table.cm-grid tbody td:nth-child(even){background:var(--surface2)}
 .sb table.cm-grid th:nth-child(even){background:color-mix(in srgb,var(--accent) 12%,var(--surface2))}
 .sb table.cm-grid .cm-song{container-type:inline-size;display:block;width:52px;height:52px;min-width:0;overflow:hidden;border-radius:6px}
-.cm-diff-toggles{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.cm-diff-toggles button{border:1px solid var(--line);border-radius:8px;background:var(--surface2);color:var(--ink);padding:8px}.cm-diff-toggles button[aria-pressed=true]{background:var(--accent);color:white}
+.sb-block:has(>.cm-diff-toggles){container-type:inline-size}
+.sb .cm-diff-toggles.sb-diffs{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin:6px 0}
+.sb .cm-diff-toggles.sb-diffs button{padding:4px 0;min-height:36px;min-width:0;font-size:clamp(9px,2.9cqi,12px);white-space:nowrap}
+.sb .cm-diff-toggles.sb-diffs button[data-d]{background:var(--dl);color:#242334;border:1px solid var(--dc)}
+.sb .cm-diff-toggles.sb-diffs button[data-d][aria-pressed=true]{background:var(--dc);color:#181622}
+@container(max-width:559px){
+ .sb .cm-diff-toggles.sb-diffs{grid-template-columns:repeat(12,minmax(0,1fr))}
+ .cm-diff-toggles button{grid-column:span 3}
+ .cm-diff-toggles button:nth-child(n+5){grid-column:span 4}
+}
 .cm-song small{font-weight:500;opacity:.8}
 .cm-pager,.cm-chips{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0;font-size:13px}
 .cm-pager button{width:auto}.cm-pager button:disabled{opacity:.45}
@@ -85,7 +94,7 @@ const cmMemory=new Map()
 async function showMetadata(source,controls,results,token){
  const key=location.hash,settings=cmMemory.get(key)||{sort:'songSeconds',dir:1,page:0}
  cmMemory.set(key,settings)
- const fields={songId:'Song ID',title:'Song',difficulty:'Difficulty',level:'Level',constant:'Constant',judgment:'Judgment',release:'Release date',notesPerSecond:'Notes/s',charter:'Charter',rankedEligible:'Ranked eligible',songSeconds:'Song length',feverChanceSeconds:'Fever Chance duration',feverSeconds:'Fever duration',totalNoteCount:'Notes',lastNoteSeconds:'Last note',bpmMin:'Min BPM',bpmMax:'Max BPM',...noteLabels}
+ const fields={songId:'Song ID',title:'Song',difficulty:'Difficulty',level:'Level',constant:'Constant',judgment:'Judgment',release:'Release date',notesPerSecond:'Notes/s',songSeconds:'Song length',feverChanceSeconds:'Fever Chance duration',feverSeconds:'Fever duration',totalNoteCount:'Notes',lastNoteSeconds:'Last note',bpmMin:'Min BPM',bpmMax:'Max BPM',...noteLabels}
  for(const [k,v] of windows)for(const [part,text] of [['Start','start'],['End','end'],['Notes','notes'],['Weight','weight']])if(k!=='feverChance'||part!=='Weight')fields[k+part]=v+' '+text
  let rows=[]
  try{
@@ -93,15 +102,15 @@ async function showMetadata(source,controls,results,token){
    const [songs,stats]=await Promise.all([dataSongs(kind,source==='all'),get('/api/songs?kind='+kind+'&measurements=1').catch(()=>({}))])
    return songs.flatMap(s=>diffs(s).map(d=>{
     const m=stats[s.id+'/'+d]||{},bpm=Number(s.bpm)||null
-    const duration=m.songSeconds??readDuration(s.gameLength),count=m.totalNoteCount??(Number(s[d+'TotalNoteCount'])||null),raw=s[d+'Ranked']||s[d+'Constant'];return {...m,songId:String(s.id),sourceName:s.hololive?'Hololive':kind==='custom'?'Custom':'Project SEKAI',charter:s[d+'Charters']||null,unit:s.characterGroupNames||s.unit||null,rankedEligible:s[d+'RankedEligible']==null?null:yes(s[d+'RankedEligible'])?'Yes':'No',release:s[d+'PublishedAt']||s.publishedAt_jp||s.publishedAt||s.releasedAt||null,difficulty:names[d],constant:raw&&Number.isFinite(Number(String(raw).replace(',','.')))?Number(String(raw).replace(',','.')):null,judgment:s[d+'Judgment_en']||s[d+'Judgment']||null,elements:dataElements(s,d).join(', ')||null,notesPerSecond:duration&&count?Math.round(count/duration*100)/100:null,artist:s.displayCreatorArtist||null,s,kind:s.hololive?'hololive':kind,d,title:s.displayTitle,level:Number(s[d+'PlayLevel'])+(yes(s[d+'IsPlus'])?.5:0),feverChanceSeconds:m.feverChanceSeconds??(m.feverChanceEnd!=null&&m.feverChanceStart!=null?m.feverChanceEnd-m.feverChanceStart:null),feverSeconds:m.feverSeconds??(m.feverEnd!=null&&m.feverStart!=null?m.feverEnd-m.feverStart:null),songSeconds:m.songSeconds??readDuration(s.gameLength),totalNoteCount:m.totalNoteCount??(Number(s[d+'TotalNoteCount'])||null),bpmMin:m.bpmMin??bpm,bpmMax:m.bpmMax??bpm,search:[s.id,s.displayTitle,s.title_jp,s.title_en,s.title_kr,s.title_tc,s.title_cn,s.title_id,s.searchAliases,s.romanizedTitle,s.displayCreatorArtist,s[d+'Charters']].join(' ').normalize('NFKC').toLowerCase()}
+    const duration=m.songSeconds??readDuration(s.gameLength),count=m.totalNoteCount??(Number(s[d+'TotalNoteCount'])||null),raw=s[d+'Ranked']||s[d+'Constant'];return {...m,songId:String(s.id),sourceName:s.hololive?'Hololive':kind==='custom'?'Custom':'Project SEKAI',unit:s.characterGroupNames||s.unit||null,release:s[d+'PublishedAt']||s.publishedAt_jp||s.publishedAt||s.releasedAt||null,difficulty:names[d],constant:raw&&Number.isFinite(Number(String(raw).replace(',','.')))?Number(String(raw).replace(',','.')):null,judgment:s[d+'Judgment_en']||s[d+'Judgment']||null,elements:dataElements(s,d).join(', ')||null,notesPerSecond:duration&&count?Math.round(count/duration*100)/100:null,artist:s.displayCreatorArtist||null,s,kind:s.hololive?'hololive':kind,d,title:s.displayTitle,level:Number(s[d+'PlayLevel'])+(yes(s[d+'IsPlus'])?.5:0),feverChanceSeconds:m.feverChanceSeconds??(m.feverChanceEnd!=null&&m.feverChanceStart!=null?m.feverChanceEnd-m.feverChanceStart:null),feverSeconds:m.feverSeconds??(m.feverEnd!=null&&m.feverStart!=null?m.feverEnd-m.feverStart:null),songSeconds:m.songSeconds??readDuration(s.gameLength),totalNoteCount:m.totalNoteCount??(Number(s[d+'TotalNoteCount'])||null),bpmMin:m.bpmMin??bpm,bpmMax:m.bpmMax??bpm,search:[s.id,s.displayTitle,s.title_jp,s.title_en,s.title_kr,s.title_tc,s.title_cn,s.title_id,s.searchAliases,s.romanizedTitle,s.displayCreatorArtist,s[d+'Charters']].join(' ').normalize('NFKC').toLowerCase()}
    }))
   }))
   rows=lists.flat()
  }catch{if(token===dataVersion)message(results,'Could not load songs.',()=>renderData());return}
  if(token!==dataVersion)return
- const tools=make('div','cm-diff-toggles')
+ const tools=make('div','cm-diff-toggles sb-diffs')
  const selected=new Set(settings.diffs||[])
- for(const d of ['',...modes]){const button=btn(d?names[d]:'All',()=>{if(!d)selected.clear();else if(selected.has(d))selected.delete(d);else selected.add(d);settings.diffs=[...selected];syncToggles();paint()});button.dataset.diff=d;tools.append(button)}
+ for(const d of ['',...modes]){const button=btn(d?names[d]:'All',()=>{if(!d)selected.clear();else if(selected.has(d))selected.delete(d);else selected.add(d);settings.diffs=[...selected];syncToggles();paint()});if(d)chip(button,d);button.dataset.diff=d;tools.append(button)}
  function syncToggles(){for(const b of tools.children)b.setAttribute('aria-pressed',String(b.dataset.diff?selected.has(b.dataset.diff):!selected.size))}
  syncToggles();controls.replaceChildren(tools)
  const wrap=make('div','cm-wrap'),info=make('p','cm-pager')
@@ -135,7 +144,7 @@ async function showMetadata(source,controls,results,token){
     const img=make('img');img.loading='lazy';img.alt='';img.style.cssText='width:44px;height:44px;border-radius:6px;object-fit:cover';window.xxSongCover.set(img,r.s,r.kind,'');const badge=make('span','score-jacket-level',level(r.s,r.d));badge.dataset.diff=r.d;open.append(img,badge);open.title=r.title+' · '+names[r.d]+' '+level(r.s,r.d);open.setAttribute('aria-label',open.title);tr.insertCell().append(open)
     for(const field of keys){
      const cell=tr.insertCell()
-     if(field==='judgment'&&r.judgment){const meta=judgementMeta(r.judgment);cell.textContent=meta.label;if(meta.fallback)cell.style.fontStyle='italic'}
+     if(field==='judgment'&&r.judgment){const meta=judgementMeta(r.judgment);const tint=judgementPalette[judgementKey(r.judgment)];if(tint){cell.style.background=tint[0];cell.style.color=tint[1]}cell.textContent=meta.label;if(meta.fallback)cell.style.fontStyle='italic'}
      else cell.textContent=cmValue(field,r[field])
     }
    }

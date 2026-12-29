@@ -2289,7 +2289,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(!['official','custom','hololive'].includes(kind)||!id||id.length>200||!['ez','nm','hr','ex','ms','ap'].includes(d))return message(400,'Invalid chart.')
             const body=await req.json() as {tier?:string,row?:number,toggleIndividual?:boolean,individual?:boolean}
             const tiers=['lowest-','last place','lower','appropriate','high','top','top+','unclear']
-            if(!body.tier||!tiers.includes(body.tier))return message(400,'Invalid tier.')
+            if(!body.tier||(!tiers.includes(body.tier)&&body.tier!=='none'))return message(400,'Invalid tier.')
             const query=new URL('/api/songs',url.origin);query.searchParams.set('kind',kind);query.searchParams.set('id',id);query.searchParams.set('row',String(body.row||2))
             const response=await currentSongRoute(query,env.SONOLUS_ASSETS_BUCKET)
             if(!response.ok)return message(404,'Chart unavailable.')
@@ -2301,6 +2301,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const unrated=!judgmentKey||judgmentKey==='-'||judgmentKey==='none'
             if(!Number(song[d+'PlayLevel']))return message(400,'Invalid difficulty.')
             if((!admin&&kind!=='custom'&&!unrated&&!judgment.includes('**'))||(!admin&&(judgmentKey==='unclear'||body.tier==='unclear')))return message(403,'Read-only judgment.')
+            if(!admin&&body.tier==='none')return message(403,'Admin only.')
             if(!admin&&!individualTierSuggestionAllowed(hasIndividualTierMarker(judgment,song[d+'JudgmentOverride']?'':song[d+'Elements_en']),kind==='hololive'||song.hololive==='true',d,judgmentKey,body.tier))return message(400,'Choose a tier at least two positions away for individual-difference charts.')
             if(admin){
                 const sheetId='1Fpp_sJbGjuKxUAcWhZOM1YqHJJrUHTWE56lO4dthhak'
@@ -2322,9 +2323,10 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 let column='';for(let n=col+1;n;n=Math.floor((n-1)/26))column=String.fromCharCode(65+(n-1)%26)+column
                 const range="'"+tab+"'!"+column+(match?match.i+1:rows.length+1)
                 const individual=/\*+$/.exec(judgment)?.[0].length===1||judgment.endsWith('***')
-                const label=({'lowest-':'Lowest-','last place':'Last Place','lower':'Lower','appropriate':'Appropriate','high':'High','top':'Top','top+':'Top+','unclear':'Unclear'} as Record<string,string>)[body.tier]+((typeof body.individual==='boolean'?body.individual:body.toggleIndividual?!individual:body.tier!==judgmentKey&&individual)?'*':'')
+                const label=body.tier==='none'?'':({'lowest-':'Lowest-','last place':'Last Place','lower':'Lower','appropriate':'Appropriate','high':'High','top':'Top','top+':'Top+','unclear':'Unclear'} as Record<string,string>)[body.tier]+((typeof body.individual==='boolean'?body.individual:body.toggleIndividual?!individual:body.tier!==judgmentKey&&individual)?'*':'')
+                if(!match&&!label)return message(409,'No judgment to clear.')
                 if(!match){const newRow=Array.from({length:Math.max(idCol,col)+1},()=> '');newRow[idCol]=id;newRow[col]=label;await googleSheetsRequest(env,'/values/'+encodeURIComponent("'"+tab+"'")+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({values:[newRow]})},sheetId)}else await googleSheetsRequest(env,'/values/'+encodeURIComponent(range)+'?valueInputOption=RAW',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({values:[[label]]})},sheetId)
-                await env.SONOLUS_ASSETS_BUCKET!.put('songs/judgment-overrides/'+kind+'/'+encodeURIComponent(id)+'/'+d,label,{customMetadata:{tier:label}})
+                await env.SONOLUS_ASSETS_BUCKET!.put('songs/judgment-overrides/'+kind+'/'+encodeURIComponent(id)+'/'+d,label||'None',{customMetadata:{tier:label||'None'}})
                 const chartPrefix=prefix+kind+'/'+encodeURIComponent(id)+'/'+d+'/'
                 let suggestionCursor:string|undefined
                 do{
