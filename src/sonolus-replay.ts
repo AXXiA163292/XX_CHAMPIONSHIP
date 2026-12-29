@@ -2,7 +2,7 @@ import {signToken,verifyToken} from './crypto.ts'
 import {decodeReplayPayload,limitedBytes} from './score-import.ts'
 import {importReplayEntries} from './scp-run.ts'
 
-import {openScp} from './scp-import.ts'
+import {receiveScp,scpLimit} from './scp-stream.ts'
 
 type ScpTicket={kind:'xx-scp-v1';handle:string;route:string;exp:number;hash:string}
 type Fields=Record<string,unknown>
@@ -29,8 +29,8 @@ export async function directReplay(req:Request,bucket:R2Bucket,secret:string,han
         if(result)return reply({submits:enabled?[{...action,options:[]}]:[]})
         return reply({title:'Replays',sections:[],creates:enabled?[
             {...action,options:[{type:'collectionItem',query:'replay',itemType:'replay',name:'Replay',required:true}]},
-            {type:'xx-scp',title:'Upload SCP',description:'Save a private copy of the entire .scp file (up to 16 MiB) and import eligible scores into B39.',requireConfirmation:true,
-             options:[{type:'file',query:'scp',name:'Sonolus collection (.scp)',required:true,def:'',validation:{type:'file',maxSize:limit}}]},
+            {type:'xx-scp',title:'Upload SCP',description:'Save a private copy of the entire .scp file (up to 200 MiB) and import eligible scores into B39.',requireConfirmation:true,
+             options:[{type:'file',query:'scp',name:'Sonolus collection (.scp)',required:true,def:'',validation:{type:'file',maxSize:scpLimit}}]},
         ]:[]})
     }
     if(!enabled)return error(401,'Sign in to XX! in Sonolus.')
@@ -62,29 +62,28 @@ export async function directReplay(req:Request,bucket:R2Bucket,secret:string,han
     const key=req.headers.get('Sonolus-Upload-Key')||''
     const ticket=key.length<=6000?await verifyToken<Ticket|ScpTicket>(secret,key):null
     if(!ticket||!['xx-scp-v1','xx-replay-v1'].includes(ticket.kind)||ticket.route!==route||ticket.handle!==handle)return error(403,'Invalid or expired replay upload.')
+    if(ticket.kind==='xx-scp-v1'){
+        if(Number(req.headers.get('Content-Length'))>scpLimit+65536)return error(413,'SCP exceeds 200 MiB.')
+        const key=prefix(handle)+'collections/'+ticket.hash+'.scp'
+        const saved=await receiveScp(req,bucket,key,ticket.hash).catch(()=>null)
+        if(!saved?.archive.items.length)return error(400,'Choose a valid SCP with saved replays up to 200 MiB.')
+        const [official,custom]=await catalogs()
+        await importReplayEntries(saved.archive,official,custom,bucket,handle,undefined,saved.total)
+        return reply({})
+    }
     const payloads=new Map<string,Uint8Array>()
     try{
         if(!req.body||Number(req.headers.get('Content-Length'))>limit+65536)throw Error()
         const raw=await limitedBytes(req.body,limit+65536)
         const form=await new Response(raw,{headers:{'Content-Type':req.headers.get('Content-Type')||''}}).formData()
         const files=form.getAll('files')
-        if(files.length!==(ticket.kind==='xx-scp-v1'?1:2))throw Error()
+        if(files.length!==2)throw Error()
         for(const file of files){
             if(typeof file==='string'||!file.size||file.size>limit)throw Error()
             const bytes=new Uint8Array(await file.arrayBuffer())
             payloads.set(await hashOf(bytes),bytes)
         }
     }catch{return error(400,'Replay files are missing, too large or invalid.')}
-    if(ticket.kind==='xx-scp-v1'){
-        const bytes=payloads.get(ticket.hash)
-        if(!bytes)return error(400,'SCP file mismatch.')
-        const archive=await openScp(bytes).catch(()=>null)
-        if(!archive?.items.length)return error(400,'Choose an SCP with saved replays.')
-        const [official,custom]=await catalogs()
-        await bucket.put(prefix(handle)+'collections/'+ticket.hash+'.scp',bytes,{onlyIf:{etagDoesNotMatch:'*'}})
-        await importReplayEntries(archive,official,custom,bucket,handle,undefined,bytes.length)
-        return reply({})
-    }
     let data:Fields,configuration:Fields
     try{
         const game=payloads.get(ticket.data),settings=payloads.get(ticket.config)

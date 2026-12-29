@@ -68,25 +68,42 @@ async function inflateBounded(bytes:Uint8Array,format:'gzip'|'deflate-raw',limit
 }
 export async function openScp(bytes:Uint8Array,unlimited=false){
     if((!unlimited&&bytes.length>32*1024*1024)||bytes.length<22)throw Error('Invalid SCP size')
-    const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),u16=(p:number)=>view.getUint16(p,true),u32=(p:number)=>view.getUint32(p,true)
-    let end=bytes.length-22
-    while(end>=Math.max(0,bytes.length-65557)&&(u32(end)!==0x06054b50||end+22+u16(end+20)!==bytes.length))end--
-    if(end<Math.max(0,bytes.length-65557)||u32(end)!==0x06054b50||u16(end+4)||u16(end+6))throw Error('Invalid SCP archive')
-    const u64=(p:number)=>{const v=view.getBigUint64(p,true);if(v>BigInt(Number.MAX_SAFE_INTEGER))throw Error('SCP offset too large');return Number(v)}
+    return openScpRanges(bytes.length,async(start,end)=>bytes.subarray(start,end))
+}
+
+export async function openScpRanges(length:number,range:(start:number,end:number)=>Promise<Uint8Array>){
+    if(length<22)throw Error('Invalid SCP size')
+    let base=0,bytes:Uint8Array,view:DataView
+    async function windowAt(start:number,end:number){
+        if(start<0||end>length||end<start||end-start>16*1024*1024)throw Error('Invalid SCP range')
+        if(bytes&&start>=base&&end<=base+bytes.length)return
+        bytes=await range(start,end)
+        if(bytes.length!==end-start)throw Error('Truncated SCP range')
+        base=start
+        view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength)
+    }
+    await windowAt(Math.max(0,length-65640),length)
+    const u16=(p:number)=>view.getUint16(p-base,true),u32=(p:number)=>view.getUint32(p-base,true)
+    let end=length-22
+    while(end>=Math.max(0,length-65557)&&(u32(end)!==0x06054b50||end+22+u16(end+20)!==length))end--
+    if(end<Math.max(0,length-65557)||u32(end)!==0x06054b50||u16(end+4)||u16(end+6))throw Error('Invalid SCP archive')
+    const u64=(p:number)=>{const v=view.getBigUint64(p-base,true);if(v>BigInt(Number.MAX_SAFE_INTEGER))throw Error('SCP offset too large');return Number(v)}
     let count=u16(end+10),p=u32(end+16),directoryEnd=end
     if(count===65535||p===0xffffffff||u32(end+12)===0xffffffff){
         const locator=end-20
         if(locator<0||u32(locator)!==0x07064b50||u32(locator+4)!==0||u32(locator+16)!==1)throw Error('Invalid ZIP64 locator')
         const z=u64(locator+8)
+        await windowAt(z,z+56)
         if(z+56>locator||u32(z)!==0x06064b50||u32(z+16)||u32(z+20))throw Error('Invalid ZIP64 directory')
         count=u64(z+32);p=u64(z+48);directoryEnd=z
         if(u64(z+24)!==count||p+u64(z+40)>z)throw Error('Invalid ZIP64 directory size')
     }
     if(p>directoryEnd||count>Math.floor((directoryEnd-p)/46))throw Error('Invalid SCP directory size')
+    await windowAt(p,directoryEnd)
     const entries=new Map<string,{offset:number;size:number;method:number;raw:number}>()
     for(let i=0;i<count;i++){
         if(p+46>directoryEnd||u32(p)!==0x02014b50)throw Error('Invalid SCP directory')
-        const n=u16(p+28),extra=u16(p+30),comment=u16(p+32),name=new TextDecoder().decode(bytes.subarray(p+46,p+46+n))
+        const n=u16(p+28),extra=u16(p+30),comment=u16(p+32),name=new TextDecoder().decode(bytes!.subarray(p-base+46,p-base+46+n))
         if(p+46+n+extra+comment>directoryEnd||entries.has(name)||u16(p+8)&1)throw Error('Unsupported SCP entry')
         let offset=u32(p+42),size=u32(p+20),raw=u32(p+24)
         if(offset===0xffffffff||size===0xffffffff||raw===0xffffffff){
@@ -109,10 +126,14 @@ export async function openScp(bytes:Uint8Array,unlimited=false){
         p+=46+n+extra+comment
     }
     async function read(name:string){
-        const e=entries.get(name);if(!e||e.raw>16*1024*1024||e.offset+30>bytes.length||u32(e.offset)!==0x04034b50)throw Error('Missing or invalid SCP resource')
-        const start=e.offset+30+u16(e.offset+26)+u16(e.offset+28)
-        if(start+e.size>bytes.length)throw Error('Truncated SCP resource')
-        let data=bytes.subarray(start,start+e.size)
+        const e=entries.get(name)
+        if(!e||e.raw>16*1024*1024||e.size>17*1024*1024||e.offset+30>length)throw Error('Missing or invalid SCP resource')
+        const header=await range(e.offset,e.offset+30)
+        const local=new DataView(header.buffer,header.byteOffset,header.byteLength)
+        if(local.getUint32(0,true)!==0x04034b50)throw Error('Invalid SCP header')
+        const start=e.offset+30+local.getUint16(26,true)+local.getUint16(28,true)
+        if(start+e.size>length)throw Error('Truncated SCP resource')
+        let data=await range(start,start+e.size)
         if(e.method===8)data=await inflateBounded(data,'deflate-raw',16*1024*1024)
         else if(e.method!==0)throw Error('Unsupported SCP compression')
         if(data.length!==e.raw)throw Error('Invalid SCP resource length')
