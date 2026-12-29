@@ -93,7 +93,7 @@ async function editPublicDirectoryUser(handle){
   if(!user)throw Error('User is not in the registered directory.')
   name.value=user.displayName||'';handleInput.value=String(user.handle);handleInput.disabled=String(user.handle)==='163292';discord.value=user.discordId||'';setRanked(user.rankedMatch!==false);
   function syncArt(info){liveInfo=info;selected=info.card;cardDirty=false;character.value=String(selected?.character||info.artCharacter||'');character.disabled=false;artPreview.hidden=!info.hasArt;if(info.hasArt)artPreview.src='/api/profile/'+encodeURIComponent(handle)+'/result-art?v='+Date.now();else artPreview.removeAttribute('src');removeArtButton.disabled=!info.hasArt;loadTwoStarChoices()}
-  const owner={adminArt:true,handle,active:()=>dialog.open,onError:e=>{status.textContent=e.message},onSaved:async()=>{syncArt(await api('/api/admin/user-live-card?handle='+encodeURIComponent(handle)));status.textContent='Artwork updated.'}};
+  const owner={adminArt:true,handle,liveCard:cardInfo.card,active:()=>dialog.open,onError:e=>{status.textContent=e.message},onSaved:async()=>{const info=await api('/api/admin/user-live-card?handle='+encodeURIComponent(handle));owner.liveCard=info.card;syncArt(info);status.textContent='Artwork updated.'}};
   chooseArtButton.onclick=()=>openManagedArt(owner);uploadArt.onclick=()=>artFile.click();artFile.onchange=async()=>{try{if(artFile.files[0])await openArtEditor(artFile.files[0],null,owner)}catch(e){status.textContent=e.message}finally{artFile.value=''}};removeArtButton.onclick=async()=>{try{await updateArt(null,null,owner)}catch(e){status.textContent=e.message}};
   syncArt(cardInfo);status.textContent='';save.disabled=false
   form.onsubmit=async e=>{

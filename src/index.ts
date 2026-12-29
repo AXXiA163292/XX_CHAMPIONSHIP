@@ -1,4 +1,4 @@
-import {approvedGameArt,composeArtRect,fullArtRect,normalizeArtRect,renderApprovedGameArt,type GameArtSelection} from './profile-game-art.ts'
+import {approvedGameArt,fullArtRect,renderApprovedGameArt,type GameArtSelection} from './profile-game-art.ts'
 import {directReplay} from './sonolus-replay.ts'
 import {hasIndividualTierMarker,individualTierSuggestionAllowed} from './tier-suggestions.ts'
 import {characterRatings} from './character-ratings.ts'
@@ -1849,28 +1849,29 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             delete account.resultArtCharacter
             delete account.resultArtCard
             delete account.resultArtSelection
-        }else if(req.method==='PUT'&&!adminArt){
+            if(!adminArt)delete account.liveCard
+        }else if(req.method==='PUT'&&(!adminArt||req.headers.get('Content-Type')?.startsWith('application/json'))){
             if(!req.headers.get('Content-Type')?.startsWith('application/json'))return message(403,'Choose a game card. Image uploads are disabled.')
             if(Number(req.headers.get('Content-Length')||0)>4096)return message(413,'Selection too large.')
             let data:any;try{const raw=await req.text();if(raw.length>4096)return message(413,'Selection too large.');data=JSON.parse(raw)}catch{return message(400,'Invalid card selection.')}
-            const rect=normalizeArtRect(data?.rect),crop=data?.crop
-            if(!rect||!crop||![crop.x,crop.y,crop.size].every(Number.isFinite)||crop.size<.1||crop.size>1||crop.x<0||crop.y<0||crop.x+crop.size*9/16>1.000001||crop.y+crop.size>1.000001)return message(400,'Invalid crop.')
-            if(data.selection?.existing===true&&!account.resultArt)return message(400,'Choose a game card.')
-            if(data.selection?.existing===true&&!account.resultArtSelection){
-                // Existing artwork may still be reframed for square cards without accepting new image bytes.
-            }else{
-                const prior=data.selection?.existing===true?account.resultArtSelection:undefined
-                const selected=approvedGameArt(prior||data.selection)
-                const framing=prior?composeArtRect(prior.rect,rect):rect
+            const existing=data?.selection?.existing===true
+            const selected=existing?null:approvedGameArt(data?.selection)
+            const character=existing?account.resultArtCharacter:selected?.character
+            if(existing&&!account.resultArt||!validCharacter(character))return message(400,'Choose a released game card for Display Art first.')
+            const card=broadcastCard(data?.card,character)
+            if(!card)return message(400,'Choose a Project SEKAI 2★ or Hololive 3★ card of the Display Art character.')
+            if(!existing){
                 if(!selected)return message(400,'Choose a released game card.')
-                const image=await renderApprovedGameArt(selected,framing,1280,720)
+                const image=await renderApprovedGameArt(selected,fullArtRect,1280,720)
                 if(!image)return message(502,'Game artwork unavailable. Try another card.')
                 await env.COMMUNITY_BUCKET.put(key,image,{httpMetadata:{contentType:'image/svg+xml'}})
-                account.resultArtSelection={character:selected.character,id:selected.id,trained:selected.trained,rect:framing}
+                account.resultArtSelection={character:selected.character,id:selected.id,trained:selected.trained,rect:fullArtRect}
                 account.resultArtCharacter=selected.character
                 if(typeof selected.id==='number')account.resultArtCard=selected.id;else delete account.resultArtCard
+                account.resultArt=Date.now()
             }
-            account.resultArt=Date.now();account.resultArtCrop={x:crop.x,y:crop.y,size:crop.size}
+            delete account.resultArtCrop
+            account.liveCard=card
         }else if(req.method==='PUT'){
             const limit=4500000
             if(!req.body||Number(req.headers.get('Content-Length')||0)>limit)return message(413,'Artwork too large.')

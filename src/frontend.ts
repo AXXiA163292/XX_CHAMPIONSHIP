@@ -583,8 +583,8 @@ select{color-scheme:light dark;background-color:var(--surface2);color:var(--ink)
 <div class="hero-banner"><img src="${escapeHtml(bannerUrl)}" alt="XX! banner" onerror="this.parentElement.parentElement.style.display='none'"></div>
 </section>
 <main class="shell">
-<section class="page" id="homePage"><div class="page-heading"><h1>Home</h1><div id="musicHeaderActions" class="music-header-actions"><div id="musicCounts" class="music-counts"><p id="favoriteOverviewStatus" class="status"></p><p id="musicPopularStatus" class="muted" hidden></p></div><button class="button primary" id="songSorterOpen">Rate songs</button><button class="button small hidden" type="button" id="favoriteRankRated">Rank songs</button><button class="button small hidden" type="button" id="favoriteEditOrder">Edit order</button></div></div><section class="panel"><h2 id="personalHomeName" class="hidden">Welcome to XX!</h2><p id="personalHomeSummary" class="hidden">Sign in to view your account.</p><div id="userPage"><section class="panel hidden" id="personalGuest"><div class="xx-login-options"><button class="button primary" type="button" id="personalLoginHandleLogin">Sign in with Sonolus</button><button class="button primary" id="personalLogin">Sign in with Discord</button></div></section><div id="personalContent" class="hidden"><section class="panel home-profile"><div class="form-actions profile-main"><div class="profile-avatar-wrap"><img id="personalAvatar" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:50%" hidden></div><div class="profile-name-wrap"><h2 id="personalName"></h2><div class="hidden" id="personalEditPanel"><form id="personalNameForm"><input id="personalNameInput" aria-label="Display name" maxlength="48" required></form></div><p id="personalHandle"></p></div></div><div class="profile-edit-actions"><button class="button small" type="button" id="personalEditOpen">Edit profile</button><button type="button" class="button small hidden" id="personalAvatarReset">Use Discord pfp</button><button type="button" class="button small hidden" id="avatarGameCard">Use game card</button></div><p id="personalEditStatus" class="status"></p><span id="personalStatus" class="status"></span><details open class="panel hidden" id="resultArtPanel"><summary>Banner</summary><div id="artPreview"><img id="resultArtImage" loading="lazy" alt="Result artwork" hidden></div><div class="form-actions"><button type="button" class="button small" id="browseArt">Browse game cards</button><button type="button" class="button small" id="editArtCrop">Edit crop</button><button type="button" class="button small" id="removeArt">Remove</button></div><p id="artStatus" role="status"></p></details>
-<dialog id="artEditor" class="art-dialog"><h2>Adjust banner</h2><div class="art-editor-grid"><section><h3>Banner · 16:9</h3><canvas id="artLandscape" width="1280" height="720"></canvas><label>Zoom<input id="artZoom" type="range" min="1" max="4" step=".01" value="1"></label><label>Horizontal position<input id="artX" type="range" min="0" max="1" step=".001" value=".5"></label><label>Vertical position<input id="artY" type="range" min="0" max="1" step=".001" value=".5"></label></section><section><h3>Card · 1:1</h3><canvas id="artSquare" width="360" height="360"></canvas><div id="artGameCrop" hidden><img id="artGameCropImage" alt="Original game thumbnail" width="64" height="64" style="border-radius:8px;vertical-align:middle;margin:8px"><button type="button" class="button small" id="matchArtCrop">Match game crop</button></div><label>Zoom<input id="artSquareZoom" type="range" min="1" max="6" step=".01" value="1"></label><label>Horizontal position<input id="artSquareX" type="range" min="0" max="1" step=".001" value=".5"></label><label>Vertical position<input id="artSquareY" type="range" min="0" max="1" step=".001" value=".5"></label></section></div><p role="status" id="artEditorStatus"></p><div class="form-actions"><button type="button" class="button" id="cancelArt">Cancel</button><button type="button" class="button primary" id="saveArt">Save</button></div></dialog>
+<section class="page" id="homePage"><div class="page-heading"><h1>Home</h1><div id="musicHeaderActions" class="music-header-actions"><div id="musicCounts" class="music-counts"><p id="favoriteOverviewStatus" class="status"></p><p id="musicPopularStatus" class="muted" hidden></p></div><button class="button primary" id="songSorterOpen">Rate songs</button><button class="button small hidden" type="button" id="favoriteRankRated">Rank songs</button><button class="button small hidden" type="button" id="favoriteEditOrder">Edit order</button></div></div><section class="panel"><h2 id="personalHomeName" class="hidden">Welcome to XX!</h2><p id="personalHomeSummary" class="hidden">Sign in to view your account.</p><div id="userPage"><section class="panel hidden" id="personalGuest"><div class="xx-login-options"><button class="button primary" type="button" id="personalLoginHandleLogin">Sign in with Sonolus</button><button class="button primary" id="personalLogin">Sign in with Discord</button></div></section><div id="personalContent" class="hidden"><section class="panel home-profile"><div class="form-actions profile-main"><div class="profile-avatar-wrap"><img id="personalAvatar" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:50%" hidden></div><div class="profile-name-wrap"><h2 id="personalName"></h2><div class="hidden" id="personalEditPanel"><form id="personalNameForm"><input id="personalNameInput" aria-label="Display name" maxlength="48" required></form></div><p id="personalHandle"></p></div></div><div class="profile-edit-actions"><button class="button small" type="button" id="personalEditOpen">Edit profile</button><button type="button" class="button small hidden" id="personalAvatarReset">Use Discord pfp</button><button type="button" class="button small hidden" id="avatarGameCard">Use game card</button></div><p id="personalEditStatus" class="status"></p><span id="personalStatus" class="status"></span><details open class="panel hidden" id="resultArtPanel"><summary>Banner</summary><div id="artPreview"><img id="resultArtImage" loading="lazy" alt="Result artwork" hidden></div><div class="form-actions"><button type="button" class="button small" id="browseArt">Browse game cards</button><button type="button" class="button small" id="editArtCrop">Edit card</button><button type="button" class="button small" id="removeArt">Remove</button></div><p id="artStatus" role="status"></p></details>
+<dialog id="artEditor" class="art-dialog"><h2>Display Art</h2><section><h3>Banner · 16:9</h3><canvas id="artLandscape" width="1280" height="720"></canvas></section><section id="artLiveCardSection"><h3>Card · 1:1</h3><div id="artLiveCardGrid" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px"></div></section><p role="status" id="artEditorStatus"></p><div class="form-actions"><button type="button" class="button" id="cancelArt">Cancel</button><button type="button" class="button primary" id="saveArt">Save</button></div></dialog>
 <dialog id="artCardBrowser" class="art-dialog"><h2>Game cards</h2><select id="artCharacter" hidden></select><div id="artCharacterIcons" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(36px,1fr));gap:5px;margin-bottom:12px"></div><p id="artCardStatus" role="status"></p><div id="artCardGrid"></div><div class="form-actions"><button class="button" type="button" id="closeArtCards">Close</button></div></dialog></section></div></div><div id="personalHomeDetails"></div><section class="panel" id="updatesPanel" hidden><div class="panel-heading"><h2>Latest releases</h2><button class="button small" id="updateSettings">Notifications</button></div><div id="updateList" aria-live="polite"></div></section><section class="panel" id="announcementsPanel" hidden><h2>Latest announcements</h2><div id="announcementList" aria-live="polite"></div></section><section class="panel" id="judgmentChangesPanel"><h2>Data updates</h2><div id="judgmentChangesList">Loading changes…</div></section><section class="panel hidden" id="personalScoresPanel"><div id="profileProgress"></div><div class="personal-score-header"><div><p id="personalB39"></p><small>B39</small></div><button class="button" id="personalScoreOpen" aria-label="Add scores" aria-expanded="false">+</button></div><div id="personalScorePicker" class="hidden"><div class="personal-score-tools"><select id="personalScoreKind" aria-label="Chart category"><option value="official">Project Sekai</option><option value="custom">Custom</option><option value="hololive">Hololive</option></select><select id="personalScoreFilter" aria-label="Difficulty"><option value="">All</option><option value="ap">APPEND</option><option value="ms">MASTER</option><option value="ex">EXPERT</option><option value="hr">HARD</option><option value="nm">NORMAL</option><option value="ez">EASY</option></select><input id="personalScoreSearch" type="search" placeholder="Search songs" aria-label="Search songs"></div><div class="personal-score-imports"><button class="button small hidden" type="button" id="personalImportRanked">Import Sonolus Ranked Match</button><button class="button small hidden" type="button" id="personalImportSonolus">Import Sonolus</button><span class="scp-picker"><button class="button small" type="button" id="personalImportScp">Upload SCP</button><input type="file" id="personalScpFile" accept=".scp,application/zip,application/octet-stream" aria-label="Upload SCP"></span><button class="button small" type="button" id="personalImportPhotos" hidden style="display:none!important">Import photos</button><input type="file" id="personalPhotoFiles" accept="image/*" multiple hidden></div><dialog id="personalPhotoReview"><div class="form-actions"><h2>Photo score review</h2><button class="button small" type="button" id="personalPhotoClose">Close</button></div><p class="muted">Recognizing scores automatically. Review only unresolved information.</p><div id="personalPhotoResults"></div></dialog><progress id="scpProgress" aria-label="SCP upload" max="100" value="0" hidden></progress><p id="personalImportStatus" class="personal-score-import-status" role="status"></p><div id="personalScoreGrid"></div></div><dialog id="personalScoreDialog"><form id="personalScoreForm"><div class="form-actions"><h2 id="personalScoreTitle"></h2><button class="button small" type="button" id="personalScoreClose">Close</button></div><select id="personalScoreSong" class="hidden" aria-hidden="true"></select><div class="personal-score-diff-line"><div class="field"><label>Difficulty</label><select id="personalScoreDiff" required></select></div><p id="personalScoreNotes"></p></div><div class="personal-score-input-grid"><div class="field"><label>Perfect</label><input type="number" min="0" step="1" id="personalScorePerfect" required value="0"></div><div class="field"><label>Great</label><input type="number" min="0" step="1" id="personalScoreGreat" required value="0"></div><div class="field"><label>Good</label><input type="number" min="0" step="1" id="personalScoreGood" required value="0"></div><div class="field"><label>Bad</label><input type="number" min="0" step="1" id="personalScoreBad" required value="0"></div><div class="field"><label>Miss</label><input type="number" min="0" step="1" id="personalScoreMiss" required value="0"></div><div class="field"><label>Combo</label><input type="number" min="0" step="1" id="personalScoreCombo" required value="0"></div></div><div class="field"><label>Date</label><input type="datetime-local" id="personalScoreDate"></div><div class="field"><label>Comment</label><textarea id="personalScoreComment" maxlength="1000"></textarea></div><div class="field hidden" id="personalReplayField"><label>Replay URL</label><input type="url" id="personalScoreReplay" placeholder="https://"></div><button class="button primary" type="submit" disabled>Record score</button><p id="personalScoreDialogStatus" class="status"></p></form></dialog><p id="personalScoreStatus" class="status"></p><div id="personalScoreList"></div><button class="button small hidden" type="button" id="personalScoreExpand" aria-expanded="false">Show all performances</button></section><div id="musicSubtabs" class="favorite-kind-switch" role="group" aria-label="Music view" style="display:grid;grid-template-columns:1fr 1fr;margin-bottom:12px"><button type="button" class="rank-tab active" data-music-view="favorites" aria-pressed="true">Favorites</button><button type="button" class="rank-tab" data-music-view="popular" aria-pressed="false">Popular</button></div><section class="panel hidden" id="personalFavoritesPanel"><div class="form-actions favorite-toolbar"><select id="sorterKind" aria-label="Song category" hidden><option value="all">All</option><option value="official" selected>Project Sekai</option><option value="custom">Custom</option><option value="hololive">Hololive</option></select><div id="favoriteKindSwitch" class="favorite-kind-switch" role="group" aria-label="Song category"><button class="rank-tab" type="button" data-kind="all" aria-pressed="false">All</button><button class="rank-tab active" type="button" data-kind="official" aria-pressed="true">Project Sekai</button><button class="rank-tab" type="button" data-kind="custom" aria-pressed="false">Custom</button><button class="rank-tab" type="button" data-kind="hololive" aria-pressed="false">Hololive</button></div><select id="favoriteUnit" aria-label="Unit" hidden><option value="">All units</option></select></div><div id="favoriteUnitPanel"><button type="button" id="favoriteUnitToggle" class="favorite-vocalist-toggle" aria-expanded="false"><span>Units</span><span>+</span></button><div id="favoriteUnitIcons" class="favorite-vocalist-filters hidden"></div></div><div id="favoriteVocalistPanel"><button id="favoriteVocalistToggle" type="button" class="favorite-vocalist-toggle" aria-expanded="false" aria-controls="favoriteVocalistFilters"><span>Characters</span><span id="favoriteVocalistToggleIcon">+</span></button><div id="favoriteVocalistFilters" class="favorite-vocalist-filters hidden" role="group" aria-label="Filter by singing characters"></div></div><section id="musicPopular" hidden><div class="music-popular-search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><input id="musicPopularSearch" type="search" placeholder="Search songs" aria-label="Search popular songs" autocomplete="off"></div><div id="musicPopularList"></div></section><div id="musicFavoritesContent"><div id="songSorter" class="hidden"><p id="sorterProgress"></p><div id="sorterPair" class="sorter-pair"></div><div id="sorterTierButtons" class="sorter-tier-buttons hidden"></div><div class="form-actions"><button class="button" id="sorterSkip">Skip</button><button class="button" id="sorterUndo">Undo</button><button class="button small hidden" type="button" id="sorterRankRated">Rank songs</button><button class="button small hidden" type="button" id="sorterRateMore">Rate songs</button><button class="button" id="sorterClose">Done</button></div></div><div id="favoritePlaylist" class="favorite-playlist hidden"><div id="favoritePlaylistTier" class="favorite-tier-filters" aria-label="Filter tiers"><button type="button" data-tier="SSS" aria-pressed="true">SSS</button><button type="button" data-tier="SS" aria-pressed="true">SS</button><button type="button" data-tier="S" aria-pressed="true">S</button><button type="button" data-tier="A" aria-pressed="true">A</button><button type="button" data-tier="B" aria-pressed="true">B</button><button type="button" data-tier="C" aria-pressed="true">C</button><button type="button" data-tier="D" aria-pressed="true">D</button><button type="button" data-tier="E" aria-pressed="true">E</button></div><button id="favoritePlaylistPlay" class="button primary small" type="button" disabled>Play all</button></div><div id="personalFavorites"></div><section id="favoriteComparison" class="favorite-comparison hidden"><h3>Compare ratings</h3><div class="favorite-compare-form"><select id="favoriteCompareHandle" class="favorite-compare-select" aria-label="User to compare ratings with" disabled><option value="">Loading users…</option></select></div><div id="favoriteCompareResults" aria-live="polite"></div><label class="favorite-share"><input type="checkbox" id="favoriteShare"> Share with other users</label></section></div></section></section></section>
 
 <section class="page hidden" id="charactersPage">
@@ -1316,106 +1316,74 @@ $('personalAvatarReset').onclick=async function(){var button=this;button.disable
 function renderArt(account){
  var panel=$('resultArtPanel'),profile=panel.parentElement.closest('section.panel');if(profile&&profile!==panel)profile.after(panel);
  const image=$('resultArtImage')
- image.hidden=!account.resultArt;$('removeArt').hidden=$('editArtCrop').hidden=!account.resultArt
+ image.hidden=!account.resultArt;$('removeArt').hidden=!account.resultArt;$('editArtCrop').hidden=!account.resultArt||!account.resultArtCharacter
  if(account.resultArt)image.src='/api/profile/'+account.handle+'/result-art?v='+account.resultArt
  else image.removeAttribute('src')
 }
-let artBitmap=null,artEditorAccount=null,artCrop=null,artEditorSource=null,artManagedOwner=null
+let artBitmap=null,artEditorAccount=null,artEditorSource=null,artManagedOwner=null,artSelectedCard=null,artEditorRequest=0
 function artOwnerValid(owner){return !!owner&&(owner===personalAccount||!!owner.adminArt&&state.admin&&owner.active())}
 function openManagedArt(owner){artManagedOwner=owner;artAvatarMode=false;$('artCardBrowser').showModal();loadArtCards()}
-function artCropRect(w,h,ratio,zoom,x,y){
- const cw=Math.min(w,h*ratio)/zoom,ch=cw/ratio
- return {x:(w-cw)*x,y:(h-ch)*y,w:cw,h:ch}
-}
 function updateArtPreview(){
  if(!artBitmap)return
- const value=id=>Number($(id).value)
- const full=$('artLandscape'),square=$('artSquare'),ctx=full.getContext('2d')
- const r=artCropRect(artBitmap.width,artBitmap.height,16/9,value('artZoom'),value('artX'),value('artY'))
- ctx.fillStyle='#222';ctx.fillRect(0,0,full.width,full.height);ctx.drawImage(artBitmap,r.x,r.y,r.w,r.h,0,0,full.width,full.height)
- const q=artCropRect(full.width,full.height,1,value('artSquareZoom'),value('artSquareX'),value('artSquareY'))
- square.getContext('2d').drawImage(full,q.x,q.y,q.w,q.h,0,0,square.width,square.height)
- artCrop={x:q.x/full.width,y:q.y/full.height,size:q.h/full.height}
+ const full=$('artLandscape'),ctx=full.getContext('2d')
+ ctx.fillStyle='#222';ctx.fillRect(0,0,full.width,full.height);
+ if(artEditorAccount?.adminArt&&!artEditorSource){const w=Math.min(artBitmap.width,artBitmap.height*16/9),h=w*9/16;ctx.drawImage(artBitmap,(artBitmap.width-w)/2,(artBitmap.height-h)/2,w,h,0,0,full.width,full.height)}
+ else ctx.drawImage(artBitmap,0,0,full.width,full.height)
 }
-function gameCropMatch(landscape,thumb,w,h){
- let best=null,loss=Infinity
- for(let side=Math.ceil(h/6);side<=h;side+=1){
-  for(let y=0;y<=h-side;y++)for(let x=0;x<=w-side;x++){
-   let score=0
-   for(let j=1;j<7;j+=2)for(let i=1;i<7;i+=2){
-    const from=(Math.floor(y+(j+.5)*side/8)*w+Math.floor(x+(i+.5)*side/8))*4,to=(j*8+i)*4
-    for(let k=0;k<3;k++)score+=(landscape[from+k]-thumb[to+k])**2
-    if(score>loss)break
-   }
-   if(score<loss){loss=score;best={x,y,side}}
-  }
- }
- return best&&loss/27<2300?best:null
-}
-$('matchArtCrop').onclick=async()=>{
- const button=$('matchArtCrop'),owner=artEditorAccount
- button.disabled=true
+async function loadArtLiveCardChoices(character,owner){
+ const request=++artEditorRequest,grid=$('artLiveCardGrid');grid.replaceChildren();artSelectedCard=null
+ $('artLiveCardSection').hidden=!character;$('saveArt').disabled=!!character
+ if(!character)return
+ $('artEditorStatus').textContent='Loading cards…'
  try{
-  const response=await fetch($('artGameCropImage').src)
-  if(!response.ok)throw Error('Game crop unavailable.')
-  const bitmap=await createImageBitmap(await response.blob())
-  if(owner!==artEditorAccount||!$('artEditor').open){bitmap.close();return}
-  const a=document.createElement('canvas'),b=document.createElement('canvas')
-  a.width=96;a.height=54;b.width=b.height=8
-  const ac=a.getContext('2d'),bc=b.getContext('2d')
-  ac.drawImage($('artLandscape'),0,0,96,54);bc.drawImage(bitmap,0,0,8,8);bitmap.close()
-  const match=gameCropMatch(ac.getImageData(0,0,96,54).data,bc.getImageData(0,0,8,8).data,96,54)
-  if(!match)throw Error('Could not match this crop. Adjust the square manually.')
-  $('artSquareZoom').value=54/match.side
-  $('artSquareX').value=match.x/(96-match.side)
-  $('artSquareY').value=match.side<54?match.y/(54-match.side):.5
-  updateArtPreview();$('artEditorStatus').textContent='Game framing matched approximately. Adjust if needed.'
- }catch(e){$('artEditorStatus').textContent=e.message}
- finally{button.disabled=false}
+  const cards=await api('/api/live-art/cards?character='+character+'&rarity=2')
+  if(request!==artEditorRequest||!$('artEditor').open||owner!==artEditorAccount)return
+  const select=id=>{artSelectedCard={character,id};for(const button of grid.querySelectorAll('button'))button.setAttribute('aria-pressed',String(Number(button.dataset.id)===id));$('saveArt').disabled=false;$('artEditorStatus').textContent=''}
+  for(const card of cards){
+   const b=make('button','art-game-card'),img=make('img');b.type='button';b.dataset.id=String(card[0]);b.setAttribute('aria-label',card[2]);b.style.cssText='padding:3px;border-radius:9px;min-width:0';img.alt=card[2];img.loading='lazy';img.style.cssText='width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;display:block';img.src=character>=100000?'/api/live-art/hololive?id='+encodeURIComponent(card[1]):artCardThumb(card,false);b.append(img);b.onclick=()=>select(card[0]);grid.append(b)
+  }
+  if(!cards.length){$('artEditorStatus').textContent='No low-rarity cards available for this character.';return}
+  if(owner.liveCard?.character===character&&cards.some(c=>c[0]===owner.liveCard.id))select(owner.liveCard.id)
+  else if(cards.length===1)select(cards[0][0])
+  else $('artEditorStatus').textContent='Choose a card.'
+ }catch(error){if(request===artEditorRequest)$('artEditorStatus').textContent=error.message}
 }
 async function openArtEditor(file,crop,owner=personalAccount,thumb=null,source=null){
  if(!artOwnerValid(owner))return
- if(file.size>12000000)throw Error('Choose an image under 12 MB.')
+ if(file.size>16000000)throw Error('Artwork too large.')
  const bitmap=await createImageBitmap(file)
  if(!artOwnerValid(owner)){bitmap.close();return}
  artBitmap?.close();artBitmap=bitmap;artEditorAccount=owner;artEditorSource=source
- for(const id of ['artZoom','artX','artY'])$(id).disabled=!!source?.existing&&!owner.resultArtSelection
- for(const id of ['artZoom','artSquareZoom'])$(id).value=1
- for(const id of ['artX','artY','artSquareX','artSquareY'])$(id).value=.5
- if(crop){
-  $('artSquareZoom').value=1/crop.size
-  $('artSquareX').value=crop.x/(1-crop.size*9/16)
-  $('artSquareY').value=crop.size<1?crop.y/(1-crop.size):.5
- }
- $('artGameCrop').hidden=!thumb;if(thumb)$('artGameCropImage').src=thumb;else $('artGameCropImage').removeAttribute('src');$('artEditorStatus').textContent='';updateArtPreview();$('artEditor').showModal()
+ const character=source?.existing?Number(owner.resultArtCharacter):Number(source?.character)
+ if(!character&&!owner.adminArt){bitmap.close();artBitmap=null;throw Error('Choose a game card for your Display Art first.')}
+ $('artEditorStatus').textContent='';updateArtPreview();$('artEditor').showModal();loadArtLiveCardChoices(character,owner)
 }
-for(const id of ['artZoom','artX','artY','artSquareZoom','artSquareX','artSquareY'])$(id).oninput=updateArtPreview
-$('artEditor').addEventListener('close',()=>{artBitmap?.close();artBitmap=null;artEditorAccount=null;artEditorSource=null})
+$('artEditor').addEventListener('close',()=>{artEditorRequest++;artBitmap?.close();artBitmap=null;artEditorAccount=null;artEditorSource=null;artSelectedCard=null})
 $('cancelArt').onclick=()=>$('artEditor').close()
 async function updateArt(body,crop,account=personalAccount){
  if(!artOwnerValid(account))return
  const buttons=['browseArt','editArtCrop','removeArt','saveArt','cancelArt'].map($)
  buttons.forEach(b=>b.disabled=true)
  try{
-  const headers={'Content-Type':'image/png','X-Result-Art-Crop':JSON.stringify(crop)};if(artEditorSource?.character){headers['X-Result-Art-Character']=String(artEditorSource.character);if(Number.isSafeInteger(artEditorSource.id))headers['X-Result-Art-Card']=String(artEditorSource.id)}
-  const asset=artEditorSource,rect=artBitmap?artCropRect(artBitmap.width,artBitmap.height,16/9,Number($('artZoom').value),Number($('artX').value),Number($('artY').value)):null;
- const request=body?(account.adminArt?{method:'PUT',body,headers}:{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({selection:asset,rect:rect?{x:rect.x/artBitmap.width,y:rect.y/artBitmap.height,w:rect.w/artBitmap.width,h:rect.h/artBitmap.height}:null,crop})}):{method:'DELETE'};
- const saved=await api(account.adminArt?'/api/admin/user-result-art?handle='+encodeURIComponent(account.handle):'/api/user/result-art',request)
+  const asset=artEditorSource,manual=account.adminArt&&!asset
+  if(body&&!manual&&!artSelectedCard)throw Error('Choose a low-rarity card.')
+  const request=body?(manual?{method:'PUT',body,headers:{'Content-Type':'image/png'}}:{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({selection:asset,card:artSelectedCard})}):{method:'DELETE'}
+  const saved=await api(account.adminArt?'/api/admin/user-result-art?handle='+encodeURIComponent(account.handle):'/api/user/result-art',request)
   if(account===personalAccount){account.resultArt=saved.resultArt;account.resultArtCrop=saved.resultArtCrop;account.resultArtCharacter=saved.resultArtCharacter;account.resultArtCard=saved.resultArtCard;account.resultArtSelection=saved.resultArtSelection;account.liveCard=saved.liveCard;renderArt(account)}
   if(account.adminArt)await account.onSaved(saved);else $('artStatus').textContent=body?'Artwork saved.':'Artwork removed.'
   if($('artEditor').open)$('artEditor').close()
  }catch(error){if(account.adminArt&&!body)account.onError(error);else $(body?'artEditorStatus':'artStatus').textContent=error.message}
- finally{buttons.forEach(b=>b.disabled=false)}
+ finally{buttons.forEach(b=>b.disabled=false);if($('artEditor').open&&!artSelectedCard&&artEditorSource)$('saveArt').disabled=true}
 }
 $('saveArt').onclick=async()=>{
  if(!artBitmap||!artOwnerValid(artEditorAccount))return
- const account=artEditorAccount,crop={...artCrop};$('saveArt').disabled=true
- const body=account.adminArt?await new Promise(resolve=>$('artLandscape').toBlob(resolve,'image/png')):true
+ const account=artEditorAccount;$('saveArt').disabled=true
+ const body=account.adminArt&&!artEditorSource?await new Promise(resolve=>$('artLandscape').toBlob(resolve,'image/png')):true
  if(!body){$('artEditorStatus').textContent='Could not convert image.';$('saveArt').disabled=false;return}
  if(account!==artEditorAccount||!$('artEditor').open){$('saveArt').disabled=false;return}
- await updateArt(body,crop,account);$('saveArt').disabled=false
+ await updateArt(body,null,account)
 }
-$('editArtCrop').onclick=async()=>{const owner=personalAccount;try{const r=await fetch($('resultArtImage').src);if(!r.ok)throw Error('Artwork unavailable.');await openArtEditor(await r.blob(),owner.resultArtCrop,owner,null,{existing:true})}catch(e){$('artStatus').textContent=e.message}}
+$('editArtCrop').onclick=async()=>{const owner=personalAccount;try{const r=await fetch($('resultArtImage').src);if(!r.ok)throw Error('Artwork unavailable.');await openArtEditor(await r.blob(),null,owner,null,{existing:true})}catch(e){$('artStatus').textContent=e.message}}
 $('removeArt').onclick=()=>updateArt(null)
 const artCharacters=['Ichika Hoshino','Saki Tenma','Honami Mochizuki','Shiho Hinomori','Minori Hanasato','Haruka Kiritani','Airi Momoi','Shizuku Hinomori','Kohane Azusawa','An Shiraishi','Akito Shinonome','Toya Aoyagi','Tsukasa Tenma','Emu Otori','Nene Kusanagi','Rui Kamishiro','Kanade Yoisaki','Mafuyu Asahina','Ena Shinonome','Mizuki Akiyama','Hatsune Miku','Kagamine Rin','Kagamine Len','Megurine Luka','MEIKO','KAITO']
 const holoArtCards=${JSON.stringify(hololiveProfileCards)};
