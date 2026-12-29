@@ -1,4 +1,4 @@
-import {directReplay,replaySettings,replayEnabled} from './sonolus-replay.ts'
+import {directReplay} from './sonolus-replay.ts'
 import {hasIndividualTierMarker,individualTierSuggestionAllowed} from './tier-suggestions.ts'
 import {characterRatings} from './character-ratings.ts'
 import {livePickPool} from './ultimate-pool.ts'
@@ -1597,11 +1597,6 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
     if(path==='/api/user/scores'){
         const bucket=env.COMMUNITY_BUCKET,prefix='personal/'+user.handle+'/scores/'
         const importSource=url.searchParams.get('import')
-        if(importSource==='direct-replay'){
-            const actor=await discordWebsiteSession(req,env)
-            if(actor?.handle!==user.handle||user.handle===user.discordId||!/^\d{1,24}$/.test(user.handle))return message(403,'Use your own linked Sonolus account.')
-            return replaySettings(req,bucket,user.handle)
-        }
         if(importSource==='google-photos'&&req.method==='GET'){
             return json({clientId:env.GOOGLE_PHOTOS_CLIENT_ID||null,scope:'https://www.googleapis.com/auth/photospicker.mediaitems.readonly https://www.googleapis.com/auth/drive.file'})
         }
@@ -3765,7 +3760,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
 
         if (siteResponse) return siteResponse
 
-        if(/^\/sonolus\/(?:levels\/result\/(?:info|submit|upload)|replays\/(?:info|create|upload))$/.test(path)){
+        if(/^\/sonolus\/(?:levels\/result\/(?:info|submit|upload)|replays\/(?:info|list|create|upload))$/.test(path)){
             if(!env.COMMUNITY_BUCKET||!env.SONOLUS_ASSETS_BUCKET)return message(503,'Replay storage unavailable.')
             const session=await sessionOf(req,env,url)
             return directReplay(req,env.COMMUNITY_BUCKET,env.SESSION_SECRET,session?.user?.handle||'',()=>personalCatalogs(env,url))
@@ -3837,8 +3832,8 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                         : []),
                     { type: 'level' },
                     { type: 'playlist' },
-                    ...(session?.user?.handle&&await replayEnabled(env.COMMUNITY_BUCKET,session.user.handle)
-                        ? [{type:'replay',title:'Save replay to XX!'}] : []),
+                    ...(session?.user?.handle
+                        ? [{type:'replay',title:'Replays'}] : []),
                     { type: 'configuration' },
                 ],
                 configuration: {

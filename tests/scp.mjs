@@ -1,3 +1,4 @@
+import {directReplay} from '../src/sonolus-replay.ts'
 import assert from 'node:assert/strict'
 import { gzipSync, deflateRawSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
@@ -62,6 +63,18 @@ const custom=[{id:'a',displayTitle:'Custom',msLevelLink:'https://untitledcharts.
 const official=[{id:'42',displayTitle:'Official',msTotalNoteCount:100,msPlayLevel:30}]
 const bytes=fixtures(),opened=await openScp(bytes)
 assert.equal(opened.items.length,311)
+{
+    const storage=bucket(),hash=createHash('sha1').update(bytes).digest('hex')
+    const send=(path,opts)=>directReplay(new Request('https://test.invalid/sonolus/replays/'+path,opts),storage,'secret','123',async()=>[official,custom])
+    const ticket=await (await send('create',{method:'POST',body:JSON.stringify({values:'type=xx-scp&scp='+hash})})).json()
+    assert.deepEqual(ticket.hashes,[hash])
+    const body=new FormData()
+    body.append('files',new Blob([bytes]),hash)
+    const result=await send('upload',{method:'POST',body,headers:{'Sonolus-Upload-Key':ticket.key}})
+    assert.equal(result.status,200)
+    assert.ok(storage.objects.has('personal/123/sonolus-inbox/collections/'+hash+'.scp'))
+    assert.ok([...storage.objects.keys()].some(key=>key.startsWith('personal/123/scores/')))
+}
 assert.strictEqual(await opened.configuration(opened.items[0]),await opened.configuration(opened.items[2]))
 assert.equal((await opened.data(opened.items[0])).events.length,3)
 const match=createScpMatcher(official,custom)

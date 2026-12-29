@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {gzipSync} from 'node:zlib'
 import {createHash} from 'node:crypto'
-import {directReplay,replaySettings} from '../src/sonolus-replay.ts'
+import {directReplay} from '../src/sonolus-replay.ts'
 
 const db=new Map(),bucket={
  head:async k=>db.has(k)?{}:null,
@@ -14,7 +14,6 @@ const origin='https://test.invalid',handle='163292',secret='test-secret',url=ori
 const chart={id:'17',displayTitle:'Example',msPlayLevel:31,msTotalNoteCount:100,msLevelLink:'https://sonolus.sekai.best/levels/music-17-master'}
 const catalogs=async()=>[[chart],[]]
 const call=(path,opts,actor=handle)=>directReplay(new Request(url+path,opts),bucket,secret,actor,catalogs)
-const enable=async value=>replaySettings(new Request(origin+'/api/user/scores?import=direct-replay&enabled='+value,{method:'POST',headers:{Origin:origin,'X-XX-Sync-Handle':handle}}),bucket,handle)
 const root='levels/result/',now=Date.now()-10000
 const pack=data=>gzipSync(JSON.stringify(data))
 const hash=bytes=>createHash('sha1').update(bytes).digest('hex')
@@ -27,8 +26,11 @@ const upload=(key,route=root,bytes=data)=>{
  for(const file of [config,bytes])form.append('files',new Blob([file]),hash(file))
  return call(route+'upload',{method:'POST',body:form,headers:{'Sonolus-Upload-Key':key}})
 }
-assert.equal((await submit()).status,403)
-assert.equal((await enable(1)).status,200)
+assert.equal((await call('replays/create',{method:'POST'},'')).status,401)
+assert.deepEqual((await (await call('replays/list')).json()).items,[])
+const menu=await (await call('replays/info')).json()
+assert.equal(menu.title,'Replays')
+assert.equal(menu.creates[1].options[0].type,'file')
 assert.equal((await (await call(root+'info')).json()).submits[0].type,'xx-replay')
 assert.equal((await submit({...replay,authorUser:{handle:'123'}})).status,403)
 const {key,hashes}=await (await submit()).json()
@@ -49,6 +51,8 @@ assert.equal(score.difficulty,'MASTER')
 assert.equal(score.uploadedReplay.data.result.perfect,98)
 assert.equal(score.combo,100)
 assert.ok(score.pp>0)
-await enable(0)
-assert.equal((await upload(key)).status,403)
+const invalid=await call('replays/create',{method:'POST',body:JSON.stringify({values:'type=xx-scp&scp='+hash(data)})})
+const form=new FormData()
+form.append('files',new Blob([data]),hash(data))
+assert.equal((await call('replays/upload',{method:'POST',body:form,headers:{'Sonolus-Upload-Key':(await invalid.json()).key}})).status,400)
 console.log('Direct replay and collection backup checks passed')

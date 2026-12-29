@@ -534,7 +534,11 @@ border-top:1px solid var(--accent);background:var(--accent);box-shadow:0 -5px 20
 .xx-levels b{color:var(--score-diff-ink)}
 html[data-theme="dark"] .xx-levels b{color:var(--score-diff-bg)}
 .xx-release strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.xx-release small{color:var(--muted);font-size:14px}.xx-release strong{font-size:17px}#personalHomeDetails>.ranked-home-card{background:var(--surface2);border-left:5px solid var(--accent);padding:clamp(16px,3vw,28px)}.ranked-home-card .ranked-home-value{font-size:clamp(19px,4vw,30px);font-weight:900;color:var(--accent);line-height:1.2;margin:9px 0}.ranked-home-card h3{color:var(--season-ink)}#personalHomeDetails>.ranked-home-card.championship-season-card{background:var(--season-sheet);border-left:5px solid var(--season-accent)}#personalHomeDetails .ranked-home-index{font-weight:700;font-variant-numeric:tabular-nums;margin:0}#personalHomeDetails .ranked-index-number{display:block;font-size:clamp(34px,8vw,60px);line-height:1;font-weight:900;color:var(--season-accent)}#personalHomeDetails .ranked-home-index{line-height:1.15}#personalHomeDetails .home-edition-name{display:block;font-size:clamp(19px,4vw,30px);line-height:1.1;font-weight:900}#personalHomeDetails .home-edition-label{display:block;margin-top:2px;font-size:clamp(20px,7vw,34px);line-height:1.05}#personalHomeDetails>.panel.championship-season-card{container-type:inline-size;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;text-align:left;gap:5px;padding:10px 12px}#personalHomeDetails>.panel.championship-season-card h3{margin:0;font-size:clamp(15px,9cqw,26px);line-height:1.1}#personalHomeDetails>.championship-season-card .home-edition-phase{margin:0;line-height:1.05}#personalHomeDetails .ranked-home-value{font-size:clamp(19px,12cqw,36px)}#personalHomeDetails .ranked-index-number{font-size:clamp(38px,28cqw,88px);line-height:.98}#personalHomeDetails .ranked-home-index{font-size:clamp(16px,10cqw,30px);margin:0}#personalHomeDetails .home-edition-name{font-size:clamp(12px,7cqw,22px);line-height:1.15;white-space:normal}#personalHomeDetails .home-edition-label{font-size:clamp(23px,15cqw,48px);font-weight:900;line-height:1.1;overflow-wrap:normal}#personalHomeDetails>.championship-season-card:not(.ranked-home-card)>p:last-child{font-size:clamp(17px,11cqw,32px);line-height:1.1;margin:0}#personalHomeDetails>.championship-season-card>p{margin:0}#personalHomeDetails>.championship-season-card:not(.ranked-home-card)>p:last-child{margin-top:auto;font-size:clamp(12px,7cqw,20px)}#personalHomeDetails>.panel.championship-season-card>h3{margin-bottom:auto}#personalHomeDetails>.championship-season-card:not(.ranked-home-card)>.home-edition-phase{margin-block:auto}#personalHomeDetails>.ranked-home-card>.ranked-home-index{margin-top:auto}.home-announcement{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;text-align:left;background:var(--surface2);color:var(--ink);border:0;border-radius:8px;padding:12px;cursor:pointer}.home-announcement strong{font-size:17px}.home-announcement small{color:var(--muted)}#catalogSettings label{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0}#catalogSettings select{background:var(--surface2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 12px;max-width:55%}#catalogSettings input[type=checkbox]{accent-color:var(--accent)}
+.xx-release small{color:var(--muted);font-size:14px}.xx-release strong{font-size:17px}#personalHomeDetails>.ranked-home-card{background:var(--surface2);border-left:5px solid var(--accent);padding:clamp(16px,3vw,28px)}.ranked-home-card .ranked-home-value{font-size:clamp(19px,4vw,30px);font-weight:900;color:var(--accent);line-height:1.2;margin:9px 0}.ranked-home-card h3{color:var(--season-ink)}#personalHomeDetails>.ranked-home-card.championship-season-card{background:var(--season-sheet);border-left:5px solid var(--season-accent)}#personalHomeDetails .ranked-home-index{font-weight:700;font-variant-numeric:tabular-nums;margin:0}#personalHomeDetails .ranked-index-number{display:block;font-size:clamp(34px,8vw,60px);line-height:1;font-weight:900;color:var(--season-accent)}#personalHomeDetails .ranked-home-index{line-height:1.15}#personalHomeDetails .home-edition-name{display:block;font-size:clamp(19px,4vw,30px);line-height:1.1;font-weight:900}#personalHomeDetails .home-edition-label{display:block;margin-top:2px;font-size:clamp(20px,7vw,34px);line-height:1.05}#personalHomeDetails>.panel.championship-season-card{container-type:inline-size;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;text-align:left;gap:5px;padding:10px 12px}#personalHomeDetails>.panel.championship-season-card h3{margin:0;font-size:clamp(15px,9cqw,26px);line-height:1.1}#personalHomeDetails>.championship-season-card .home-edition-phase{margin:0;line-height:1.05}#personalHomeDetails .ranked-home-value{font-size:clamp(19px,12cqw,36px)}#personalHomeDetails .ranked-index-number{font-size:clamp(38px,28cqw,88px);line-height:.98}#personalHomeDetails .ranked-home-index{font-size:clamp(16px,10cqw,30px);margin:0}#personalHomeDetails .home-edition-name{font-size:clamp(12px,7cqw,22px);line-height:1.15;white-space:normal}#personalHomeDetails .home-edition-label{font-size:clamp(23px,15cqw,48px);font-weight:900;line-height:1.1;overflow-wrap:normal}#personalHomeDetails>.championship-season-card:not(.ranked-home-card)>p:last-child{font-size:clamp(17px,11cqw,32px);line-height:1.1;margin:0}#personalHomeDetails>.championship-season-card>p{margin:0}#personalHomeDetails>.championship-season-card:not(.ranked-home-card)>p:last-child{margin-top:auto;font-size:clamp(12px,7cqw,20px)}#personalHomeDetails>.panel.championship-season-card>h3{margin-bottom:auto}#personalHomeDetails>.championship-season-card:not(.ranked-home-card)>.home-edition-phase{margin-block:auto}#personalHomeDetails>.ranked-home-card>.ranked-home-index{margin-top:auto}.home-announcement{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;text-align:left;background:var(--surface2);color:var(--ink);border:0;border-radius:8px;padding:12px;cursor:pointer}.home-announcement strong{font-size:17px}.home-announcement small{color:var(--muted)}#catalogSettings label{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0}#catalogSettings select{background:var(--surface2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 12px;max-width:55%}input[type=checkbox]:not([hidden]){appearance:none;-webkit-appearance:none;box-sizing:border-box;inline-size:1.15rem;min-inline-size:1.15rem;block-size:1.15rem;min-block-size:1.15rem;vertical-align:middle;border:2px solid var(--muted);border-radius:5px;padding:0;background:var(--surface2);cursor:pointer}
+input[type=checkbox]:not([hidden]):checked{border-color:var(--accent);background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8l3 3 7-7' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
+input[type=checkbox]:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+input[type=checkbox]:disabled{opacity:.55;cursor:default}
+@media(forced-colors:active){input[type=checkbox]:not([hidden]){appearance:auto}}
 #updateList{max-height:none;overflow:visible}#updateList p{padding:9px 0;margin:0;border-bottom:1px solid color-mix(in srgb,currentColor 12%,transparent)}
 #personalFavorites{overflow-anchor:none;max-height:none;overflow:visible;overscroll-behavior:auto}
 #artPreview{max-width:440px;aspect-ratio:16/9;background:var(--accent);border-radius:14px;overflow:hidden;margin:12px 0}
@@ -1003,42 +1007,14 @@ $('loginDialogClose').addEventListener('click',()=>$('loginDialog').close());
 $('headerHandle').addEventListener('input',()=>updateAdminPasswordVisibility('headerHandle','headerPasswordField'));
 $('playerHandle').addEventListener('input',()=>updateAdminPasswordVisibility('playerHandle','adminPasswordField'));
 
-if(window.XXNativeMusic){
- const section=make('section','panel'),toggle=make('input'),label=make('label','','Sonolus replay backup'),status=make('p','muted');
- const endpoint='/api/user/scores?import=direct-replay';
- toggle.type='checkbox';toggle.disabled=true;
- label.style.cssText='display:flex;align-items:center;justify-content:space-between';
- toggle.style.cssText='width:20px;height:20px;accent-color:var(--accent)';
- label.append(toggle);section.append(label,make('p','muted','Sign in to XX! in Sonolus. Submit a result to XX! or select a saved replay under Replays. Eligible scores update B39.'),status);
- $('catalogSettings').after(section);
- let version=0,lastSeen=0,viewer='';
- async function refreshBackup(change=false){
-  const handle=String(state.handle||''),id=++version;
-  if(handle!==viewer){viewer=handle;lastSeen=0;toggle.checked=false}
-  toggle.disabled=true;
-  if(!handle){status.textContent='Sign in to use replay backup.';return}
-  const wanted=toggle.checked;
-  try{
-   const result=await api(endpoint+(change?'&enabled='+(wanted?'1':'0'):''),change?{method:'POST',headers:{'X-XX-Sync-Handle':handle}}:{cache:'no-store'});
-   if(id!==version||handle!==String(state.handle))return;
-   toggle.checked=!!result.enabled;
-   const last=result.last;
-   status.textContent=last?last.title+' · '+new Date(last.at).toLocaleString()+' · '+(last.rejected?'Backed up only. '+last.reason:last.added||last.updated?'Score saved':'Already recorded'):(result.enabled?'Ready for a replay.':'Off');
-   if(last&&last.at>lastSeen){
-    lastSeen=last.at;scoreCheckedAt=0;scoreMutationEpoch++;invalidatePublicScores();
-    if(personalScoresReady)loadPersonalScores(true);
-   }
-  }catch(e){if(id===version){if(change)toggle.checked=!wanted;status.textContent=e.message}}
-  finally{if(id===version)toggle.disabled=false}
- }
- toggle.onchange=()=>refreshBackup(true);
- window.addEventListener('xx-page',e=>{if(e.detail==='settings')refreshBackup()});
- window.addEventListener('xx-replay-return',()=>{if(state.handle)refreshBackup()});
- window.xxRefreshBackup=()=>refreshBackup();
-}
+window.addEventListener('xx-replay-return',()=>{
+ if(!state.handle)return;
+ scoreCheckedAt=0;scoreMutationEpoch++;invalidatePublicScores();
+ if(personalScoresReady)loadPersonalScores(true);
+});
 function setPlayer(handle,name,data){
 state.handle=handle;
-if(state.page==='settings')window.xxRefreshBackup?.();
+
 var resolvedName=(name&&name!=='Admin')?name:(state.playerNames[String(handle)]||'Player');
 state.playerName=resolvedName;
 state.playerData=data||null;
