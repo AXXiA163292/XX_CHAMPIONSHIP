@@ -327,15 +327,16 @@ export class CustomEditor extends DurableObject<Env>{
      }))
      return respond({songs:buildAdminCatalog(sources.flat())})
     }
-    if(path==='row'&&req.method==='GET'){
-     let row=Number(url.searchParams.get('row'))
+    if(path==='row'&&(req.method==='GET'||req.method==='POST')){
+     const lookup=req.method==='POST'?await req.json<{input?:string;id?:string;row?:number;sheetOnly?:boolean}>():null
+     let row=Number(lookup?.row??url.searchParams.get('row'))
      if(!row){
-      const input=clean(url.searchParams.get('input')),id=clean(url.searchParams.get('id'))
+      const input=clean(lookup?.input??url.searchParams.get('input')),id=clean(lookup?.id??url.searchParams.get('id'))
       if(!input)fail(400,'Missing chart identity.')
       const matches:number[]=[]
       for(const xx of id?[isXX(id)]:[false,true]){
        const [rows]=await sheetRanges(this.env,['A1:C'],false,xx)
-       for(const [i,cells] of (rows??[]).entries())if(i>0&&(!id||clean(cells[0])===id)&&clean(cells[2]).replace(/\/+$/,'')===input.replace(/\/+$/,''))matches.push(i+1+(xx?XX_ROW_OFFSET:0))
+       for(const [i,cells] of (rows??[]).entries())if(i>0&&(!id||clean(cells[0])===id)&&(clean(cells[2]).replace(/\/+$/,'')===input.replace(/\/+$/,'')||Boolean(unchChartId(input)&&unchChartId(clean(cells[2]))===unchChartId(input))))matches.push(i+1+(xx?XX_ROW_OFFSET:0))
       }
       if(!matches.length&&!id&&unchChartId(input))return respond({missing:true,fields:{input,id:'',Ranked:false}});
       if(matches.length!==1)fail(409,'Chart row not uniquely identified. Show all custom charts and select it there.')
@@ -344,7 +345,7 @@ export class CustomEditor extends DurableObject<Env>{
      if(!validRow(row))fail(400,'Invalid row.')
      const data=await sheetRow(this.env,row)
      let chart:Chart|null=null,warning=''
-     if(unchChartId(data.fields.input)&&await this.ctx.storage.get('tokens'))try{chart=await this.chart(data.fields.input)}catch(e){warning=e instanceof EditorError?e.message:'UnCh unavailable.'}
+     if(!lookup?.sheetOnly&&url.searchParams.get('sheetOnly')!=='1'&&unchChartId(data.fields.input)&&await this.ctx.storage.get('tokens'))try{chart=await this.chart(data.fields.input)}catch(e){warning=e instanceof EditorError?e.message:'UnCh unavailable.'}
      return respond({row,version:await version(data.values),fields:data.fields,chart,warning,description:descriptionValues(chart?.description??data.fields.description??'')})
     }
     if(path==='save'&&req.method==='POST'){
