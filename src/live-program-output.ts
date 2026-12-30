@@ -52,7 +52,7 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
   ctx.save();ctx.translate(338,362);ctx.rotate(.09);ctx.fillStyle=ink;ctx.fillRect(-217,-217,434,434);ctx.restore()
   ctx.fillStyle='#fff';ctx.fillRect(106,128,458,458)
   if(jacket)imageCard(ctx,jacket,115,137,440,440,0)
-  const title=music.title||'Selected song'
+  const title=(globalThis.xxSongTitles?.chart(music)||music.title)||'Selected song'
   ptext(ctx,title,634,239,52,dark,'left',596,900)
   ptext(ctx,music.artists||'',634,308,34,dark,'left',590,800)
   if(music.author)ptext(ctx,chartCredit(music.author),634,356,28,dark,'left',590,700)
@@ -138,7 +138,7 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
   ptext(ctx,prefix,x0,578,30*scale,'#fff','left',undefined,900);
   if(digit)ptext(ctx,digit,x0+(labelWidth+spacing)*scale,570,58*scale,'#fff','left',undefined,900);
  });
- const title=music?.title||'Selected song'
+ const title=(globalThis.xxSongTitles?.chart(music)||music?.title)||'Selected song'
  ctx.shadowColor='#141124';ctx.shadowBlur=12;ctx.font='900 62px "Red Hat Display",sans-serif'
  ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.lineJoin='round'
  const titleSize=Math.min(62,62*1140/Math.max(1,ctx.measureText(title).width));ctx.font='900 '+titleSize+'px "Red Hat Display",sans-serif';ctx.strokeText(title,640,642,1140);ctx.shadowBlur=0
@@ -197,16 +197,17 @@ async function recordingFormat(blob,complete=true){
  throw Error('Empty or invalid recording')
 }
 async function downloadMusicReveal(song,onProgress=()=>{}){
+ await globalThis.xxSongTitles?.ready(song)
  if(!song?.title||!song.jacketUrl||!song.previewUrl)throw Error('Artwork or preview unavailable')
  const audio=new Audio();audio.crossOrigin='anonymous';audio.preload='auto'
  if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream)throw Error('Recording unsupported on this device');const AudioCtx=window.AudioContext||window.webkitAudioContext;if(!AudioCtx)throw Error('Audio capture unsupported');const ac=new AudioCtx(),dest=ac.createMediaStreamDestination();await ac.resume()
  let stream,rec,frame;try{
- const [image]=await Promise.all([announcementImage(song.jacketUrl),document.fonts.ready]);audio.src=URL.createObjectURL(await announcementAsset(song.previewUrl,'audio'))
+ const [image]=await Promise.all([announcementImage(song.jacketUrl),document.fonts.ready,globalThis.xxSongTitles?.ready(song)]);audio.src=URL.createObjectURL(await announcementAsset(song.previewUrl,'audio'))
  const canvas=document.createElement('canvas');canvas.width=1920;canvas.height=1080;const ctx=canvas.getContext('2d');ctx.scale(1.5,1.5)
  jacketBackdrop(ctx,image,1280,720,'#252440');musicReveal(ctx,0,song,image,false);stream=canvas.captureStream(30);ac.createMediaElementSource(audio).connect(dest);dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t))
  rec=videoRecorder(stream,8000000);const chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
  const done=new Promise((resolve,reject)=>{rec.onstop=resolve;rec.onerror=reject});let last=-1;const draw=()=>{if(audio.currentTime-last>=1/30){last=audio.currentTime;jacketBackdrop(ctx,image,1280,720,'#252440');musicReveal(ctx,last*1000,song,image,false)}onProgress(Number.isFinite(audio.duration)&&audio.duration>0?Math.min(.98,audio.currentTime/audio.duration):0);frame=requestAnimationFrame(draw)};rec.start(1000);draw();await audio.play();await new Promise((resolve,reject)=>{if(audio.ended)return resolve();audio.addEventListener('ended',resolve,{once:true});audio.addEventListener('error',()=>reject(Error('Preview playback failed')),{once:true})});rec.stop();cancelAnimationFrame(frame);onProgress(.99);await done
- const blob=new Blob(chunks,{type:rec.mimeType}),name=song.title+(song.spotlight?' - Spotlight Winner':' - New Music')+'.'+await recordingFormat(blob);await saveAnnouncementBlob(blob,name);onProgress(1)
+ const blob=new Blob(chunks,{type:rec.mimeType}),name=(globalThis.xxSongTitles?.chart(song)||song.title)+(song.spotlight?' - Spotlight Winner':' - New Music')+'.'+await recordingFormat(blob);await saveAnnouncementBlob(blob,name);onProgress(1)
  }finally{cancelAnimationFrame(frame);audio.pause();if(audio.src.startsWith('blob:'))URL.revokeObjectURL(audio.src);if(rec?.state==='recording')rec.stop();stream?.getTracks().forEach(t=>t.stop());await ac.close()}
 }
 function musicImageButton(readSong){
@@ -219,7 +220,7 @@ function musicImageButton(readSong){
   button.disabled=true;button.textContent='Preparing image…'
   try{
    const png=(async()=>{
-    const [image]=await Promise.all([announcementImage(song.jacketUrl),document.fonts.ready])
+    const [image]=await Promise.all([announcementImage(song.jacketUrl),document.fonts.ready,globalThis.xxSongTitles?.ready(song)])
     const canvas=document.createElement('canvas');canvas.width=1920;canvas.height=1080
     const ctx=canvas.getContext('2d');ctx.scale(1.5,1.5)
     jacketBackdrop(ctx,image,1280,720,'#252440');musicReveal(ctx,2000,song,image,true)
@@ -229,7 +230,7 @@ function musicImageButton(readSong){
     if(window.XXNativeMedia){if(!window.XXNativeMedia.copyImage)throw Error('Native image clipboard requires app update');const blob=await png,bytes=new Uint8Array(await blob.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));if(!window.XXNativeMedia.copyImage(btoa(binary)))throw Error('Native clipboard failed')}else await navigator.clipboard.write([new ClipboardItem({'image/png':png})])
     button.textContent='Image copied';window.xxMediaNotice?.('Image copied')
    }catch(error){
-    console.error('Announcement clipboard',error);await saveAnnouncementBlob(await png,song.title+(song.spotlight?' - Spotlight Winner.png':' - New Music.png'));const reason=error?.message||'Clipboard unavailable';button.textContent=reason+' · PNG downloaded';window.xxMediaNotice?.(reason+' · PNG downloaded')
+    console.error('Announcement clipboard',error);await saveAnnouncementBlob(await png,(globalThis.xxSongTitles?.chart(song)||song.title)+(song.spotlight?' - Spotlight Winner.png':' - New Music.png'));const reason=error?.message||'Clipboard unavailable';button.textContent=reason+' · PNG downloaded';window.xxMediaNotice?.(reason+' · PNG downloaded')
    }
   }catch(error){button.textContent='Artwork unavailable · Try again';window.xxMediaNotice?.('Image export: '+(error?.message||String(error)))}
   finally{setTimeout(()=>{button.disabled=false;button.textContent='Copy New Music image'},2300)}
@@ -673,14 +674,14 @@ function replayOverlay(ctx,source,x,y,w,h,accent){
  ctx.save();ctx.globalAlpha*=slide
  ptext(ctx,diff,left-offset+d*.035,h*.83+offset-d*.045,d*.075,'#fff','left',d*.95,900)
  ctx.restore()
- ptext(ctx,state.music?.title||'',tx,h*.69,h*.057,'#fff','left',w-tx-w*.04,900)
+ ptext(ctx,(globalThis.xxSongTitles?.chart(state.music)||state.music?.title)||'',tx,h*.69,h*.057,'#fff','left',w-tx-w*.04,900)
  ptext(ctx,state.music?.artists||'',tx,h*.76,h*.04,'#fff','left',w-tx-w*.04)
  ptext(ctx,chartCredit(state.music?.author),tx,h*.815,h*.04,'#fff','left',w-tx-w*.04)
  ctx.restore()
  ctx.restore()
 }
 function programFooter(ctx,s,w,h){
- surface(ctx,18,h-55,w-36,43,'#161820ce',15,'#ffffff22');if(s.scene==='gameplay')imageCard(ctx,programJacket,27,h-62,57,57,6);ptext(ctx,s.scene==='song-pick'&&Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())<5000?'XX! ULTIMATE':state.music?.title||'XX! CHAMPIONSHIP',s.scene==='gameplay'?97:36,h-33,23,'#fff','left',880,700);if(state.music?.difficulty&&!(s.scene==='song-pick'&&Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())<5000))pill(ctx,state.music.difficulty+' Lv.'+state.music.rating,w-272,h-50,236,33,difficultyColor(state.music.difficulty),'#fff',19);
+ surface(ctx,18,h-55,w-36,43,'#161820ce',15,'#ffffff22');if(s.scene==='gameplay')imageCard(ctx,programJacket,27,h-62,57,57,6);ptext(ctx,s.scene==='song-pick'&&Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())<5000?'XX! ULTIMATE':(globalThis.xxSongTitles?.chart(state.music)||state.music?.title)||'XX! CHAMPIONSHIP',s.scene==='gameplay'?97:36,h-33,23,'#fff','left',880,700);if(state.music?.difficulty&&!(s.scene==='song-pick'&&Date.now()+liveClockOffset-(state.sceneStartedAt??Date.now())<5000))pill(ctx,state.music.difficulty+' Lv.'+state.music.rating,w-272,h-50,236,33,difficultyColor(state.music.difficulty),'#fff',19);
 }
 // The stage, labels and portraits stay still while the replay canvases move.
 // Keep a single backing layer and rebuild it only when the layout or artwork changes.
@@ -959,7 +960,7 @@ function renderProgramFrame(){
    drawLineup(ctx,s,base,accent)
    surface(ctx,160,579,960,88,base,22)
    imageCard(ctx,programJacket,172,587,72,72,12)
-   ptext(ctx,state.music?.title||'Selected song',266,623,29,'#fff','left',810,900)
+   ptext(ctx,(globalThis.xxSongTitles?.chart(state.music)||state.music?.title)||'Selected song',266,623,29,'#fff','left',810,900)
    sceneCut(ctx,s,accent)
    return
   }
@@ -1124,7 +1125,7 @@ function renderProgramFrame(){
      if(!im){im=new Image();im.crossOrigin='anonymous';im.src=chart.jacketUrl;countdownJackets.set(key,im)}
      if(im.complete&&im.naturalWidth)ctx.drawImage(im,x+77,y+8,96,96);
     }else ptext(ctx,'???',x+125,y+56,32,base,'center');
-    ptext(ctx,chart.title,x+125,y+123,20,base,'center',230);
+    ptext(ctx,(globalThis.xxSongTitles?.chart(chart)||chart.title),x+125,y+123,20,base,'center',230);
     surface(ctx,x+35,y+137,180,25,base,5);ptext(ctx,[chart.difficulty,chart.rating].filter(v=>v!=null&&v!=='').join(' '),x+125,y+150,16,'#fff','center',170);
    }
   }else if(slide.kind==='ranking'){

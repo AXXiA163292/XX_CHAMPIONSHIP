@@ -25,11 +25,11 @@ export function spotlightSongs([headers,...rows]:string[][],charts:ReturnType<ty
   const id=get('id'),input=get('input'),key=unchChartId(input),chart=charts.get(key||'')
   const ranked=/^true$/i.test(get('Ranked'))
   if(!/^X/i.test(id)||!key||(!admin&&(!ranked||!championshipReleased(id,get('privacy'),!!chart))))continue
-  const jacket=get('jacketUrl')||chart?.jacketUrl,title=get('title')||chart?.title
+  const jacket=get('jacketUrl')||chart?.jacketUrl,title=get('romanizedTitle')||get('title_jp')||get('title_en')||get('title')||chart?.title
   const d=modes[(get('difficultyOverride')||get('difficulty')||chart?.difficulty||'').toLowerCase()]
   const level=Number(get('playLevel')||chart?.rating)
   if(!d||!title||!jacket?.startsWith('https://')||!(level>0))continue
-  const song:Record<string,string>=songs.get(id)||{id,row:'2',displayTitle:title,jacketUrl:jacket,displayCreatorArtist:get('artist')||chart?.artists||'',audioPreLink:get('audioPreLink')||chart?.previewUrl||''}
+  const song:Record<string,string>=songs.get(id)||{id,row:'2',displayTitle:title,title:get('title')||chart?.title||title,jacketUrl:jacket,displayCreatorArtist:get('artist')||chart?.artists||'',audioPreLink:get('audioPreLink')||chart?.previewUrl||''}
   const desc=get('description')||chart?.description||'',info=descriptionValues(desc)
   song.bpm=get('bpm')||info.bpm||'';song.gameLength=get('gameLength')||info.length||''
   const tier=get('Judgement_en')||info.judgment||'',plus=/^true$/i.test(get('IsPlus')||String(chart?.isPlus))

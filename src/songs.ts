@@ -1,4 +1,4 @@
-import {hololiveRows,attachHololiveMetrics} from './hololive.ts'
+import {hololiveConstant,hololiveRows,attachHololiveMetrics} from './hololive.ts'
 import {chartMeasurements,attachMeasurements,type Measurements} from './chart-metadata.ts'
 import { patternData, keywordText, translateSongPatterns } from './song-patterns.ts'
 import { isSongTitleField } from './song-search.ts'
@@ -470,11 +470,15 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
         const id=get('id'),privacy=get('privacy'),desc=get('description')
         if(/^X/i.test(id)&&(!championshipReleased(id,privacy,false)||get('ranked').toLowerCase()!=='true'))continue
         const validTitle=(value:string)=>value&&!/^(?:-|N\/A|#.*|null|undefined)$/i.test(value)
-        const title=[get('title'),get('title_en'),get('title_jp'),get('romanizedTitle')].find(validTitle)
+        const title=[get('romanizedTitle'),get('title_jp'),get('title_en'),get('title')].find(validTitle)
         let item=groups.get(id)
         if(id&&id!=='-'&&!item&&title){item={id,displayTitle:title};groups.set(id,item)}
         if(item&&!validTitle(item.displayTitle||'')&&title)item.displayTitle=title
         if(item){
+        for(const field of columns.filter(isSongTitleField)){
+            const value=get(field)
+            if(validTitle(value)&&!validTitle(item[field]||''))item[field]=value
+        }
         // Song metadata may be present only on another row for the same ID.
         const validMetadata=(value:string)=>value && !/^(?:-|N\/A|#.*|null|undefined|0+(?::0+)*(?:\.0+)?)$/i.test(value)
         const described=(label:string)=>desc.match(new RegExp('(?:^|\\n)\\s*'+label+'\\s*[•:]\\s*([^\\r\\n]+)','i'))?.[1]?.trim()||''
@@ -609,6 +613,18 @@ function genuineCatalogChange(from:{level:string,judgment:string,constant:string
     const constant=(v:string)=>String(v||'').trim().replace(',','.')
     return from.level!==to.level||(valid(a)&&valid(b)&&a!==b)||(constant(from.constant)!==constant(to.constant)&&Number(constant(from.constant))!==Number(constant(to.constant)))
 }
+type UpdateValue={level:string,judgment:string,constant:string}
+export function previousValue(from:UpdateValue,to:UpdateValue,d:string,holo:boolean){
+    const number=(s:string)=>Number(String(s).replace(',','.'))
+    const tier=(s:string)=>String(s||'').replace(/\*/g,'').trim().toLowerCase()
+    const old=tier(from.judgment),level=parseFloat(from.level)
+    if(!old||old===tier(to.judgment)||!(level>0)||number(from.constant)!==number(to.constant))return from
+    if(!modes.includes(d)||judgmentConstant(level,old,'ms',false)===null)return from
+    const value=holo?hololiveConstant(level,old):judgmentConstant(level,old,d as 'ms',String(from.level).endsWith('+'))
+    return value===null?from:{...from,constant:value.toFixed(1)}
+}
+const titleFields=(song:Record<string,string|number>)=>Object.fromEntries(Object.entries(song).filter(([k])=>isSongTitleField(k)))
+
 function catalogChanges(before:CatalogEntry[],after:CatalogEntry[]){
     const previous=new Map(before.map(song=>[String(song.id),song]))
     const changes=[]
@@ -619,7 +635,7 @@ function catalogChanges(before:CatalogEntry[],after:CatalogEntry[]){
             if(!(Number(old[d+'PlayLevel'])>0&&Number(song[d+'PlayLevel'])>0))continue
             const values=(s:CatalogEntry)=>({level:String(s[d+'PlayLevel'])+(/^(true|1)$/i.test(String(s[d+'IsPlus']))?'+':''),judgment:String(s[d+'Judgment_en']||s[d+'Judgment']||''),constant:String(s[d+'Constant']||s[d+'Ranked']||'')})
             const from=values(old),to=values(song)
-            if(genuineCatalogChange(from,to))changes.push({id:song.id,title:song.displayTitle,jacketUrl:song.jacketUrl,row:song.row,d,from,to,hololive:!!song.hololive})
+            if(genuineCatalogChange(from,to))changes.push({id:song.id,title:song.displayTitle,jacketUrl:song.jacketUrl,row:song.row,d,from:previousValue(from,to,d,!!song.hololive),to,hololive:!!song.hololive})
         }
     }
     return changes
@@ -814,10 +830,12 @@ export async function searchPatterns(data:ArrayBuffer,custom:boolean,visible:(id
         }
         const available=modes.filter(d=>Number(s[d+'PlayLevel'])>0&&(!difficulty||d===difficulty))
         const cards=available.map(d=>({d,...patternData(s,d)}))
-        const common=(d:string)=>({id:s.id,row:item.row,displayTitle:s.displayTitle,jacketUrl:s.jacketUrl,d,level:s[d+'PlayLevel'],previewImage:s[d+'ChartPng']||''})
+        const titles=titleFields(s)
+        const titleMatch=q&&Object.values(titles).some(value=>keywordText(String(value)).includes(q))
+        const common=(d:string)=>({...titles,id:s.id,row:item.row,displayTitle:s.displayTitle,jacketUrl:s.jacketUrl,d,level:s[d+'PlayLevel'],previewImage:s[d+'ChartPng']||''})
         for(const p of cards){
-            const notes=!q||keywordText(p.notes).includes(q)?p.notes:''
-            const entries=!q?p.entries:p.entries.filter(e=>keywordText([e.title,e.explanation].join(' ')).includes(q))
+            const notes=!q||titleMatch||keywordText(p.notes).includes(q)?p.notes:''
+            const entries=!q||titleMatch?p.entries:p.entries.filter(e=>keywordText([e.title,e.explanation].join(' ')).includes(q))
             if(notes||entries.length)matches.push({...common(p.d),notes,entries,lyricsMatch:false})
         }
         if(lyricLocations.length&&cards.length){
@@ -883,6 +901,11 @@ async function externalChart(url:URL,bucket?:R2Bucket){
  return Response.json({title:item.title,artist:item.artists,author:item.author,cover:resourceUrl(item.cover,endpoint),audio:resourceUrl(item.bgm,endpoint),preview:resourceUrl(item.preview,endpoint),description:payload?.description||item.description||'',rating:item.rating,difficulty:difficulty<0&&!matched?'':exportNames[modes.indexOf(selected)],id:song.id,matched,all:matched&&modes.filter(m=>song[m+'LevelLink']).length>1})
 }
 
+export function officialTierLocked(value:unknown){
+    const raw=String(value??'').trim()
+    return !/^(?:-|none|n\/a|#n\/a)?$/i.test(raw)&&!/\*{2,}$/.test(raw)
+}
+
 export async function currentSongRoute(url:URL,bucket?:R2Bucket,release?:(id:string)=>boolean,songs?:Map<string,Fields>):Promise<Response>{
     const response=await songRoute(url,bucket,release,songs)
     const kind=url.searchParams.get('kind')||''
@@ -904,6 +927,7 @@ export async function currentSongRoute(url:URL,bucket?:R2Bucket,release?:(id:str
         const source=song.hololive?'hololive':kind
         for(const d of modes){
             const tier=overrides.get(source+'/'+encodeURIComponent(String(song.id))+'/'+d)
+            if(source==='official'&&officialTierLocked(song[d+'Judgment_en']||song[d+'Judgment']))continue
             if(tier&&Number(song[d+'PlayLevel'])>0){song[d+'Judgment_en']=tier==='None'?tier:tier+'**';song[d+'JudgmentOverride']='1'}
         }
     }
@@ -971,7 +995,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
             const index=bucket?await snapshot(bucket,0,kind==='custom'):null
             const entries=index?await index.json<CatalogEntry[]>():[]
             const byId=new Map(entries.filter(s=>visible(s.id)).map(s=>[String(s.id),kind==='custom'?rankedCustomOnly(s):s] as const))
-            return Response.json({...payload,changes:(payload.changes||[]).filter(x=>genuineCatalogChange(x.from,x.to)&&(kind!=='custom'||Number(byId.get(String(x.id))?.[x.d+'PlayLevel'])>0)).map(x=>{const entry=x as typeof x & {id?:string,jacketUrl?:string,row?:number};const song=byId.get(String(entry.id));return {...entry,jacketUrl:entry.jacketUrl||song?.jacketUrl,row:entry.row||song?.row}})},{headers:{'Cache-Control':'no-store'}})
+            return Response.json({...payload,changes:(payload.changes||[]).filter(x=>genuineCatalogChange(x.from,x.to)&&(kind!=='custom'||Number(byId.get(String(x.id))?.[x.d+'PlayLevel'])>0)).map(x=>{const entry=x as typeof x & {id?:string,jacketUrl?:string,row?:number};const song=byId.get(String(entry.id));return {...entry,...titleFields(song||{}),from:previousValue(x.from,x.to,x.d,!!song?.hololive),jacketUrl:entry.jacketUrl||song?.jacketUrl,row:entry.row||song?.row}})},{headers:{'Cache-Control':'no-store'}})
         }
         if(url.searchParams.get('patterns')==='1'){
             const q=url.searchParams.get('query')||'',d=url.searchParams.get('difficulty')||'',offset=Number(url.searchParams.get('offset')||0)

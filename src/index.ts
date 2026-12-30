@@ -22,7 +22,7 @@ import { recoverFavoriteRanks } from './favorite-ranking.ts'
 import { importScpScores } from './scp-run.ts'
 import { personalScoreJudgements } from './personal-score.ts'
 import { spotlightLeaderboardMember, bestRankedImports, saveImportedScore, scanUnchScore, testLeaderboardPlayers, type ReplayCapture, importDifficulties, normalizedLink, retainPersonalBest } from './score-import.ts'
-import { chartFetch, snapshot, songRoute, currentSongRoute, storeCatalog, previewJobs, storePreview, replayRoute, replayEndpoint, uploadedReplayRoute } from './songs.ts'
+import { officialTierLocked, chartFetch, snapshot, songRoute, currentSongRoute, storeCatalog, previewJobs, storePreview, replayRoute, replayEndpoint, uploadedReplayRoute } from './songs.ts'
 import {
     SERVER_TITLE,
     STAFF_CHAT_HANDLES,
@@ -2319,6 +2319,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const judgmentKey=judgment.replaceAll('*','').trim().toLowerCase()
             const unrated=!judgmentKey||judgmentKey==='-'||judgmentKey==='none'
             if(!Number(song[d+'PlayLevel']))return message(400,'Invalid difficulty.')
+            if(kind==='official'&&!song.hololive&&officialTierLocked(judgment))return message(403,'Community judgments are read-only.')
             if((!admin&&kind!=='custom'&&!unrated&&!judgment.includes('**'))||(!admin&&(judgmentKey==='unclear'||body.tier==='unclear')))return message(403,'Read-only judgment.')
             if(!admin&&body.tier==='none')return message(403,'Admin only.')
             if(!admin&&!individualTierSuggestionAllowed(hasIndividualTierMarker(judgment,song[d+'JudgmentOverride']?'':song[d+'Elements_en']),kind==='hololive'||song.hololive==='true',d,judgmentKey,body.tier))return message(400,'Choose a tier at least two positions away for individual-difference charts.')

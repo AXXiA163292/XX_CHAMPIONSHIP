@@ -1,3 +1,4 @@
+import {songTitlesScript} from './song-titles.ts'
 import {liveTransportScript} from './live-transport.ts'
 import {defaultLiveTestPools} from './live-championship.ts'
 import {liveProgramOutputScript} from './live-program-output.ts'
@@ -216,6 +217,8 @@ function directorStatus(){
 const recordingDownloads=[];let pendingArchive=null;
 window.addEventListener('xx-archive-cancelled',()=>{pendingArchive=null;status.textContent='Download cancelled.'});
 window.addEventListener('xx-archive-ready',async()=>{const item=pendingArchive;if(!item)return;try{for(let offset=0;offset<item.blob.size;offset+=192000){const bytes=new Uint8Array(await item.blob.slice(offset,offset+192000).arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=16000)binary+=String.fromCharCode(...bytes.subarray(i,i+16000));if(!window.XXNativeArchive.write(btoa(binary)))throw Error('Could not write recording');status.textContent='Saving · '+Math.round(100*Math.min(item.blob.size,offset+192000)/item.blob.size)+'%'}status.textContent='Recording saved.'}catch(e){status.textContent=e.message}finally{window.XXNativeArchive.finish();pendingArchive=null}});
+${songTitlesScript}
+window.xxSongTitles.load('official');window.xxSongTitles.load('custom')
 ${liveProgramOutputScript}
 ${liveTransportScript}
 function terminateButton(showId,label,onDone){
@@ -337,7 +340,7 @@ async function exportArtworkVideo(key,entry,caption){
  if(artworkExportBusy)return
  artworkExportBusy=true
  let audio,stream,frame,rec,context
- const label=entry.label+String.fromCharCode(10)+entry.chart.title
+ const label=entry.label+String.fromCharCode(10)+window.xxSongTitles.chart(entry.chart)
  try{
   if(!window.MediaRecorder)throw Error('Video recording unsupported on this device')
   context=new AudioContext();await context.resume()
@@ -395,15 +398,16 @@ function mountArtworkGallery(section){
  fetch('/api/live/state?id='+encodeURIComponent(key)+'&artwork=1',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Artwork unavailable');return r.json()}).then(async data=>{
   panel.replaceChildren()
   if(!data.artwork?.length){panel.append(node('p','No scheduled artwork available'));return}
+  await Promise.all(data.artwork.map(entry=>window.xxSongTitles.ready(entry.chart)))
   for(const entry of data.artwork){
    const tile=node('div','');tile.style.cssText='min-width:0;text-align:left'
    const image=document.createElement('canvas');image.width=320;image.height=180;image.style.cssText='width:100%;aspect-ratio:16/9;border-radius:8px;cursor:pointer;display:block'
    image.tabIndex=0;image.setAttribute('role','button');image.setAttribute('aria-label','Copy '+entry.label+'.png');image.title='Tap to copy the image. Hold to export video.'
-   const caption=node('p',entry.label+String.fromCharCode(10)+entry.chart.title);caption.style.cssText='font-size:11px;white-space:pre-line;overflow-wrap:anywhere;margin:4px 0';const exportButton=node('button','Export video');exportButton.type='button';exportButton.onclick=()=>exportArtworkVideo(key,entry,caption)
+   const caption=node('p',entry.label+String.fromCharCode(10)+window.xxSongTitles.chart(entry.chart));caption.style.cssText='font-size:11px;white-space:pre-line;overflow-wrap:anywhere;margin:4px 0';const exportButton=node('button','Export video');exportButton.type='button';exportButton.onclick=()=>exportArtworkVideo(key,entry,caption)
    tile.append(image,caption,exportButton);panel.append(tile)
    onArtworkVisible(image,()=>drawGalleryImage(image,key,entry).catch(()=>{caption.textContent=entry.label+' · Artwork unavailable'}))
    let holdTimer,held=false,px=0,py=0;const cancelHold=()=>clearTimeout(holdTimer);image.addEventListener('pointerdown',e=>{if(e.button!==0)return;held=false;px=e.clientX;py=e.clientY;holdTimer=setTimeout(()=>{held=true;void exportArtworkVideo(key,entry,caption)},550)});image.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-px,e.clientY-py)>10)cancelHold()});for(const event of ['pointerup','pointercancel','pointerleave'])image.addEventListener(event,cancelHold);image.addEventListener('contextmenu',e=>e.preventDefault());
-   image.onclick=async()=>{if(held){held=false;return}try{const copy=document.createElement('canvas');copy.width=1920;copy.height=1080;const png=drawGalleryImage(copy,key,entry).then(()=>new Promise((resolve,reject)=>copy.toBlob(blob=>blob?resolve(new File([blob],entry.label+'.png',{type:'image/png'})):reject(Error('PNG failed')),'image/png')));await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);caption.textContent='Image copied';setTimeout(()=>caption.textContent=entry.label+' · '+entry.chart.title,1800)}catch{caption.textContent='Unable to copy image'}}
+   image.onclick=async()=>{if(held){held=false;return}try{const copy=document.createElement('canvas');copy.width=1920;copy.height=1080;const png=drawGalleryImage(copy,key,entry).then(()=>new Promise((resolve,reject)=>copy.toBlob(blob=>blob?resolve(new File([blob],entry.label+'.png',{type:'image/png'})):reject(Error('PNG failed')),'image/png')));await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);caption.textContent='Image copied';setTimeout(()=>caption.textContent=entry.label+' · '+window.xxSongTitles.chart(entry.chart),1800)}catch{caption.textContent='Unable to copy image'}}
    image.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();image.click()}}
   }
  }).catch(()=>{panel.replaceChildren(node('p','Artwork unavailable. Reopen the broadcast to retry.'));artworkGalleryKey=''})

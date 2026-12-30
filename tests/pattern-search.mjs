@@ -62,3 +62,10 @@ assert.deepEqual(expandedImages,[['https://example.test/pattern.png','Pattern A'
 patternCards[0].children[0].children[0].onerror()
 assert.equal(patternCards[0].children[0].tagName,'figcaption')
 console.log('Pattern thumbnails expand in the image viewer and captions remain next to them: PASS')
+const aliases=[{...rows[0],title_jp:'天気',romanizedTitle:'Tenki',translatedTitle:'The forecast'}]
+for(const query of ['Weather','天気','TENKI','forecast']){
+ const result=await searchPatterns(snapshot(aliases),false,()=>true,query,false,'ms',0)
+ assert.equal(result.total,1)
+ assert.equal(result.results[0].entries[0].explanation,'Rain notes')
+ assert.equal(result.results[0].title_jp,'天気')
+}
