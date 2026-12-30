@@ -83,6 +83,10 @@ const roundTitle=new Script(titleCode+';groupRoundTitle').runInNewContext()
 assert.equal(roundTitle({label:'Round 1',song:'Engelsjagd',difficulty:'master',rating:31,endedAtUTC:'2026-12-17T06:38:31.123Z'}),'Engelsjagd · MASTER Lvl.31 · 17/12/26 06:38:31 UTC')
 const chart=id=>({id,title:id,jacketUrl:'https://test.local/'+id+'.jpg',url:'https://test.local/levels/'+id,rating:31,difficulty:'MASTER',noteCount:1000})
 const edition=normalizeChampionshipEdition({name:'WINTER 2027',qualification:{A:[{...chart('Q-A1'),alternateUrls:[chart('alt').url],alternateCharts:[chart('alt'),chart('alt2')]}],B:[{...chart('Q-B1'),isPlus:true}]},spotlightSubmissions:[{...chart('submission'),difficulty:'APPEND',rating:29,isPlus:true}],groupStage:{A:[chart('G-A1'),chart('G-A2')]},finalsCharts:{upper:[{},chart('F2'),{},chart('F4')]},participants:[{handle:'123',displayName:'Test'}]})
+const karma=chart('Karma')
+const single=normalizeChampionshipEdition({...edition,qualification:{A:[{...karma,alternateCharts:[{...karma,url:karma.url+'/'},{url:'',difficulty:'EXPERT'}]}],B:[]}})
+assert.equal(single.qualification.A[0].alternateCharts?.length||0,0)
+assert.equal(edition.qualification.A[0].alternateCharts.length,2)
 globalThis.tabs={W27:editionSheetRows(edition).map(r=>r.map(String))}
 globalThis.WebSocketRequestResponsePair=class {}
 globalThis.fetch=async()=>Response.json({item:{title:'Song',rating:31,description:'Combo • 1000'}})

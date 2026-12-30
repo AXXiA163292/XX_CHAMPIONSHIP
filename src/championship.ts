@@ -215,13 +215,18 @@ const cleanChart = (
         }
     }
 
+    const linkKey = (link:string) => link.replace(/^sonolus:\/\//i,'https://').replace('/sonolus/levels/','/levels/').replace(/\/+$/,'')
+    const primary = linkKey(url)
+    const seen = new Set([primary])
     const alternateUrls = Array.isArray(raw.alternateUrls)
-        ? raw.alternateUrls.slice(0, maxAlternateUrls).map(v => cleanText(v, 1000))
+        ? raw.alternateUrls.map(v => cleanText(v, 1000)).filter(v=>v && linkKey(v)!==primary).slice(0,maxAlternateUrls)
         : []
 
     const alternateCharts = includeAlternateCharts && Array.isArray(raw.alternateCharts)
         ? raw.alternateCharts.slice(0, 2).flatMap((entry, alternateIndex) => {
             const alternate = cleanChart(entry, alternateIndex, 0, false)
+            if(!alternate?.url || seen.has(linkKey(alternate.url)))return []
+            seen.add(linkKey(alternate.url))
             return alternate ? [{
                 id: alternate.id,
                 url: alternate.url,
