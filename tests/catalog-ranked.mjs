@@ -14,3 +14,12 @@ const fallbackRows=JSON.parse(fallbackBody.subarray(65536,65536+fallbackBody.rea
 // Description metadata wins over a stale sheet-derived BPM, including octave notation.
 const bpmBody=Buffer.from(buildCustomCatalogFromRows(['id','displayTitle','bpm'],[['60246','Tempo test','220–440']],['id','title','input','ranked','privacy','serverId','difficulty','playLevel','levelData','description','bpm'],[['60246','Tempo test','https://example.test/levels/tempo','TRUE','Unlisted','server','MASTER','32','https://example.test/chart','BPM • 220*\nCombo • 1200','220–440']]));
 const bpmRows=JSON.parse(bpmBody.subarray(65536,65536+bpmBody.readUInt32LE(0)).toString());assert.equal(bpmRows[0].bpm,'220*');const bpmOffset=bpmRows[0].row*8,bpmStart=bpmBody.readUInt32LE(bpmOffset),bpmLength=bpmBody.readUInt32LE(bpmOffset+4);assert.equal(JSON.parse(bpmBody.subarray(bpmStart,bpmStart+bpmLength).toString()).bpm,'220*');
+
+const {publishedCustomRows}=await import('../src/sheets.ts')
+const privateChart={id:'X123',input:'chart',privacy:'Public',ranked:'FALSE'}
+const mirror={...privateChart,ranked:'TRUE'}
+assert.deepEqual(publishedCustomRows([mirror],[]),[])
+assert.deepEqual(publishedCustomRows([mirror], [privateChart]),[])
+assert.deepEqual(publishedCustomRows([], [{...mirror,privacy:'Unlisted'}]),[])
+assert.deepEqual(publishedCustomRows([mirror],[mirror]),[mirror])
+assert.equal(rankedCustomOnly({id:'X123',msRankedEligible:'true',msPlayLevel:'32',msPrivacy:'Unlisted'}),null)

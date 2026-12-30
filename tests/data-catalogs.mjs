@@ -9,7 +9,7 @@ test('All preserves source when two charts have the same ID',async()=>{
  function make(){return {style:{setProperty(){}},value:'',options:[],selectedOptions:[],setAttribute(){},addEventListener(){},append(){},replaceChildren(){}}}
  function btn(text,click,style){if(style==='sb-data-card')cards.push(click);return make()}
  const context={
-  location:{hash:'#community/all/rankings'},document:{getElementById:make},make,btn,
+  editorAdmin:async()=>false,location:{hash:'#community/all/rankings'},document:{getElementById:make},make,btn,
   history:{pushState(a,b,url){links.push(url)}},PopStateEvent:class{},
   window:{dispatchEvent(){},xxSongCover:{set(img,s,source){covers.push(source)}}},
   get:async url=>{requests.push(url);return [{id:'42',displayTitle:'Shared',msPlayLevel:30}]},

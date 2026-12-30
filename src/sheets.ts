@@ -1,3 +1,4 @@
+import {readChampionshipSheetRanges} from './google-sheets.ts'
 import {hololiveRows,hololiveConstant} from './hololive.ts'
 import type { CustomSongsMode, RankedVocalType, HololiveSongsMode } from './forms.ts'
 import type { Env, LevelItem } from './types.ts'
@@ -5,15 +6,15 @@ import type { Env, LevelItem } from './types.ts'
 export const CUSTOM_SHEET_ID = '1Fpp_sJbGjuKxUAcWhZOM1YqHJJrUHTWE56lO4dthhak'
 const METADATA_TAB = 'METADATA_RAW'
 
-const R2_LEVEL_LIST_KEY = 'server/level-list/index.json'
-const R2_PLAYLISTS_KEY = 'server/playlists/index.json'
-const R2_CONSTANTS_KEY = 'server/constants/index-v4.json'
+const R2_LEVEL_LIST_KEY = 'server/level-list/index-v2.json'
+const R2_PLAYLISTS_KEY = 'server/playlists/index-v2.json'
+const R2_CONSTANTS_KEY = 'server/constants/index-v5.json'
 const R2_METADATA_ROWS_KEY = 'ranked-match/metadata-raw-v10.json'
 const REFRESH_CACHE_MS = 2 * 60 * 60 * 1000
 const rankedTierKey = (tier: RankedTier) =>
     `ranked-match/${tier.toUpperCase()}/pool.json`
 
-const R2_RANKED_CUSTOM_KEY = 'ranked-match/CUSTOM/pool-v3.json'
+const R2_RANKED_CUSTOM_KEY = 'ranked-match/CUSTOM/pool-v4.json'
 const R2_CUSTOM_JACKETS_KEY = 'ranked-match/custom-jackets.json'
 const DAY_MS = 24 * 60 * 60 * 1000
 const SHEET_FETCH_TIMEOUT_MS = 90000
@@ -305,10 +306,20 @@ export function parseCustomRows(values: string[][]): Row[] {
         .filter(row => row.id && row.input)
 }
 
-async function customRows(): Promise<Row[]> {
-    return parseCustomRows(
-        await fetchSheet(CUSTOM_SHEET_ID, 'custom'),
-    )
+export function publishedCustomRows(regular:Row[],championship:Row[]):Row[]{
+    // A public mirror must never override a withdrawn championship row.
+    const reserved=new Set(championship.map(row=>row.input))
+    return [
+        ...regular.filter(row=>!/^X/i.test(row.id)&&!reserved.has(row.input)),
+        ...championship.filter(row=>/^X/i.test(row.id)&&row.ranked.toLowerCase()==='true'&&row.privacy.toLowerCase()==='public')
+    ]
+}
+
+async function customRows(env?:Env): Promise<Row[]> {
+    const regular=parseCustomRows(await fetchSheet(CUSTOM_SHEET_ID, 'custom'))
+    if(!env?.GOOGLE_SERVICE_ACCOUNT_EMAIL)return publishedCustomRows(regular,[])
+    const championship=parseCustomRows((await readChampionshipSheetRanges(env,[{tab:'custom_XX!',range:'A:DS'}]))[0]!)
+    return publishedCustomRows(regular,championship)
 }
 
 function isCustomLevelId(id: string): boolean {
@@ -611,7 +622,7 @@ export async function getConstantForAddress(
         typeof cached[cleanAddr] === 'number'
     ) return cached[cleanAddr]!
 
-    const rows = await customRows()
+    const rows = await customRows(env)
     const map = buildConstantsMap(rows)
 
     await writeBucketJson(
@@ -633,7 +644,7 @@ export async function getCustomLevels(
 
     if (cached) return [...cached].sort(compareIdDescending)
 
-    const charts = buildCustomLevels(await customRows())
+    const charts = buildCustomLevels(await customRows(env))
 
     await writeBucketJson(
         env,
@@ -805,7 +816,7 @@ export async function getPlaylists(
 
     if (cached) return cached
 
-    const playlists = buildPlaylists(await customRows())
+    const playlists = buildPlaylists(await customRows(env))
 
     await writeBucketJson(
         env,
@@ -1426,7 +1437,7 @@ async function getRankedCustomPool(
             !Object.prototype.hasOwnProperty.call(c, 'coverUrl'),
         )
     ) {
-        const rows = await customRows()
+        const rows = await customRows(env)
         const jacketById = await getCustomJacketMap(env)
         cached = buildAllCustomRanked(rows, jacketById)
 
@@ -1569,7 +1580,7 @@ export async function refreshDailyAssets(
 
     if (task.type === 'custom') {
         try {
-            const rows = await customRows()
+            const rows = await customRows(env)
 
             const customCharts = buildCustomLevels(rows)
             await writeBucketJson(env, R2_LEVEL_LIST_KEY, customCharts)

@@ -468,7 +468,7 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
     for(const row of source){
         const get=(k:string)=>row[columns.findIndex(name=>name.trim().toLowerCase()===k.toLowerCase())]?.trim()||''
         const id=get('id'),privacy=get('privacy'),desc=get('description')
-        if(/^X/i.test(id)&&privacy.toLowerCase()!=='public')continue
+        if(/^X/i.test(id)&&(privacy.toLowerCase()!=='public'||get('ranked').toLowerCase()!=='true'))continue
         const validTitle=(value:string)=>value&&!/^(?:-|N\/A|#.*|null|undefined)$/i.test(value)
         const title=[get('title'),get('title_en'),get('title_jp'),get('romanizedTitle')].find(validTitle)
         let item=groups.get(id)
@@ -571,7 +571,7 @@ export function rankedCustomOnly<T extends Record<string,string|number>>(item:T)
     const clean={...item}
     for(const d of modes){
         delete clean[d+'Constant']
-        if((/^X/i.test(String(clean.id??''))&&clean[d+'RankedEligible']!=='true')||!(Number(clean[d+'PlayLevel'])>0)||(clean[d+'RankedEligible']!=='true'&&!(clean[d+'RankedEligible']==='false'&&Number.isSafeInteger(Number(clean[d+'TotalNoteCount']))&&Number(clean[d+'TotalNoteCount'])>0))){clearCustomDifficulty(clean,d);continue}
+        if((/^X/i.test(String(clean.id??''))&&(clean[d+'RankedEligible']!=='true'||String(clean[d+'Privacy']).toLowerCase()!=='public'))||!(Number(clean[d+'PlayLevel'])>0)||(clean[d+'RankedEligible']!=='true'&&!(clean[d+'RankedEligible']==='false'&&Number.isSafeInteger(Number(clean[d+'TotalNoteCount']))&&Number(clean[d+'TotalNoteCount'])>0))){clearCustomDifficulty(clean,d);continue}
         const judgment=String(clean[d+'Judgment_en']||clean[d+'Judgment']||'')
         if(judgmentConstant(30,judgment,d as 'hr'|'ex'|'ms'|'ap',false)!==null)Object.assign(clean,{[d+'Judgment_en']:customJudgmentMarker(judgment)})
         if(d==='hr'||d==='ex'||d==='ms'||d==='ap'){
@@ -883,8 +883,8 @@ async function externalChart(url:URL,bucket?:R2Bucket){
  return Response.json({title:item.title,artist:item.artists,author:item.author,cover:resourceUrl(item.cover,endpoint),audio:resourceUrl(item.bgm,endpoint),preview:resourceUrl(item.preview,endpoint),description:payload?.description||item.description||'',rating:item.rating,difficulty:difficulty<0&&!matched?'':exportNames[modes.indexOf(selected)],id:song.id,matched,all:matched&&modes.filter(m=>song[m+'LevelLink']).length>1})
 }
 
-export async function currentSongRoute(url:URL,bucket?:R2Bucket):Promise<Response>{
-    const response=await songRoute(url,bucket)
+export async function currentSongRoute(url:URL,bucket?:R2Bucket,release?:(id:string)=>boolean):Promise<Response>{
+    const response=await songRoute(url,bucket,release)
     const kind=url.searchParams.get('kind')||''
     if(!bucket||!response.ok||!['official','custom','hololive'].includes(kind)||['external','measurements','changes','patterns','cover','chart','watch','preview','audioPreview','audioFull','sorterVocals','downloadChart','exportAssets'].some(k=>url.searchParams.has(k)))return response
     const prefix='songs/judgment-overrides/'
@@ -904,13 +904,13 @@ export async function currentSongRoute(url:URL,bucket?:R2Bucket):Promise<Respons
         const source=song.hololive?'hololive':kind
         for(const d of modes){
             const tier=overrides.get(source+'/'+encodeURIComponent(String(song.id))+'/'+d)
-            if(tier){song[d+'Judgment_en']=tier==='None'?tier:tier+'**';song[d+'JudgmentOverride']='1'}
+            if(tier&&Number(song[d+'PlayLevel'])>0){song[d+'Judgment_en']=tier==='None'?tier:tier+'**';song[d+'JudgmentOverride']='1'}
         }
     }
     return Response.json(data,{headers:{'Cache-Control':'no-store'}})
 }
 
-export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:(id:string)=>boolean):Promise<Response> {
+export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(id:string)=>boolean):Promise<Response> {
     if(url.searchParams.has('external'))return externalChart(url,bucket)
     const holo=url.searchParams.get('kind')==='hololive'
     const kind = holo?'official':url.searchParams.get('kind')
@@ -945,21 +945,33 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
             return new Response(view.body,{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=300'}})
         }
     }
+    const visible=(id:string)=>kind!=='custom'||!/^[WPSFU][0-9]{2}/i.test(id)||championshipVisible?.(id)===true
+    const publicIndex=async()=>{
+        const index=bucket?await snapshot(bucket,0,true):null
+        const rows=index?await index.json<CatalogEntry[]>():[]
+        return new Map(rows.filter(r=>visible(r.id)).map(r=>[String(r.id),rankedCustomOnly(r)] as const))
+    }
     if(url.searchParams.get('measurements')==='1'){
         const data=bucket?await snapshot(bucket,1,kind==='custom'):null
+        if(kind==='custom'&&data){
+            const index=await publicIndex(),values=await data.json<Record<string,unknown>>()
+            return Response.json(Object.fromEntries(Object.entries(values).filter(([key])=>{
+                const [id,d]=key.split('/')
+                return !!id&&!!d&&modes.includes(d)&&Number(index.get(id)?.[d+'PlayLevel'])>0
+            })),{headers:{'Cache-Control':'no-store'}})
+        }
         return new Response(data?.body||'{}',{headers:{'Content-Type':'application/json','Cache-Control':data?'public, max-age=300':'no-store'}})
     }
     const key = new Request(url.origin+'/api/songs?v=15'+(audioPreview&&kind==='custom'?'&clip=2':'')+(!chart&&!cover&&!audioPreview&&!audioFull&&!sorterVocals?'&judgmentScale='+JUDGMENT_SCALE_VERSION:'')+(audioFull?'&audioFull=1':'')+'&sorterVocals='+Number(sorterVocals)+'&vocalId='+encodeURIComponent(vocalId)+'&audioPreview='+Number(audioPreview)+'&id='+encodeURIComponent(id)+'&cover='+Number(cover)+'&kind='+kind+'&row='+row+'&chart='+chart)
     const cache = caches.default
-    const visible=(_id:string)=>true
     try {
         if(url.searchParams.get('changes')==='1'){
             const data=await bucket?.get(catalogKey(kind==='custom')+'.changes.json')
-            const payload=data?await data.json<{at?:number,changes?:Array<{from:{level:string,judgment:string,constant:string},to:{level:string,judgment:string,constant:string}}>}>():{changes:[]}
+            const payload=data?await data.json<{at?:number,changes?:Array<{id:string,d:string,from:{level:string,judgment:string,constant:string},to:{level:string,judgment:string,constant:string}}>}>():{changes:[]}
             const index=bucket?await snapshot(bucket,0,kind==='custom'):null
             const entries=index?await index.json<CatalogEntry[]>():[]
-            const byId=new Map(entries.map(s=>[String(s.id),s]))
-            return Response.json({...payload,changes:(payload.changes||[]).filter(x=>genuineCatalogChange(x.from,x.to)).map(x=>{const entry=x as typeof x & {id?:string,jacketUrl?:string,row?:number};const song=byId.get(String(entry.id));return {...entry,jacketUrl:entry.jacketUrl||song?.jacketUrl,row:entry.row||song?.row}})},{headers:{'Cache-Control':'no-store'}})
+            const byId=new Map(entries.filter(s=>visible(s.id)).map(s=>[String(s.id),kind==='custom'?rankedCustomOnly(s):s] as const))
+            return Response.json({...payload,changes:(payload.changes||[]).filter(x=>genuineCatalogChange(x.from,x.to)&&(kind!=='custom'||Number(byId.get(String(x.id))?.[x.d+'PlayLevel'])>0)).map(x=>{const entry=x as typeof x & {id?:string,jacketUrl?:string,row?:number};const song=byId.get(String(entry.id));return {...entry,jacketUrl:entry.jacketUrl||song?.jacketUrl,row:entry.row||song?.row}})},{headers:{'Cache-Control':'no-store'}})
         }
         if(url.searchParams.get('patterns')==='1'){
             const q=url.searchParams.get('query')||'',d=url.searchParams.get('difficulty')||'',offset=Number(url.searchParams.get('offset')||0)
@@ -968,13 +980,9 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
             if(!payload)return new Response(null,{status:503})
             return Response.json(await searchPatterns(await payload.arrayBuffer(),kind==='custom',visible,q,url.searchParams.get('lyrics')==='1',d,offset),{headers:{'Cache-Control':'no-store'}})
         }
-        // Custom metadata is public ranked-only data. Version the cache by the
-        // actual catalog ETag so eligibility changes cannot reuse old entries.
-        const customMetadata=kind==='custom'&&!watch&&!preview&&!chart&&!cover&&!audioPreview&&!audioFull&&!sorterVocals
-        const catalogVersion=customMetadata&&bucket?(await bucket.head(catalogKey(true)))?.etag:''
-        const metadataKey=catalogVersion?new Request(key.url+'&catalog='+encodeURIComponent(catalogVersion)):null
-        const hit = watch||preview||downloadChart||exportMode?null:kind==='custom'&&!cover&&!audioPreview&&!audioFull?(metadataKey?await cache.match(metadataKey):null):await cache.match(key)
-        if (hit) return kind==='custom'&&!cover&&!audioPreview&&!audioFull?new Response(hit.body,{headers:{'Content-Type':'application/json','Cache-Control':'no-store'}}):hit
+        // Check the current release and eligibility before serving any custom media.
+        const hit = kind==='custom'||watch||preview||downloadChart||exportMode?null:await cache.match(key)
+        if(hit)return hit
         const stored=bucket&&!id?await snapshot(bucket,row,kind==='custom'):null
         if(stored&&!row&&!chart&&!cover&&!audioPreview&&!audioFull&&kind!=='custom'){
             const response=new Response(stored.body,{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=300'}})
@@ -991,10 +999,6 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
         if(kind==='custom'){
             if(Array.isArray(data)){
                 const result=Response.json(data.flatMap(item=>{const ranked=rankedCustomOnly(item);return ranked&&visible(ranked.id)?[ranked]:[]}),{headers:{'Cache-Control':'no-store'}})
-                if(metadataKey){
-                    const cached=new Response(result.clone().body,{headers:{'Content-Type':'application/json','Cache-Control':'public,max-age=300'}})
-                    await cache.put(metadataKey,cached).catch(()=>{})
-                }
                 return result
             }
             const ranked=rankedCustomOnly(data)
@@ -1089,11 +1093,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, _championshipVisible?:
             result = new Response(response.body,{headers:{'Content-Type':'application/octet-stream','X-Content-Type-Options':'nosniff'}})
         } else result = Response.json(Array.isArray(data)?data:translateSongPatterns(data))
         if(!result.ok)return result
-        if(kind==='custom'&&!cover){
-            if(metadataKey){
-                const cached=new Response(result.clone().body,{headers:{'Content-Type':'application/json','Cache-Control':'public,max-age=300'}})
-                await cache.put(metadataKey,cached).catch(()=>{})
-            }
+        if(kind==='custom'){
             result.headers.set('Cache-Control','no-store');return result
         }
         if(!cover)result.headers.set('Cache-Control','public, max-age=300')

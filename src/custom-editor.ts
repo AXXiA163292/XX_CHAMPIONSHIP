@@ -46,7 +46,14 @@ async function sheetRanges(env:Env,ranges:string[],formula=false,xx=false){
  const source=sourceFor(xx)
  const query=new URLSearchParams({valueRenderOption:formula?'FORMULA':'FORMATTED_VALUE'})
  for(const range of ranges)query.append('ranges',source.tab+range)
- return (await googleSheetsRequest<Batch>(env,'/values:batchGet?'+query,{},source.id)).valueRanges?.map(v=>v.values??[])??[]
+ try{
+  return (await googleSheetsRequest<Batch>(env,'/values:batchGet?'+query,{},source.id)).valueRanges?.map(v=>v.values??[])??[]
+ }catch(error){
+  const reason=error instanceof Error?error.message:''
+  if(reason.includes('Sheets is busy'))throw new EditorError(429,'Sheets is busy. Retry in a minute.')
+  const tab=xx?'custom_XX!':'custom'
+  throw new EditorError(502,reason.includes('API 403')?'Worker needs read access to '+tab+'.':reason.includes('API 400')?'Check the tab name and column range for '+tab+'.':'Could not read '+tab+'. Retry or check the Sheets connection.')
+ }
 }
 async function sheetRow(env:Env,encoded:number){
  const {xx,row}=rowFor(encoded)
@@ -336,7 +343,8 @@ export class CustomEditor extends DurableObject<Env>{
       const matches:number[]=[]
       for(const xx of id?[isXX(id)]:[false,true]){
        const [rows]=await sheetRanges(this.env,['A1:C'],false,xx)
-       for(const [i,cells] of (rows??[]).entries())if(i>0&&(!id||clean(cells[0])===id)&&(clean(cells[2]).replace(/\/+$/,'')===input.replace(/\/+$/,'')||Boolean(unchChartId(input)&&unchChartId(clean(cells[2]))===unchChartId(input))))matches.push(i+1+(xx?XX_ROW_OFFSET:0))
+       const key=unchChartId(input)
+       for(const [i,cells] of (rows??[]).entries())if(i>0&&(!id||clean(cells[0])===id)&&(clean(cells[2]).replace(/\/+$/,'')===input.replace(/\/+$/,'')||Boolean(key&&(clean(cells[2])===key||unchChartId(clean(cells[2]))===key))))matches.push(i+1+(xx?XX_ROW_OFFSET:0))
       }
       if(!matches.length&&!id&&unchChartId(input))return respond({missing:true,fields:{input,id:'',Ranked:false}});
       if(matches.length!==1)fail(409,'Chart row not uniquely identified. Show all custom charts and select it there.')
@@ -354,7 +362,7 @@ export class CustomEditor extends DurableObject<Env>{
      const probe=await req.clone().json<{create?:boolean;input?:string;sheet?:Record<string,SheetValue>&{id?:string;Ranked?:boolean};chart?:Record<string,unknown>}>()
      if(probe.create===true){
       const songId=probe.sheet?.id,chartId=unchChartId(clean(probe.input))
-      if(!validSongId(songId)||!chartId||typeof probe.sheet?.Ranked!=='boolean')fail(400,'Valid song ID, chart URL and ranked selection required.')
+      if(!validSongId(songId)||!isXX(songId)||songId.length<2||!chartId||typeof probe.sheet?.Ranked!=='boolean')fail(400,'Valid song ID, chart URL and ranked selection required.')
       for(const xx of [false,true]){
        const [rows]=await sheetRanges(this.env,['A1:C'],false,xx)
        if((rows??[]).slice(1).some(r=>unchChartId(clean(r[2]))===chartId||clean(r[2])===chartId))fail(409,'Chart already registered. Reopen the editor.')

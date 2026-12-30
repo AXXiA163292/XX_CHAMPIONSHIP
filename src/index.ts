@@ -113,9 +113,12 @@ function communityBucket(env: WorkerEnv): R2Bucket | null {
     return env.COMMUNITY_BUCKET ?? null
 }
 
+const publicReleases=new WeakMap<Env,{expires:number,codes:Set<string>}>()
 async function releasedScoreCharts(env:Env,custom:boolean):Promise<Set<string>> {
             const released = new Set<string>()
             if(custom) {
+                const cached=publicReleases.get(env)
+                if(cached&&cached.expires>Date.now())return cached.codes
                 try {
                     const store=await readChampionshipStore(env)
                     for(const ed of store.editions){
@@ -123,9 +126,10 @@ async function releasedScoreCharts(env:Env,custom:boolean):Promise<Set<string>> 
                         if(!match)continue
                         const prefix=({WINTER:'W',SPRING:'P',SUMMER:'S',FALL:'F',ULTIMATE:'U'} as Record<string,string>)[match[1].toUpperCase()]
                         const finals=ed.periods.finals
-                        const end=Date.parse((prefix==='U'?finals.endsAt:finals.lowerBracket?.endsAt)||'')
+                        const end=Math.max(...[finals.endsAt,finals.middleBracket?.endsAt,finals.lowerBracket?.endsAt].map(v=>Date.parse(v||'')).filter(Number.isFinite))
                         if(Number.isFinite(end)&&Date.now()>=end+30*60_000)released.add(prefix+match[2].slice(-2))
                     }
+                    publicReleases.set(env,{expires:Date.now()+30000,codes:released})
                 } catch { /* Fail closed for championship charts. */ }
             }
             return released
@@ -1247,7 +1251,7 @@ async function getCachedLevelItemsForCharts(
     charts: SheetChart[],
 ): Promise<RemoteLevelItem[] | null> {
     const cachedList = await getCachedJsonFromAssets<any>(env, [
-        'server/level-list/index.json',
+        'server/level-list/index-v2.json',
     ])
     const rawItems: any[] = Array.isArray(cachedList)
         ? cachedList
@@ -2342,8 +2346,10 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             return Response.json({ok:true})
         }
         if (path === '/api/songs' && req.method === 'GET') {
-            // songRoute uses ranked eligibility from the catalog; the legacy visibility callback is unused.
-            return currentSongRoute(url,env.SONOLUS_ASSETS_BUCKET)
+            const custom=url.searchParams.get('kind')==='custom'
+            const id=url.searchParams.get('id')
+            const released=await releasedScoreCharts(env,custom&&(!id||/^[WPSFU][0-9]{2}/i.test(id)))
+            return currentSongRoute(url,env.SONOLUS_ASSETS_BUCKET,id=>released.has(id.slice(0,3).toUpperCase()))
         }
 
         if (path === '/api/diagnostics' && req.method === 'GET') {
@@ -2933,7 +2939,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     return Number.isFinite(end) ? end : NaN
                 }).filter(Number.isFinite)
                 const groupPhaseEnd = groups.length === 0
-                    ? 0
+                    ? Infinity
                     : groupEnds.length === groups.length
                         ? Math.max(...groupEnds) + 30 * 60 * 1000
                         : Infinity
@@ -2956,7 +2962,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     theme: themeVisible ? edition.theme : '',
                     rounds: isSpoilerAdmin ? edition.rounds : edition.rounds
                         .filter(row => row.group !== 'Q' && (!testGroup(row.group) || ownGroup === row.group))
-                        .map(row => groupPhaseEnded ? row : {...row, song:'', jacketUrl:'', levelUrl:'', chartId:'', difficulty:'', rating:0, constant:0}),
+                        .filter(row => groups.some(group=>group.id===row.group) ? groupPhaseEnded : finalsEnded),
                     groups: visibleGroups,
                     periods: {...periods, groups: Object.fromEntries(Object.entries(periods.groups || {}).filter(([id]) => isSpoilerAdmin || !testGroup(id) || id === ownGroup))},
                     chartVisibility: {
@@ -3000,7 +3006,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                             B: hideSet(edition.groupStage?.B),
                         }
                     }
-                    if (!finalsEnded && !ultimateEdition) {
+                    if (!finalsEnded) {
                         publicEdition.finalsCharts = {
                             ...edition.finalsCharts,
                             standard: hideSet(edition.finalsCharts?.standard),
@@ -3013,7 +3019,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 const resolveSet = async (set: any[]) => Promise.all((set || []).map(chart =>
                     chart.url && (!chart.title||chart.isPlus===undefined||chart.alternateCharts?.some((alt:any)=>alt.url&&alt.isPlus===undefined)) ? resolveChampionshipChartMetadata(chart,metadataBudget) : chart,
                 ))
-                publicEdition.spotlightSubmissions = await resolveSet(edition.spotlightSubmissions||[])
+                publicEdition.spotlightSubmissions = themeVisible ? await resolveSet(edition.spotlightSubmissions||[]) : []
                 if (publicEdition.qualification) {
                     publicEdition.qualification = {
                         ...publicEdition.qualification,
@@ -3768,13 +3774,14 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 catalogUrl.searchParams.set('row','2')
                 catalogUrl.searchParams.set('id',match[2]!)
                 const id=match[2]!
-                const response=await songRoute(catalogUrl,env.SONOLUS_ASSETS_BUCKET)
+                const released=await releasedScoreCharts(env,custom)
+                const response=await songRoute(catalogUrl,env.SONOLUS_ASSETS_BUCKET,id=>released.has(id.slice(0,3).toUpperCase()))
                 let song:Record<string,string>|undefined=response.ok?await response.json<Record<string,string>>():undefined
                 if(String(song?.id)!==id){
                     const indexUrl=new URL(catalogUrl)
                     indexUrl.searchParams.delete('id')
                     indexUrl.searchParams.delete('row')
-                    const index=await songRoute(indexUrl,env.SONOLUS_ASSETS_BUCKET)
+                    const index=await songRoute(indexUrl,env.SONOLUS_ASSETS_BUCKET,id=>released.has(id.slice(0,3).toUpperCase()))
                     if(index.ok){
                         const entries=await index.json<Record<string,string>[]>()
                         song=entries.find(entry=>String(entry.id)===id)
@@ -4673,7 +4680,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         const makePlaylistItems = async () => {
             const [playlists, cachedPlaylistsRaw] = await Promise.all([
                 getPlaylists(env),
-                getCachedJsonFromAssets<any>(env, ['server/playlists/index.json']),
+                getCachedJsonFromAssets<any>(env, ['server/playlists/index-v2.json']),
             ])
 
             const cachedList: any[] = Array.isArray(cachedPlaylistsRaw)
