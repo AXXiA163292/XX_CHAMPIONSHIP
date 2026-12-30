@@ -346,10 +346,12 @@ export class CustomEditor extends DurableObject<Env>{
      const data=await sheetRow(this.env,row)
      let chart:Chart|null=null,warning=''
      if(!lookup?.sheetOnly&&url.searchParams.get('sheetOnly')!=='1'&&unchChartId(data.fields.input)&&await this.ctx.storage.get('tokens'))try{chart=await this.chart(data.fields.input)}catch(e){warning=e instanceof EditorError?e.message:'UnCh unavailable.'}
-     return respond({row,version:await version(data.values),fields:data.fields,chart,warning,description:descriptionValues(chart?.description??data.fields.description??'')})
+     const formulaValues=(lookup?.sheetOnly||url.searchParams.get('sheetOnly')==='1')?(await sheetRanges(this.env,['A'+rowFor(row).row+':DS'+rowFor(row).row],true,rowFor(row).xx))[0]?.[0]??[]:[]
+     const lockedFields=(lookup?.sheetOnly||url.searchParams.get('sheetOnly')==='1')?data.headers.filter((h,i)=>String(formulaValues[i]??'').startsWith('=')).map(clean):[]
+     return respond({row,lockedFields,version:await version(data.values),fields:data.fields,chart,warning,description:descriptionValues(chart?.description??data.fields.description??'')})
     }
     if(path==='save'&&req.method==='POST'){
-     const probe=await req.clone().json<{create?:boolean;input?:string;sheet?:{id?:string;Ranked?:boolean};chart?:Record<string,unknown>}>()
+     const probe=await req.clone().json<{create?:boolean;input?:string;sheet?:Record<string,SheetValue>&{id?:string;Ranked?:boolean};chart?:Record<string,unknown>}>()
      if(probe.create===true){
       const songId=probe.sheet?.id,chartId=unchChartId(clean(probe.input))
       if(!validSongId(songId)||!chartId||typeof probe.sheet?.Ranked!=='boolean')fail(400,'Valid song ID, chart URL and ranked selection required.')
@@ -358,7 +360,7 @@ export class CustomEditor extends DurableObject<Env>{
        if((rows??[]).slice(1).some(r=>unchChartId(clean(r[2]))===chartId||clean(r[2])===chartId))fail(409,'Chart already registered. Reopen the editor.')
       }
       const now=Date.now(),c=probe.chart??{}
-      const job:UploadJob={id:random(),mode:'create',status:'registered',created:now,updated:now,next:now,songId,chartId:chartId!,metadata:{title:clean(c.title).slice(0,200),artists:clean(c.artists).slice(0,200),author:clean(c.author).slice(0,200),rating:Number(c.rating)||0,difficulty:clean(c.difficulty).toLowerCase(),description:clean(c.description).slice(0,10000)},sheet:{Ranked:probe.sheet!.Ranked!},assets:[]}
+      const job:UploadJob={id:random(),mode:'create',status:'registered',created:now,updated:now,next:now,songId,chartId:chartId!,metadata:{title:clean(c.title).slice(0,200),artists:clean(c.artists).slice(0,200),author:clean(c.author).slice(0,200),rating:Number(c.rating)||0,difficulty:clean(c.difficulty).toLowerCase(),description:clean(c.description).slice(0,10000)},sheet:Object.fromEntries(Object.entries(probe.sheet??{}).filter(([k,v])=>k!=='id'&&(CREATION_SHEET_FIELDS as readonly string[]).includes(k)&&(typeof v==='string'||typeof v==='boolean'))),assets:[]}
       await this.register(job)
       return respond({ok:true,created:true})
      }
