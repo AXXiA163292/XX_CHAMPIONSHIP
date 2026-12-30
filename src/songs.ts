@@ -2,7 +2,7 @@ import {hololiveRows,attachHololiveMetrics} from './hololive.ts'
 import {chartMeasurements,attachMeasurements,type Measurements} from './chart-metadata.ts'
 import { patternData, keywordText, translateSongPatterns } from './song-patterns.ts'
 import { isSongTitleField } from './song-search.ts'
-import { CUSTOM_SHEET_ID, parseCSV, judgmentConstant, JUDGMENT_SCALE_VERSION, fillMissingJudgments, fillCommunityJudgments, XX_JUDGMENT_TAB } from './sheets.ts'
+import { championshipReleased, CUSTOM_SHEET_ID, parseCSV, judgmentConstant, JUDGMENT_SCALE_VERSION, fillMissingJudgments, fillCommunityJudgments, XX_JUDGMENT_TAB } from './sheets.ts'
 
 type Fields = Record<string, string>
 type CatalogEntry = {id:string,row:number,[key:string]:string|number}
@@ -468,7 +468,7 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
     for(const row of source){
         const get=(k:string)=>row[columns.findIndex(name=>name.trim().toLowerCase()===k.toLowerCase())]?.trim()||''
         const id=get('id'),privacy=get('privacy'),desc=get('description')
-        if(/^X/i.test(id)&&(privacy.toLowerCase()!=='public'||get('ranked').toLowerCase()!=='true'))continue
+        if(/^X/i.test(id)&&(!championshipReleased(id,privacy,false)||get('ranked').toLowerCase()!=='true'))continue
         const validTitle=(value:string)=>value&&!/^(?:-|N\/A|#.*|null|undefined)$/i.test(value)
         const title=[get('title'),get('title_en'),get('title_jp'),get('romanizedTitle')].find(validTitle)
         let item=groups.get(id)
@@ -571,7 +571,7 @@ export function rankedCustomOnly<T extends Record<string,string|number>>(item:T)
     const clean={...item}
     for(const d of modes){
         delete clean[d+'Constant']
-        if((/^X/i.test(String(clean.id??''))&&(clean[d+'RankedEligible']!=='true'||String(clean[d+'Privacy']).toLowerCase()!=='public'))||!(Number(clean[d+'PlayLevel'])>0)||(clean[d+'RankedEligible']!=='true'&&!(clean[d+'RankedEligible']==='false'&&Number.isSafeInteger(Number(clean[d+'TotalNoteCount']))&&Number(clean[d+'TotalNoteCount'])>0))){clearCustomDifficulty(clean,d);continue}
+        if((/^X/i.test(String(clean.id??''))&&(clean[d+'RankedEligible']!=='true'||!championshipReleased(String(clean.id),String(clean[d+'Privacy']),false)))||!(Number(clean[d+'PlayLevel'])>0)||(clean[d+'RankedEligible']!=='true'&&!(clean[d+'RankedEligible']==='false'&&Number.isSafeInteger(Number(clean[d+'TotalNoteCount']))&&Number(clean[d+'TotalNoteCount'])>0))){clearCustomDifficulty(clean,d);continue}
         const judgment=String(clean[d+'Judgment_en']||clean[d+'Judgment']||'')
         if(judgmentConstant(30,judgment,d as 'hr'|'ex'|'ms'|'ap',false)!==null)Object.assign(clean,{[d+'Judgment_en']:customJudgmentMarker(judgment)})
         if(d==='hr'||d==='ex'||d==='ms'||d==='ap'){

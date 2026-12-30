@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import type { Env } from './types.ts'
 import {googleSheetsRequest,CHAMPIONSHIP_SPREADSHEET_ID,championshipChartStorageRestricted} from './google-sheets.ts'
-import {CUSTOM_EDITOR_SHEET,SHEET_FIELDS,CREATION_SHEET_FIELDS,validSongId,DESCRIPTION_FIELDS,descriptionValues,updateDescription,unchChartId,sheetColumn,type DescriptionField} from './custom-editor-fields.ts'
+import {missingChartFields,CUSTOM_EDITOR_SHEET,SHEET_FIELDS,CREATION_SHEET_FIELDS,validSongId,DESCRIPTION_FIELDS,descriptionValues,updateDescription,unchChartId,sheetColumn,type DescriptionField} from './custom-editor-fields.ts'
 
 import {adminColumnPlan,adminColumnRows,buildAdminCatalog} from './custom-editor-catalog.ts'
 import {ASSETS,assetName,isAssetKind,nextCustomSongId,normalizedCreate,editableAssets,requiredAssets,multipartParts,type AssetKind,type StagedAsset} from './custom-editor-upload.ts'
@@ -148,6 +148,8 @@ export class CustomEditor extends DurableObject<Env>{
    if(index<0||!(CREATION_SHEET_FIELDS as readonly string[]).includes(key)||String(formulas?.[0]?.[index]??'').startsWith('='))throw Error('Cannot write creation field '+key+'.')
    updates.push({range:source.tab+sheetColumn(index)+row,values:[[value]]})
   }
+  if(xx)for(const {index,value} of missingChartFields(job.metadata,headers?.[0]??[],formulas?.[0]??[],job.sheet))
+   updates.push({range:source.tab+sheetColumn(index)+row,values:[[value]]})
   return updates
  }
  private async register(job:UploadJob){
@@ -368,7 +370,7 @@ export class CustomEditor extends DurableObject<Env>{
        if((rows??[]).slice(1).some(r=>unchChartId(clean(r[2]))===chartId||clean(r[2])===chartId))fail(409,'Chart already registered. Reopen the editor.')
       }
       const now=Date.now(),c=probe.chart??{}
-      const job:UploadJob={id:random(),mode:'create',status:'registered',created:now,updated:now,next:now,songId,chartId:chartId!,metadata:{title:clean(c.title).slice(0,200),artists:clean(c.artists).slice(0,200),author:clean(c.author).slice(0,200),rating:Number(c.rating)||0,difficulty:clean(c.difficulty).toLowerCase(),description:clean(c.description).slice(0,10000)},sheet:Object.fromEntries(Object.entries(probe.sheet??{}).filter(([k,v])=>k!=='id'&&(CREATION_SHEET_FIELDS as readonly string[]).includes(k)&&(typeof v==='string'||typeof v==='boolean'))),assets:[]}
+      const job:UploadJob={id:random(),mode:'create',status:'registered',created:now,updated:now,next:now,songId,chartId:chartId!,metadata:{jacketUrl:c.jacketUrl,previewUrl:c.previewUrl,noteCount:c.noteCount,title:clean(c.title).slice(0,200),artists:clean(c.artists).slice(0,200),author:clean(c.author).slice(0,200),rating:Number(c.rating)||0,difficulty:clean(c.difficulty).toLowerCase(),description:clean(c.description).slice(0,10000)},sheet:Object.fromEntries(Object.entries(probe.sheet??{}).filter(([k,v])=>k!=='id'&&(CREATION_SHEET_FIELDS as readonly string[]).includes(k)&&(typeof v==='string'||typeof v==='boolean'))),assets:[]}
       await this.register(job)
       return respond({ok:true,created:true})
      }
@@ -398,7 +400,7 @@ export class CustomEditor extends DurableObject<Env>{
       else for(const [k,v] of Object.entries(desc))changes[fallback[k as DescriptionField]]=v
      }
      // Never replace a spreadsheet formula (including non-XX metadata). Explicit manual fields only.
-     const formulas=Object.keys(changes).length?(await sheetRanges(this.env,['A'+row+':DS'+row],true,xx))[0]?.[0]??[]:[]
+     const formulas=Object.keys(changes).length||(xx&&probe.chart)?(await sheetRanges(this.env,['A'+row+':DS'+row],true,xx))[0]?.[0]??[]:[]
      const updates=[]
      for(const [key,value] of Object.entries(changes)){
       if(!(SHEET_FIELDS as readonly string[]).includes(key))fail(400,'Field not editable: '+key)
@@ -413,6 +415,8 @@ export class CustomEditor extends DurableObject<Env>{
       if(clean(v)===clean(current.fields[key]))continue
       updates.push({range:source.tab+sheetColumn(i)+row,values:[[v]]})
      }
+     if(xx&&probe.chart)for(const {index,value} of missingChartFields(probe.chart,current.headers,formulas,changes))
+      updates.push({range:source.tab+sheetColumn(index)+row,values:[[value]]})
      if(Object.keys(meta).length){
       const form=new FormData();form.set('data',JSON.stringify(meta))
       await this.unch('/v1/charts/'+unch,{method:'PATCH',body:form})

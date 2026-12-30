@@ -121,7 +121,6 @@ async function releasedSongs(env:Env,admin=false){
     const snapshot=publicReleases.get(env)
     if(!snapshot||snapshot.expires<=Date.now())return new Map<string,Record<string,string>>()
     const charts=spotlightCharts(snapshot.editions,ed=>spotlightSlots(ed.periods.spotlight.endsAt,Date.now(),ed.code.startsWith('U'),!!ed.qualification.B.length),admin)
-    if(!charts.size&&!admin)return new Map<string,Record<string,string>>()
     let cached=spotlightRows.get(env)
     if(!cached||cached.expires<=Date.now()){
         const [rows]=await readChampionshipSheetRanges(env,[{tab:'custom_XX!',range:'A:DS'}])

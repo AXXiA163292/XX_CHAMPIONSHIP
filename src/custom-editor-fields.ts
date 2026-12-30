@@ -40,3 +40,18 @@ export function unchChartId(input:string){
  try{const u=new URL(input);if(u.origin!=='https://untitledcharts.com')return null;return u.pathname.match(/^\/levels\/UnCh-([a-f0-9]{32})\/?$/i)?.[1]?.toLowerCase()||null}catch{return null}
 }
 export function sheetColumn(n:number){let c='';for(n++;n;n=Math.floor((n-1)/26))c=String.fromCharCode(65+(n-1)%26)+c;return c}
+
+// Reuse the loaded championship chart. Never replace a formula or a manual value.
+export function missingChartFields(chart:Record<string,unknown>,headers:unknown[],cells:unknown[],changes:Record<string,unknown>={}){
+ const info=descriptionValues(String(chart.description||''))
+ const media=(v:unknown)=>typeof v==='string'&&/^https:\/\/cdn\.untitledcharts\.com\/[a-f0-9/]+$/i.test(v)?v:''
+ const notes=Number(chart.noteCount||info.combo?.replace(/,/g,''))
+ const values:Record<string,string|number>={
+  jacketUrl:media(chart.jacketUrl),audioPreLink:media(chart.previewUrl),
+  TotalNoteCount:Number.isSafeInteger(notes)&&notes>0?notes:0,bpm:info.bpm||'',gameLength:info.length||''
+ }
+ return Object.entries(values).flatMap(([key,value])=>{
+  const index=headers.findIndex(h=>String(h).trim()===key)
+  return value&&index>=0&&!(key in changes)&&!String(cells[index]??'').trim()?[{index,value}]:[]
+ })
+}

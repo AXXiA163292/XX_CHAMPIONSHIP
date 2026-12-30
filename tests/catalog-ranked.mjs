@@ -20,6 +20,7 @@ const privateChart={id:'X123',input:'chart',privacy:'Public',ranked:'FALSE'}
 const mirror={...privateChart,ranked:'TRUE'}
 assert.deepEqual(publishedCustomRows([mirror],[]),[])
 assert.deepEqual(publishedCustomRows([mirror], [privateChart]),[])
-assert.deepEqual(publishedCustomRows([], [{...mirror,privacy:'Unlisted'}]),[])
+assert.equal(publishedCustomRows([], [{...mirror,privacy:'Unlisted'}]).length,1)
+assert.deepEqual(publishedCustomRows([], [{...mirror,privacy:'Private'}]),[])
 assert.deepEqual(publishedCustomRows([mirror],[mirror]),[mirror])
-assert.equal(rankedCustomOnly({id:'X123',msRankedEligible:'true',msPlayLevel:'32',msPrivacy:'Unlisted'}),null)
+assert.ok(rankedCustomOnly({id:'X123',msRankedEligible:'true',msPlayLevel:'32',msPrivacy:'Unlisted'}))

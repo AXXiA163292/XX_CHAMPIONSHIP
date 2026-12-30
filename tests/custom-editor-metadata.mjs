@@ -28,3 +28,8 @@ assert.equal(scoreMetadata(10,original).bpm,'220*')
 assert.deepEqual(original,before)
 assert.equal(descriptionValues(updateDescription('BPM • 220–440',{bpm:'220*'},true).text).bpm,'220*')
 console.log('Chart metadata, song identifiers, and description precedence passed')
+const {missingChartFields}=await import('../src/custom-editor-fields.ts')
+const chart={description:'BPM • 120\nCombo: 1200\nLength: 2:10',jacketUrl:'https://cdn.untitledcharts.com/ab/cd',previewUrl:'https://cdn.untitledcharts.com/ab/ef'}
+const columns=['jacketUrl','audioPreLink','TotalNoteCount','gameLength','bpm']
+assert.deepEqual(missingChartFields(chart,columns,[]).sort((a,b)=>a.index-b.index).map(x=>x.value),[chart.jacketUrl,chart.previewUrl,1200,'2:10','120'])
+assert.deepEqual(missingChartFields(chart,columns,['=formula','manual',1234,''],{gameLength:'2:00'}),[{index:4,value:'120'}])

@@ -34,6 +34,7 @@ export const DEFAULT_LEVEL: LevelItem = {
 }
 
 type Row = {
+    jacketUrl?: string
     id: string
     input: string
     serverId: string
@@ -287,12 +288,14 @@ export function parseCustomRows(values: string[][]): Row[] {
     const tierIndexes = ['judgement_en', 'judgment_en', 'tier'].map(col).filter(i => i >= 0)
     const descriptionIndex=col('description')
     const plusIndex = col('isplus')
+    const jacketIndex = col('jacketurl')
 
     return values
         .slice(headerIndex + 1)
         .map(cells => ({
             id: normalizeId(cells[idIndex]),
             input: stripTrailingSlash(normalizeId(cells[inputIndex])),
+            jacketUrl: normalizeId(cells[jacketIndex]),
             serverId: normalizeId(cells[serverIdIndex]),
             privacy: normalizeId(cells[privacyIndex]),
             ranked: rankedIndex >= 0
@@ -306,12 +309,16 @@ export function parseCustomRows(values: string[][]): Row[] {
         .filter(row => row.id && row.input)
 }
 
+export function championshipReleased(id:string,privacy:string,winner:boolean){
+    return /^(public|unlisted)$/i.test(privacy)&&(!/^X[WPSFU]\d{2}S\d+$/i.test(id)||winner)
+}
+
 export function publishedCustomRows(regular:Row[],championship:Row[],spotlight=new Set<string>()):Row[]{
     // A public mirror must never override a withdrawn championship row.
     const reserved=new Set(championship.map(row=>row.input))
     return [
         ...regular.filter(row=>!/^X/i.test(row.id)&&!reserved.has(row.input)),
-        ...championship.filter(row=>/^X/i.test(row.id)&&row.ranked.toLowerCase()==='true'&&(row.privacy.toLowerCase()==='public'||spotlight.has(row.input)))
+        ...championship.filter(row=>/^X/i.test(row.id)&&row.ranked.toLowerCase()==='true'&&championshipReleased(row.id,row.privacy,spotlight.has(row.input)))
     ]
 }
 
@@ -330,12 +337,12 @@ function isCustomLevelId(id: string): boolean {
 }
 
 function isPublicLevel(
-    row: Pick<Row, 'privacy' | 'serverId'>,
+    row: Pick<Row, 'privacy' | 'serverId' | 'id' | 'ranked'>,
 ): boolean {
     const privacy = normalizeId(row.privacy).toLowerCase()
     const serverId = normalizeId(row.serverId)
 
-    return privacy !== 'unlisted' && privacy !== 'private' && serverId !== '' &&
+    return (privacy !== 'unlisted'||(/^X/i.test(row.id)&&row.ranked.toLowerCase()==='true')) && privacy !== 'private' && serverId !== '' &&
         serverId !== '-'
 }
 
@@ -1312,7 +1319,7 @@ function buildAllCustomRanked(
     const pool: RankedCustomChart[] = []
 
     for (const row of rows) {
-        if (row.ranked.toLowerCase() !== 'true'||(/^X/i.test(row.id)&&row.privacy.toLowerCase()!=='public'&&!spotlight.has(row.input))) continue
+        if (row.ranked.toLowerCase() !== 'true'||(/^X/i.test(row.id)&&!championshipReleased(row.id,row.privacy,spotlight.has(row.input)))) continue
 
         const diffLower =
             row.difficulty.trim().toLowerCase()
@@ -1343,7 +1350,7 @@ function buildAllCustomRanked(
         const cc = difficulty ? judgmentConstant(playLevel, row.tier, difficulty, row.isPlus) : null
         pool.push({
             ...chart,
-            coverUrl: jacketById.get(normalizeId(row.id)) ?? null,
+            coverUrl: row.jacketUrl?.startsWith('https://cdn.untitledcharts.com/')?row.jacketUrl:jacketById.get(normalizeId(row.id)) ?? null,
             playLevel,
             constant: cc ?? playLevel + (row.isPlus ? 0.5 : 0),
             constantSource: cc !== null ? 'judgment' : 'rating',
