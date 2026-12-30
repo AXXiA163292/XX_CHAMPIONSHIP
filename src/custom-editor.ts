@@ -337,6 +337,7 @@ export class CustomEditor extends DurableObject<Env>{
        const [rows]=await sheetRanges(this.env,['A1:C'],false,xx)
        for(const [i,cells] of (rows??[]).entries())if(i>0&&(!id||clean(cells[0])===id)&&clean(cells[2]).replace(/\\/+$/,'')===input.replace(/\\/+$/,''))matches.push(i+1+(xx?XX_ROW_OFFSET:0))
       }
+      if(!matches.length&&!id&&unchChartId(input))return respond({missing:true,fields:{input,id:'',Ranked:false}});
       if(matches.length!==1)fail(409,'Chart row not uniquely identified. Show all custom charts and select it there.')
       row=matches[0]
      }
@@ -347,6 +348,19 @@ export class CustomEditor extends DurableObject<Env>{
      return respond({row,version:await version(data.values),fields:data.fields,chart,warning,description:descriptionValues(chart?.description??data.fields.description??'')})
     }
     if(path==='save'&&req.method==='POST'){
+     const probe=await req.clone().json<{create?:boolean;input?:string;sheet?:{id?:string;Ranked?:boolean};chart?:Record<string,unknown>}>()
+     if(probe.create===true){
+      const songId=probe.sheet?.id,chartId=unchChartId(clean(probe.input))
+      if(!validSongId(songId)||!chartId||typeof probe.sheet?.Ranked!=='boolean')fail(400,'Valid song ID, chart URL and ranked selection required.')
+      for(const xx of [false,true]){
+       const [rows]=await sheetRanges(this.env,['A1:C'],false,xx)
+       if((rows??[]).slice(1).some(r=>unchChartId(clean(r[2]))===chartId||clean(r[2])===chartId))fail(409,'Chart already registered. Reopen the editor.')
+      }
+      const now=Date.now(),c=probe.chart??{}
+      const job:UploadJob={id:random(),mode:'create',status:'registered',created:now,updated:now,next:now,songId,chartId:chartId!,metadata:{title:clean(c.title).slice(0,200),artists:clean(c.artists).slice(0,200),author:clean(c.author).slice(0,200),rating:Number(c.rating)||0,difficulty:clean(c.difficulty).toLowerCase(),description:clean(c.description).slice(0,10000)},sheet:{Ranked:probe.sheet!.Ranked!},assets:[]}
+      await this.register(job)
+      return respond({ok:true,created:true})
+     }
      const b=await req.json<{row:number;input:string;version:string;sheet?:Record<string,unknown>;metadata?:Record<string,unknown>;description?:Partial<Record<DescriptionField,string>>;convert?:boolean;remoteVersion?:string}>()
      if(!validRow(b.row))fail(400,'Invalid row.')
      const {xx,row}=rowFor(b.row),source=sourceFor(xx)
