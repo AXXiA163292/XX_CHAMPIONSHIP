@@ -58,7 +58,7 @@ export { Ranking } from './rankma-index.ts'
 export { Championship } from './championship.ts'
 export { CustomEditor } from './custom-editor.ts'
 import { handleForDiscordId, seasonById } from './ranking.ts'
-import { readChampionshipStore, writeChampionshipStore, normalizeChampionshipStore, readActiveChampionshipEditionNames, removeChampionshipQualificationChart } from './championship.ts'
+import { visibleSpotlightScores, spotlightSlots, readChampionshipStore, writeChampionshipStore, normalizeChampionshipStore, readActiveChampionshipEditionNames, removeChampionshipQualificationChart } from './championship.ts'
 import { readUserDirectory, writeUserDirectory, normalizeUserDirectory } from './users.ts'
 import { CHAMPIONSHIP_SPREADSHEET_ID, googleSheetsRequest } from './google-sheets.ts'
 import { calculatePP } from './pp.ts'
@@ -2888,7 +2888,8 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         }
 
         if(path==='/api/championship/spotlight-results'&&req.method==='GET'){
-            const admin=(await effectiveWebsiteUser(req,env))?.handle===TOURNAMENT_HOST_HANDLE
+            const viewer=await effectiveWebsiteUser(req,env)
+            const admin=viewer?.handle===TOURNAMENT_HOST_HANDLE
             const code=url.searchParams.get('edition')||''
             const edition=(await readChampionshipStore(env)).editions.find(e=>e.code===code)
             if(!edition)return message(404,'Edition not found.')
@@ -2896,6 +2897,11 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(!admin&&!published)return message(403,'Results not published.')
             const writer=env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('spotlight-voting'))
             const totals=await writer.spotlightTotals(code)
+            if(!admin){
+                const handle=viewer?.handle&&viewer.handle!==viewer.discordId?viewer.handle:''
+                const results=visibleSpotlightScores(edition.spotlightSubmissions||[],totals,handle)
+                return Response.json({results,published},{headers:{'Cache-Control':'private, no-store','Vary':'Cookie'}})
+            }
             const voters=admin?(await readUserDirectory(env)).users:[]
             const results=(edition.spotlightSubmissions||[]).map(chart=>({id:chart.id,title:chart.title,score:totals.find(row=>row.id===chart.id)?.score||0,points:(totals.find(row=>row.id===chart.id)?.votes||[]).reduce((sum,v)=>sum+v.points*v.weight,0),votes:admin?(totals.find(row=>row.id===chart.id)?.votes||[]).map(v=>({...v,displayName:voters.find(u=>v.voter.startsWith('sonolus:')?u.handle===v.voter.slice(8):u.discordId===v.voter||u.handle===v.voter)?.displayName||'Unknown user'})):[]})).sort((a,b)=>b.score-a.score)
             return Response.json({results,published},{headers:{'Cache-Control':'private, no-store'}})
@@ -2943,6 +2949,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 const finalsEnded = Number.isFinite(finalsMoment) && now >= finalsMoment
                 const ultimateEdition = (/\bULTIMATE\b/i.test(String(edition.name || '')) && /20\d{2}/.test(String(edition.name || ''))) || String(edition.theme || '').trim().toUpperCase() === 'ULTIMATE'
                 const spotlightStart = Date.parse(periods.spotlight?.startsAt || '')
+                const earlySlots=spotlightSlots(periods.spotlight?.endsAt||'',now,ultimateEdition,!!edition.qualification?.B?.length)
                 const themeVisible = isSpoilerAdmin || (Number.isFinite(spotlightStart) && now >= spotlightStart)
                 const publicEdition: any = {
                     ...edition,
@@ -2954,6 +2961,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     periods: {...periods, groups: Object.fromEntries(Object.entries(periods.groups || {}).filter(([id]) => isSpoilerAdmin || !testGroup(id) || id === ownGroup))},
                     chartVisibility: {
                         qualification: isSpoilerAdmin || qualificationStarted,
+                        spotlightSlots: earlySlots,
                         groupStage: isSpoilerAdmin || groupPhaseEnded,
                         finals: isSpoilerAdmin || finalsEnded,
                     },
@@ -2971,7 +2979,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                         }),
                     })),
                 }
-                const hideSet = (set: any[]) => (set || []).map((_, index) => ({
+                const hideSet = (set: any[],visible=0) => (set || []).map((chart, index) => index<visible?chart:({
                     id: 'hidden-chart-' + (index + 1),
                     url: '',
                     title: '',
@@ -2981,8 +2989,8 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     if (!qualificationStarted) {
                         publicEdition.qualification = {
                             ...edition.qualification,
-                            A: hideSet(edition.qualification?.A),
-                            B: hideSet(edition.qualification?.B),
+                            A: hideSet(edition.qualification?.A,earlySlots),
+                            B: hideSet(edition.qualification?.B,earlySlots),
                         }
                     }
                     if (!groupPhaseEnded) {

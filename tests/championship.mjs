@@ -385,3 +385,19 @@ await verifySpotlightSplit()
  assert.equal(fresh.url,main.url)
  assert.equal(edit.champAlternateRows(fresh).length,0)
 }
+
+{
+ const {visibleSpotlightScores,spotlightSlots}=await import('../src/championship.ts')
+ const entries=['first','second','third','fourth'].map(chart)
+ entries[0].author='Alice#12345, Bob#67890'
+ const scores=entries.map(({id},i)=>({id,score:[12,89,11,101][i],votes:[{voter:'private'}]}))
+ const publicRows=[{id:'second',score:89,winner:true},{id:'fourth',score:101,winner:true}]
+ for(const handle of ['', '123', '7890','123456'])assert.deepEqual(visibleSpotlightScores(entries,scores,handle),publicRows)
+ for(const handle of ['12345','67890'])assert.deepEqual(visibleSpotlightScores(entries,scores,handle),[{id:'first',score:12,winner:false},...publicRows])
+ const reveal=close+15*60000
+ assert.equal(spotlightSlots(periods.spotlight.endsAt,reveal-1,false,false),0)
+ assert.equal(spotlightSlots(periods.spotlight.endsAt,reveal,false,false),2)
+ assert.equal(spotlightSlots(periods.spotlight.endsAt,reveal,false,true),1)
+ assert.equal(spotlightSlots(periods.spotlight.endsAt,reveal,true,false),0)
+ assert.equal(spotlightSlots('',reveal,false,false),0)
+}

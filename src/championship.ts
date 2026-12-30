@@ -98,6 +98,22 @@ export type ChampionshipChart = {
     previewUrl?: string
 }
 
+export function visibleSpotlightScores(charts:ChampionshipChart[], totals:{id:string;score:number}[], handle:string){
+    const scores=new Map(totals.map(row=>[row.id,row.score]))
+    const ranked=charts.filter(chart=>scores.has(chart.id)).sort((a,b)=>scores.get(b.id)!-scores.get(a.id)!)
+    const winners=new Set(ranked.slice(0,2).map(chart=>chart.id))
+    return charts.flatMap(chart=>{
+        const winner=winners.has(chart.id)
+        const owner=!!handle && [chart,...(chart.alternateCharts||[])].some(c=>
+            c.url && Array.from((c.author||'').matchAll(/#([0-9]+)(?![a-zA-Z0-9_])/g)).some(match=>match[1]===handle))
+        return winner||owner?[{id:chart.id,score:scores.get(chart.id)??0,winner}]:[]
+    })
+}
+
+export function spotlightSlots(endsAt:string,now:number,ultimate:boolean,twoSets:boolean){
+    return !ultimate && now>=Date.parse(endsAt)+3*86400000+15*60000 ? (twoSets?1:2) : 0
+}
+
 export type ChampionshipChartSets = {
     enabled: boolean
     A: ChampionshipChart[]
