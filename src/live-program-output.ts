@@ -119,7 +119,14 @@ function musicReveal(ctx,elapsed,music,jacket,still=false){
  tint.addColorStop(0,diff==='APPEND'?'#a18cf8':difficultyColor(diff));tint.addColorStop(1,diff==='APPEND'?'#f17bd5':difficultyColor(diff))
  ctx.save();ctx.globalAlpha=Math.max(0,2*motion-1);ctx.translate(0,16*(1-motion))
  ctx.shadowColor='#17133699';ctx.shadowBlur=12
- const charts=spotlight?[music,...(music.alternateCharts||[])].filter(x=>x.difficulty&&(x===music||x.url)).slice(0,3):diff||level?[music]:[];
+ const seenTags=new Set()
+ const charts=spotlight?[music,...(music.alternateCharts||[])].filter(x=>{
+  if(!x?.difficulty||(x!==music&&!x.url))return false
+  const tag=String(x.difficulty).trim().toUpperCase()+':'+String(x.rating??'').trim()+(x.isPlus?'+':'')
+  if(seenTags.has(tag))return false
+  seenTags.add(tag)
+  return true
+ }).slice(0,3):diff||level?[music]:[];
  const w=300,gap=12;
  charts.forEach((x,i)=>{
   const left=640-(charts.length*w+(charts.length-1)*gap)/2+i*(w+gap),label=String(x.difficulty||'').toUpperCase(),digit=String(x.rating??'')+(x.isPlus?'+':''),prefix=label+(digit?' Lv.':'');
