@@ -1506,7 +1506,16 @@ async function dataSongs(source,combined=false){
   if(!Array.isArray(loaded))throw Error('Invalid catalog')
   dataCatalog[source]=loaded
  }
- return dataCatalog[source].filter(s=>combined||(source==='hololive'?s.hololive:!s.hololive))
+ let rows=dataCatalog[source]
+ if(source==='custom'&&await editorAdmin()){
+  try{
+   const privateRows=(await editorRequest('list')).songs.filter(s=>/^X/i.test(String(s.id)))
+   const merged=new Map(rows.map(s=>[String(s.id),s]))
+   for(const song of privateRows)merged.set(String(song.id),{...merged.get(String(song.id)),...song})
+   rows=[...merged.values()]
+  }catch(error){console.warn('Admin championship catalog unavailable',error)}
+ }
+ return rows.filter(s=>combined||(source==='hololive'?s.hololive:!s.hololive))
 }
 function renderPatternBrowser(source,controls,results,token){
  const query=make('input'),difficulty=make('select'),lyrics=make('input'),label=make('label'),bar=make('div','sb-pattern-tools')
