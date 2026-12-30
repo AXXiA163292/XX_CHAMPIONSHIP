@@ -571,7 +571,7 @@ export function rankedCustomOnly<T extends Record<string,string|number>>(item:T)
     const clean={...item}
     for(const d of modes){
         delete clean[d+'Constant']
-        if(!(Number(clean[d+'PlayLevel'])>0)||(clean[d+'RankedEligible']!=='true'&&!(clean[d+'RankedEligible']==='false'&&Number.isSafeInteger(Number(clean[d+'TotalNoteCount']))&&Number(clean[d+'TotalNoteCount'])>0))){clearCustomDifficulty(clean,d);continue}
+        if((/^X/i.test(String(clean.id??''))&&clean[d+'RankedEligible']!=='true')||!(Number(clean[d+'PlayLevel'])>0)||(clean[d+'RankedEligible']!=='true'&&!(clean[d+'RankedEligible']==='false'&&Number.isSafeInteger(Number(clean[d+'TotalNoteCount']))&&Number(clean[d+'TotalNoteCount'])>0))){clearCustomDifficulty(clean,d);continue}
         const judgment=String(clean[d+'Judgment_en']||clean[d+'Judgment']||'')
         if(judgmentConstant(30,judgment,d as 'hr'|'ex'|'ms'|'ap',false)!==null)Object.assign(clean,{[d+'Judgment_en']:customJudgmentMarker(judgment)})
         if(d==='hr'||d==='ex'||d==='ms'||d==='ap'){
