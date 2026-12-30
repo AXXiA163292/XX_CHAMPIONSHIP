@@ -368,3 +368,20 @@ async function verifySpotlightSplit(){
  }
 }
 await verifySpotlightSplit()
+
+// Both editor representations must stay empty after saving and reloading.
+{
+ const edit=new Script(html.slice(html.indexOf('function champAlternateRows('),html.indexOf('function scheduleChampionshipChartPreview('))+';({champAlternateRows,champSetAlternates,champRetargetChart})').runInNewContext()
+ globalThis.tabs={W27:editionSheetRows(edition).map(r=>r.map(String))}
+ const store=await readChampionshipStore(env)
+ const main=store.editions[0].qualification.A[0]
+ assert.equal(edit.champAlternateRows(main).length,2)
+ edit.champSetAlternates(main,[main.alternateCharts[1]])
+ assert.equal(main.alternateUrls[0],chart('alt2').url)
+ edit.champSetAlternates(main,[])
+ assert.equal(main.alternateUrls.length,0)
+ await writer.saveSheets(store,store.updatedAt)
+ const fresh=(await writer.publicSheetSnapshot()).editions[0].qualification.A[0]
+ assert.equal(fresh.url,main.url)
+ assert.equal(edit.champAlternateRows(fresh).length,0)
+}
