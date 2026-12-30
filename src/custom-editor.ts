@@ -331,11 +331,14 @@ export class CustomEditor extends DurableObject<Env>{
      let row=Number(url.searchParams.get('row'))
      if(!row){
       const input=clean(url.searchParams.get('input')),id=clean(url.searchParams.get('id'))
-      if(!input||!id)fail(400,'Missing chart identity.')
-      const xx=isXX(id),[rows]=await sheetRanges(this.env,['A1:C'],false,xx)
-      const matches=(rows??[]).flatMap((cells,i)=>i>0&&clean(cells[0])===id&&clean(cells[2]).replace(/\/+$/,'')===input.replace(/\/+$/,'')?[i+1]:[])
+      if(!input)fail(400,'Missing chart identity.')
+      const matches:number[]=[]
+      for(const xx of id?[isXX(id)]:[false,true]){
+       const [rows]=await sheetRanges(this.env,['A1:C'],false,xx)
+       for(const [i,cells] of (rows??[]).entries())if(i>0&&(!id||clean(cells[0])===id)&&clean(cells[2]).replace(/\\/+$/,'')===input.replace(/\\/+$/,''))matches.push(i+1+(xx?XX_ROW_OFFSET:0))
+      }
       if(matches.length!==1)fail(409,'Chart row not uniquely identified. Show all custom charts and select it there.')
-      row=matches[0]+(xx?XX_ROW_OFFSET:0)
+      row=matches[0]
      }
      if(!validRow(row))fail(400,'Invalid row.')
      const data=await sheetRow(this.env,row)
