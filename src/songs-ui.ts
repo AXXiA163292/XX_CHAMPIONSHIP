@@ -811,7 +811,7 @@ async function browse(next){
  }
  message($('List'),'Loading songs…')
  try{
-  const cached=currentCatalog(next)
+  const cached=(next==='custom'&&!adminCatalogOpen)||next==='all'?null:currentCatalog(next)
   const songs=Date.now()-cached?.loaded<300000?cached:next==='custom'&&adminCatalogOpen?(await editorRequest('list')).songs:next==='all'?(await Promise.all(['official','custom'].map(async k=>{const rows=await get('/api/songs?v=5&kind='+k);return rows.map(s=>({...s,_catalogKind:s.hololive?'hololive':k,...(k==='official'?{first:firstRelease(s)}:{})}))}))).flat():(await get(url())).filter(s=>next==='hololive'?s.hololive:!s.hololive);songs.loaded=Date.now()
   if(token!==view)return
   if(!Array.isArray(songs)||!songs.length)throw Error()
@@ -1501,20 +1501,12 @@ function patternPreviewPanel(source,hit){
 }
 function dataSources(source){return source==='all'?['official','custom']:[source]}
 async function dataSongs(source,combined=false){
- if(!dataCatalog[source]){
+ if(!dataCatalog[source]||source==='custom'){
   const loaded=await get('/api/songs?v=5&kind='+source)
   if(!Array.isArray(loaded))throw Error('Invalid catalog')
   dataCatalog[source]=loaded
  }
  let rows=dataCatalog[source]
- if(source==='custom'&&await editorAdmin()){
-  try{
-   const privateRows=(await editorRequest('list')).songs.filter(s=>/^X/i.test(String(s.id)))
-   const merged=new Map(rows.map(s=>[String(s.id),s]))
-   for(const song of privateRows)merged.set(String(song.id),{...merged.get(String(song.id)),...song})
-   rows=[...merged.values()]
-  }catch(error){console.warn('Admin championship catalog unavailable',error)}
- }
  return rows.filter(s=>combined||(source==='hololive'?s.hololive:!s.hololive))
 }
 function renderPatternBrowser(source,controls,results,token){
@@ -1687,11 +1679,12 @@ window.addEventListener('xx-page',e=>{
  if(active){
   const link=location.hash.split('/'),next=['all','official','custom','hololive'].includes(link[1])?link[1]:'official'
   let id='';try{id=decodeURIComponent(link.slice(2).join('/').split('?')[0])}catch{}
+  if(next==='custom'&&/^X/i.test(id)&&adminCatalogOpen)closeAdminCatalog()
   if(next==='official'&&/^m\d{4,}$/.test(id)){history.replaceState(history.state,'',location.hash.replace('#songs/official/','#songs/hololive/'));changeSongKind('hololive');return}
   if(detailFromAll&&next==='all'&&!id){detailFromAll=false;kind='all';leave(true);return}
   if(next!==kind){detailFromAll=false;if(openedId||!$('Detail').classList.contains('hidden'))leave(true);changeSongKind(next);return}
   if(!id&&(openedId||!$('Detail').classList.contains('hidden'))){leave(true);return}
-  if(!currentCatalog(next)){browse(next);return}
+  if(!currentCatalog(next)||(next==='custom'&&id&&/^X/i.test(id)&&!currentCatalog(next).some(s=>songRouteId(s)===id))){browse(next);return}
    if(!id&&game&&gameSong&&!gameClosed)queueMicrotask(()=>playGameAudio());
   if(id&&id!==openedId){const song=currentCatalog(next).find(s=>songRouteId(s)===id);if(song)openSong(song,new URLSearchParams(location.hash.split('?')[1]||'').get('difficulty'),undefined,true)}
  }

@@ -60,7 +60,8 @@ export { CustomEditor } from './custom-editor.ts'
 import { handleForDiscordId, seasonById } from './ranking.ts'
 import { visibleSpotlightScores, spotlightSlots, readChampionshipStore, writeChampionshipStore, normalizeChampionshipStore, readActiveChampionshipEditionNames, removeChampionshipQualificationChart } from './championship.ts'
 import { readUserDirectory, writeUserDirectory, normalizeUserDirectory } from './users.ts'
-import { CHAMPIONSHIP_SPREADSHEET_ID, googleSheetsRequest } from './google-sheets.ts'
+import {spotlightCharts,spotlightSongs} from './spotlight-songs.ts'
+import { CHAMPIONSHIP_SPREADSHEET_ID, googleSheetsRequest, readChampionshipSheetRanges } from './google-sheets.ts'
 import { calculatePP } from './pp.ts'
 type WorkerEnv = Env & {
     GEMINI_API_KEY?: string
@@ -113,7 +114,22 @@ function communityBucket(env: WorkerEnv): R2Bucket | null {
     return env.COMMUNITY_BUCKET ?? null
 }
 
-const publicReleases=new WeakMap<Env,{expires:number,codes:Set<string>}>()
+const publicReleases=new WeakMap<Env,{expires:number,codes:Set<string>,editions:Awaited<ReturnType<typeof readChampionshipStore>>['editions']}>()
+const spotlightRows=new WeakMap<Env,{expires:number,rows:string[][]}>()
+async function releasedSongs(env:Env,admin=false){
+    await releasedScoreCharts(env,true)
+    const snapshot=publicReleases.get(env)
+    if(!snapshot||snapshot.expires<=Date.now())return new Map<string,Record<string,string>>()
+    const charts=spotlightCharts(snapshot.editions,ed=>spotlightSlots(ed.periods.spotlight.endsAt,Date.now(),ed.code.startsWith('U'),!!ed.qualification.B.length),admin)
+    if(!charts.size&&!admin)return new Map<string,Record<string,string>>()
+    let cached=spotlightRows.get(env)
+    if(!cached||cached.expires<=Date.now()){
+        const [rows]=await readChampionshipSheetRanges(env,[{tab:'custom_XX!',range:'A:DS'}])
+        cached={rows,expires:Date.now()+30000}
+        spotlightRows.set(env,cached)
+    }
+    return spotlightSongs(cached.rows,charts,admin)
+}
 async function releasedScoreCharts(env:Env,custom:boolean):Promise<Set<string>> {
             const released = new Set<string>()
             if(custom) {
@@ -129,7 +145,7 @@ async function releasedScoreCharts(env:Env,custom:boolean):Promise<Set<string>> 
                         const end=Math.max(...[finals.endsAt,finals.middleBracket?.endsAt,finals.lowerBracket?.endsAt].map(v=>Date.parse(v||'')).filter(Number.isFinite))
                         if(Number.isFinite(end)&&Date.now()>=end+30*60_000)released.add(prefix+match[2].slice(-2))
                     }
-                    publicReleases.set(env,{expires:Date.now()+30000,codes:released})
+                    publicReleases.set(env,{expires:Date.now()+30000,codes:released,editions:store.editions})
                 } catch { /* Fail closed for championship charts. */ }
             }
             return released
@@ -1401,7 +1417,7 @@ async function personalCatalogs(env:WorkerEnv,url:URL):Promise<[Record<string,un
         const query=new URL('/api/songs',url.origin);query.searchParams.set('kind',custom?'custom':'official')
         if(!custom){const latest=await snapshot(bucket,0,false);if(latest)return latest.json<Record<string,unknown>[]>()}
         const released=await releasedScoreCharts(env,custom)
-        const response=await songRoute(query,bucket,chart=>released.has(chart.slice(0,3).toUpperCase()))
+        const response=await songRoute(query,bucket,chart=>released.has(chart.slice(0,3).toUpperCase()),custom?await releasedSongs(env).catch(()=>undefined):undefined)
         if(!response.ok)throw Error('Score catalog temporarily unavailable ('+response.status+')')
         return response.json<Record<string,unknown>[]>()
     }))
@@ -1517,7 +1533,7 @@ async function publicProfile(env:WorkerEnv,url:URL,handle:string,scores:boolean)
                 if(!d)return message(400,'Invalid chart difficulty.')
                 const query=new URL('/api/songs',url.origin);query.searchParams.set('kind',custom?'custom':'official');query.searchParams.set('id',id);query.searchParams.set('row','2')
                 const released=await releasedScoreCharts(env,custom)
-                const response=await songRoute(query,env.SONOLUS_ASSETS_BUCKET,chart=>released.has(chart.slice(0,3).toUpperCase()))
+                const response=await songRoute(query,env.SONOLUS_ASSETS_BUCKET,chart=>released.has(chart.slice(0,3).toUpperCase()),custom?await releasedSongs(env).catch(()=>undefined):undefined)
                 if(!response.ok)return message(404,'Chart unavailable.')
                 const song=await response.json<Record<string,string>>()
                 if(String(song.id)!==id||Number(song[d+'TotalNoteCount'])!==Number(score.noteCount)||custom&&normalizedLink(song[d+'LevelLink'])!==normalizedLink(score.chartUrl))return message(404,'Chart has changed.')
@@ -1622,7 +1638,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                     if(latest)return new Response(latest.body)
                 }
                 const released=await releasedScoreCharts(env,custom)
-                return songRoute(query,env.SONOLUS_ASSETS_BUCKET,chart=>released.has(chart.slice(0,3).toUpperCase()))
+                return songRoute(query,env.SONOLUS_ASSETS_BUCKET,chart=>released.has(chart.slice(0,3).toUpperCase()),custom?await releasedSongs(env).catch(()=>undefined):undefined)
             }
             if(importSource==='photo'){
                 const mime=(req.headers.get('Content-Type')||'').split(';')[0]
@@ -1734,7 +1750,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                 if(!d)return message(400,'Invalid chart difficulty.')
                 const query=new URL('/api/songs',url.origin);query.searchParams.set('kind',custom?'custom':'official');query.searchParams.set('id',id);query.searchParams.set('row','2')
                 const released=await releasedScoreCharts(env,custom)
-                const response=await songRoute(query,env.SONOLUS_ASSETS_BUCKET,chart=>released.has(chart.slice(0,3).toUpperCase()))
+                const response=await songRoute(query,env.SONOLUS_ASSETS_BUCKET,chart=>released.has(chart.slice(0,3).toUpperCase()),custom?await releasedSongs(env).catch(()=>undefined):undefined)
                 if(!response.ok)return message(404,'Chart unavailable.')
                 const song=await response.json<Record<string,string>>()
                 if(String(song.id)!==id||Number(song[d+'TotalNoteCount'])!==Number(score.noteCount)||custom&&normalizedLink(song[d+'LevelLink'])!==normalizedLink(score.chartUrl))return message(404,'Chart has changed.')
@@ -1794,7 +1810,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             catalogUrl.searchParams.set('row','2')
             catalogUrl.searchParams.set('id',chart)
             const released=await releasedScoreCharts(env,custom)
-            const response=await songRoute(catalogUrl,env.SONOLUS_ASSETS_BUCKET,id=>released.has(id.slice(0,3).toUpperCase()))
+            const response=await songRoute(catalogUrl,env.SONOLUS_ASSETS_BUCKET,id=>released.has(id.slice(0,3).toUpperCase()),custom?await releasedSongs(env).catch(()=>undefined):undefined)
             if(!response.ok)return message(404,'Chart unavailable.')
             const song=await response.json<Record<string,string>>()
             const rating=chartRating(song,mode),noteCount=Number(song[mode+'TotalNoteCount'])
@@ -2349,7 +2365,13 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const custom=url.searchParams.get('kind')==='custom'
             const id=url.searchParams.get('id')
             const released=await releasedScoreCharts(env,custom&&(!id||/^[WPSFU][0-9]{2}/i.test(id)))
-            return currentSongRoute(url,env.SONOLUS_ASSETS_BUCKET,id=>released.has(id.slice(0,3).toUpperCase()))
+            const songs=custom&&(!id||/^X/i.test(id))?await releasedSongs(env,await isWebsiteAdmin(req,env)).catch(()=>undefined):undefined
+            const response=await currentSongRoute(url,env.SONOLUS_ASSETS_BUCKET,id=>released.has(id.slice(0,3).toUpperCase()),songs)
+            if(!songs)return response
+            const headers=new Headers(response.headers)
+            headers.set('Cache-Control','private, no-store')
+            headers.set('Vary','Cookie')
+            return new Response(response.body,{status:response.status,headers})
         }
 
         if (path === '/api/diagnostics' && req.method === 'GET') {
@@ -3661,6 +3683,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if (part === 'custom') {
                 const summary = await refreshDailyAssets(env, {
                     type: 'custom',
+                    spotlight:new Set([...((await releasedSongs(env)).values())].flatMap(song=>Object.entries(song).filter(([k])=>k.endsWith('LevelLink')).map(([,v])=>v.replace(/\/+$/,'')))),
                 })
 
                 return json({
@@ -3775,13 +3798,13 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 catalogUrl.searchParams.set('id',match[2]!)
                 const id=match[2]!
                 const released=await releasedScoreCharts(env,custom)
-                const response=await songRoute(catalogUrl,env.SONOLUS_ASSETS_BUCKET,id=>released.has(id.slice(0,3).toUpperCase()))
+                const response=await songRoute(catalogUrl,env.SONOLUS_ASSETS_BUCKET,id=>released.has(id.slice(0,3).toUpperCase()),custom?await releasedSongs(env).catch(()=>undefined):undefined)
                 let song:Record<string,string>|undefined=response.ok?await response.json<Record<string,string>>():undefined
                 if(String(song?.id)!==id){
                     const indexUrl=new URL(catalogUrl)
                     indexUrl.searchParams.delete('id')
                     indexUrl.searchParams.delete('row')
-                    const index=await songRoute(indexUrl,env.SONOLUS_ASSETS_BUCKET,id=>released.has(id.slice(0,3).toUpperCase()))
+                    const index=await songRoute(indexUrl,env.SONOLUS_ASSETS_BUCKET,id=>released.has(id.slice(0,3).toUpperCase()),custom?await releasedSongs(env).catch(()=>undefined):undefined)
                     if(index.ok){
                         const entries=await index.json<Record<string,string>[]>()
                         song=entries.find(entry=>String(entry.id)===id)

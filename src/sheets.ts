@@ -306,20 +306,20 @@ export function parseCustomRows(values: string[][]): Row[] {
         .filter(row => row.id && row.input)
 }
 
-export function publishedCustomRows(regular:Row[],championship:Row[]):Row[]{
+export function publishedCustomRows(regular:Row[],championship:Row[],spotlight=new Set<string>()):Row[]{
     // A public mirror must never override a withdrawn championship row.
     const reserved=new Set(championship.map(row=>row.input))
     return [
         ...regular.filter(row=>!/^X/i.test(row.id)&&!reserved.has(row.input)),
-        ...championship.filter(row=>/^X/i.test(row.id)&&row.ranked.toLowerCase()==='true'&&row.privacy.toLowerCase()==='public')
+        ...championship.filter(row=>/^X/i.test(row.id)&&row.ranked.toLowerCase()==='true'&&(row.privacy.toLowerCase()==='public'||spotlight.has(row.input)))
     ]
 }
 
-async function customRows(env?:Env): Promise<Row[]> {
+async function customRows(env?:Env,spotlight?:Set<string>): Promise<Row[]> {
     const regular=parseCustomRows(await fetchSheet(CUSTOM_SHEET_ID, 'custom'))
     if(!env?.GOOGLE_SERVICE_ACCOUNT_EMAIL)return publishedCustomRows(regular,[])
     const championship=parseCustomRows((await readChampionshipSheetRanges(env,[{tab:'custom_XX!',range:'A:DS'}]))[0]!)
-    return publishedCustomRows(regular,championship)
+    return publishedCustomRows(regular,championship,spotlight)
 }
 
 function isCustomLevelId(id: string): boolean {
@@ -1300,6 +1300,7 @@ async function getCustomJacketMap(
 function buildAllCustomRanked(
     rows: Row[],
     jacketById: Map<string, string> = new Map(),
+    spotlight=new Set<string>(),
 ): RankedCustomChart[] {
     const ALLOWED_CUSTOM_DIFFS = new Set([
         'hr', 'hard',
@@ -1311,7 +1312,7 @@ function buildAllCustomRanked(
     const pool: RankedCustomChart[] = []
 
     for (const row of rows) {
-        if (row.ranked.toLowerCase() !== 'true'||(/^X/i.test(row.id)&&row.privacy.toLowerCase()!=='public')) continue
+        if (row.ranked.toLowerCase() !== 'true'||(/^X/i.test(row.id)&&row.privacy.toLowerCase()!=='public'&&!spotlight.has(row.input))) continue
 
         const diffLower =
             row.difficulty.trim().toLowerCase()
@@ -1504,7 +1505,7 @@ export type RefreshSummary = {
 
 export type RefreshTask =
     | { type: 'prepare' }
-    | { type: 'custom' }
+    | { type: 'custom'; spotlight?:Set<string> }
     | { type: 'official'; tier: RankedTier }
 
 type RankedAddition={id:string;difficulty:string;custom:boolean;at:number}
@@ -1580,7 +1581,7 @@ export async function refreshDailyAssets(
 
     if (task.type === 'custom') {
         try {
-            const rows = await customRows(env)
+            const rows = await customRows(env,task.spotlight)
 
             const customCharts = buildCustomLevels(rows)
             await writeBucketJson(env, R2_LEVEL_LIST_KEY, customCharts)
@@ -1595,7 +1596,7 @@ export async function refreshDailyAssets(
             summary.constants = Object.keys(constantsMap).length
 
             const jacketById = await getCustomJacketMap(env, true)
-            const allCustomRanked = buildAllCustomRanked(rows, jacketById)
+            const allCustomRanked = buildAllCustomRanked(rows, jacketById,task.spotlight)
             const additions=await newRankedEntries(env,'custom',allCustomRanked)
             await writeBucketJson(env, R2_RANKED_CUSTOM_KEY, allCustomRanked)
             await rememberRankedEntries(env,'custom',additions).catch(console.warn)

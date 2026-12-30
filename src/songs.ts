@@ -883,8 +883,8 @@ async function externalChart(url:URL,bucket?:R2Bucket){
  return Response.json({title:item.title,artist:item.artists,author:item.author,cover:resourceUrl(item.cover,endpoint),audio:resourceUrl(item.bgm,endpoint),preview:resourceUrl(item.preview,endpoint),description:payload?.description||item.description||'',rating:item.rating,difficulty:difficulty<0&&!matched?'':exportNames[modes.indexOf(selected)],id:song.id,matched,all:matched&&modes.filter(m=>song[m+'LevelLink']).length>1})
 }
 
-export async function currentSongRoute(url:URL,bucket?:R2Bucket,release?:(id:string)=>boolean):Promise<Response>{
-    const response=await songRoute(url,bucket,release)
+export async function currentSongRoute(url:URL,bucket?:R2Bucket,release?:(id:string)=>boolean,songs?:Map<string,Fields>):Promise<Response>{
+    const response=await songRoute(url,bucket,release,songs)
     const kind=url.searchParams.get('kind')||''
     if(!bucket||!response.ok||!['official','custom','hololive'].includes(kind)||['external','measurements','changes','patterns','cover','chart','watch','preview','audioPreview','audioFull','sorterVocals','downloadChart','exportAssets'].some(k=>url.searchParams.has(k)))return response
     const prefix='songs/judgment-overrides/'
@@ -910,7 +910,7 @@ export async function currentSongRoute(url:URL,bucket?:R2Bucket,release?:(id:str
     return Response.json(data,{headers:{'Cache-Control':'no-store'}})
 }
 
-export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(id:string)=>boolean):Promise<Response> {
+export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(id:string)=>boolean,songs?:Map<string,Fields>):Promise<Response> {
     if(url.searchParams.has('external'))return externalChart(url,bucket)
     const holo=url.searchParams.get('kind')==='hololive'
     const kind = holo?'official':url.searchParams.get('kind')
@@ -990,7 +990,8 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
             return response
         }
         if(bucket&&row&&!stored&&!id)return new Response(null,{status:404})
-        let data = bucket&&id ? await songById(bucket,kind==='custom',row,id) : stored ? await stored.json<Fields>() : await metadata(kind==='custom',row)
+        const released=songs?.get(id)
+        let data = released ? {...released} : bucket&&id ? await songById(bucket,kind==='custom',row,id) : stored ? await stored.json<Fields>() : await metadata(kind==='custom',row)
         if (!data) return new Response(null,{status:404})
         // A catalog built before vocal metadata was exposed can still serve the picker.
         if(sorterVocals&&!Array.isArray(data)&&!data.musicVocalIds&&/^\d+$/.test(id)){
@@ -998,10 +999,11 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
         }
         if(kind==='custom'){
             if(Array.isArray(data)){
-                const result=Response.json(data.flatMap(item=>{const ranked=rankedCustomOnly(item);return ranked&&visible(ranked.id)?[ranked]:[]}),{headers:{'Cache-Control':'no-store'}})
+                const rows=data.flatMap(item=>{const ranked=rankedCustomOnly(item);return ranked&&visible(ranked.id)&&!songs?.has(ranked.id)?[ranked]:[]})
+                const result=Response.json(rows.concat([...(songs?.values()||[])]),{headers:{'Cache-Control':'no-store'}})
                 return result
             }
-            const ranked=rankedCustomOnly(data)
+            const ranked=released?data:rankedCustomOnly(data)
             if(!ranked||!visible(ranked.id)||chart&&!Number(ranked[chart+'PlayLevel']))return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}})
             data=ranked
         }
