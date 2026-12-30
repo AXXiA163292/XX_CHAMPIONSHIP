@@ -518,8 +518,8 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
         // The custom source calls this Judgement_en (with an extra e).
         // Keep matching metadata as a fallback, but never inherit a replaced chart's tier.
         const describedJudgment=(desc||item[d+'Description']||'').match(/(?:^|\r?\n)\s*Judg(?:e)?ment\s*[•:]\s*([^\r\n]+)/i)?.[1]?.trim()
-        const judgment=[describedJudgment,get('Judgement_en'),get('Judgment_en'),get('Tier'),item[d+'Judgment_en'],item[d+'Judgment']]
-            .find(value=>value&&judgmentConstant(30,value,d as 'hr'|'ex'|'ms'|'ap',false)!==null)
+        const judgment=[/^X/i.test(id)?get('Judgement_en'):undefined,describedJudgment,get('Judgement_en'),get('Judgment_en'),get('Tier'),item[d+'Judgment_en'],item[d+'Judgment']]
+            .find(value=>value&&(value==='Unclear'||judgmentConstant(30,value,d as 'hr'|'ex'|'ms'|'ap',false)!==null))
         if(judgment)item[d+'Judgment_en']=customJudgmentMarker(judgment)
         else delete item[d+'Judgment_en']
         delete item[d+'Judgment']

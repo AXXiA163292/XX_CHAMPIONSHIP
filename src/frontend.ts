@@ -3125,6 +3125,30 @@ async function openChampionshipSheetEditor(chart,type){
  const plus=make('button','button small');plus.type='button';let isPlus=/^(true|1)$/i.test(String(f.IsPlus));
  function paintPlus(){plus.textContent='Level + '+(isPlus?'On':'Off');plus.setAttribute('aria-pressed',String(isPlus));plus.style.cssText='background:'+(isPlus?(type==='spotlight'?'#d8aa20':'#9e4777'):'#ffffff80')+';color:'+(isPlus?'white':'inherit')+';border:1px solid currentColor'}
  plus.onclick=()=>{isPlus=!isPlus;paintPlus()};plus.disabled=locked.has('IsPlus');paintPlus();form.append(plus);
+ if(data.missing||/^X/i.test(f.id)){
+  const manual=make('input'),grid=make('div'),choices=[],fallback=data.description?.judgment||String(f.description||chart.description||'').match(/^\\s*Judg(?:e)?ment\\s*[•:]\\s*([^\\r\\n]+)/im)?.[1]?.trim()
+  manual.type='hidden';manual.value=f.Judgement_en||'';controls.Judgement_en=manual
+  manual.disabled=locked.has('Judgement_en')||(!data.missing&&!Object.hasOwn(f,'Judgement_en'))
+  grid.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px'
+  const star=make('button','button small','Individual differences *')
+  let tier=manual.value.replace(/[*]+$/,'').trim(),marked=manual.value.endsWith('*')
+  if(tier==='-'||tier==='None')tier=''
+  function paint(button,on){
+   button.setAttribute('aria-pressed',String(on))
+   button.style.cssText='padding:9px 3px;border:0;border-radius:10px;font-weight:700;white-space:normal;background:'+(on?(type==='spotlight'?'#f0c64e':'#983669'):'#ffffff80')+';color:'+(on&&type!=='spotlight'?'white':'inherit')
+  }
+  function showTier(){
+   for(const [button,value] of choices)paint(button,tier===value)
+   star.disabled=manual.disabled||!tier||tier==='Unclear';paint(star,marked)
+  }
+  for(const value of ['','Lowest-','Last Place','Lower','Appropriate','High','Top','Top+','Unclear']){
+   const button=make('button','button small',value||('Auto'+(fallback?' · '+fallback:'')))
+   button.type='button';button.disabled=manual.disabled;choices.push([button,value]);grid.append(button)
+   button.onclick=()=>{tier=value;if(!tier||tier==='Unclear')marked=false;manual.value=tier+(marked?'*':'');showTier()}
+  }
+  star.type='button';star.onclick=()=>{marked=!marked;manual.value=tier+(marked?'*':'');showTier()}
+  showTier();form.append(make('strong','','Judgement'),manual,grid,star)
+ }
  for(const [heading,fields] of [['Titles',[['title_en','English title'],['title_jp','Japanese title'],['romanizedTitle','Romanized title'],['translatedTitle','Translated title']]],['Information',[['intro','Introduction'],['trivia','Trivia']]],['Lyrics',[['romajiLyrics','Romaji'],['japaneseLyrics','Japanese'],['englishLyrics','English'],['koreanLyrics','Korean'],['romanjaLyrics','Romanized Korean'],['chineseLyrics','Chinese'],['pinyinLyrics','Pinyin']]]]){
   const section=make('details');section.open=heading==='Titles';const summary=make('summary','',heading);summary.style.cssText='font-weight:700;cursor:pointer;padding:10px 0';section.append(summary);
   for(const [key,label] of fields){const wrap=make('label'),input=make(heading==='Titles'?'input':'textarea');wrap.style.cssText='display:grid;gap:6px;margin:8px 0';input.value=f[key]||'';input.disabled=locked.has(key)||(!data.missing&&!Object.prototype.hasOwnProperty.call(f,key));input.style.cssText='box-sizing:border-box;width:100%;background:#ffffff80;color:inherit;border:0;border-radius:10px;padding:12px;font:inherit';if(heading!=='Titles')input.rows=4;wrap.append(make('span','',label+(locked.has(key)?' · Formula':'')),input);section.append(wrap);controls[key]=input}

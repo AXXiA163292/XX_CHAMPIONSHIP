@@ -50,3 +50,7 @@ assert.equal(described.tier,'Appropriate')
 const {customJudgmentMarker}=await import('../src/songs.ts')
 for(const [input,expected] of [['Top','Top**'],['Top*','Top***'],['Top**','Top**'],['Top***','Top***']])assert.equal(customJudgmentMarker(input),expected)
 assert.equal(rankedCustomOnly({id:'42',msPlayLevel:'32',msRankedEligible:'true',msJudgment_en:'Top*'}).msJudgment_en,'Top***')
+for(const [manual,expected] of [['High*','High'],['','Lower'],['Unclear','Unclear']]){
+ const [xx]=parseCustomRows([['id','input','serverId','privacy','difficulty','Judgement_en','description'],['X123','https://example.test/level','server','Unlisted','MASTER',manual,'Judgment • Lower']])
+ assert.equal(xx.tier,expected)
+}

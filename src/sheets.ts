@@ -300,7 +300,7 @@ export function parseCustomRows(values: string[][]): Row[] {
             playLevel: playLevelIndex >= 0
                 ? normalizeId(cells[playLevelIndex]) : '',
             difficulty: [overrideIndex,difficultyIndex].map(i=>normalizeId(cells[i])).find(value=>value&&value!=='-') || '',
-            tier: [normalizeId(cells[descriptionIndex]).match(/(?:^|\r?\n)\s*Judg(?:e)?ment\s*[•:]\s*([^\r\n]+)/i)?.[1]||''].map(t=>t.replace(/\*/g,'').trim()).find(t=>t&&judgmentConstant(30,t,'ms',false)!==null) || tierIndexes.map(i => normalizeId(cells[i]).replace(/\*/g, '').trim()).find(t => t && !/^(?:-|N\/A|#.*)$/i.test(t)) || '',
+            tier: [...(/^X/i.test(normalizeId(cells[idIndex]))?[normalizeId(cells[col('judgement_en')])]:[]),normalizeId(cells[descriptionIndex]).match(/(?:^|\r?\n)\s*Judg(?:e)?ment\s*[•:]\s*([^\r\n]+)/i)?.[1]||''].map(t=>t.replace(/\*/g,'').trim()).find(t=>t&&(t==='Unclear'||judgmentConstant(30,t,'ms',false)!==null)) || tierIndexes.map(i => normalizeId(cells[i]).replace(/\*/g, '').trim()).find(t => t && !/^(?:-|N\/A|#.*)$/i.test(t)) || '',
             isPlus: /^(true|1)$/i.test(normalizeId(cells[plusIndex])),
         }))
         .filter(row => row.id && row.input)
