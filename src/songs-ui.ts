@@ -1338,7 +1338,7 @@ function updateAdminControls(){
  eye.hidden=!adminAllowed||kind!=='custom';eye.setAttribute('aria-pressed',String(adminCatalogOpen))
  eye.title=adminCatalogOpen?'Show ranked catalog only':'Show all custom charts';eye.setAttribute('aria-label',eye.title)
  eye.innerHTML='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>'+(adminCatalogOpen?'':'<path d="m3 3 18 18"/>')+'</svg>'
- actions.hidden=!adminCatalogOpen||kind!=='custom';$('ViewMode').hidden=adminCatalogOpen
+ actions.hidden=!adminCatalogOpen||kind!=='custom';$('ViewMode').hidden=false
  if(!actions.hidden&&!actions.childElementCount){
   const connect=btn('Connect UnCh',async()=>{try{location.href=(await editorRequest('connect',{})).url}catch(e){status.textContent=e.message}})
   const status=make('small','','');actions.append(btn('New chart',()=>openUploadEditor('create')),btn('Uploads',editorJobs),connect,status)
@@ -1348,7 +1348,7 @@ function updateAdminControls(){
 async function toggleAdminCatalog(){
  if(!adminAllowed||kind!=='custom')return
  if(adminCatalogOpen){closeAdminCatalog();await browse('custom');return}
- adminViewState={gallery,game,gameGrid,diff};stopGameAudio();game=false;gameGrid=false;gallery=true;diff='';adminCatalogOpen=true;adminCatalogSongs=null
+ adminViewState=null;adminCatalogOpen=true;adminCatalogSongs=null
  updateAdminControls();await browse('custom')
 }
 function adminDetailFields(s,d,data){
