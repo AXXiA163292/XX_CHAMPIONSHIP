@@ -335,7 +335,7 @@ export class CustomEditor extends DurableObject<Env>{
       const matches:number[]=[]
       for(const xx of id?[isXX(id)]:[false,true]){
        const [rows]=await sheetRanges(this.env,['A1:C'],false,xx)
-       for(const [i,cells] of (rows??[]).entries())if(i>0&&(!id||clean(cells[0])===id)&&clean(cells[2]).replace(/\\/+$/,'')===input.replace(/\\/+$/,''))matches.push(i+1+(xx?XX_ROW_OFFSET:0))
+       for(const [i,cells] of (rows??[]).entries())if(i>0&&(!id||clean(cells[0])===id)&&clean(cells[2]).replace(/\/+$/,'')===input.replace(/\/+$/,''))matches.push(i+1+(xx?XX_ROW_OFFSET:0))
       }
       if(!matches.length&&!id&&unchChartId(input))return respond({missing:true,fields:{input,id:'',Ranked:false}});
       if(matches.length!==1)fail(409,'Chart row not uniquely identified. Show all custom charts and select it there.')
