@@ -3221,7 +3221,25 @@ editing=editingEdition&&champCardEditPhase==='spotlight';var spotlightEndAnchor=
 function showSpotlightDetails(id){var dialog=$('champSongDialog');if(!dialog.open||dialog.dataset.spotlightVoteKey!==edition.code+'|'+id)return;var previous=$('champSongDialogVotes');if(previous)previous.remove();var details=$('champSongDialogDifficulty'),result=finalResults.get(id),choice=own.find(c=>c.id===id);var list=make('div');list.id='champSongDialogVotes';list.style.cssText='display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:12px 16px;border-top:1px solid #e3bc5080';function line(label,value,rank,total=false,admin=false,doubled=false){var row=make('div');row.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 12px;border-radius:8px;background:#e3bc5026';var name=make('span','',label);name.style.overflowWrap='anywhere';var amount=make('strong','',String(value));if(doubled){amount.style.color='#23734b';var multiplier=make('span','',' ×2');multiplier.style.cssText='font-size:.78em;font-weight:600';amount.append(multiplier);}if(rank){var tag=make('span','',' #'+rank);tag.style.cssText='font-size:.78em;font-weight:500;opacity:.65';amount.append(tag);}if(admin){row.style.background='#f6dce9';row.style.color='#a34e79';}if(total){row.style.background='#dba900';row.style.color='#fff';name.style.fontWeight='700';}row.append(name,amount);list.append(row);}if(result&&(published||state.admin))line('Total score',Number((result.score||0).toFixed(2))+'pts',0,true);if(choice&&!state.admin){var rank=own.slice().sort((a,b)=>b.points-a.points).findIndex(c=>c.id===id)+1;line('Your vote · #'+rank,choice.points*choice.weight+'pts',0,false,false,choice.weight>1);}if(state.admin&&result?.votes?.length){result.votes.slice().sort((a,b)=>Number(!!b.admin)-Number(!!a.admin)||(a.votedAt??0)-(b.votedAt??0)).forEach(v=>line(v.displayName||'Unknown user',Number((v.weightedPoints??v.points*v.weight).toFixed(2))+'pts',v.rank,false,!!v.admin,!v.admin&&v.weight>1));}if(list.children.length)details.after(list);}
 function refreshOpenSpotlightDetails(){var key=$('champSongDialog').dataset.spotlightVoteKey||'',prefix=edition.code+'|';if(key.startsWith(prefix))showSpotlightDetails(key.slice(prefix.length));}
 function syncVoteButton(){voteButton.hidden=spotlightPhase==='closed'||published||!voteOpen||!submissions.length||(!state.admin&&spotlightPhase!=='voting');voteButton.style.display=voteButton.hidden?'none':'';voteActions.style.display=voteButton.hidden&&spotlightCountdown.hidden?'none':'flex';}
-function loadSpotlightResults(){if(!state.admin&&spotlightPhase!=='closed')return;fetch('/api/championship/spotlight-results?edition='+encodeURIComponent(edition.code),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{if(!data)return;published=!!data.published;for(var result of data.results||[])finalResults.set(result.id,result);if(state.admin&&published){for(var result of data.results||[]){var tile=tiles.get(result.id);if(tile)submissionGrid.append(tile.button);}}syncVoteButton();refreshTiles();refreshOpenSpotlightDetails();}).catch(()=>{});}
+function loadSpotlightResults(){
+ if(!state.admin&&spotlightPhase!=='closed')return
+ const admin=!!state.admin,viewer=state.handle
+ return fetch('/api/championship/spotlight-results?edition='+encodeURIComponent(edition.code),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{
+  if(!data||admin!==!!state.admin||viewer!==state.handle)return
+  published=!!data.published
+  finalResults.clear()
+  for(const result of data.results||[]){
+   // Only the privacy-filtered API marks public winners and private charter rows.
+   if(!admin&&(!published||typeof result.winner!=='boolean'))continue
+   finalResults.set(result.id,result)
+  }
+  if(published&&!voting){
+   const order=admin?[...finalResults.keys()]:submissions.map(chart=>chart.id)
+   for(const id of order){const tile=tiles.get(id);if(tile)submissionGrid.append(tile.button)}
+  }
+  syncVoteButton();refreshTiles();refreshOpenSpotlightDetails()
+ }).catch(()=>{})
+}
 function loadSpotlightBallot(){if(!state.handle&&!state.admin)return;fetch(endpoint,{cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{if(!data)return;own=data.choices||[];voteOpen=!!data.open;syncVoteButton();refreshTiles();refreshOpenSpotlightDetails();}).catch(()=>{});}
 var revealAt=Date.parse(periods.spotlight?.endsAt||'')+3*86400000+15*60000
 spotlight.dataset.spotlightTiming='true';spotlight.xxSpotlightTick=function(){

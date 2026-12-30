@@ -401,3 +401,21 @@ await verifySpotlightSplit()
  assert.equal(spotlightSlots(periods.spotlight.endsAt,reveal,true,false),0)
  assert.equal(spotlightSlots('',reveal,false,false),0)
 }
+
+{
+ const code=html.slice(html.indexOf('function loadSpotlightResults()'),html.indexOf('function loadSpotlightBallot()'))
+ const submissions=[{id:'early'},{id:'late'}],order=[],finalResults=new Map()
+ const state={admin:false,handle:'283420'}
+ let results=[{id:'late',score:40},{id:'early',score:20}]
+ const noop=()=>{}
+ const load=new Script(code+';loadSpotlightResults').runInNewContext({state,edition,submissions,spotlightPhase:'closed',published:false,voting:false,finalResults,
+  tiles:new Map(submissions.map(x=>[x.id,{button:x.id}])),submissionGrid:{append:id=>order.push(id)},
+  fetch:async()=>({ok:true,json:()=>({published:true,results})}),syncVoteButton:noop,refreshTiles:noop,refreshOpenSpotlightDetails:noop})
+ await load()
+ assert.equal(finalResults.size,0)
+ assert.deepEqual(order.splice(0),['early','late'])
+ results=[{id:'late',score:40,winner:true}]
+ await load()
+ assert.deepEqual([...finalResults.keys()],['late'])
+ assert.deepEqual(order,['early','late'])
+}
