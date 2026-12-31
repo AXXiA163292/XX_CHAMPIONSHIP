@@ -25,14 +25,21 @@ function column(n: number) {
 // Select a small index in Sheets. Load notes, translations and audio for one song at a time.
 async function csv(sheet: string, options: Fields) {
     const params = new URLSearchParams({sheet, tqx:'out:csv', headers:'1', ...options})
-    const request = () => fetch('https://docs.google.com/spreadsheets/d/'+CUSTOM_SHEET_ID+'/gviz/tq?'+params, {
-        signal: AbortSignal.timeout(25000), cf:{cacheEverything:true,cacheTtl:300},
-    })
-    const res = await request().catch(request)
-    if (!res.ok) throw Error('Sheet '+res.status)
-    const source = (await res.text()).replace(/^\uFEFF/,'')
-    if (!source || /^\s*(<|google\.visualization)/.test(source)) throw Error('Unexpected sheet format for '+sheet+' (HTTP '+res.status+', '+(res.headers.get('content-type')||'unknown')+')')
-    return parseCSV(source)
+    const large = sheet === 'CHART_METADATA'
+    for(let attempt=0;;attempt++){
+        try{
+            const res = await fetch('https://docs.google.com/spreadsheets/d/'+CUSTOM_SHEET_ID+'/gviz/tq?'+params, {
+                signal: AbortSignal.timeout(large ? 90000 : 25000), cf:{cacheEverything:true,cacheTtl:300},
+            })
+            if (!res.ok) throw Error('Sheet '+res.status)
+            const source = (await res.text()).replace(/^\uFEFF/,'')
+            if (!source || /^\s*(<|google\.visualization)/.test(source)) throw Error('Unexpected sheet format for '+sheet+' (HTTP '+res.status+', '+(res.headers.get('content-type')||'unknown')+')')
+            return parseCSV(source)
+        }catch(error){
+            if(attempt >= (large ? 2 : 1)) throw error
+            if(large) await new Promise(resolve=>setTimeout(resolve,1000*(attempt+1)))
+        }
+    }
 }
 
 function record(header:string[], row:string[], custom:boolean, detail:boolean, includeEmpty=false) {
@@ -1024,7 +1031,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
         if(kind==='custom'){
             if(Array.isArray(data)){
                 const rows=data.flatMap(item=>{const ranked=rankedCustomOnly(item);return ranked&&visible(ranked.id)&&!songs?.has(ranked.id)?[ranked]:[]})
-                const result=Response.json(rows.concat([...(songs?.values()||[])]),{headers:{'Cache-Control':'no-store'}})
+                const result=Response.json([...rows,...(songs?.values()||[])],{headers:{'Cache-Control':'no-store'}})
                 return result
             }
             const ranked=released?data:rankedCustomOnly(data)
