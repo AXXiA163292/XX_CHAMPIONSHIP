@@ -993,7 +993,7 @@ function bindTierHold(node,s,d,tier,community=false,source=kind,editable=judgeme
    if(values.length){
     const value=make('div','sb-tier-constants')
     value.style.cssText='position:absolute;'+(rightSpace>=leftSpace?'left':'right')+':calc(100% + 4px);top:0;bottom:0;display:grid;place-content:center;white-space:nowrap;border-radius:9px;background:'+palette[0]+';color:'+ink[key]+';font-weight:800;width:'+w+'px;font-size:'+Math.min(14,w/6.6,height/2.5)+'px'
-    for(const text of values)value.append(make('div','',text))
+    for(const text of values){const row=make('div','',text),numeric=Number(text.split(' · ')[1]),tier=keys.find((k,i)=>i===6||numeric<=base+limits[i])||key;row.style.color=ink[tier];row.style.background=judgementPalette[tier][0];row.style.borderRadius='4px';row.style.padding='1px 5px';value.append(row)}
     line.append(value)
    }
   }
