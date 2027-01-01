@@ -442,10 +442,10 @@ border-top:1px solid var(--accent);background:var(--accent);box-shadow:0 -5px 20
  --accent:color-mix(in srgb,var(--season-accent) 35%,var(--season-ink));
  --accent-soft:var(--season-sheet)
 }
-.championship-season-card .qualification-user-skill{color:color-mix(in srgb,var(--season-accent) 40%,var(--season-ink))}
+.championship-season-card .qualification-user-skill{color:color-mix(in srgb,var(--season-accent) 40%,var(--season-ink))}.championship-season-card .qualification-user-skill,.championship-season-card .championship-skill-value{font-size:20px;font-weight:900;color:var(--season-accent)}.championship-season-card .championship-skill-group{font-size:19px;font-weight:900;color:var(--season-ink)}.championship-season-card .championship-group-picker{font-size:17px;font-weight:900}
 .championship-performance-list .championship-result-performance-details{padding-top:7px}
 
-.championship-season-card .championship-results-participant-editor,.championship-season-card .qualification-user-results{background:var(--surface2)!important;border-color:var(--line)!important;color:var(--ink)!important}.championship-season-card .championship-results-participant-editor .button{border-color:var(--line);background:var(--surface);color:var(--ink)}
+.championship-season-card .championship-results-participant-editor,.championship-season-card .qualification-user-results{background:var(--season-sheet)!important;border-color:var(--season-border)!important;color:var(--season-ink)!important}.championship-season-card .championship-results-participant-editor .button{border-color:var(--line);background:var(--surface);color:var(--ink)}
 /* Championship URL editor control alignment */
 .championship-url-editor-grid{align-items:end;}
 .championship-url-slot{display:grid!important;grid-template-columns:29px minmax(0,1fr);grid-template-rows:29px 29px;column-gap:5px;row-gap:4px;align-items:stretch;align-self:end;height:62px;min-height:62px;width:100%;min-width:0;}
