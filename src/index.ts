@@ -58,7 +58,7 @@ export { Ranking } from './rankma-index.ts'
 export { Championship } from './championship.ts'
 export { CustomEditor } from './custom-editor.ts'
 import { handleForDiscordId, seasonById } from './ranking.ts'
-import { visibleSpotlightScores, spotlightSlots, readChampionshipStore, writeChampionshipStore, normalizeChampionshipStore, readActiveChampionshipEditionNames, removeChampionshipQualificationChart } from './championship.ts'
+import { qualificationView, visibleSpotlightScores, spotlightSlots, readChampionshipStore, writeChampionshipStore, normalizeChampionshipStore, readActiveChampionshipEditionNames, removeChampionshipQualificationChart } from './championship.ts'
 import { readUserDirectory, writeUserDirectory, normalizeUserDirectory } from './users.ts'
 import {spotlightCharts,spotlightSongs} from './spotlight-songs.ts'
 import { CHAMPIONSHIP_SPREADSHEET_ID, googleSheetsRequest, readChampionshipSheetRanges } from './google-sheets.ts'
@@ -2107,7 +2107,9 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const operation=path.slice('/api/admin/custom-editor/'.length)
             if(!['status','connect','callback','list','row','save','jobs','new-id','draft','stage','submit-job','cancel-job','retry-sheet'].includes(operation))return message(404,'Unknown editor operation.')
             if(!env.CUSTOM_EDITOR)return message(503,'Custom editor binding missing.')
-            return env.CUSTOM_EDITOR.get(env.CUSTOM_EDITOR.idFromName('admin-custom-editor')).fetch(req)
+            const response=await env.CUSTOM_EDITOR.get(env.CUSTOM_EDITOR.idFromName('admin-custom-editor')).fetch(req)
+            if(response.ok&&operation==='save')spotlightRows.delete(env)
+            return response
         }
         if(path==='/api/admin/r2-tree'&&req.method==='GET'){
             if(!await websiteAdminSession(req,env))return message(403,'Administrator only.')
@@ -2979,6 +2981,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 const spotlightStart = Date.parse(periods.spotlight?.startsAt || '')
                 const earlySlots=spotlightSlots(periods.spotlight?.endsAt||'',now,ultimateEdition,!!edition.qualification?.B?.length)
                 const themeVisible = isSpoilerAdmin || (Number.isFinite(spotlightStart) && now >= spotlightStart)
+                const view = qualificationView(edition,currentHandle,isSpoilerAdmin,qualificationEnded)
                 const publicEdition: any = {
                     ...edition,
                     theme: themeVisible ? edition.theme : '',
@@ -2993,12 +2996,11 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                         groupStage: isSpoilerAdmin || groupPhaseEnded,
                         finals: isSpoilerAdmin || finalsEnded,
                     },
-                    participants: edition.participants.map(participant => ({
+                    qualificationCounts: view.counts,
+                    participants: view.participants.map(participant => ({
                         ...participant,
                         groupId: !isSpoilerAdmin && testGroup(participant.groupId) && participant.handle !== currentHandle ? '' : participant.groupId,
                         displayName: names.get(participant.handle) || participant.handle,
-                        skill: isSpoilerAdmin || qualificationEnded ? participant.skill : null,
-                        qualificationScores: isSpoilerAdmin ? participant.qualificationScores : qualificationEnded ? [] : participant.handle === currentHandle ? participant.qualificationScores : [],
                         results: isSpoilerAdmin ? participant.results : participant.results.filter(result => {
                             if (result.phase === 'qualification') return qualificationEnded
                             if (result.phase === 'group') return groupPhaseEnded
@@ -3133,7 +3135,21 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     if (Number.isFinite(end) && end <= Date.now()) continue
                     await refreshEditionChartMetadata(edition,budget)
                 }
-                return json({ ok: true, ...(await writeChampionshipStore(env, store, baseUpdatedAt)) })
+                const saved=await writeChampionshipStore(env, store, baseUpdatedAt, Array.isArray(body.qualificationCorrections) ? body.qualificationCorrections : [])
+                let warning=''
+                const songs=saved.editions.filter(ed=>ed.active).flatMap(ed=>[
+                    ...ed.qualification.A,...ed.qualification.B,...(ed.spotlightSubmissions??[])
+                ]).filter(song=>song.alternateCharts?.length&&song.url.startsWith('https://untitledcharts.com/'))
+                if(songs.length&&env.CUSTOM_EDITOR&&!body.resultsOnly){
+                    try{
+                        await env.CUSTOM_EDITOR.get(env.CUSTOM_EDITOR.idFromName('admin-custom-editor')).syncAlternates(songs)
+                        spotlightRows.delete(env)
+                    }catch(error){
+                        console.error('Alternate chart registration failed',error)
+                        warning='Championship saved. Some alternate difficulties could not be synced. Save the edition again to retry.'
+                    }
+                }
+                return json({ok:true,...saved,warning})
             }
             catch (error) {
                 const text = error instanceof Error ? error.message : 'Could not save Championship data.'
@@ -3830,7 +3846,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(!env.COMMUNITY_BUCKET||!env.SONOLUS_ASSETS_BUCKET)return message(503,'Replay storage unavailable.')
             const session=await sessionOf(req,env,url)
             return directReplay(req,env.COMMUNITY_BUCKET,env.SESSION_SECRET,session?.user?.handle||'',()=>personalCatalogs(env,url),
-                attempt=>env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('main')).submitQualificationReplay(attempt))
+                attempt=>env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('main')).submitQualificationReplay({...attempt,displayName:session?.user?.name}))
         }
         if (path === '/sonolus/info' && req.method === 'GET') {
             const session = await sessionOf(req, env, url)

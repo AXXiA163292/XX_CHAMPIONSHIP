@@ -60,7 +60,8 @@ import {qualificationAttempt,qualificationPlay} from '../src/qualification-repla
 assert.equal(attempts.length,3)
 const a=attempts[0],ed={active:true,periods:{qualification:{startsAt:new Date(now-1000).toISOString(),endsAt:new Date(now+60000).toISOString()}},participants:[{handle}],qualification:{A:[{id:'slot',title:'Example',url:'https://sonolus.sbuga.com/levels/sss-17-21-expert'}],B:[]}}
 assert.equal(qualificationPlay(ed,a).chartId,'slot')
-for(const overrides of [{playedAt:now-2000},{startedAt:now-2000},{submittedAt:now+60001},{handle:'99'},{url:'https://sonolus.sekai.best/levels/music-170-master'},{combo:101}]){
+assert.equal(qualificationPlay(ed,{...a,handle:'99'}).handle,'99')
+for(const overrides of [{playedAt:now-2000},{startedAt:now-2000},{submittedAt:now+60001},{handle:'bad'},{url:'https://sonolus.sekai.best/levels/music-170-master'},{combo:101}]){
  assert.equal(qualificationPlay(ed,{...a,...overrides}),null)
 }
 const attempt=(names,values,level=replay.level)=>qualificationAttempt(handle,'test',Date.now(),level,{saveTime:now,result:{totalCount:100,perfect:98,great:2,good:0,miss:0,combo:100,grade:'fullCombo'}},{optionNames:names,options:values},[chart],[])

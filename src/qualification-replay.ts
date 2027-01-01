@@ -5,7 +5,7 @@ import {personalScoreJudgements} from './personal-score.ts'
 
 type Fields=Record<string,unknown>
 export type QualificationAttempt={
-    handle:string; hash:string; submittedAt:number; playedAt:number; startedAt:number
+    handle:string; displayName?:string; hash:string; submittedAt:number; playedAt:number; startedAt:number
     url:string; difficulty:string; level:number; rating:number; grade:string
     noteCount:number; perfect:number; great:number; good:number; miss:number; combo:number
 }
@@ -52,7 +52,7 @@ export function qualificationAttempt(handle:string,hash:string,submittedAt:numbe
 export function qualificationPlay(ed:ChampionshipEdition,a:QualificationAttempt):ChampionshipPlay|null{
     const period=ed.periods.qualification,start=Date.parse(period.startsAt),end=Date.parse(period.endsAt)
     const player=ed.participants.find(p=>p.handle===a.handle)
-    if(!ed.active||!player||![a.startedAt,a.playedAt,a.submittedAt].every(t=>start<=t&&t<=end))return null
+    if(!ed.active||!/^\d{1,24}$/.test(a.handle)||![a.startedAt,a.playedAt,a.submittedAt].every(t=>start<=t&&t<=end))return null
     const key=identity(a.url)
     if(!key)return null
     const q=ed.qualification
@@ -70,7 +70,7 @@ export function qualificationPlay(ed:ChampionshipEdition,a:QualificationAttempt)
         return {id:'replay-'+a.handle+'-'+a.hash,group:'Q',endedAtUTC:new Date(a.playedAt).toISOString(),
             label:'Qualification',kind:'replay',mode:'pp',chartId:chart.id,song:chart.title,jacketUrl:chart.jacketUrl,
             levelUrl:a.url,difficulty,rating:a.level||rating,constant:rating,noteCount:a.noteCount,handle:a.handle,
-            player:player.displayName||a.handle,grade:a.grade,perfect:a.perfect,great:a.great,good:a.good,miss:a.miss,
+            player:player?.displayName||a.displayName||a.handle,grade:a.grade,perfect:a.perfect,great:a.great,good:a.good,miss:a.miss,
             combo:a.combo,points:score.pp,rewindOf:'',rewindApplied:''}
     }
     return null

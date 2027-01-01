@@ -55,3 +55,33 @@ export function missingChartFields(chart:Record<string,unknown>,headers:unknown[
   return value&&index>=0&&!(key in changes)&&!String(cells[index]??'').trim()?[{index,value}]:[]
  })
 }
+
+import type {ChampionshipChart} from './championship.ts'
+
+// Only link alternates to an unambiguous, already registered championship song.
+export function missingAlternates(songs:ChampionshipChart[],xx:unknown[][],regular:unknown[][]){
+ const key=(value:unknown)=>unchChartId(String(value))||String(value??'').trim().toLowerCase()
+ const known=new Set([...xx,...regular].map(row=>key(row[2])))
+ const owners=new Map<string,Set<string>>()
+ for(const row of xx.slice(1)){
+  const id=String(row[0]??'').trim(),url=key(row[2])
+  if(!validSongId(id)||!/^X/i.test(id)||!url)continue
+  if(!owners.has(url))owners.set(url,new Set())
+  owners.get(url)!.add(id)
+ }
+ const plans=new Map<string,{songId:string;chart:ChampionshipChart}>()
+ const conflicts=new Set<string>()
+ for(const song of songs){
+  const ids=owners.get(key(song.url))
+  if(ids?.size!==1)continue
+  const [songId]=ids
+  for(const chart of song.alternateCharts??[]){
+   const chartId=unchChartId(chart.url)
+   if(!chartId||known.has(chartId)||!chart.difficulty||!Number(chart.rating)||!chart.title)continue
+   if(plans.has(chartId)&&plans.get(chartId)!.songId!==songId)conflicts.add(chartId)
+   plans.set(chartId,{songId,chart})
+  }
+ }
+ for(const id of conflicts)plans.delete(id)
+ return plans
+}

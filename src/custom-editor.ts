@@ -1,7 +1,8 @@
 import { DurableObject } from 'cloudflare:workers'
 import type { Env } from './types.ts'
 import {googleSheetsRequest,CHAMPIONSHIP_SPREADSHEET_ID,championshipChartStorageRestricted} from './google-sheets.ts'
-import {missingChartFields,CUSTOM_EDITOR_SHEET,SHEET_FIELDS,CREATION_SHEET_FIELDS,validSongId,DESCRIPTION_FIELDS,descriptionValues,updateDescription,unchChartId,sheetColumn,type DescriptionField} from './custom-editor-fields.ts'
+import type {ChampionshipChart} from './championship.ts'
+import {missingAlternates,missingChartFields,CUSTOM_EDITOR_SHEET,SHEET_FIELDS,CREATION_SHEET_FIELDS,validSongId,DESCRIPTION_FIELDS,descriptionValues,updateDescription,unchChartId,sheetColumn,type DescriptionField} from './custom-editor-fields.ts'
 
 import {adminColumnPlan,adminColumnRows,buildAdminCatalog} from './custom-editor-catalog.ts'
 import {ASSETS,assetName,isAssetKind,nextCustomSongId,normalizedCreate,editableAssets,requiredAssets,multipartParts,type AssetKind,type StagedAsset} from './custom-editor-upload.ts'
@@ -127,6 +128,19 @@ export class CustomEditor extends DurableObject<Env>{
   if(dates.length)await this.ctx.storage.setAlarm(Math.max(now+100,Math.min(...dates)))
   else await this.ctx.storage.deleteAlarm()
  }
+ syncAlternates(songs:ChampionshipChart[]){
+  return this.serialize(async()=>{
+   const [xx]=await sheetRanges(this.env,['A1:C'],false,true)
+   if(!missingAlternates(songs,xx??[],[]).size)return
+   const [regular]=await sheetRanges(this.env,['A1:C'])
+   if(!regular?.length)throw Error('Missing custom chart index')
+   for(const [chartId,{songId,chart}] of missingAlternates(songs,xx??[],regular)){
+    const now=Date.now()
+    await this.register({id:random(),mode:'create',status:'registered',created:now,updated:now,next:now,
+     songId,chartId,metadata:{...chart},sheet:{Ranked:false,IsPlus:!!chart.isPlus},assets:[]})
+   }
+  })
+ }
  private async registrationPlan(job:UploadJob){
   if(!job.songId)throw Error('Missing song ID.')
   const xx=isXX(job.songId),source=sourceFor(xx)
@@ -148,7 +162,12 @@ export class CustomEditor extends DurableObject<Env>{
    if(index<0||!(CREATION_SHEET_FIELDS as readonly string[]).includes(key)||String(formulas?.[0]?.[index]??'').startsWith('='))throw Error('Cannot write creation field '+key+'.')
    updates.push({range:source.tab+sheetColumn(index)+row,values:[[value]]})
   }
-  if(xx)for(const {index,value} of missingChartFields(job.metadata,headers?.[0]??[],formulas?.[0]??[],job.sheet))
+  // The XX tab extracts BPM, combo and length from the description via adjacent array formulas.
+  if(xx)for(const {index,value} of missingChartFields(job.metadata,headers?.[0]??[],formulas?.[0]??[],job.sheet).filter(({index})=>{
+   const field=headers?.[0]?.[index],desc=String(job.metadata.description||'')
+   return !(String(formulas?.[0]?.[index-1]??'').startsWith('=')&&
+    (field==='TotalNoteCount'&&/^Combo •.+/m.test(desc)||field==='bpm'&&/^BPM •.+/m.test(desc)||field==='gameLength'&&/^Length •.+/m.test(desc)))
+  }))
    updates.push({range:source.tab+sheetColumn(index)+row,values:[[value]]})
   return updates
  }

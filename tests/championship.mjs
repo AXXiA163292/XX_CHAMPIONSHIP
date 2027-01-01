@@ -83,6 +83,7 @@ const roundTitle=new Script(titleCode+';groupRoundTitle').runInNewContext()
 assert.equal(roundTitle({label:'Round 1',song:'Engelsjagd',difficulty:'master',rating:31,endedAtUTC:'2026-12-17T06:38:31.123Z'}),'Engelsjagd · MASTER Lvl.31 · 17/12/26 06:38:31 UTC')
 const chart=id=>({id,title:id,jacketUrl:'https://test.local/'+id+'.jpg',url:'https://test.local/levels/'+id,rating:31,difficulty:'MASTER',noteCount:1000})
 const edition=normalizeChampionshipEdition({name:'WINTER 2027',qualification:{A:[{...chart('Q-A1'),alternateUrls:[chart('alt').url],alternateCharts:[chart('alt'),chart('alt2')]}],B:[{...chart('Q-B1'),isPlus:true}]},spotlightSubmissions:[{...chart('submission'),difficulty:'APPEND',rating:29,isPlus:true}],groupStage:{A:[chart('G-A1'),chart('G-A2')]},finalsCharts:{upper:[{},chart('F2'),{},chart('F4')]},participants:[{handle:'123',displayName:'Test'}]})
+edition.periods.qualification={startsAt:'2020-01-01T00:00:00Z',endsAt:'2099-01-01T00:00:00Z'}
 const karma=chart('Karma')
 const single=normalizeChampionshipEdition({...edition,qualification:{A:[{...karma,alternateCharts:[{...karma,url:karma.url+'/'},{url:'',difficulty:'EXPERT'}]}],B:[]}})
 assert.equal(single.qualification.A[0].alternateCharts?.length||0,0)
@@ -161,6 +162,38 @@ assert.equal(saved.spotlightSubmissions[0].rating,29)
 const skill=saved.participants[0].skill
 assert.ok(skill>0)
 assert.equal(q.sections('p')[0].scores[0].value,Math.round(skill)+' · Best • '+skill.toFixed(1)+'pp')
+{
+ const {qualificationView}=await import('../src/championship.ts')
+ const a={...saved.participants[0],results:[{phase:'qualification',value:'private'}]}
+ const b={...a,handle:'456',skill:1234,qualificationScores:[{pp:1234}]}
+ const ed={participants:[a,b],entryStandard:296,qualificationStandard:960}
+ for(const ended of [false,true]){
+  for(const handle of ['123','456','','unknown']){
+   const view=qualificationView(ed,handle,false,ended)
+   for(const p of view.participants){
+    if(p.handle!==handle){
+     assert.equal(p.skill,null)
+     assert.deepEqual(p.qualificationScores,[])
+     assert.deepEqual(p.results,[])
+    }else{
+     assert.equal(p.skill,handle==='123'?skill:1234)
+     assert.equal(p.qualificationScores.length,ended?0:1)
+    }
+   }
+   assert.equal(view.counts?.qualified,ended?Number(skill>=960)+1:undefined)
+  }
+  assert.deepEqual(qualificationView(ed,'163292',true,ended).participants,[a,b])
+ }
+ sockets.push(socket('last'))
+ q.st.qualificationSkills['456']={total:1234,best:1000}
+ for(const uid of ['p','last',undefined,'unknown']){
+  const rows=q.sections(uid).find(section=>section.title==='SK!LL').scores
+  assert.deepEqual(rows.map(r=>r.userId),['p','last'].includes(uid)?[uid]:[])
+  if(uid==='last')assert.equal(rows[0].value,'1234 · Best • 1000.0pp')
+ }
+ sockets.pop()
+ console.log('Private website and multiplayer qualification totals passed')
+}
 await writer.submitRound('W27',[saved.rounds[0]])
 assert.equal((await read()).rounds.length,2)
 await assert.rejects(writeChampionshipStore(env,stale,stale.updatedAt),/CONFLICT/)
@@ -418,4 +451,103 @@ await verifySpotlightSplit()
  await load()
  assert.deepEqual([...finalResults.keys()],['late'])
  assert.deepEqual(order,['early','late'])
+}
+
+// Cross-source best PP, including an alternate difficulty and an explicit correction.
+{
+ const ed=structuredClone(edition)
+ ed.active=true
+ ed.participants=[]
+ const song=ed.qualification.A[0]
+ song.url='https://untitledcharts.com/levels/main'
+ const url='https://untitledcharts.com/levels/alt'
+ song.alternateCharts=[{...chart('alt'),difficulty:'EXPERT',url}]
+ song.alternateUrls=[url]
+ ed.periods.qualification={startsAt:'2027-01-01T00:00:00Z',endsAt:'2027-02-06T23:59:59Z'}
+ globalThis.tabs={W27:editionSheetRows(ed).map(r=>r.map(String))}
+ const t=Date.parse('2027-01-10T00:00:00Z')
+ const replay=(hash,great)=>writer.submitQualificationReplay({handle:'123',hash,submittedAt:t,playedAt:t,startedAt:t,url,difficulty:'EXPERT',level:31,rating:31,grade:'fullCombo',noteCount:1000,perfect:1000-great,great,good:0,miss:0,combo:1000})
+ const best=async()=>{
+  const p=(await read()).participants[0]
+  assert.equal(p.qualificationScores.length,1)
+  assert.equal(p.skill,p.qualificationScores[0].pp)
+  return p.qualificationScores[0]
+ }
+ const manual=async(pp,override=false)=>{
+  const store=await readChampionshipStore(env)
+  const p=store.editions[0].participants[0]
+  const row=p.qualificationScores[0]
+  if(pp===null)p.qualificationScores=[]
+  else Object.assign(row,{pp,great:17})
+  await writeChampionshipStore(env,store,store.updatedAt,override?[JSON.stringify(['W27','123',song.id])]:[])
+ }
+ const roomScore=(id,points)=>writer.submitRound('W27',[{...groupPlay,endedAtUTC:new Date(t).toISOString(),group:'Q',id,points,chartId:song.id,handle:'123',difficulty:'MASTER'}])
+ const attempt={handle:'789',displayName:'Replay Player',hash:'replay-test',submittedAt:t,playedAt:t,startedAt:t,url,difficulty:'EXPERT',level:31,rating:31,grade:'fullCombo',noteCount:1000,perfect:999,great:1,good:0,miss:0,combo:1000}
+ await writer.submitQualificationReplay({...attempt,submittedAt:t+90*86400000})
+ await writer.submitQualificationReplay({...attempt,url:url+'wrong'})
+ for(const [id,changes] of [['dq',{grade:'X'}],['late',{endedAtUTC:'2027-03-01T00:00:00Z'}],['bad',{chartId:'not-in-pool'}],['invalid',{combo:5000}]]){
+  await writer.submitRound('W27',[{...groupPlay,endedAtUTC:new Date(t).toISOString(),group:'Q',id,points:10,chartId:song.id,handle:'555',...changes}])
+ }
+ assert.equal((await read()).participants.length,0)
+ await roomScore('first',1)
+ await writer.submitQualificationReplay(attempt)
+ await writer.submitQualificationReplay(attempt)
+ const roster=(await read()).participants
+ assert.deepEqual(roster.map(p=>p.handle),['123','789'])
+ assert.equal(roster[1].displayName,'Replay Player')
+ assert.ok(roster[1].skill>0)
+ assert.equal(roster[1].qualificationScores.length,1)
+ assert.equal((await best()).pp,1)
+ await replay('high',1)
+ const high=await best()
+ assert.equal(high.difficulty,'EXPERT')
+ assert.ok(high.pp>1)
+ await replay('low',100)
+ await replay('tie',1)
+ await roomScore('lower',1)
+ await roomScore('equal',high.pp)
+ await manual(high.pp-1)
+ await manual(high.pp)
+ assert.deepEqual(await best(),high)
+ await manual(high.pp+1)
+ await replay('again',1)
+ assert.equal((await best()).pp,high.pp+1)
+ await roomScore('higher',high.pp+2)
+ assert.equal((await best()).pp,high.pp+2)
+ await manual(2,true)
+ assert.equal((await best()).pp,2)
+ await replay('new',1)
+ assert.deepEqual(await best(),high)
+ await manual(null,true)
+ assert.equal((await read()).participants[0].qualificationScores.length,0)
+ console.log('Qualification room, replay, manual best and admin correction passed')
+}
+
+{
+ const nodes=[],pendingPP=new Set(),resultSnapshot={corrections:new Set()}
+ function make(tag,cls,textContent){
+  const node={tag,cls,textContent,style:{},classList:{toggle(){}},setAttribute(){},append(){},appendChild(){},addEventListener(key,fn){this[key]=fn}}
+  nodes.push(node)
+  return node
+ }
+ const ed=structuredClone(edition)
+ ed.qualification.A[0].alternateCharts=[{...chart('alt'),difficulty:'EXPERT'}]
+ const scores=ed.participants[0].qualificationScores=[{chartId:'Q-A1',difficulty:'EXPERT',pp:200,great:1,good:0,miss:0,combo:1000}]
+ const code=html.slice(html.indexOf('function qualificationChartEntries('),html.indexOf('var champSaveQueue='))
+ const render=new Script(code+';renderChampResults').runInNewContext({
+  state:{admin:true},champResultsEditCode:ed.code,adminUsers:[],make,playerLink:()=>({}),qualificationSkill:()=>0,
+  window:{xxSongTitles:{bind:n=>n}},pendingPP,resultSnapshot,failedPP:new Set(),markChampResultsDirty(){},api:async()=>({pp:150})
+ })
+ render(ed,make('div'))
+ const great=nodes.find(n=>n.tag==='input')
+ assert.equal(great.value,'1')
+ great.value='12'
+ great.change()
+ await Promise.all([...pendingPP])
+ assert.equal(scores.length,1)
+ assert.equal(scores[0].chartId,'Q-A1')
+ assert.equal(scores[0].pp,150)
+ assert.ok(!nodes.some(n=>['Keep best','Override best'].includes(n.textContent)))
+ assert.deepEqual([...resultSnapshot.corrections],['["W27","123","Q-A1"]'])
+ console.log('Direct Results edit for alternate difficulty passed')
 }

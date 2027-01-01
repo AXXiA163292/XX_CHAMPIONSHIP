@@ -29,25 +29,99 @@ function cleanPlay(value: unknown): ChampionshipPlay[] {
     return play.id && play.group && /^\d+$/.test(play.handle) ? [play] : []
 }
 
+type QualificationScore = ChampionshipParticipant['qualificationScores'][number]
+
+function bestByChart(scores: QualificationScore[]) {
+    const best = new Map<string, QualificationScore>()
+    for (const score of scores) {
+        const previous = best.get(score.chartId)
+        if (score.chartId && (!previous || score.pp > previous.pp)) best.set(score.chartId, score)
+    }
+    return best
+}
+
+function qualificationTotal(scores: QualificationScore[]) {
+    return scores.map(s => s.pp).sort((a,b) => b-a).slice(0,6)
+        .reduce((total,points,index) => total + points * 0.6 ** index,0)
+}
+
+export function qualificationView(edition: ChampionshipEdition, viewer: string, admin: boolean, ended: boolean) {
+    const total = (p: ChampionshipParticipant) => p.qualificationScores.length
+        ? qualificationTotal(p.qualificationScores) : p.skill
+    const ordered = ended && !admin
+        ? edition.participants.slice().sort((a,b) => (total(b) ?? 0) - (total(a) ?? 0))
+        : edition.participants
+    const eligible = ordered.filter(p => total(p) != null)
+    const entry = edition.entryStandard
+    const standard = edition.qualificationStandard
+    const counts = ended && !admin ? {
+        entries: eligible.filter(p => entry != null && total(p)! >= entry && p.groupId !== 'Wildcard').length,
+        qualified: eligible.filter(p => standard != null && total(p)! >= standard).length,
+        lower: eligible.filter(p => entry != null && standard != null && total(p)! >= entry && total(p)! < standard).length,
+    } : undefined
+    const participants = ordered.map(p => {
+        if (admin) return p
+        const own = !!viewer && viewer === p.handle
+        return {
+            ...p,
+            skill: own ? total(p) : null,
+            qualificationScores: own && !ended ? p.qualificationScores : [],
+            results: p.results.filter(r => r.phase !== 'qualification' || (own && ended)),
+        }
+    })
+    return {participants, counts}
+}
+
+// Compare against the same revision that passed the Sheets conflict check.
+function mergeQualificationResults(draft: ChampionshipStore, current: ChampionshipStore, corrections: string[]) {
+    const overrides = new Set(corrections)
+    for (const edition of draft.editions) {
+        const previous = current.editions.find(e => e.code === edition.code)
+        const players = new Map(previous?.participants.map(p => [p.handle,p] as const))
+        for (const player of edition.participants) {
+            const best = bestByChart(players.get(player.handle)?.qualificationScores ?? [])
+            const incoming = bestByChart(player.qualificationScores)
+            if (!best.size && !incoming.size) continue
+            for (const id of best.keys()) {
+                if (overrides.has(JSON.stringify([edition.code,player.handle,id]))) best.delete(id)
+            }
+            player.qualificationScores = [...bestByChart([...best.values(), ...incoming.values()]).values()]
+            player.skill = qualificationTotal(player.qualificationScores)
+        }
+    }
+}
+
 export function recordPlays(edition: ChampionshipEdition, plays: ChampionshipPlay[]) {
     const skills: Record<string,{total:number; best:number}> = {}
     const duplicate = edition.rounds.some(row => row.id === plays[0]?.id)
     if (!duplicate) edition.rounds.push(...plays)
     for (const row of plays) {
         if (row.group !== 'Q') continue
-        const p = edition.participants.find(p => p.handle === row.handle)
-        if (!p) continue
-        const scores = p.qualificationScores
+        const period = edition.periods.qualification
+        const ended = Date.parse(row.endedAtUTC)
+        const pool = edition.qualification
+        if (!edition.active || !(Date.parse(period.startsAt) <= ended && ended <= Date.parse(period.endsAt))) continue
+        if (![...pool.A,...pool.B].some(c => c.url && c.id === row.chartId)) continue
+        if (row.grade !== 'X' && (!['allPerfect','fullCombo','pass','fail'].includes(row.grade) ||
+            row.mode !== 'pp' || !Number.isFinite(row.points) || row.points < 0 ||
+            ![row.perfect,row.great,row.good,row.miss,row.combo,row.noteCount].every(n=>Number.isSafeInteger(n)&&n>=0) ||
+            !row.noteCount || row.combo > row.noteCount || row.perfect+row.great+row.good+row.miss !== row.noteCount)) continue
+        let p = edition.participants.find(p => p.handle === row.handle)
+        if (!p) {
+            if (duplicate || !/^\d{1,24}$/.test(row.handle) || row.grade === 'X') continue
+            p = {handle:row.handle,displayName:row.player||row.handle,groupId:'',finalsBracket:'',skill:null,results:[],qualificationScores:[]}
+            edition.participants.push(p)
+        }
+        const scores = p.qualificationScores = [...bestByChart(p.qualificationScores).values()]
         const best = scores.find(score => score.chartId === row.chartId)
         const pp = Math.round(row.points * 10) / 10
-        if (!duplicate && row.grade !== 'X' && row.chartId && pp > (best?.pp ?? 0)) {
+        if (!duplicate && row.grade !== 'X' && row.chartId && (!best || pp > best.pp)) {
             const {chartId,difficulty,noteCount,great,good,miss,combo} = row
             const score = {chartId,difficulty,noteCount,great,good,miss,combo,pp}
             if (best) Object.assign(best,score)
             else scores.push(score)
         }
-        p.skill = scores.map(s => s.pp).sort((a,b) => b-a).slice(0,6)
-            .reduce((total,points,index) => total + points * 0.6 ** index,0)
+        p.skill = qualificationTotal(scores)
         skills[p.handle] = {total:p.skill,best:scores.find(score => score.chartId === row.chartId)?.pp ?? 0}
     }
     return {duplicate,skills}
@@ -953,11 +1027,12 @@ export class Championship extends DurableObject<Env> {
         })
     }
 
-    saveSheets(value: ChampionshipStore, base: string) {
+    saveSheets(value: ChampionshipStore, base: string, corrections: string[] = []) {
         return this.serialize(async () => {
             const current = await loadChampionshipStore(this.env)
             if (base !== current.updatedAt) throw new Error('CONFLICT: Championship results changed. Reload before editing again.')
             this.publicSnapshot=undefined
+            mergeQualificationResults(value, current, corrections)
             const saved = await writeChampionshipSheetStore(this.env, value, current)
             await this.state.storage.put('resultsRevision',crypto.randomUUID())
             return saved
@@ -1413,10 +1488,10 @@ export async function readChampionshipStore(env: Env): Promise<ChampionshipStore
     return normalizeChampionshipStore(await loadChampionshipStore(env))
 }
 
-export async function writeChampionshipStore(env:Env,value:unknown,_baseUpdatedAt=''):Promise<ChampionshipStore>{
+export async function writeChampionshipStore(env:Env,value:unknown,_baseUpdatedAt='',corrections:string[]=[]):Promise<ChampionshipStore>{
     sheetsEnabled(env)
     await ensureChampionshipSheets(env)
-    const saved=await env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('main')).saveSheets(normalizeChampionshipStore(value),_baseUpdatedAt)
+    const saved=await env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('main')).saveSheets(normalizeChampionshipStore(value),_baseUpdatedAt,corrections)
     return saved
 }
 

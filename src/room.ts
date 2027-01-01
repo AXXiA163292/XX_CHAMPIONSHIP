@@ -2699,7 +2699,7 @@ export class Room extends DurableObject<Env> {
             return [{
                 rewindOf:original?.roundId || '',
                 rewindApplied:rewind ? (round.rewindEligibleUserIds?.includes(uid) && !isPlayerX(result) && !result.disqualified ? 'yes' : 'no') : '',
-                id,group:isUltimateTournament(s.settings,s.edition)?'ultimate':s.settings.group,endedAtUTC,label:round.roundLabel || '',kind:round.roundKind || '',
+                id,group:qualifying(s.settings)?'Q':isUltimateTournament(s.settings,s.edition)?'ultimate':s.settings.group,endedAtUTC,label:round.roundLabel || '',kind:round.roundKind || '',
                 mode:s.settings.scoring, chartId:chart?.id || '', song:round.levelTitle || chart?.displayTitle || round.level?.name || '',
                 jacketUrl:s.levelInfo?.coverUrl || chart?.coverUrl || '',
                 levelUrl:chart?.url || '',difficulty:round.difficulty || '',rating:round.levelRating || 0,
@@ -3108,7 +3108,7 @@ export class Room extends DurableObject<Env> {
         return roundPoints(result, mode, round)
     }
 
-    private sections(viewerId?: string) {
+    private sections(viewerId: string) {
         try {
             const state = this.st
             const mode = state.settings.scoring
@@ -3231,7 +3231,7 @@ export class Room extends DurableObject<Env> {
             }
 
             if (qualification) {
-                output.unshift({title: 'SK!LL',scores: presentMembers.filter(m => !viewerId || m.id === viewerId).map(m => {
+                output.unshift({title: 'SK!LL',scores: presentMembers.filter(m => !!viewerId && m.id === viewerId).map(m => {
                     const skill = state.qualificationSkills?.[m.handle]
                     return {userId:m.id,value:state.pendingRounds?.length ? 'Sync pending' : skill != null ? Math.round(skill.total)+' · Best • '+skill.best.toFixed(1)+'pp' : state.history.length ? 'N/A' : 'No results'}
                 })})
