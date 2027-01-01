@@ -6,7 +6,7 @@ import {personalScoreJudgements} from './personal-score.ts'
 
 type Fields=Record<string,unknown>
 export type QualificationAttempt={
-    handle:string; displayName?:string; hash:string; submittedAt:number; playedAt:number; startedAt:number
+    handle:string; displayName?:string; kind?:'leaderboard'; hash:string; submittedAt:number; playedAt:number; startedAt:number
     url:string; difficulty:string; level:number; rating:number; grade:string
     noteCount:number; perfect:number; great:number; good:number; miss:number; combo:number
 }
@@ -74,8 +74,8 @@ export function qualificationPlay(ed:ChampionshipEdition,a:QualificationAttempt)
         const score=personalScoreJudgements({difficulty,rating,noteCount:a.noteCount},{...a})
         if(!score||!Number.isFinite(score.pp)||score.pp<0)return null
         return {id:'replay-'+a.handle+'-'+a.hash,group:'Q',endedAtUTC:new Date(a.playedAt).toISOString(),
-            label:'Qualification',kind:'replay',mode:'pp',chartId:chart.id,song:chart.title,jacketUrl:chart.jacketUrl,
-            levelUrl:a.url,difficulty,rating:a.level||rating,constant:rating,noteCount:a.noteCount,handle:a.handle,
+            label:'Qualification',kind:a.kind||'replay',mode:'pp',chartId:chart.id,song:chart.title,jacketUrl:chart.jacketUrl,
+            levelUrl:a.url,difficulty,rating:a.level||Number(variant?.rating)||rating,constant:rating,noteCount:a.noteCount,handle:a.handle,
             player:player?.displayName||a.displayName||a.handle,grade:a.grade,perfect:a.perfect,great:a.great,good:a.good,miss:a.miss,
             combo:a.combo,points:score.pp,rewindOf:'',rewindApplied:''}
     }

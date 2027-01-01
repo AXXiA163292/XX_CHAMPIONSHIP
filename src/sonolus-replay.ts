@@ -6,7 +6,7 @@ import {qualificationAttempt,type QualificationAttempt} from './qualification-re
 
 type Fields=Record<string,unknown>
 type Ticket={owned:boolean;kind:'xx-replay-v1';handle:string;route:string;exp:number;data:string;config:string;level:{name:string;source:string;engine:{name:string;version:number}};title:string}
-type Catalogs=()=>Promise<[Fields[],Fields[]]>
+type Catalogs=()=>Promise<[Fields[],Fields[],Fields[]?]>
 const prefix=(handle:string)=>'personal/'+handle+'/sonolus-inbox/'
 const reply=(body:unknown,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}})
 const error=(status:number,message:string)=>reply({message},status)
@@ -17,7 +17,7 @@ async function hashOf(bytes:Uint8Array){
     return Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')
 }
 
-export async function directReplay(req:Request,bucket:R2Bucket,secret:string,handle:string,catalogs:Catalogs,qualify?:(attempt:QualificationAttempt)=>Promise<void>){
+export async function directReplay(req:Request,bucket:R2Bucket,secret:string,handle:string,catalogs:Catalogs,qualify?:(attempt:QualificationAttempt)=>Promise<boolean|void>){
     const url=new URL(req.url),path=url.pathname.replace(/\/+$/,'')
     const result=path.startsWith('/sonolus/levels/result/')
     const route=result?'result':'collection'
@@ -79,12 +79,21 @@ export async function directReplay(req:Request,bucket:R2Bucket,secret:string,han
     const base=prefix(handle),archive=base+'replays/'+ticket.data+'-'+ticket.config+'.json'
     const replay={level:ticket.level,title:ticket.title,authorUser:{handle}}
     // Keep each distinct replay even when it is not the personal best.
-    await bucket.put(archive,JSON.stringify({replay,data,configuration}),{onlyIf:{etagDoesNotMatch:'*'}})
-    const [official,custom]=await catalogs()
-    await importReplayEntries({items:[replay],data:async()=>data,configuration:async()=>configuration},official,custom,bucket,handle)
+    // The account owning the backup is not necessarily the verified replay author.
+    await bucket.put(archive,JSON.stringify({replay,data,configuration,submittedAt,owned:ticket.owned}),{onlyIf:{etagDoesNotMatch:'*'}})
+    const [official,custom,qualification=custom]=await catalogs()
+    // Register the play before touching the independent personal-best index.
+    // A cold B39 import can fail halfway through indexing an account's history.
+    let accepted=false
     if(qualify&&ticket.owned){
-        const attempt=qualificationAttempt(handle,ticket.data,submittedAt,ticket.level,data,configuration,official,custom)
-        if(attempt)await qualify(attempt)
+        const attempt=qualificationAttempt(handle,ticket.data,submittedAt,ticket.level,data,configuration,official,qualification)
+        if(attempt)accepted=await qualify(attempt)===true
+    }
+    try{
+        await importReplayEntries({items:[replay],data:async()=>data,configuration:async()=>configuration},official,custom,bucket,handle)
+    }catch(error){
+        if(!accepted)throw error
+        console.warn('Replay and qualification saved, B39 import failed',error)
     }
     return reply({})
 }

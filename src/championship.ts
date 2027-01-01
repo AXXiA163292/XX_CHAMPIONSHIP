@@ -1040,16 +1040,30 @@ export class Championship extends DurableObject<Env> {
     }
 
     submitQualificationReplay(attempt:QualificationAttempt) {
+        return this.submitQualificationReplays([attempt])
+    }
+
+    submitQualificationReplays(attempts:QualificationAttempt[]) {
         return this.serialize(async()=>{
             const store=await loadChampionshipStore(this.env)
+            let accepted=false
             for(const edition of store.editions){
-                const row=qualificationPlay(edition,attempt)
-                if(!row||recordPlays(edition,[row]).duplicate)continue
+                let revision=''
+                for(const attempt of attempts){
+                    const row=qualificationPlay(edition,attempt)
+                    if(!row)continue
+                    const {duplicate,skills}=recordPlays(edition,[row])
+                    if(!skills[row.handle])continue
+                    accepted=true
+                    if(!duplicate)revision=row.id
+                }
+                if(!revision)continue
                 edition.updatedAt=new Date().toISOString()
                 this.publicSnapshot=undefined
                 await replaceChampionshipSheetTabs(this.env,{[edition.code]:editionSheetRows(edition)})
-                await this.state.storage.put('resultsRevision',row.id)
+                await this.state.storage.put('resultsRevision',revision)
             }
+            return accepted
         })
     }
 

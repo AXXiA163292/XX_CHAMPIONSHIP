@@ -1,5 +1,6 @@
 import {approvedGameArt,fullArtRect,renderApprovedGameArt,type GameArtSelection} from './profile-game-art.ts'
 import {directReplay} from './sonolus-replay.ts'
+import {leaderboardLevels,scanLeaderboard,type ScanState} from './qualification-leaderboard.ts'
 import {hasIndividualTierMarker,individualTierSuggestionAllowed} from './tier-suggestions.ts'
 import {characterRatings} from './character-ratings.ts'
 import {livePickPool} from './ultimate-pool.ts'
@@ -3000,7 +3001,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                     participants: view.participants.map(participant => ({
                         ...participant,
                         groupId: !isSpoilerAdmin && testGroup(participant.groupId) && participant.handle !== currentHandle ? '' : participant.groupId,
-                        displayName: names.get(participant.handle) || participant.handle,
+                        displayName: names.get(participant.handle) || participant.displayName || participant.handle,
                         results: isSpoilerAdmin ? participant.results : participant.results.filter(result => {
                             if (result.phase === 'qualification') return qualificationEnded
                             if (result.phase === 'group') return groupPhaseEnded
@@ -3845,7 +3846,11 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         if(/^\/sonolus\/(?:levels\/result\/(?:info|submit|upload)|replays\/(?:info|list|create|upload))$/.test(path)){
             if(!env.COMMUNITY_BUCKET||!env.SONOLUS_ASSETS_BUCKET)return message(503,'Replay storage unavailable.')
             const session=await sessionOf(req,env,url)
-            return directReplay(req,env.COMMUNITY_BUCKET,env.SESSION_SECRET,session?.user?.handle||'',()=>personalCatalogs(env,url),
+            return directReplay(req,env.COMMUNITY_BUCKET,env.SESSION_SECRET,session?.user?.handle||'',async()=>{
+                const [official,custom]=await personalCatalogs(env,url)
+                const qualification=[...(await releasedSongs(env,true)).values(),...custom]
+                return [official,custom,qualification]
+            },
                 attempt=>env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('main')).submitQualificationReplay({...attempt,displayName:session?.user?.name}))
         }
         if (path === '/sonolus/info' && req.method === 'GET') {
@@ -5044,7 +5049,42 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         return new Response('Not found', { status: 404 })
 }
 
+export async function syncQualificationBoards(env:WorkerEnv){
+    const bucket=env.COMMUNITY_BUCKET
+    if(!bucket)throw Error('Missing leaderboard sync storage')
+    const writer=env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('main'))
+    const {editions}=await writer.publicSheetSnapshot()
+    const now=Date.now()
+    for(const edition of editions){
+        const {startsAt,endsAt}=edition.periods.qualification
+        // Allow a final pass for uploads stamped by the CDN before closing.
+        if(!edition.active||!(Date.parse(startsAt)<=now&&now<Date.parse(endsAt)+3600000))continue
+        const names=leaderboardLevels(edition)
+        if(!names.length)continue
+        const key='qualification-sync/'+edition.code+'.json'
+        const object=await bucket.get(key)
+        const previous=await object?.json<{version:string;state:ScanState}>()
+        const version=JSON.stringify([startsAt,endsAt,names])
+        const custom=async()=>{
+            const [catalog,[rows]]=await Promise.all([
+                snapshot(env.SONOLUS_ASSETS_BUCKET,0,true),
+                readChampionshipSheetRanges(env,[{tab:'custom_XX!',range:'A:DS'}])
+            ])
+            if(!catalog)throw Error('Missing custom song catalog')
+            const songs=spotlightSongs(rows,spotlightCharts([edition],()=>6),true)
+            return [...songs.values(),...await catalog.json<Record<string,unknown>[]>()]
+        }
+        const result=await scanLeaderboard(edition,custom,previous?.version===version?previous.state:undefined)
+        if(result.attempts.length)await writer.submitQualificationReplays(result.attempts)
+        if(previous?.version!==version||JSON.stringify(previous.state)!==JSON.stringify(result.state))await bucket.put(key,JSON.stringify({version,state:result.state}))
+        console.info('Qualification leaderboard sync',{edition:edition.code,records:result.records,accepted:result.attempts.length,errors:result.errors})
+    }
+}
+
 export default {
+    async scheduled(_event:ScheduledController,env:WorkerEnv){
+        await syncQualificationBoards(env)
+    },
     async fetch(req: Request, env: WorkerEnv): Promise<Response> {
         const requestId = req.headers.get('cf-ray') || crypto.randomUUID()
         const path = new URL(req.url).pathname

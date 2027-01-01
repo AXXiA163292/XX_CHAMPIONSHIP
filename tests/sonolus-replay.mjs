@@ -111,3 +111,19 @@ const {levelLocks}=await import('../src/qualification-options.ts')
   assert.equal(requests,1)
  }finally{globalThis.fetch=previous}
 }
+
+// A B39 storage failure must never swallow the player's first qualification.
+{
+ const events=[]
+ const unavailable={...bucket,list:async()=>{events.push('B39');throw Error('offline')}}
+ const form=new FormData()
+ for(const file of [config,data])form.append('files',new Blob([file]),hash(file))
+ const warning=console.warn
+ try{
+  console.warn=()=>{}
+  const res=await directReplay(new Request(url+root+'upload',{method:'POST',body:form,headers:{'Sonolus-Upload-Key':key}}),
+   unavailable,secret,handle,catalogs,async attempt=>{events.push('qualified');assert.equal(attempt.handle,handle);return true})
+  assert.equal(res.status,200)
+  assert.deepEqual(events,['qualified','B39'])
+ }finally{console.warn=warning}
+}

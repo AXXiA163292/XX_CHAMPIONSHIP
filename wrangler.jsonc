@@ -6,6 +6,7 @@
     "DISCORD_GUILD_ID": "1434551827017371720"
   },
   "main": "src/index.ts",
+  "triggers": { "crons": ["*/5 * * * *"] },
   "build": {
     "command": "node scripts/prepare-watch-assets.mjs"
   },
