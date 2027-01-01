@@ -31,6 +31,7 @@ export function ratingIndex(official:Row[],custom:Row[]){
             const chart=(kind==='custom'?'custom:':'')+String(song.id)
             const item={song,kind,d,chart,rating,link:normalizedLink(song[d+'LevelLink'])}
             ids.set(diff+'|'+chart,item)
+            if(kind==='custom'&&song[d+'SourceId'])ids.set(diff+'|custom:'+String(song[d+'SourceId']),item)
             for(const field of ['LevelLink','LevelLinkSbuga']){
                 const link=normalizedLink(song[d+field])
                 if(link)links.set(diff+'|'+link,item)

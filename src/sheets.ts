@@ -310,7 +310,7 @@ export function parseCustomRows(values: string[][]): Row[] {
 }
 
 export function championshipReleased(id:string,privacy:string,winner:boolean){
-    return /^(public|unlisted)$/i.test(privacy)&&(!/^X[WPSFU]\d{2}S\d+$/i.test(id)||winner)
+    return /^(public|unlisted)$/i.test(privacy)&&(!/^X[WPSFU]\d{2}S\d+(?:_\d+)?$/i.test(id)||winner)
 }
 
 export function publishedCustomRows(regular:Row[],championship:Row[],spotlight=new Set<string>()):Row[]{

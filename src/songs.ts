@@ -1,3 +1,4 @@
+import {customSongGroupId,linkedCustomSong,mergeCustomSongIndex,mergeLinkedCustomSong} from './custom-song-id.ts'
 import {hololiveConstant,hololiveRows,attachHololiveMetrics} from './hololive.ts'
 import {chartMeasurements,attachMeasurements,type Measurements} from './chart-metadata.ts'
 import { patternData, keywordText, translateSongPatterns } from './song-patterns.ts'
@@ -475,7 +476,7 @@ export function buildCustomCatalogFromRows(names:string[],raw:string[][],columns
     for(const row of source){
         const get=(k:string)=>row[columns.findIndex(name=>name.trim().toLowerCase()===k.toLowerCase())]?.trim()||''
         const id=get('id'),privacy=get('privacy'),desc=get('description')
-        if(/^X/i.test(id)&&(!championshipReleased(id,privacy,false)||get('ranked').toLowerCase()!=='true'))continue
+        if(linkedCustomSong(id)||/^X/i.test(id)&&(!championshipReleased(id,privacy,false)||get('ranked').toLowerCase()!=='true'))continue
         const validTitle=(value:string)=>value&&!/^(?:-|N\/A|#.*|null|undefined)$/i.test(value)
         const title=[get('romanizedTitle'),get('title_jp'),get('title_en'),get('title')].find(validTitle)
         let item=groups.get(id)
@@ -1022,8 +1023,13 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
         }
         if(bucket&&row&&!stored&&!id)return new Response(null,{status:404})
         const released=songs?.get(id)
+        const linked=kind==='custom'&&id&&!linkedCustomSong(id)?[...(songs?.values()||[])].filter(s=>linkedCustomSong(s.id)&&customSongGroupId(s.id)===id):[]
+        // An explicitly requested source ID remains valid for existing championship links.
+        // Never expose a stale linked mirror that is missing from the released XX rows.
+        if(kind==='custom'&&linkedCustomSong(id)&&!released)return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}})
         let data = released ? {...released} : bucket&&id ? await songById(bucket,kind==='custom',row,id) : stored ? await stored.json<Fields>() : await metadata(kind==='custom',row)
-        if (!data) return new Response(null,{status:404})
+        if (!data&&!linked.length) return new Response(null,{status:404})
+        if(!data)data={id,row:String(row)}
         // A catalog built before vocal metadata was exposed can still serve the picker.
         if(sorterVocals&&!Array.isArray(data)&&!data.musicVocalIds&&/^\d+$/.test(id)){
             try{const fresh=await metadata(false,row);if(fresh&&!Array.isArray(fresh)&&fresh.id===id)data={...data,...fresh}}catch{/* Keep the existing game preview available. */}
@@ -1031,11 +1037,14 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
         if(kind==='custom'){
             if(Array.isArray(data)){
                 const rows=data.flatMap(item=>{const ranked=rankedCustomOnly(item);return ranked&&visible(ranked.id)&&!songs?.has(ranked.id)?[ranked]:[]})
-                const result=Response.json([...rows,...(songs?.values()||[])],{headers:{'Cache-Control':'no-store'}})
+                const result=Response.json(mergeCustomSongIndex(rows,songs?.values()||[]),{headers:{'Cache-Control':'no-store'}})
                 return result
             }
-            const ranked=released?data:rankedCustomOnly(data)
-            if(!ranked||!visible(ranked.id)||chart&&!Number(ranked[chart+'PlayLevel']))return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}})
+            let ranked=released?data:rankedCustomOnly(data)
+            if(linked.length){
+                ranked=linked.reduce((base,extra)=>mergeLinkedCustomSong(base,extra),ranked||{id,row:String(row)})
+            }
+            if(!ranked||(!released&&linked.length&&!ranked.displayTitle)||!visible(ranked.id)||chart&&!Number(ranked[chart+'PlayLevel']))return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}})
             data=ranked
         }
         // Persist small public media objects across edge locations. Source changes

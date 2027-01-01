@@ -1388,7 +1388,7 @@ async function adminSongDetail(s,initial){
  const d=s._adminRows[initial]?initial:adminHighest(s,diffs(s)),row=s._adminRows[d]
  if(!row)return s
  const data=await editorRequest('row?row='+row)
- if(String(data.fields.id||'row-'+row)!==String(s.id)||String(data.fields.input||'').replace(/\/+$/,'')!==String(s[d+'LevelLink']||'').replace(/\/+$/,''))throw Error('Chart row changed. Reload the admin catalog.')
+ if(String(data.fields.id||'row-'+row)!==String(s[d+'SourceId']||s.id)||String(data.fields.input||'').replace(/\/+$/,'')!==String(s[d+'LevelLink']||'').replace(/\/+$/,''))throw Error('Chart row changed. Reload the admin catalog.')
  return adminDetailFields({...s},d,data)
 }
 async function openCustomEditor(info,s,selectedDifficulty){
@@ -1404,7 +1404,7 @@ async function openCustomEditor(info,s,selectedDifficulty){
  const restore=()=>{closed=true;panel.remove();info.classList.remove('sb-inline-editor');songContent.classList.remove('sb-editing-song');for(const [el,hidden] of sections)el.hidden=hidden;for(const [el,hidden] of normal)el.hidden=hidden;for(const [b,disabled] of chartButtons)b.disabled=disabled;edit.textContent='Edit';edit.disabled=false;edit.onclick=()=>openCustomEditor(info,s,selectedDifficulty);window.scrollTo({top:priorOffset,behavior:'instant'})}
  edit.textContent='Cancel';edit.onclick=restore
  try{
-  const row=s._adminRows?.[d],query=row?'row='+row:new URLSearchParams({input:s[d+'LevelLink']||'',id:String(s.id)})
+  const row=s._adminRows?.[d],query=row?'row='+row:new URLSearchParams({input:s[d+'LevelLink']||'',id:String(s[d+'SourceId']||s.id)})
   const data=await editorRequest('row?'+query)
   if(closed||!info.isConnected)return
   const f=data.fields,remote=data.chart,sourceRow=data.row

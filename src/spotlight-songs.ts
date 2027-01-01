@@ -1,3 +1,4 @@
+import {linkedCustomSong} from './custom-song-id.ts'
 import type {ChampionshipEdition,ChampionshipChartAlternate} from './championship.ts'
 import {unchChartId,descriptionValues} from './custom-editor-fields.ts'
 import {championshipReleased,judgmentConstant} from './sheets.ts'
@@ -28,12 +29,12 @@ export function spotlightSongs([headers,...rows]:string[][],charts:ReturnType<ty
   const jacket=get('jacketUrl')||chart?.jacketUrl,title=get('romanizedTitle')||get('title_jp')||get('title_en')||get('title')||chart?.title
   const d=modes[(get('difficultyOverride')||get('difficulty')||chart?.difficulty||'').toLowerCase()]
   const level=Number(get('playLevel')||chart?.rating)
-  if(!d||!title||!jacket?.startsWith('https://')||!(level>0))continue
-  const song:Record<string,string>=songs.get(id)||{id,row:'2',displayTitle:title,title:get('title')||chart?.title||title,jacketUrl:jacket,displayCreatorArtist:get('artist')||chart?.artists||'',audioPreLink:get('audioPreLink')||chart?.previewUrl||''}
+  if(!d||!(level>0)||!linkedCustomSong(id)&&(!title||!jacket?.startsWith('https://')))continue
+  const song:Record<string,string>=songs.get(id)||{id,row:'2',displayTitle:title||'',title:get('title')||chart?.title||title||'',jacketUrl:jacket||'',displayCreatorArtist:get('artist')||chart?.artists||'',audioPreLink:get('audioPreLink')||chart?.previewUrl||''}
   const desc=get('description')||chart?.description||'',info=descriptionValues(desc)
   song.bpm=get('bpm')||info.bpm||'';song.gameLength=get('gameLength')||info.length||''
   const tier=get('Judgement_en')||info.judgment||'',plus=/^true$/i.test(get('IsPlus')||String(chart?.isPlus))
-  Object.assign(song,{[d+'LevelLink']:input,[d+'PlayLevel']:String(level),[d+'IsPlus']:String(plus),[d+'RankedEligible']:String(ranked),[d+'Charters']:get('charter')||chart?.author||'',[d+'TotalNoteCount']:String(get('TotalNoteCount')||chart?.noteCount||info.combo||''),[d+'Judgment_en']:tier?tier+'**':'',[d+'Ranked']:String(judgmentConstant(level,tier.replace(/\*+$/,''),d as 'ms',plus)??level+(plus ? 0.5 : 0))})
+  Object.assign(song,{[d+'LevelLink']:input,[d+'PlayLevel']:String(level),[d+'IsPlus']:String(plus),[d+'RankedEligible']:String(ranked),[d+'Privacy']:get('privacy'),[d+'Charters']:get('charter')||chart?.author||'',[d+'TotalNoteCount']:String(get('TotalNoteCount')||chart?.noteCount||info.combo||''),[d+'Judgment_en']:tier?tier+'**':'',[d+'Ranked']:String(judgmentConstant(level,tier.replace(/\*+$/,''),d as 'ms',plus)??level+(plus ? 0.5 : 0))})
   for(const k of ['title_en','title_jp','translatedTitle','romanizedTitle','intro','trivia','romajiLyrics','japaneseLyrics','englishLyrics','koreanLyrics','romanjaLyrics','chineseLyrics','pinyinLyrics'])if(get(k))song[k]=get(k)
   songs.set(id,song)
  }

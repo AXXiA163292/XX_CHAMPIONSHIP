@@ -134,7 +134,7 @@ async function visibleSongResponse(req:Request,env:WorkerEnv,url:URL){
     const custom=url.searchParams.get('kind')==='custom'
     const id=url.searchParams.get('id')
     const released=await releasedScoreCharts(env,custom&&(!id||/^[WPSFU][0-9]{2}/i.test(id)))
-    const songs=custom&&(!id||/^X/i.test(id))?await releasedSongs(env,await isWebsiteAdmin(req,env)).catch(()=>undefined):undefined
+    const songs=custom?await releasedSongs(env,await isWebsiteAdmin(req,env)).catch(()=>undefined):undefined
     const response=await currentSongRoute(url,env.SONOLUS_ASSETS_BUCKET,id=>released.has(id.slice(0,3).toUpperCase()),songs)
     if(!songs)return response
     const headers=new Headers(response.headers)
@@ -2340,7 +2340,8 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(!admin&&body.tier==='none')return message(403,'Admin only.')
             if(!admin&&!individualTierSuggestionAllowed(hasIndividualTierMarker(judgment,song[d+'JudgmentOverride']?'':song[d+'Elements_en']),kind==='hololive'||song.hololive==='true',d,judgmentKey,body.tier))return message(400,'Choose a tier at least two positions away for individual-difference charts.')
             if(admin){
-                const championshipCustom=kind==='custom'&&/^X/i.test(id)
+                const sourceId=kind==='custom'?String(song[d+'SourceId']||id):id
+                const championshipCustom=kind==='custom'&&/^X/i.test(sourceId)
                 const sheetId=championshipCustom?CHAMPIONSHIP_SPREADSHEET_ID:'1Fpp_sJbGjuKxUAcWhZOM1YqHJJrUHTWE56lO4dthhak'
                 const tab=championshipCustom?'custom_XX!':kind==='hololive'?'judgment_hololive':kind==='official'?'judgment_XX!':'custom'
                 const values=await googleSheetsRequest<{values?:string[][]}>(env,'/values/'+encodeURIComponent("'"+tab+"'"),{},sheetId)
@@ -2351,7 +2352,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 const idCol=headers.indexOf('id')
                 const field=kind==='hololive'?d+'judgment':kind==='official'?d+'judgment_xx!':'judgement_en'
                 const col=headers.indexOf(field)
-                const matches=rows.map((row,i)=>({row,i})).filter(x=>x.i>headerIndex&&String(x.row[idCol]||'').trim()===id)
+                const matches=rows.map((row,i)=>({row,i})).filter(x=>x.i>headerIndex&&String(x.row[idCol]||'').trim()===sourceId)
                 const inputCol=headers.indexOf('input')
                 const customMatches=kind==='custom'&&inputCol>=0&&song[d+'LevelLink']?matches.filter(x=>normalizedLink(x.row[inputCol])===normalizedLink(song[d+'LevelLink'])):[]
                 const match=kind==='custom'?(customMatches.length===1?customMatches[0]:undefined):(matches.filter(x=>String(x.row[col]||'').trim()&&!/^(?:-|N\/A|#N\/A)$/i.test(String(x.row[col]).trim())).pop()||matches[matches.length-1])
