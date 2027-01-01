@@ -992,7 +992,7 @@ function bindTierHold(node,s,d,tier,community=false,source=kind,editable=judgeme
    }
    if(values.length){
     const value=make('div','sb-tier-constants')
-    value.style.cssText='position:absolute;'+(rightSpace>=leftSpace?'left':'right')+':calc(100% + 4px);top:0;bottom:0;display:grid;place-content:center;white-space:nowrap;border-radius:9px;background:'+palette[0]+';color:'+palette[1]+';font-weight:800;width:'+w+'px;font-size:'+Math.min(14,w/6.6,height/2.5)+'px'
+    value.style.cssText='position:absolute;'+(rightSpace>=leftSpace?'left':'right')+':calc(100% + 4px);top:0;bottom:0;display:grid;place-content:center;white-space:nowrap;border-radius:9px;background:'+palette[0]+';color:'+ink[key]+';font-weight:800;width:'+w+'px;font-size:'+Math.min(14,w/6.6,height/2.5)+'px'
     for(const text of values)value.append(make('div','',text))
     line.append(value)
    }
