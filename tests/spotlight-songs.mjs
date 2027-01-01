@@ -40,4 +40,31 @@ assert.equal(songs(2,true).size,3)
  assert.equal(dual.msJudgment_en,'High**')
  assert.equal(spotlightSongs(xx,pool).get('XW27S2').exLevelLink,undefined)
  console.log('Independent Spotlight difficulties and registration deduplication passed')
+ const {readFileSync}=await import('node:fs')
+ const {stripTypeScriptTypes}=await import('node:module')
+ const {runInNewContext}=await import('node:vm')
+ const {normalizedLink}=await import('../src/chart-ratings.ts')
+ const {currentSongRoute}=await import('../src/songs.ts')
+ const src=readFileSync(new URL('../src/index.ts',import.meta.url),'utf8')
+ const helper=src.slice(src.indexOf('async function visibleSongResponse'),src.indexOf('async function releasedScoreCharts'))
+ const route=src.slice(src.indexOf("if(path==='/api/tier-suggestions')"),src.indexOf("if (path === '/api/songs' && req.method === 'GET')"))
+ const writes=[],bucket={list:async()=>({objects:[]}),put:async()=>{}}
+ let admin=true
+ const context={URL,Headers,Response,normalizedLink,currentSongRoute,spotlightRows:new WeakMap(),
+  releasedScoreCharts:async()=>new Set(),releasedSongs:async(env,allowed)=>spotlightSongs(xx,pool,allowed),
+  isWebsiteAdmin:async()=>admin,effectiveWebsiteUser:async()=>({handle:admin?'1':'2'}),
+  TOURNAMENT_HOST_HANDLE:'1',CHAMPIONSHIP_SPREADSHEET_ID:'championship',
+  message:(status,msg)=>new Response(msg,{status}),individualTierSuggestionAllowed:()=>true,hasIndividualTierMarker:()=>false,
+  googleSheetsRequest:async(env,path,init,sheet)=>{
+   assert.equal(sheet,'championship')
+   if(init.method)writes.push(decodeURIComponent(path).split('?')[0])
+   return {values:xx}
+  }}
+ const handle=runInNewContext(stripTypeScriptTypes(helper+"\nasync function submit(req,env){const url=new URL(req.url),path=url.pathname;"+route+"}\nsubmit"),context)
+ const submit=d=>handle(new Request('https://xx.example/api/tier-suggestions?kind=custom&id=XW27S2&d='+d,{method:'POST',body:JSON.stringify({tier:'lower'})}),{COMMUNITY_BUCKET:bucket,SONOLUS_ASSETS_BUCKET:bucket})
+ for(const d of ['ms','ex'])assert.equal((await submit(d)).status,200)
+ admin=false
+ assert.equal((await submit('ms')).status,200)
+ assert.equal((await submit('ex')).status,400)
+ assert.deepEqual(writes,["/values/'custom_XX!'!F2","/values/'custom_XX!'!F3"])
 }

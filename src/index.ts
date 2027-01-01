@@ -130,6 +130,19 @@ async function releasedSongs(env:Env,admin=false){
     }
     return spotlightSongs(cached.rows,charts,admin)
 }
+async function visibleSongResponse(req:Request,env:WorkerEnv,url:URL){
+    const custom=url.searchParams.get('kind')==='custom'
+    const id=url.searchParams.get('id')
+    const released=await releasedScoreCharts(env,custom&&(!id||/^[WPSFU][0-9]{2}/i.test(id)))
+    const songs=custom&&(!id||/^X/i.test(id))?await releasedSongs(env,await isWebsiteAdmin(req,env)).catch(()=>undefined):undefined
+    const response=await currentSongRoute(url,env.SONOLUS_ASSETS_BUCKET,id=>released.has(id.slice(0,3).toUpperCase()),songs)
+    if(!songs)return response
+    const headers=new Headers(response.headers)
+    headers.set('Cache-Control','private, no-store')
+    headers.set('Vary','Cookie')
+    return new Response(response.body,{status:response.status,headers})
+}
+
 async function releasedScoreCharts(env:Env,custom:boolean):Promise<Set<string>> {
             const released = new Set<string>()
             if(custom) {
@@ -2313,7 +2326,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             const tiers=['lowest-','last place','lower','appropriate','high','top','top+','unclear']
             if(!body.tier||(!tiers.includes(body.tier)&&body.tier!=='none'))return message(400,'Invalid tier.')
             const query=new URL('/api/songs',url.origin);query.searchParams.set('kind',kind);query.searchParams.set('id',id);query.searchParams.set('row',String(body.row||2))
-            const response=await currentSongRoute(query,env.SONOLUS_ASSETS_BUCKET)
+            const response=await visibleSongResponse(req,env,query)
             if(!response.ok)return message(404,'Chart unavailable.')
             const song=await response.json() as Record<string,unknown>
             const judgment=String(song[d+'Judgment_en']||song[d+'Judgment']||'')
@@ -2327,8 +2340,9 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             if(!admin&&body.tier==='none')return message(403,'Admin only.')
             if(!admin&&!individualTierSuggestionAllowed(hasIndividualTierMarker(judgment,song[d+'JudgmentOverride']?'':song[d+'Elements_en']),kind==='hololive'||song.hololive==='true',d,judgmentKey,body.tier))return message(400,'Choose a tier at least two positions away for individual-difference charts.')
             if(admin){
-                const sheetId='1Fpp_sJbGjuKxUAcWhZOM1YqHJJrUHTWE56lO4dthhak'
-                const tab=kind==='hololive'?'judgment_hololive':kind==='official'?'judgment_XX!':'custom'
+                const championshipCustom=kind==='custom'&&/^X/i.test(id)
+                const sheetId=championshipCustom?CHAMPIONSHIP_SPREADSHEET_ID:'1Fpp_sJbGjuKxUAcWhZOM1YqHJJrUHTWE56lO4dthhak'
+                const tab=championshipCustom?'custom_XX!':kind==='hololive'?'judgment_hololive':kind==='official'?'judgment_XX!':'custom'
                 const values=await googleSheetsRequest<{values?:string[][]}>(env,'/values/'+encodeURIComponent("'"+tab+"'"),{},sheetId)
                 const rows=values.values||[]
                 const headerIndex=rows.findIndex(row=>row.some(v=>String(v).trim().toLowerCase()==='id'))
@@ -2349,6 +2363,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
                 const label=body.tier==='none'?'':({'lowest-':'Lowest-','last place':'Last Place','lower':'Lower','appropriate':'Appropriate','high':'High','top':'Top','top+':'Top+','unclear':'Unclear'} as Record<string,string>)[body.tier]+((typeof body.individual==='boolean'?body.individual:body.toggleIndividual?!individual:body.tier!==judgmentKey&&individual)?'*':'')
                 if(!match&&!label)return message(409,'No judgment to clear.')
                 if(!match){const newRow=Array.from({length:Math.max(idCol,col)+1},()=> '');newRow[idCol]=id;newRow[col]=label;await googleSheetsRequest(env,'/values/'+encodeURIComponent("'"+tab+"'")+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({values:[newRow]})},sheetId)}else await googleSheetsRequest(env,'/values/'+encodeURIComponent(range)+'?valueInputOption=RAW',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({values:[[label]]})},sheetId)
+                if(championshipCustom)spotlightRows.delete(env)
                 await env.SONOLUS_ASSETS_BUCKET!.put('songs/judgment-overrides/'+kind+'/'+encodeURIComponent(id)+'/'+d,label||'None',{customMetadata:{tier:label||'None'}})
                 const chartPrefix=prefix+kind+'/'+encodeURIComponent(id)+'/'+d+'/'
                 let suggestionCursor:string|undefined
@@ -2365,16 +2380,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             return Response.json({ok:true})
         }
         if (path === '/api/songs' && req.method === 'GET') {
-            const custom=url.searchParams.get('kind')==='custom'
-            const id=url.searchParams.get('id')
-            const released=await releasedScoreCharts(env,custom&&(!id||/^[WPSFU][0-9]{2}/i.test(id)))
-            const songs=custom&&(!id||/^X/i.test(id))?await releasedSongs(env,await isWebsiteAdmin(req,env)).catch(()=>undefined):undefined
-            const response=await currentSongRoute(url,env.SONOLUS_ASSETS_BUCKET,id=>released.has(id.slice(0,3).toUpperCase()),songs)
-            if(!songs)return response
-            const headers=new Headers(response.headers)
-            headers.set('Cache-Control','private, no-store')
-            headers.set('Vary','Cookie')
-            return new Response(response.body,{status:response.status,headers})
+            return visibleSongResponse(req,env,url)
         }
 
         if (path === '/api/diagnostics' && req.method === 'GET') {
