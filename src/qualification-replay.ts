@@ -1,3 +1,4 @@
+import {eligibleOption} from './qualification-options.ts'
 import type {ChampionshipEdition,ChampionshipPlay} from './championship.ts'
 import {createScpMatcher,isDefaultScpSpeed} from './scp-import.ts'
 import {chartRating,importDifficulties} from './chart-ratings.ts'
@@ -32,12 +33,17 @@ export function qualificationAttempt(handle:string,hash:string,submittedAt:numbe
     if(!identity(url)||!Array.isArray(names)||!Array.isArray(values)||!isDefaultScpSpeed(names,values,level))return null
     if(!names.length||data.disqualified||data.autoPlay||data.isAutoPlay||data.practice)return null
     for(const [i,name] of names.entries()){
+        if(!eligibleOption(name,values[i]))return null
         const key=String(name).toUpperCase().replace(/[^A-Z]/g,'')
         if(/^(?:RANDOM|RANDOMLANES?|LANERANDOM|RANDOMIZATION|RANDOMIZE|SHUFFLE|AUTOPLAY|AUTO|PRACTICE|PRACTICEMODE|DISABLETIMESCALE|IGNORETIMESCALE|ASSIST)$/.test(key)&&values[i]!==0)return null
-        if(/^(?:LEVELSPEED|TIMESCALE|TIMESCALEMULTIPLIER)$/.test(key)&&values[i]!==1)return null
     }
     const r=data.result as Fields
     if(!r||r.disqualified||!['allPerfect','fullCombo','pass','fail'].includes(String(r.grade)))return null
+    for(const source of [config,data,r]){
+        for(const key of ['speed','levelSpeed','additionalSpeed','speedMultiplier','skillMode','accuracyUp','lifeUp']){
+            if(key in source&&!eligibleOption(key,source[key]))return null
+        }
+    }
     const playedAt=timestamp(data.saveTime??data.startTime),startedAt=timestamp(data.startTime??data.saveTime)
     if(!Number.isSafeInteger(playedAt)||!Number.isSafeInteger(startedAt)||startedAt>playedAt||playedAt>submittedAt)return null
     const noteCount=Number(r.totalCount)

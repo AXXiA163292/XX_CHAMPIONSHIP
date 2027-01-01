@@ -76,3 +76,19 @@ assert.equal(qualificationPlay(ed,ca).difficulty,'EXPERT')
 assert.equal(qualificationPlay(ed,{...ca,url:alt.url+'x'}),null)
 assert.equal(qualificationPlay(ed,{...ca,submittedAt:now+70000}),null)
 console.log('Qualification replay eligibility passed')
+for(const [option,value] of [['Skill Mode',2],['Skill Mode',3],['#SKILL_MODE',3],['Accuracy Up',1],['Life Up',1],['Additional Speed',1.05],['Level Speed',0.95],['#SPEED',1.1]]){
+ assert.equal(attempt(['#SPEED',option],[1,value]),null)
+}
+for(const mode of [0,1])assert.ok(attempt(['#SPEED','Skill Mode','Score Mode','#NOTE_SPEED','#MIRROR'],[1,mode,2,10.5,1]))
+console.log('Qualification speed and skill restrictions passed')
+const {levelLocks}=await import('../src/qualification-options.ts')
+{
+ const previous=globalThis.fetch
+ try{
+  globalThis.fetch=async()=>new Response(pack({options:[{name:'#SPEED'},{name:'#NOTE_SPEED'},{name:'Score Mode'},{name:'Skill Mode'}]}))
+  const url=new URL('https://untitledcharts.com')
+  assert.deepEqual(await levelLocks({url:'/sonolus/repository/test'},url),[{index:0,value:1},{index:3,value:0}])
+  globalThis.fetch=async()=>Response.json({options:[{name:'#NOTE_SPEED'}]})
+  assert.equal(await levelLocks({url:'/sonolus/repository/test'},url),null)
+ }finally{globalThis.fetch=previous}
+}

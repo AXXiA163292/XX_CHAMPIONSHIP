@@ -90,7 +90,10 @@ assert.equal(single.qualification.A[0].alternateCharts?.length||0,0)
 assert.equal(edition.qualification.A[0].alternateCharts.length,2)
 globalThis.tabs={W27:editionSheetRows(edition).map(r=>r.map(String))}
 globalThis.WebSocketRequestResponsePair=class {}
-globalThis.fetch=async()=>Response.json({item:{title:'Song',rating:31,description:'Combo • 1000'}})
+const configUrl='https://cdn.untitledcharts.com/config'
+globalThis.fetch=async url=>String(url)===configUrl
+ ? Response.json({options:[{name:'#NOTE_SPEED'},{name:'Skill Mode'},{name:'#SPEED'},{name:'Disable Timescale'}]})
+ : Response.json({item:{engine:{configuration:{url:configUrl}},title:'Song',rating:31,description:'Combo • 1000'}})
 const env={GOOGLE_SERVICE_ACCOUNT_EMAIL:'fake',GOOGLE_SERVICE_ACCOUNT_KEY:'fake',LOBBY:{get:()=>({upsert(){}}),idFromName:String}}
 class MapStorage extends Map {put(key,value){this.set(key,value)}}
 const writer=new Championship({storage:new MapStorage()},env)
@@ -260,9 +263,24 @@ for(const visibility of ['private','locked','public']){
     await r.handle('p',{type:'updateLevel',level:{address,name}})
     await confirm(r)
     assert.equal(r.st.level.name,'Q-A1')
+    const locks=[{index:1,value:0},{index:2,value:1},{index:3,value:0}]
+    assert.deepEqual(r.view('p').levelOptions,locks)
+    await r.handle('p',{type:'updateLevelOption',levelOption:{index:1,value:3}})
+    assert.deepEqual(r.view('p').levelOptions,locks)
     await skip(r)
     assert.equal(r.st.level.name,'Q-A1')
     assert.equal(r.st.history.length,0)
+}
+{
+ const r=await room('Q'),fetchBefore=globalThis.fetch
+ try{
+  globalThis.fetch=async()=>Response.json({item:{title:'Song',rating:31}})
+  const {address,name}=r.st.poolCharts[0]
+  await r.handle('p',{type:'updateLevel',level:{address,name}})
+  await confirm(r)
+  assert.equal(r.st.status,'selecting')
+  assert.deepEqual(r.view('p').levelOptions,[])
+ }finally{globalThis.fetch=fetchBefore}
 }
 await confirm(group)
 assert.equal(group.st.level.name,'G-A1')

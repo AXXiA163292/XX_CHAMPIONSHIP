@@ -1,3 +1,4 @@
+import {levelLocks} from './qualification-options.ts'
 import { seasonalCharts, ultimateSeasons } from './ultimate-pool.ts'
 import { calculatePP } from './pp.ts'
 import { DurableObject } from 'cloudflare:workers'
@@ -73,6 +74,7 @@ type Reservation = {
 }
 
 type LevelInfo = {
+    qualificationOptions?: {index:number;value:number}[] | null
     title: string
     firstTag: string
     rating: number | null
@@ -436,6 +438,7 @@ async function fetchLevelInfo(
     level: Sil,
     sheetConstant?: number | null,
     displayTitle?: string | null,
+    qualification = false,
 ): Promise<LevelInfo | null> {
     try {
         const base = new URL(level.address)
@@ -519,6 +522,7 @@ async function fetchLevelInfo(
                     : null
 
                 return {
+                    qualificationOptions: qualification ? await levelLocks(item.engine?.configuration,base) : undefined,
                     title: displayTitle?.trim() || localize(item.title) || level.name,
                     firstTag: difficulty || firstTag,
                     rating,
@@ -1702,7 +1706,7 @@ export class Room extends DurableObject<Env> {
                     (chart) => sameLevel(cmd.level, chart),
                 )
                 const selection = state.level
-                const info = await fetchLevelInfo(selection,selectedChart?.constant,selectedChart?.displayTitle)
+                const info = await fetchLevelInfo(selection,selectedChart?.constant,selectedChart?.displayTitle,qualifying(state.settings))
                 if (state.level !== selection) return
                 state.levelInfo = selectedChart ? {
                     ...info, title: info?.title || selectedChart.displayTitle || selection.name,
@@ -1712,6 +1716,7 @@ export class Room extends DurableObject<Env> {
                     constant: info?.constant ?? selectedChart.playLevel ?? null,
                     noteCount: info?.noteCount ?? selectedChart.noteCount ?? null,
                 } : info
+                if(qualifying(state.settings))this.sendAll({type:'updateLevelOptions',levelOptions:state.levelInfo?.qualificationOptions??[]})
                 this.pushScoreboard()
                 return
             }
@@ -2368,7 +2373,7 @@ export class Room extends DurableObject<Env> {
 
         if (current === 'selecting' && next === 'preparing') {
             if (!isOpenType(state.settings.type) && !await this.prepareTournamentLevel()) return this.resync(uid)
-            if (qualifying(state.settings) && !state.levelInfo?.constant) return this.resync(uid)
+            if (qualifying(state.settings) && (!state.levelInfo?.constant || !state.levelInfo.qualificationOptions?.length)) return this.resync(uid)
             if (state.settings.type === 'rankedRoom') {
                 let pick: SheetChart | null = null
 
@@ -2430,6 +2435,7 @@ export class Room extends DurableObject<Env> {
                 }
             }
 
+            if(qualifying(state.settings))this.sendAll({type:'updateLevelOptions',levelOptions:state.levelInfo?.qualificationOptions})
             this.sendAll({
                 type: 'updateStatus',
                 status: 'preparing',
@@ -2686,6 +2692,7 @@ export class Room extends DurableObject<Env> {
 
     private queueRound(code: string,id: string,round: RoundRecord) {
         const s = this.st
+        if (qualifying(s.settings) && !s.levelInfo?.qualificationOptions?.length) return
         const chart = s.poolCharts.find(c => sameLevel(round.level,c))
         round.roundId = id
         const rewind = round.roundKind === 'rewind'
@@ -3056,7 +3063,7 @@ export class Room extends DurableObject<Env> {
                 state.status !== 'selecting'
                 ? state.level
                 : null,
-            levelOptions: canEditLevelOptions
+            levelOptions: qualifying(state.settings) ? state.levelInfo?.qualificationOptions ?? [] : canEditLevelOptions
                 ? state.levelOptions
                 : [],
             autoExit: 'off',
