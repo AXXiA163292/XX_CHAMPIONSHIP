@@ -17,7 +17,7 @@ public class MainActivity extends Activity {
  private boolean trustedLivePage(){try{Uri u=Uri.parse(web.getUrl());return "https".equals(u.getScheme())&&"xx.axxia163292.workers.dev".equals(u.getHost())&&"/live".equals(u.getPath());}catch(Exception e){return false;}}
  private boolean trustedPage(){try{Uri u=Uri.parse(web.getUrl());return "https".equals(u.getScheme())&&"xx.axxia163292.workers.dev".equals(u.getHost());}catch(Exception e){return false;}}
  private boolean notificationsAllowed(){return (android.os.Build.VERSION.SDK_INT<33||checkSelfPermission("android.permission.POST_NOTIFICATIONS")==android.content.pm.PackageManager.PERMISSION_GRANTED)&&getSystemService(android.app.NotificationManager.class).areNotificationsEnabled();}
- private void notifyPermissionChanged(){web.evaluateJavascript("window.dispatchEvent(new Event('xx-notification-permission'))",null);}
+ private void notifyPermissionChanged(){if(web!=null)web.evaluateJavascript("window.dispatchEvent(new Event('xx-notification-permission'))",null);}
  @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==422)notifyPermissionChanged();}
  private static final String HOME="https://xx.axxia163292.workers.dev";
  private volatile boolean mediaPageTrusted;
@@ -110,7 +110,7 @@ public class MainActivity extends Activity {
   web.getSettings().setJavaScriptEnabled(true); web.getSettings().setDomStorageEnabled(true);
   web.getSettings().setMediaPlaybackRequiresUserGesture(false);
   web.getSettings().setAllowFileAccess(false); web.getSettings().setAllowContentAccess(true);
-  nativeMusic=new NativeMusic(this,web);
+  nativeMusic=new NativeMusic(this);
   web.addJavascriptInterface(nativeMusic,"XXNativeMusic");web.addJavascriptInterface(new Object(){
    @JavascriptInterface public void broadcast(boolean active){runOnUiThread(()->setBroadcast(active));}
    @JavascriptInterface public void enter(){runOnUiThread(()->enterLivePip());}},"XXNativeLivePip");
@@ -135,7 +135,7 @@ public class MainActivity extends Activity {
    @JavascriptInterface public boolean finishBlob(boolean success){return endMediaBlob(success&&mediaPageTrusted);}
    @JavascriptInterface public boolean download(String url,String name,String mime){
     if(!mediaPageTrusted||url==null||url.length()>8192)return false;
-    runOnUiThread(()->{if(!enqueueDownload(url,name,mime,null,web.getSettings().getUserAgentString()))android.widget.Toast.makeText(MainActivity.this,"Download unavailable",android.widget.Toast.LENGTH_SHORT).show();});
+    runOnUiThread(()->{if(web!=null&&!enqueueDownload(url,name,mime,null,web.getSettings().getUserAgentString()))android.widget.Toast.makeText(MainActivity.this,"Download unavailable",android.widget.Toast.LENGTH_SHORT).show();});
     return true;
    }
    @JavascriptInterface public boolean copyImage(String base64){
@@ -205,7 +205,7 @@ public class MainActivity extends Activity {
     return true;
    }
   });
-  web.setWebViewClient(new WebViewClient(){
+  web.setWebViewClient(new RecoveringClient(){
    @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap icon){Uri uri=Uri.parse(url);mediaPageTrusted="https".equals(uri.getScheme())&&"xx.axxia163292.workers.dev".equals(uri.getHost());if(!mediaPageTrusted)endMediaBlob(false);setBroadcast(false);}
    @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
     Uri u=r.getUrl(); if("https".equals(u.getScheme())&&"xx.axxia163292.workers.dev".equals(u.getHost())){if(r.isForMainFrame()&&"/auth/discord/login".equals(u.getPath())){openDiscordLogin(u.toString());return true;}return false;}
@@ -213,7 +213,8 @@ public class MainActivity extends Activity {
     return true;
    }
   });
-  if(state==null||web.restoreState(state)==null)web.loadUrl(HOME);else mediaPageTrusted=trustedPage();
+  Bundle history=state==null?null:state.getBundle("browser");
+  if(history==null||web.restoreState(history)==null)web.loadUrl(HOME);else mediaPageTrusted=trustedPage();
   receiveSharedPhotos(getIntent());
  }
  @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);receiveSharedPhotos(intent);}
@@ -225,9 +226,10 @@ public class MainActivity extends Activity {
   authorizeSharedPhotos(uris,0);
  }
  private void authorizeSharedPhotos(java.util.ArrayList<Uri> uris,int attempt){
-  if(attempt>=120||isFinishing())return;
+  if(attempt>=120||web==null||isFinishing()||isDestroyed())return;
   if(!trustedPage()){web.postDelayed(()->authorizeSharedPhotos(uris,attempt+1),500);return;}
   web.evaluateJavascript("typeof window.xxPhotoShareLimit==='function'?window.xxPhotoShareLimit():0",result->{
+   if(web==null||isDestroyed())return;
    if("0".equals(result)||"null".equals(result)){web.postDelayed(()->authorizeSharedPhotos(uris,attempt+1),500);return;}
    long limit="524288000".equals(result)?524288000L:33554432L;
    new Thread(()->{try{
@@ -249,7 +251,7 @@ public class MainActivity extends Activity {
  }
  @Override protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);
-  if(request==SAVE_ARCHIVE){archiveRequested=false;boolean ok=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null&&trustedLivePage()){try{synchronized(this){archiveOutput=getContentResolver().openOutputStream(data.getData(),"w");ok=archiveOutput!=null;}}catch(Exception ignored){}}web.evaluateJavascript("window.dispatchEvent(new Event('"+(ok?"xx-archive-ready":"xx-archive-cancelled")+"'))",null);return;}
+  if(request==SAVE_ARCHIVE){archiveRequested=false;if(web==null)return;boolean ok=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null&&trustedLivePage()){try{synchronized(this){archiveOutput=getContentResolver().openOutputStream(data.getData(),"w");ok=archiveOutput!=null;}}catch(Exception ignored){}}web.evaluateJavascript("window.dispatchEvent(new Event('"+(ok?"xx-archive-ready":"xx-archive-cancelled")+"'))",null);return;}
   if(request!=PICK_FILE||fileCallback==null)return;
   ValueCallback<Uri[]> callback=fileCallback;fileCallback=null;
   java.util.LinkedHashSet<Uri> selected=new java.util.LinkedHashSet<>();
@@ -267,22 +269,58 @@ public class MainActivity extends Activity {
   if(android.os.Build.VERSION.SDK_INT>=29){getWindow().setNavigationBarContrastEnforced(false);getWindow().setStatusBarContrastEnforced(false);}
   getWindow().getDecorView().setSystemUiVisibility(0);
  }
+ private static long lastRendererRestart;
+ private class RecoveringClient extends WebViewClient {
+  @Override public boolean onRenderProcessGone(WebView view,RenderProcessGoneDetail detail){
+   android.util.Log.w("XX","WebView renderer lost, crashed="+detail.didCrash());
+   if(view==authWeb){
+    authWeb=null;
+    root.removeView(view);
+    view.destroy();
+    if(web!=null)android.widget.Toast.makeText(MainActivity.this,"Sign-in closed. Please try again.",android.widget.Toast.LENGTH_SHORT).show();
+    return true;
+   }
+   if(view!=web)return true;
+   web=null;
+   mediaPageTrusted=false;
+   fileCallback=null;
+   if(nativeMusic!=null){nativeMusic.close();nativeMusic=null;}
+   root.removeView(view);
+   view.destroy();
+   setBroadcast(false);
+   closeArchive();
+   endMediaBlob(false);
+   if(isDestroyed()||isFinishing())return true;
+   // Do not load a repeatedly crashing page in a restart loop.
+   long now=android.os.SystemClock.elapsedRealtime();
+   if(lastRendererRestart==0||now-lastRendererRestart>30000){
+    lastRendererRestart=now;
+    root.post(()->{if(!isFinishing()&&!isDestroyed())recreate();});
+   }else{
+    android.widget.Button retry=new android.widget.Button(MainActivity.this);
+    retry.setText("Reopen XX!");
+    retry.setOnClickListener(v->recreate());
+    root.addView(retry,new android.widget.FrameLayout.LayoutParams(-2,-2,android.view.Gravity.CENTER));
+   }
+   return true;
+  }
+ }
  private void openDiscordLogin(String url){
-  if(authWeb!=null)return;
+  if(web==null||authWeb!=null)return;
   authWeb=new WebView(this);
   authWeb.getSettings().setJavaScriptEnabled(true);
   authWeb.getSettings().setDomStorageEnabled(true);
   authWeb.getSettings().setAllowFileAccess(false);
   authWeb.getSettings().setAllowContentAccess(false);
   authWeb.setWebChromeClient(new WebChromeClient());
-  authWeb.setWebViewClient(new WebViewClient(){
+  authWeb.setWebViewClient(new RecoveringClient(){
    @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
     Uri u=r.getUrl();String host=u.getHost();
     if(!"https".equals(u.getScheme()))return true;
     if("xx.axxia163292.workers.dev".equals(host)){
      if(r.isForMainFrame()&&!u.getPath().startsWith("/auth/discord/")){
       CookieManager.getInstance().flush();
-      closeDiscordLogin();web.loadUrl(u.toString());return true;
+      closeDiscordLogin();if(web!=null)web.loadUrl(u.toString());return true;
      }
      return false;
     }
@@ -311,10 +349,11 @@ public class MainActivity extends Activity {
    }catch(RuntimeException error){android.util.Log.w("XX","Studio service unavailable",error);}
   }else stopService(service);
   broadcasting=active;
-  web.setKeepScreenOn(active);
-  if(android.os.Build.VERSION.SDK_INT>=31){
-   setPictureInPictureParams(new android.app.PictureInPictureParams.Builder()
-    .setAspectRatio(new android.util.Rational(16,9)).setAutoEnterEnabled(active).build());
+  if(web!=null)web.setKeepScreenOn(active);
+  if(android.os.Build.VERSION.SDK_INT>=31&&getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)){
+   try{setPictureInPictureParams(new android.app.PictureInPictureParams.Builder()
+    .setAspectRatio(new android.util.Rational(16,9)).setAutoEnterEnabled(active).build());}
+   catch(IllegalStateException|IllegalArgumentException e){android.util.Log.w("XX","Picture-in-picture unavailable",e);}
   }
  }
  private boolean watchingLive(){if(web==null||!trustedPage())return false;try{Uri u=Uri.parse(web.getUrl());return "/live".equals(u.getPath())&&"1".equals(u.getQueryParameter("watch"))&&u.getQueryParameter("id")!=null;}catch(Exception e){return false;}}
@@ -336,7 +375,7 @@ public class MainActivity extends Activity {
     while(keys.hasNext()){org.json.JSONObject p=periods.optJSONObject(keys.next());if(p==null)continue;try{start=Math.min(start,java.time.Instant.parse(p.optString("startsAt")).toEpochMilli());}catch(Exception ignored){}}
     if(start<=now&&start>latest){latest=start;selected=code;}
    }
-   if(selected!=null){final String code=selected;runOnUiThread(()->switchIcon(code));}
+   if(selected!=null){final String code=selected;runOnUiThread(()->{if(!isDestroyed()&&!isFinishing())switchIcon(code);});}
   }catch(Exception ignored){}
  });}
  private void switchIcon(String code){
@@ -348,7 +387,20 @@ public class MainActivity extends Activity {
   pm.setComponentEnabledSetting(target,android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,android.content.pm.PackageManager.DONT_KILL_APP);
   for(String other:codes)if(!other.equals(code))pm.setComponentEnabledSetting(new android.content.ComponentName(this,getPackageName()+".Icon"+other),android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,android.content.pm.PackageManager.DONT_KILL_APP);
  }
- @Override protected void onDestroy(){mediaPageTrusted=false;endMediaBlob(false);setBroadcast(false);closeArchive();if(fileCallback!=null){fileCallback.onReceiveValue(null);fileCallback=null;}closeDiscordLogin();iconExecutor.shutdownNow();if(nativeMusic!=null)nativeMusic.close();super.onDestroy();}
- @Override protected void onSaveInstanceState(Bundle state){web.saveState(state);super.onSaveInstanceState(state);}
- @Override public void onBackPressed(){if(authWeb!=null){closeDiscordLogin();return;}if(web.canGoBack())web.goBack();else super.onBackPressed();}
+ @Override protected void onDestroy(){mediaPageTrusted=false;endMediaBlob(false);setBroadcast(false);closeArchive();if(fileCallback!=null){fileCallback.onReceiveValue(null);fileCallback=null;}closeDiscordLogin();iconExecutor.shutdownNow();if(nativeMusic!=null)nativeMusic.close();
+  if(web!=null){root.removeView(web);web.destroy();web=null;}
+  super.onDestroy();}
+ @Override protected void onSaveInstanceState(Bundle state){
+  super.onSaveInstanceState(state);
+  if(web==null)return;
+  // A large browser history can exceed Android's activity-state transaction limit.
+  Bundle history=new Bundle();
+  android.os.Parcel parcel=android.os.Parcel.obtain();
+  try{
+   if(web.saveState(history)==null)return;
+   parcel.writeBundle(history);
+   if(parcel.dataSize()<=256*1024)state.putBundle("browser",history);
+  }finally{parcel.recycle();}
+ }
+ @Override public void onBackPressed(){if(authWeb!=null){closeDiscordLogin();return;}if(web!=null&&web.canGoBack())web.goBack();else super.onBackPressed();}
 }
