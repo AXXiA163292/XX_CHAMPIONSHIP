@@ -64,6 +64,7 @@ export function qualificationView(edition: ChampionshipEdition, viewer: string, 
         const own = !!viewer && viewer === p.handle
         return {
             ...p,
+            qualificationStatus: ended && total(p) != null ? (standard != null && total(p)! >= standard ? 'Q' : entry != null && total(p)! >= entry ? 'q' : '') : '',
             skill: own ? total(p) : null,
             qualificationScores: own && !ended ? p.qualificationScores : [],
             results: p.results.filter(r => r.phase !== 'qualification' || (own && ended)),
