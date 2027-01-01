@@ -1650,8 +1650,33 @@ $('characterManage').onclick=()=>{managing=!managing;render()};
 window.addEventListener('xx-page',e=>{if(e.detail==='characters')load();else if(dialog.open)dialog.close()});
 }
 let artCards=[],artCardLoaded=0,artCardLimit=24,artBrowseRequest=0
-for(const [i,name] of artCharacters.entries()){var id=String(i+1);$('artCharacter').add(new Option(name,id));var b=make('button','button small'),img=make('img');b.type='button';b.title=name;b.setAttribute('aria-label',name);b.setAttribute('aria-pressed',String(i===0));b.style.cssText='padding:3px;aspect-ratio:1';img.loading='lazy';img.src=favoriteVocalistIconBase+id+'.png';img.alt=name;img.style.cssText='width:100%;display:block';b.append(img);b.onclick=()=>{holoArtCharacter='';$('artCharacter').value=id;$('artCharacterIcons').querySelectorAll('button').forEach(x=>{x.setAttribute('aria-pressed',String(x===b));x.style.borderColor=x===b?'var(--accent)':'';});loadArtCards();};$('artCharacterIcons').append(b);}
-let holoArtCharacter='';for(const [name,id] of Object.entries(holoCharacterAssets)){const b=make('button','button small'),img=make('img');b.type='button';b.dataset.holo='1';b.hidden=false;b.title=name;b.setAttribute('aria-label',name);b.style.cssText='padding:3px;aspect-ratio:1';img.src=holoCharacterIcon(id);img.loading='lazy';img.alt=name;img.style.cssText='width:100%;display:block';b.append(img);b.onclick=()=>{holoArtCharacter=id;for(const x of $('artCharacterIcons').children)x.setAttribute('aria-pressed',String(x===b&&!!holoArtCharacter));loadArtCards()};$('artCharacterIcons').append(b)}
+let holoArtCharacter='';
+function addArtCharacterButton(name,id,icon,holo){
+ const button=make('button','button small'),img=make('img');
+ button.type='button';button.title=name;
+ if(holo)button.dataset.holo='1';
+ button.setAttribute('aria-label',name);
+ button.setAttribute('aria-pressed',String(!holo&&id==='1'));
+ button.style.cssText='padding:3px;aspect-ratio:1';
+ img.loading='lazy';img.src=icon;img.alt=name;img.style.cssText='width:100%;display:block';
+ button.append(img);
+ button.onclick=()=>{
+  holoArtCharacter=holo?id:'';
+  if(!holo)$('artCharacter').value=id;
+  for(const item of $('artCharacterIcons').children){
+   item.setAttribute('aria-pressed',String(item===button));
+   item.style.borderColor=item===button?'var(--accent)':'';
+  }
+  return loadArtCards();
+ };
+ $('artCharacterIcons').append(button);
+}
+for(const [i,name] of artCharacters.entries()){
+ const id=String(i+1);
+ $('artCharacter').add(new Option(name,id));
+ addArtCharacterButton(name,id,favoriteVocalistIconBase+id+'.png',false);
+}
+for(const [name,id] of Object.entries(holoCharacterAssets))addArtCharacterButton(name,id,holoCharacterIcon(id),true);
 function artCardThumb(card,trained){if(String(card[0]).startsWith('card-'))return artCardUrl(card,false);return 'https://asset3.pjsekai.moe/thumbnail/chara/'+card[1]+'_'+(trained?'after_training':'normal')+'.png'}
 function artCardUrl(card,trained){if(String(card[0]).startsWith('card-'))return 'https://cdn.holodori.dev/assets/assetbundles/img_card_full_'+card[1]+'/img_card_full_'+card[1]+'_unsquished.webp';return 'https://storage.sekai.best/sekai-jp-assets/character/member/'+card[1]+'/card_'+(trained?'after_training':'normal')+'.png'}
 function artCardMirror(card,trained){if(String(card[0]).startsWith('card-'))return null;const name=card[trained?5:4];return name?'https://raw.githubusercontent.com/ranni0225/PJSK-CARD-ART/main/card-art/'+name.slice(1,5)+'/'+encodeURIComponent(name):null}
