@@ -3226,6 +3226,20 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
             return json({ users: stored.users })
         }
 
+        if (path === '/api/admin/users' && req.method === 'POST') {
+            if (!(await isWebsiteAdmin(req, env))) return message(403, 'Administrator only.')
+            let body: any
+            try { body = await req.json() } catch { return message(400, 'Invalid user data.') }
+            const handle = String(body?.handle ?? '').trim()
+            if (!/^[0-9]{1,24}$/.test(handle)) return message(400, 'Invalid Sonolus handle.')
+            const name = typeof body.displayName === 'string' ? body.displayName.trim() : ''
+            try {
+                const directory = env.CHAMPIONSHIP.get(env.CHAMPIONSHIP.idFromName('user-directory'))
+                const user = await directory.directoryRegister('sonolus', handle, name)
+                return json({ user })
+            } catch (error) { return message(409, error instanceof Error ? error.message : 'Could not add user.') }
+        }
+
         if (path === '/api/admin/users' && req.method === 'PUT') {
             if (!(await isWebsiteAdmin(req, env))) return message(403, 'Administrator only.')
             let body: any
