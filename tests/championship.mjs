@@ -629,14 +629,14 @@ await verifySpotlightSplit()
 {
  const nodes=[],pendingPP=new Set(),resultSnapshot={corrections:new Set()}
  function make(tag,cls,textContent){
-  const node={tag,cls,textContent,style:{},classList:{toggle(){}},setAttribute(k,v){this[k]=v},getBoundingClientRect:()=>({top:0}),click(){this.onclick()},append(){},appendChild(){},addEventListener(key,fn){this[key]=fn}}
+  const node={tag,cls,textContent,style:{},dataset:{},replaceWith(){},classList:{toggle(){}},setAttribute(k,v){this[k]=v},getBoundingClientRect:()=>({top:0}),click(){this.onclick()},append(){},appendChild(){},addEventListener(key,fn){this[key]=fn}}
   nodes.push(node)
   return node
  }
  const ed=structuredClone(edition)
  ed.qualification.A[0].alternateCharts=[{...chart('alt'),difficulty:'EXPERT'}]
  const scores=ed.participants[0].qualificationScores=[{chartId:'Q-A1',difficulty:'EXPERT',pp:200,great:1,good:0,miss:0,combo:1000}]
- const code=html.slice(html.indexOf('function qualificationChartEntries('),html.indexOf('var champSaveQueue='))
+ const code=html.slice(html.indexOf('function qualificationStatusBadge('),html.indexOf('function renderPublicChampResults('))+html.slice(html.indexOf('function qualificationChartEntries('),html.indexOf('var champSaveQueue='))
  const render=new Script(code+';renderChampResults').runInNewContext({
   state:{admin:true},champResultsEditCode:ed.code,adminUsers:[],make,playerLink:()=>({}),qualificationSkill:()=>0,
   window:{xxSongTitles:{bind:n=>n}},pendingPP,resultSnapshot,failedPP:new Set(),markChampResultsDirty(){},api:async()=>({pp:150})
