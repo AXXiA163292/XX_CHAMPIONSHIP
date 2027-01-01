@@ -141,6 +141,7 @@ async function play(room,index=0,great=0,grade='fullCombo'){
 }
 const stale=await readChampionshipStore(env)
 await Promise.all([play(q,1),play(group)])
+assert.equal(q.st.level,null)
 const read=async()=> (await readChampionshipStore(env)).editions[0]
 let saved=await read()
 assert.equal(saved.rounds.length,2)
@@ -247,6 +248,86 @@ function checkOptions(room,uid){
 }
 const confirm=r=>r.handle('p',{type:'updateStatus',status:'preparing'})
 const skip=r=>r.handle('p',{type:'updateUserStatus',status:'skipped'})
+// Confirm can arrive on the socket while a previous command is still awaiting the engine.
+{
+ const r=await room('Q'), original=globalThis.fetch, events=[]
+ const sock=sockets[0],send=sock.send
+ sock.send=raw=>events.push(JSON.parse(raw))
+ const select=i=>r.handle('p',{type:'updateLevel',level:r.st.poolCharts[i]})
+ try{
+  const slow=Promise.withResolvers()
+  globalThis.fetch=async url=>String(url).endsWith('/Q-A1')?slow.promise:original(url)
+  const picking=select(0),confirming=confirm(r)
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(r.st.status,'selecting')
+  slow.resolve(await original('test'))
+  await Promise.all([picking,confirming])
+  assert.equal(r.st.status,'preparing','Confirm must wait for metadata')
+  assert.equal(r.st.level.name,'Q-A1')
+  assert.equal(events.filter(e=>e.type==='updateStatus'&&e.status==='preparing').length,1)
+  await r.handle('p',{type:'updateUserStatus',status:'ready'})
+  assert.equal(r.st.status,'playing')
+  assert.equal(events.filter(e=>e.type==='startRound').length,1)
+ }finally{globalThis.fetch=original;sock.send=send}
+}
+// A delayed lookup or Confirm must never select or confirm a subsequent pick.
+{
+ const r=await room('Q'), original=globalThis.fetch,slow=Promise.withResolvers()
+ try{
+  globalThis.fetch=async url=>String(url).endsWith('/Q-A1')?slow.promise:original(url)
+  const picking=r.handle('p',{type:'updateLevel',level:r.st.poolCharts[0]})
+  const confirming=confirm(r)
+  await r.handle('p',{type:'updateLevel',level:r.st.poolCharts[1]})
+  slow.resolve(await original('test'))
+  await Promise.all([picking,confirming])
+  assert.equal(r.st.status,'selecting')
+  assert.equal(r.st.level.name,'alt')
+  await r.handle('p',{type:'updateLevel',level:{name:'not-in-pool',address:'https://test.local'}})
+  await confirm(r)
+  assert.equal(r.st.level,null)
+  assert.equal(r.st.status,'selecting')
+ }finally{globalThis.fetch=original}
+}
+// Everyone sees the exact pick. Ready waits for the other player and a disconnect
+// or a skip cannot leave the remaining ready player stuck.
+for(const otherAction of ['ready','skipped','disconnect']){
+ const r=await room('Q'),a=[],b=[],original=sockets[0].send
+ const other=socket('other')
+ other.send=raw=>b.push(JSON.parse(raw))
+ sockets[0].send=raw=>a.push(JSON.parse(raw))
+ sockets.push(other)
+ try{
+  r.st.members.push({id:'other',handle:'456',name:'Other'})
+  r.st.masterId=r.st.leadId='p'
+  const choice=r.st.poolCharts[2]
+  await r.handle('p',{type:'updateLevel',level:{address:choice.address+'/sonolus/',name:choice.name}})
+  await r.handle('other',{type:'updateLevel',level:r.st.poolCharts[0]})
+  await confirm(r)
+  assert.equal(r.st.status,'preparing')
+  assert.equal(r.st.level.name,choice.name)
+  for(const log of [a,b]){
+   assert.deepEqual(log.filter(x=>x.type==='updateLevel').map(x=>x.level.name),[choice.name])
+   assert.ok(log.findIndex(x=>x.type==='updateLevelOptions')>log.findIndex(x=>x.type==='updateLevel'))
+   assert.ok(log.findIndex(x=>x.status==='preparing')>log.findIndex(x=>x.type==='updateLevelOptions'))
+  }
+  await r.handle('p',{type:'updateUserStatus',status:'ready'})
+  assert.equal(r.st.status,'preparing')
+  if(otherAction==='disconnect')await r.webSocketClose(other)
+  else await r.handle('other',{type:'updateUserStatus',status:otherAction})
+  assert.equal(r.st.status,'playing')
+  assert.equal(a.filter(x=>x.type==='startRound').length,1)
+  assert.equal(b.filter(x=>x.type==='startRound').length,otherAction==='ready'?1:0)
+ }finally{sockets.pop();sockets[0].send=original}
+}
+for(const preparing of [false,true]){
+ const r=await room('Q')
+ await r.handle('p',{type:'updateLevel',level:r.st.poolCharts[2]})
+ if(preparing)await confirm(r)
+ await r.webSocketClose(sockets[0])
+ assert.equal(r.st.level,null)
+ assert.equal(r.st.levelInfo,null)
+ assert.equal(r.st.status,'selecting')
+}
 for(const visibility of ['private','locked','public']){
     const r=await room('Q',visibility)
     assert.equal(r.st.settings.visibility,visibility)
@@ -268,7 +349,7 @@ for(const visibility of ['private','locked','public']){
     await r.handle('p',{type:'updateLevelOption',levelOption:{index:1,value:3}})
     assert.deepEqual(r.view('p').levelOptions,locks)
     await skip(r)
-    assert.equal(r.st.level.name,'Q-A1')
+    assert.equal(r.st.level,null)
     assert.equal(r.st.history.length,0)
 }
 {
@@ -280,6 +361,10 @@ for(const visibility of ['private','locked','public']){
   await confirm(r)
   assert.equal(r.st.status,'selecting')
   assert.deepEqual(r.view('p').levelOptions,[])
+  globalThis.fetch=fetchBefore
+  await confirm(r)
+  assert.equal(r.st.status,'preparing')
+  assert.equal(r.st.level.name,name)
  }finally{globalThis.fetch=fetchBefore}
 }
 await confirm(group)

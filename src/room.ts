@@ -1483,6 +1483,8 @@ export class Room extends DurableObject<Env> {
         const { 0: client, 1: server } = new WebSocketPair()
         const user = join.user
 
+        // Persistent public rooms can outlive every player, including after a deployment.
+        if(qualifying(this.st.settings)&&!this.activeSocketCount())this.resetQualificationSelection()
         const oldSockets = this.socketsOf(user.id)
         const wasConnected = oldSockets.length > 0
 
@@ -1555,7 +1557,7 @@ export class Room extends DurableObject<Env> {
         }
 
         const attachment = ws.deserializeAttachment() as { userId: string } | null
-        if (!attachment || typeof raw !== 'string') return
+        if (!attachment || typeof raw !== 'string' || this.closing.has(ws)) return
 
         let command: Cmd
         try {
@@ -1663,8 +1665,15 @@ export class Room extends DurableObject<Env> {
         const isLead = uid === this.effectiveLeadId()
 
         if (qualifying(state.settings)) {
-            if (['removeUser','resetScoreboard','addSuggestion','removeSuggestion','clearSuggestions','swapSuggestions','updateLead','updateMaster','updateLevelOption'].includes(cmd.type)) return this.resync(uid)
-            if (cmd.type === 'updateStatus' && state.status === 'playing') return this.resync(uid)
+            if(cmd.type==='updateLevelOption'){
+                if(state.status==='selecting'&&state.levelInfo?.qualificationOptions){
+                    this.sendTo(uid,{type:'updateLevelOptions',levelOptions:state.levelInfo.qualificationOptions})
+                }
+                return
+            }
+            if (['removeUser','resetScoreboard','addSuggestion','removeSuggestion','clearSuggestions','swapSuggestions','updateLead','updateMaster'].includes(cmd.type)) return this.resync(uid)
+            // A second Start/Ready can cross the automatic StartRound event.
+            if (state.status==='playing' && (cmd.type==='updateStatus'||cmd.type==='updateUserStatus'))return
         }
         switch (cmd.type) {
             case 'updateLevel': {
@@ -1675,6 +1684,8 @@ export class Room extends DurableObject<Env> {
                 ) {
                     return this.resync(uid)
                 }
+
+                if (qualifying(state.settings)) return this.selectQualificationLevel(cmd.level)
 
                 if (
                     state.settings.type === 'rankedRoom' ||
@@ -1689,7 +1700,7 @@ export class Room extends DurableObject<Env> {
                     this.sendAll({ type: 'updateLevelOptions', levelOptions: [] })
                 }
 
-                if (!isOpenType(state.settings.type) && !qualifying(state.settings)) {
+                if (!isOpenType(state.settings.type)) {
                     const index = state.poolCharts.findIndex(chart => sameLevel(cmd.level,chart))
                     if (index >= 0) state.nextPoolIndex = index
                 }
@@ -1706,7 +1717,7 @@ export class Room extends DurableObject<Env> {
                     (chart) => sameLevel(cmd.level, chart),
                 )
                 const selection = state.level
-                const info = await fetchLevelInfo(selection,selectedChart?.constant,selectedChart?.displayTitle,qualifying(state.settings))
+                const info = await fetchLevelInfo(selection,selectedChart?.constant,selectedChart?.displayTitle)
                 if (state.level !== selection) return
                 state.levelInfo = selectedChart ? {
                     ...info, title: info?.title || selectedChart.displayTitle || selection.name,
@@ -1716,7 +1727,6 @@ export class Room extends DurableObject<Env> {
                     constant: info?.constant ?? selectedChart.playLevel ?? null,
                     noteCount: info?.noteCount ?? selectedChart.noteCount ?? null,
                 } : info
-                if(qualifying(state.settings))this.sendAll({type:'updateLevelOptions',levelOptions:state.levelInfo?.qualificationOptions??[]})
                 this.pushScoreboard()
                 return
             }
@@ -2021,7 +2031,7 @@ export class Room extends DurableObject<Env> {
     const allowed: UserStatus[] =
         isMaster ||
         state.settings.type === 'rankedRoom' ||
-        state.settings.autoStart
+        state.settings.autoStart || qualifying(state.settings)
             ? ['waiting', 'ready', 'skipped']
             : ['waiting', 'ready']
 
@@ -2044,6 +2054,8 @@ export class Room extends DurableObject<Env> {
                         status: wanted,
                     },
                 })
+
+                if(qualifying(state.settings))return this.startReadyQualification()
 
                 const activeMembers = state.members.filter(
                     (member) => this.socketsOf(member.id).length > 0,
@@ -2302,6 +2314,78 @@ export class Room extends DurableObject<Env> {
         }
     }
 
+    // Durable Object messages can interleave while metadata is being fetched.
+    // Bind both the lookup and Confirm to this exact selection, even for A → B → A.
+    private qualificationLoad?: {level:Sil; done:Promise<void>}
+
+    private resolveQualificationLevel(level:Sil, chart:SheetChart):Promise<void> {
+        if(this.qualificationLoad?.level===level)return this.qualificationLoad.done
+        const done=fetchLevelInfo(level,chart.constant,chart.displayTitle,true).then(info=>{
+            const state=this.st
+            if(state.status!=='selecting'||state.level!==level)return
+            state.levelInfo={
+                ...info, title:info?.title||chart.displayTitle||level.name,
+                difficulty:info?.difficulty||chart.difficulty||'',
+                firstTag:info?.firstTag||chart.difficulty||'',
+                rating:info?.rating??chart.playLevel??null,
+                constant:info?.constant??chart.constant??chart.playLevel??null,
+                noteCount:info?.noteCount??chart.noteCount??null,
+            }
+            if(info?.qualificationOptions?.length){
+                this.sendAll({type:'updateLevelOptions',levelOptions:info.qualificationOptions})
+            }
+            this.pushScoreboard()
+        }).finally(()=>{
+            if(this.qualificationLoad?.level===level)this.qualificationLoad=undefined
+        })
+        this.qualificationLoad={level,done}
+        return done
+    }
+
+    private selectQualificationLevel(pick:Sil) {
+        const state=this.st
+        const address=pick.address.replace(/\/sonolus\/?$/i,'')
+        const chart=state.poolCharts.find(c=>sameLevel({address,name:pick.name},c))
+        if(!chart){
+            this.clearTournamentLevel()
+            return
+        }
+        if(state.level&&sameLevel(state.level,chart)&&this.qualificationLoad?.level===state.level){
+            return this.qualificationLoad.done
+        }
+        const level={address:chart.address,name:chart.name}
+        state.level=level
+        state.levelInfo=null
+        state.levelOptions=[]
+        this.sendAll({type:'updateLevel',level})
+        return this.resolveQualificationLevel(level,chart)
+    }
+
+    private resetQualificationSelection() {
+        const state=this.st
+        if(state.status==='playing')return
+        if(state.status==='preparing'){
+            state.status='selecting'
+            for(const member of state.members)state.statuses[member.id]='waiting'
+            this.sendAll({type:'updateStatus',status:'selecting'})
+        }
+        if(state.level)this.clearTournamentLevel()
+    }
+
+    private async startReadyQualification(){
+        const state=this.st
+        if(!qualifying(state.settings)||state.status!=='preparing')return
+        const active=state.members.filter(m=>this.socketsOf(m.id).length>0)
+        if(!active.length||active.every(m=>state.statuses[m.id]==='skipped')){
+            this.resetQualificationSelection()
+            return
+        }
+        const master=this.effectiveMasterId()
+        if(master&&active.every(m=>['ready','skipped'].includes(state.statuses[m.id]))){
+            await this.changeStatus(master,'playing')
+        }
+    }
+
     private clearTournamentLevel() {
         this.st.level = null
         this.st.levelInfo = null
@@ -2312,7 +2396,6 @@ export class Room extends DurableObject<Env> {
 
     private async prepareTournamentLevel(): Promise<boolean> {
         const state = this.st
-        if (qualifying(state.settings)) return Boolean(state.level)
         const ultimate = isUltimateTournament(state.settings,state.edition)
         // A normal tournament keeps the selection for a possible replay.
         if (!ultimate && state.level) return true
@@ -2372,8 +2455,20 @@ export class Room extends DurableObject<Env> {
         }
 
         if (current === 'selecting' && next === 'preparing') {
-            if (!isOpenType(state.settings.type) && !await this.prepareTournamentLevel()) return this.resync(uid)
-            if (qualifying(state.settings) && (!state.levelInfo?.constant || !state.levelInfo.qualificationOptions?.length)) return this.resync(uid)
+            if(qualifying(state.settings)){
+                const selected=state.level
+                const chart=state.poolCharts.find(c=>sameLevel(selected,c))
+                if(!selected||!chart)return this.resync(uid)
+                if(!state.levelInfo?.qualificationOptions?.length||!state.levelInfo.constant){
+                    await this.resolveQualificationLevel(selected,chart)
+                }
+                if(state.status!=='selecting'||state.level!==selected||uid!==this.effectiveMasterId())return
+                if(!state.levelInfo?.constant||!state.levelInfo.qualificationOptions?.length){
+                    this.diag('qualification-options-unavailable',{level:selected.name})
+                    this.sendTo(uid,{...this.view(uid),scoreboardDescription:'Could not verify chart settings. Press Confirm to retry.'})
+                    return
+                }
+            }else if (!isOpenType(state.settings.type) && !await this.prepareTournamentLevel()) return this.resync(uid)
             if (state.settings.type === 'rankedRoom') {
                 let pick: SheetChart | null = null
 
@@ -2421,10 +2516,11 @@ export class Room extends DurableObject<Env> {
         }
 
         if (current === 'selecting' && next === 'preparing' && state.level) {
+            if(qualifying(state.settings))this.sendAll({type:'updateScoreboardDescription',scoreboardDescription:''})
             state.status = 'preparing'
             waitAll()
 
-            if (!isOpenType(state.settings.type)) {
+            if (!isOpenType(state.settings.type) && !qualifying(state.settings)) {
                 for (const member of state.members) {
                     if (member.id !== state.hostId) {
                         this.sendTo(member.id, {
@@ -2435,7 +2531,6 @@ export class Room extends DurableObject<Env> {
                 }
             }
 
-            if(qualifying(state.settings))this.sendAll({type:'updateLevelOptions',levelOptions:state.levelInfo?.qualificationOptions})
             this.sendAll({
                 type: 'updateStatus',
                 status: 'preparing',
@@ -2586,6 +2681,7 @@ export class Room extends DurableObject<Env> {
             // Clients must leave the playing state before the level is cleared or replaced.
             this.sendAll({ type: 'updateStatus', status: 'selecting' })
 
+            if (qualifying(state.settings))this.clearTournamentLevel()
             if (state.settings.type === 'rankedRoom') {
                 state.level = null
                 state.levelInfo = null
@@ -3417,7 +3513,10 @@ return {
 
         if (announce) this.pushScoreboard()
 
+        if(qualifying(state.settings)&&state.status==='selecting'&&
+            (uid===state.leadId||!this.activeSocketCount()))this.resetQualificationSelection()
         this.syncLeadership()
+        await this.startReadyQualification()
 
         await this.save()
         await this.maybeFinishRound(true)

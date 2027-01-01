@@ -92,3 +92,22 @@ const {levelLocks}=await import('../src/qualification-options.ts')
   assert.equal(await levelLocks({url:'/sonolus/repository/test'},url),null)
  }finally{globalThis.fetch=previous}
 }
+{
+ const previous=globalThis.fetch
+ let requests=0
+ globalThis.fetch=async()=>{requests++;return new Response(null,{status:503})}
+ try{
+  for(const [host,hash,indices] of [
+   ['untitledcharts.com','b3b2f31f29eb7039b5b9d9bccd239ea4e820135a',[0,47,50]],
+   ['sonolus.sbuga.com','7f9012e72b7998b42b7f2c8169dad79d5d2079c2',[0,48,51]],
+   ['sonolus.sbuga.com','c0f80ec8927b9711528f9ab6a104d1811d3dfce2',[0,48,51]],
+  ]){
+   const locks=await levelLocks({url:'/sonolus/repository/'+hash},new URL('https://'+host))
+   assert.deepEqual(locks.map(x=>x.index),indices)
+   assert.deepEqual(locks.map(x=>x.value),[1,0,0])
+  }
+  assert.equal(requests,0)
+  assert.equal(await levelLocks({url:'/sonolus/repository/new-revision'},new URL('https://sonolus.sbuga.com')),null)
+  assert.equal(requests,1)
+ }finally{globalThis.fetch=previous}
+}
