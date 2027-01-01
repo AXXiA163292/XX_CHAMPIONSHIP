@@ -60,3 +60,39 @@ test('long press filters specific difficulty or All, repeated press clears, empt
  long('ALL');assert.equal(covers.length,5);assert.equal(buttons.get('ALL').attrs['data-suggestions-only'],'false')
  long('EXPERT');assert.deepEqual(covers,['custom:3']);assert.equal(buttons.get('EXPERT').attrs['data-suggestions-only'],'true')
 })
+
+test('official ratings expose constants on swipe without enabling suggestions or admin edits',async()=>{
+ const code=songScript.slice(songScript.indexOf('const judgementPalette='),songScript.indexOf('function judgementDisplay'))+
+  songScript.slice(songScript.indexOf('function bindTierHold('),songScript.indexOf('function facts('))
+ for(const admin of [false,true])for(const tier of ['Top','Top*','High**','High***']){
+  const locked=tier.startsWith('Top')
+  const make=(tag,cls,text)=>({tag,cls,text,style:{},children:[],events:{},attrs:{},isConnected:true,
+   append(...items){this.children.push(...items)},addEventListener(k,f){this.events[k]=f},
+   setAttribute(k,v){this.attrs[k]=v},hasAttribute(){return false},getBoundingClientRect(){return {width:80,height:99,left:16,bottom:400}}})
+  const node=make(),body=make()
+  let roleChecks=0
+  const bind=runInNewContext(code+';bindTierHold',{make,window:{getSelection(){}},document:{body,addEventListener(){},removeEventListener(){}},
+   innerWidth:360,innerHeight:740,clearTimeout(){},setTimeout(){return 1},yes:()=>false,tierSuggestions:[],
+   editorAdmin:async()=>{roleChecks++;return admin}})
+  bind(node,{msPlayLevel:30,msJudgment_en:tier,msConstant:'30,9',msRanked:30.8},'ms',tier,true,'official',true)
+  node.events.pointerdown({button:0,clientX:10,clientY:100})
+  node.events.pointerup({clientX:55,clientY:102,preventDefault(){}})
+  await new Promise(resolve=>setImmediate(resolve))
+  const menu=body.children[0]
+  assert.equal(menu.children.length,7)
+  if(locked){
+   assert.equal(roleChecks,0)
+   assert.deepEqual(menu.children[1].children[1].children.map(n=>n.text),['39S · 30.9','XX! · 30.8'])
+   for(const line of menu.children){
+    const item=line.children[0]
+    assert.equal(item.attrs['aria-disabled'],'true')
+    assert.equal(item.onclick,undefined)
+    assert.equal(item.events.pointerdown,undefined)
+   }
+  }else{
+   assert.equal(roleChecks,1)
+   assert.equal(typeof menu.children[0].children[0].onclick,'function')
+   assert.equal(!!menu.children[0].children[0].events.pointerdown,admin)
+  }
+ }
+})
