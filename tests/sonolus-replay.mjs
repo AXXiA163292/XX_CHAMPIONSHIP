@@ -127,3 +127,37 @@ const {levelLocks}=await import('../src/qualification-options.ts')
   assert.deepEqual(events,['qualified','B39'])
  }finally{console.warn=warning}
 }
+
+{
+ const options=menu.creates[0].options
+ assert.deepEqual(options.map(x=>x.query),['replay','replay2','replay3','replay4','replay5','replay6'])
+ assert.deepEqual(options.map(x=>x.required),[true,false,false,false,false,false])
+ const plays=options.map((_,i)=>pack({saveTime:now-i-1,result:{totalCount:100,perfect:100-i,great:i,good:0,miss:0,combo:100,grade:'fullCombo'}}))
+ const entries=Object.fromEntries(options.map(({query},i)=>[query,JSON.stringify({...replay,data:{hash:hash(plays[i])}})]))
+ const create=fields=>call('replays/create',{method:'POST',body:JSON.stringify({values:new URLSearchParams({type:'xx-replay',...fields}).toString()})})
+ assert.equal((await create({replay6:entries.replay6})).status,400)
+ assert.equal((await create({...entries,replay7:entries.replay})).status,400)
+ assert.equal((await create({...entries,replay4:JSON.stringify({...replay,authorUser:{handle:'123'}})})).status,403)
+ assert.equal((await (await create({replay:entries.replay,replay2:'',replay6:entries.replay6})).json()).hashes.length,3)
+ const batch=await (await create(entries)).json()
+ assert.equal(batch.hashes.length,7)
+ const send=files=>{
+  const form=new FormData()
+  for(const file of files)form.append('files',new Blob([file]),hash(file))
+  return call('replays/upload',{method:'POST',body:form,headers:{'Sonolus-Upload-Key':batch.key}})
+ }
+ const before=attempts.length
+ assert.equal((await send([...plays,plays[0]])).status,400)
+ assert.equal(attempts.length,before)
+ assert.equal((await send([...plays].reverse().concat(config))).status,200)
+ assert.equal(attempts.length,before+6)
+ assert.ok(plays.every(bytes=>[...db.keys()].some(k=>k.endsWith('/'+hash(bytes)+'-'+hash(config)+'.json'))))
+ const fast=pack({optionNames:['#SPEED'],options:[1.2]})
+ const mixed=await (await create({replay:entries.replay,replay6:JSON.stringify({...replay,configuration:{hash:hash(fast)}})})).json()
+ const form=new FormData()
+ for(const file of [fast,config,data,plays[0]])form.append('files',new Blob([file]),hash(file))
+ assert.equal((await call('replays/upload',{method:'POST',body:form,headers:{'Sonolus-Upload-Key':mixed.key}})).status,200)
+ assert.equal(attempts.length,before+7)
+ assert.equal(attempts.at(-1).hash,hash(plays[0]))
+ console.log('Six replay slots, shared settings, ownership and per-replay speed checks passed')
+}

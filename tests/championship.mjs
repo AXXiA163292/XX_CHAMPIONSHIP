@@ -629,7 +629,7 @@ await verifySpotlightSplit()
 {
  const nodes=[],pendingPP=new Set(),resultSnapshot={corrections:new Set()}
  function make(tag,cls,textContent){
-  const node={tag,cls,textContent,style:{},classList:{toggle(){}},setAttribute(){},append(){},appendChild(){},addEventListener(key,fn){this[key]=fn}}
+  const node={tag,cls,textContent,style:{},classList:{toggle(){}},setAttribute(k,v){this[k]=v},getBoundingClientRect:()=>({top:0}),click(){this.onclick()},append(){},appendChild(){},addEventListener(key,fn){this[key]=fn}}
   nodes.push(node)
   return node
  }
@@ -641,11 +641,27 @@ await verifySpotlightSplit()
   state:{admin:true},champResultsEditCode:ed.code,adminUsers:[],make,playerLink:()=>({}),qualificationSkill:()=>0,
   window:{xxSongTitles:{bind:n=>n}},pendingPP,resultSnapshot,failedPP:new Set(),markChampResultsDirty(){},api:async()=>({pp:150})
  })
- render(ed,make('div'))
+ ed.participants.push({...ed.participants[0],handle:'9876',qualificationScores:[]})
+ const root=make('div')
+ root.querySelector=()=>nodes.find(n=>n['aria-expanded']==='true')
+ render(ed,root)
+ const headings=nodes.filter(n=>n.cls?.includes('qualification-toggle'))
+ const lists=nodes.filter(n=>n.cls==='qualification-score-list')
+ assert.ok(headings.length>=2&&lists.every(l=>l.hidden))
+ headings[0].click()
+ assert.equal(lists[0].hidden,false)
  const great=nodes.find(n=>n.tag==='input')
  assert.equal(great.value,'1')
  great.value='12'
  great.change()
+ headings[1].click()
+ assert.equal(lists[0].hidden,true)
+ assert.equal(lists[1].hidden,false)
+ headings[0].click()
+ assert.equal(lists.filter(l=>!l.hidden).length,1)
+ assert.equal(great.value,'12')
+ headings[0].click()
+ assert.ok(lists.every(l=>l.hidden))
  await Promise.all([...pendingPP])
  assert.equal(scores.length,1)
  assert.equal(scores[0].chartId,'Q-A1')

@@ -12,7 +12,22 @@ export async function importScpScores(bytes:Uint8Array,unlimited:boolean,officia
 }
 type ReplayEntries={items:any[],configuration:(item:any)=>Promise<any>,data:(item:any)=>Promise<any>}
 export async function importReplayEntries(archive:ReplayEntries,official:Row[],custom:Row[],bucket:R2Bucket,handle:string,progress:(value:Progress)=>Promise<void>=async()=>{},size=0){
+    const session=createReplayImportSession(official,custom,bucket,handle)
+    const result=await session.importEntries(archive,progress,size)
+    await session.finalize()
+    return result
+}
+
+export function createReplayImportSession(official:Row[],custom:Row[],bucket:R2Bucket,handle:string){
     const matchReplay=createScpMatcher(official,custom),saver=createScpScoreSaver(bucket,handle)
+    return {
+        importEntries:(archive:ReplayEntries,progress:(value:Progress)=>Promise<void>=async()=>{},size=0)=>
+            processEntries(archive,handle,matchReplay,saver,progress,size),
+        finalize:saver.finalize
+    }
+}
+
+async function processEntries(archive:ReplayEntries,handle:string,matchReplay:ReturnType<typeof createScpMatcher>,saver:ReturnType<typeof createScpScoreSaver>,progress:(value:Progress)=>Promise<void>,size:number){
     const allowedHandles=new Set(['283420','507650'].includes(String(handle))?['283420','507650']:[String(handle)])
     const counts:Counts={added:0,updated:0,unchanged:0,rejected:0,reasons:[]}
     let processed=0
@@ -81,7 +96,6 @@ export async function importReplayEntries(archive:ReplayEntries,official:Row[],c
     }
     await flush()
     await report()
-    await saver.finalize()
     counts.reasons=orderedReasons()
     return counts
 }

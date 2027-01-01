@@ -27,7 +27,7 @@ function identity(raw:string){
     }catch{return ''}
 }
 
-export function qualificationAttempt(handle:string,hash:string,submittedAt:number,level:Fields,data:Fields,config:Fields,official:Fields[],custom:Fields[]):QualificationAttempt|null{
+export function qualificationAttempt(handle:string,hash:string,submittedAt:number,level:Fields,data:Fields,config:Fields,official:Fields[],custom:Fields[],matcher?:ReturnType<typeof createScpMatcher>):QualificationAttempt|null{
     const source=String(level.source),name=String(level.name),url=source+'/levels/'+name
     const names=config.optionNames,values=config.options
     if(!identity(url)||!Array.isArray(names)||!Array.isArray(values)||!isDefaultScpSpeed(names,values,level))return null
@@ -48,7 +48,7 @@ export function qualificationAttempt(handle:string,hash:string,submittedAt:numbe
     if(!Number.isSafeInteger(playedAt)||!Number.isSafeInteger(startedAt)||startedAt>playedAt||playedAt>submittedAt)return null
     const noteCount=Number(r.totalCount)
     if(![r.totalCount,r.perfect,r.great,r.good,r.miss,r.combo].every(n=>Number.isSafeInteger(n)&&Number(n)>=0)||noteCount<1||noteCount>100000)return null
-    const match=createScpMatcher(official,custom)(source,name,noteCount)
+    const match=(matcher??createScpMatcher(official,custom))(source,name,noteCount)
     if(!match&&!url.startsWith('https://untitledcharts.com/levels/'))return null
     return {handle,hash,submittedAt,playedAt,startedAt,url,grade:String(r.grade),noteCount,
         difficulty:match?importDifficulties[match.d]!:'',level:match?Number(match.song[match.d+'PlayLevel']):0,
