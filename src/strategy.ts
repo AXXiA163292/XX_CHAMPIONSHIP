@@ -176,7 +176,48 @@ function stratAuto(notes,holds,clock,marks,step,detail,lo=0,hi=Infinity){
    })
   }
  }
- return {marks:extra,styles,skipped}
+ // Exchange hands at overlapping slide crossings rather than following crossed arms.
+ const swaps=new Map()
+ const position=(h,y)=>{
+  const i=h.findIndex(p=>p.y>=y)
+  if(i<=0)return h[0]
+  const a=h[i-1],b=h[i]
+  return stratSample(a,b,(clock(y)-clock(a.y))/(clock(b.y)-clock(a.y)||1))
+ }
+ const paths=extra.map((m,i)=>({m,i})).filter(({m})=>m[0]==='hold')
+ for(let i=0;i<paths.length;i++)for(let j=i+1;j<paths.length;j++){
+  const a=paths[i],b=paths[j],u=a.m,v=b.m
+  if((u[1]<5)===(v[1]<5))continue
+  const start=Math.max(u[3],v[3]),end=Math.min(u[4],v[4])
+  if(end<=start)continue
+  const h=holds[u[2]],g=holds[v[2]],diff=y=>position(h,y).x-position(g,y).x
+  let prev=start
+  for(let n=1;n<=Math.min(4096,Math.ceil((end-start)*96));n++){
+   const y=Math.min(end,start+n/96)
+   if(diff(prev)*diff(y)<0){
+    let l=prev,r=y
+    for(let k=0;k<24;k++){const m=(l+r)/2;if(diff(l)*diff(m)<=0)r=m;else l=m}
+    const t=(l+r)/2
+    if(t>start+.001&&t<end-.001){
+     for(const [p,other] of [[a,b],[b,a]]){
+      if(!swaps.has(p.i))swaps.set(p.i,[])
+      swaps.get(p.i).push(t)
+     }
+    }
+   }
+   if(Math.abs(diff(y))>1e-7)prev=y
+  }
+ }
+ const result=[],resultStyles=[]
+ extra.forEach((m,i)=>{
+  const cuts=[...new Set(swaps.get(i)||[])].sort((a,b)=>a-b)
+  if(!cuts.length){result.push(m);resultStyles.push(styles[i]);return}
+  let from=m[3],k=m[1]
+  for(const to of [...cuts,m[4]]){
+   result.push(['hold',k,m[2],from,to,0,0]);resultStyles.push(styles[i]);from=to;k=(k+5)%10
+  }
+ })
+ return {marks:result,styles:resultStyles,skipped}
 }
 function stratClock(objects){
  const bpms=objects.filter(o=>Number.isFinite(o.beat)&&o.bpm>0).sort((a,b)=>a.beat-b.beat)
