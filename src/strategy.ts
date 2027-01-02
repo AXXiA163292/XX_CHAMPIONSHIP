@@ -148,27 +148,48 @@ function stratSprite(n){
  return stratAtlas.get(n)
 }
 function stratSprites(p){
- const flick=!!p.direction,trace=p.trace
+ const flick=!!p.direction,trace=p.trace,traceFlick=flick&&!p.hold
  if(p.tick)return [p.critical?'long_among_crtcl':'long_among']
- const id=trace?(p.critical?5:flick?6:4):p.critical?0:flick?3:p.hold?1:2
+ const id=trace?(p.critical?5:traceFlick?6:4):p.critical?0:flick?3:p.hold?1:2
  const keys=[id,id+'_middle']
- if(trace)keys.push('friction_among_'+(p.critical?'crtcl':flick?'flick':'long'))
+ if(trace)keys.push('friction_among_'+(p.critical?'crtcl':traceFlick?'flick':'long'))
  if(flick)keys.push('flick_arrow_'+(p.critical?'crtcl_':'')+'0'+Math.min(6,Math.max(1,Math.floor(p.size*2)))+(['left','right'].includes(p.direction)?'_diagonal':''))
  return keys
 }
 function stratNote(ctx,atlas,p,x,y){
  const ids=stratSprites(p),w=Math.max(9,p.size*54),img=atlas.get(ids[0])
  if(p.tick){ctx.drawImage(img,x-13.5,y-13.5,27,27);return}
- const h=29,cap=Math.min(15,w/2),mid=atlas.get(ids[1])
- ctx.drawImage(img,0,0,img.width*.28,img.height,x-w/2-2,y-h/2,cap+2,h)
- ctx.drawImage(mid,x-w/2+cap-.5,y-h/2,Math.max(1,w-2*cap+1),h)
- ctx.drawImage(img,img.width*.72,0,img.width*.28,img.height,x+w/2-cap,y-h/2,cap+2,h)
- if(p.trace)ctx.drawImage(atlas.get(ids[2]),x-12,y-12,24,24)
- if(p.direction){
-  const arrow=atlas.get(ids.at(-1)),width=Math.min(w+12,104),height=Math.min(55,width*arrow.height/arrow.width)
-  ctx.save();ctx.translate(x,y-4);if(p.direction==='right')ctx.scale(-1,1)
-  ctx.drawImage(arrow,-width/2,-height,width,height);ctx.restore()
- }
+ // Three-slice body. Strip the atlas gutter before stretching the middle.
+ const h=27,cap=h*32/56,center=Math.max(1,w-cap-h/8),mid=atlas.get(ids[1])
+ const sx=img.width/118,sy=img.height/62
+ ctx.drawImage(img,3*sx,3*sy,32*sx,56*sy,x-center/2-cap,y-h/2,cap,h)
+ ctx.drawImage(mid,0,mid.height*3/62,mid.width,mid.height*56/62,x-center/2-.5,y-h/2,center+1,h)
+ ctx.drawImage(img,83*sx,3*sy,32*sx,56*sy,x+center/2,y-h/2,cap,h)
+ if(p.trace)ctx.drawImage(atlas.get(ids[2]),x-h*.375,y-h*.375,h*.75,h*.75)
+}
+function stratArrow(ctx,atlas,p,x,y){
+ const arrow=atlas.get(stratSprites(p).at(-1)),units=Math.min(6,Math.max(1,Math.floor(p.size*2)))
+ const scale=Math.min(60.75*((units+.5)/3)**.75/arrow.width,40.5*((units+3)/3)**.75/arrow.height)
+ const width=arrow.width*scale,height=arrow.height*scale
+ ctx.save();ctx.translate(x+(p.direction==='right'?6.75:p.direction==='left'?-6.75:0),y+6.75)
+ if(p.direction==='right')ctx.scale(-1,1)
+ ctx.drawImage(arrow,-width/2,-height,width,height);ctx.restore()
+}
+function stratTicks(notes){
+ const rows=new Map()
+ for(const p of notes)rows.set(p.y,rows.get(p.y)||!(p.tick||p.trace))
+ let next=Infinity
+ return [...rows].sort((a,b)=>b[0]-a[0]).map(([beat,main])=>{
+  if(!main)return [beat,'']
+  const d=next-beat
+  const gap=d>1||d>.5&&Math.floor(next)!==Math.floor(beat)?Math.floor(beat)+1-beat:d
+  next=beat
+  for(let n=1;n<=100;n++){
+   const k=Math.round(n*gap)
+   if(k&&Math.abs(k-n*gap)<.001)return [beat,(k===1?'':String(k))+'/'+n]
+  }
+  return [beat,'']
+ })
 }
 function stratPointers(track,box,position,tap,g){
  let down,timer,previous
@@ -313,6 +334,7 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
  display.value=drawing.mode||'dots'
  if(edit&&!drawing.mode)display.value=drawing.mode='numbers'
  const ink=k=>stratInk(display.value,k)
+ const ticks=stratTicks(notes)
  const marks=drawing.marks,tools=make('div','xx-strat-bar')
  let ctx,color=1,mode='Dot',pending=null,first=0,spanBeats=16,pad=25
  const elapsed=y=>clock(y)*360*27/16
@@ -358,7 +380,7 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
    if(points.guide){
     const gradient=ctx.createLinearGradient(0,Y(from),0,Y(to))
     gradient.addColorStop(0,rgb+(points.fade==='in'?'33':'99'))
-    gradient.addColorStop(1,rgb+(points.fade==='out'?'33':'99'))
+    gradient.addColorStop(1,rgb+(points.fade==='in'||points.fade==='none'?'99':'33'))
     ctx.fillStyle=gradient
    }else ctx.fillStyle=rgb+'cc'
    ctx.fill()
@@ -366,22 +388,37 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
  }
  function paint(){
   ctx.fillStyle='#a5a5a5';ctx.fillRect(0,0,380,Y(first)+pad);ctx.fillStyle='#727275';ctx.fillRect(40,0,324,Y(first)+pad);ctx.font='bold 11px sans-serif';ctx.lineCap='round'
-  for(let i=0;i<=12;i++)line([X(i),pad],[X(i),Y(first)],'#ababaf',1)
+  for(let i=0;i<=12;i+=2)line([X(i),0],[X(i),Y(first)+pad],'#dcdcdc',1.45)
   for(let m=timing.measure(first)-1;m<timing.bars.length-1&&timing.bars[m]<=first+spanBeats;m++){
    const bar=timing.bars[m]
-   for(let i=bar;i<Math.min(timing.bars[m+1],first+spanBeats+.001);i++)if(i>=first)line([40,Y(i)],[364,Y(i)],i===bar?'#eee':'#ababaf',1)
+   for(let i=bar;i<Math.min(timing.bars[m+1],first+spanBeats+.001);i++)if(i>=first)line([40,Y(i)],[364,Y(i)],'#e2e2e2',i===bar?4:1.45)
    if(bar>=first){
-    ctx.fillStyle='#fff';ctx.fillText(String(m+1),4,Y(bar)+4)
+    line([0,Y(bar)],[40,Y(bar)],'#fff',4)
+    ctx.fillStyle='#fff';ctx.fillText('#'+(m+1),3,Y(bar)+13)
     const n=timing.beats.findIndex(t=>t>=bar-.0001)
-    if(n>=0){ctx.fillStyle='#ffe692';ctx.fillText(String(n+1),4,Y(bar)-9)}
+    if(n>=0){ctx.fillStyle='#ffe692';ctx.fillText(String(n+1),3,Y(bar)-6)}
    }
   }
   ctx.save();ctx.beginPath();ctx.rect(28,0,350,Y(first)+pad);ctx.clip()
   for(const g of guides)hold(g)
   for(const h of holds)hold(h)
-  for(const p of notes)if(p.y>=first-(pad?0:2)&&p.y<first+spanBeats+(pad ? .00001 : 2)){
-   stratNote(ctx,atlas,p,X(p.x),Y(p.y))
+  const visible=notes.filter(p=>Y(p.y)>=-16&&Y(p.y)<=Y(first)+pad+100)
+  for(const p of visible)stratNote(ctx,atlas,p,X(p.x),Y(p.y))
+  for(let i=visible.length-1;i>=0;i--){
+   const p=visible[i]
+   if(p.direction)stratArrow(ctx,atlas,p,X(p.x),Y(p.y))
   }
+  ctx.restore()
+  ctx.save();ctx.fillStyle='#eee';ctx.textAlign='right';ctx.font='14px sans-serif'
+  for(const [beat,label] of ticks){
+   if(beat<first||beat>=first+spanBeats)continue
+   const y=Y(beat),m=timing.measure(beat)-1
+   if(Math.min(Math.abs(y-Y(timing.bars[m])),Math.abs(y-Y(timing.bars[m+1])))<22)continue
+   line([label?5:27,y],[39,y],'#eee',1.5)
+   if(label)ctx.fillText(label,37,y-3,35)
+  }
+  ctx.restore()
+  ctx.save()
   for(const [type,id,x,y,u,v,w] of marks){
    const k=drawing.mode?id:[1,6,2,7,3,8][id]
    if(type==='hold'){if(holds[x])hold(holds[x],k,y,u,v,w);continue}
@@ -514,7 +551,7 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
    old[1]=stratFinger(before,action);scroll.update();return
   }
   if(action!=='tap'&&pending){color=stratFinger(color,action);fingers();scroll.update();return}
-  if(old&&mode==='Dot'&&old[0]==='dot'&&Math.abs(X(old[2])-x)<12)return
+  if(old&&mode==='Dot'&&(old[0]!=='dot'||Math.abs(X(old[2])-x)<12))return
   const k=action==='tap'?color:stratFinger(color,action)
   let nearest=null,best=Infinity,hit
   const slide=mode==='Follow hold'||mode==='Hold section',lane=(x-40)/27
@@ -562,7 +599,13 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
  return n=>scroll.jump(timing.at(n))
 }
 async function stratRequest(path,options){
- const r=await fetch(path,{cache:'no-store',...options})
+ const get=()=>fetch(path,{cache:'no-store',...options})
+ let r=await get()
+ if(!options&&path.startsWith('/api/patterns?')&&r.status===503){
+  await r.body?.cancel()
+  await new Promise(resolve=>setTimeout(resolve,1500))
+  r=await get()
+ }
  const value=await r.json()
  if(!r.ok)throw Error(value.error||'Strategy unavailable.')
  return value

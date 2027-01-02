@@ -1238,16 +1238,22 @@ function renderSong(parent,s,row,initial){
   if(!custom||s.externalURL||s._adminRows||!names[d])return
   const base='?kind=custom&id='+encodeURIComponent(s.id)+'&row='+Number(row||s.row||2)
   const api='/api/patterns'+base+'&d='+d,path='/api/songs'+base+'&v=5&chart='+d
+  let admin=false,painted=false
+  function paint(data){
+   if(turn!==patternTurn)return
+   painted=true
+   renderPatterns(patterns,s,d,data,admin?()=>addPattern(api,path,d,paint):null)
+  }
+  const access=editorAdmin().catch(()=>false).then(ok=>{
+   admin=ok
+   if(admin&&turn===patternTurn)renderPatterns(patterns,s,d,{entries:[]},()=>addPattern(api,path,d,paint))
+  })
   try{
-   const [result,admin]=await Promise.all([stratRequest(api),editorAdmin()])
-   function paint(data){
-    if(turn===patternTurn)renderPatterns(patterns,s,d,data,admin?()=>addPattern(api,path,d,paint):null)
-   }
-   paint(result)
+   const [result]=await Promise.all([stratRequest(api),access])
+   if(!painted)paint(result)
   }catch(e){
-   if(turn===patternTurn&&await editorAdmin()&&turn===patternTurn){
-    patterns.hidden=false;patterns.replaceChildren(make('h3','','Patterns'),make('small','',e.message),btn('Retry',()=>syncPatterns(d)))
-   }
+   await access
+   if(admin&&!painted&&turn===patternTurn)patterns.append(make('small','',e.message),btn('Retry',()=>syncPatterns(d)))
   }
  }
  let strategyObserver

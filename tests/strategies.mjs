@@ -99,3 +99,13 @@ assert.deepEqual(timing.range([3,6]),[1,3])
 assert.deepEqual(timing.range([4,5]),[2,2])
 assert.doesNotThrow(()=>validateStrategy({description:'Cross hands',fingers:2},50))
 assert.doesNotMatch(strategyScript,/Strategy title|Select two notes|Starting measure|Measures · From/)
+const {stratTicks,stratSprites}=new Function(strategyScript+';return {stratTicks,stratSprites}')()
+assert.deepEqual(stratTicks([{y:1},{y:1,tick:true},{y:1.125,tick:true},{y:1.25}]).at(-1),[1,'/4'])
+assert.equal(stratSprites({trace:true,hold:true,direction:'left',size:1})[0],4)
+assert.equal(stratSprites({trace:true,direction:'left',size:1})[0],6)
+let attempts=0
+const retry=new Function('fetch','setTimeout',strategyScript+';return stratRequest')(
+ async()=>++attempts===2?Response.json({entries:[]}):Response.json({error:'Unavailable'},{status:503}),f=>f())
+assert.deepEqual(await retry('/api/patterns?kind=custom'),{entries:[]})
+await assert.rejects(retry('/api/patterns?kind=custom',{method:'POST'}),/Unavailable/)
+assert.equal(attempts,3)
