@@ -79,7 +79,94 @@ function stratFinger(k,action){
 function stratLane(p,lane,snap){
  const span=Math.max(0,p.size-.25)
  const x=Math.max(0,Math.min(12,p.x+Math.max(-span,Math.min(span,lane-p.x))))
- return snap?Math.round(x*2)/2:x
+ const step=snap===true ? .5 : Number(snap)
+ if(!step)return x
+ const min=Math.max(0,Math.ceil((p.x-p.size)/step)),max=Math.min(12/step,Math.floor((p.x+p.size)/step))
+ return min<=max?Math.max(min,Math.min(max,Math.round(x/step)))*step:x
+}
+function stratStyle(drawing,i,override){
+ const saved=drawing.styles?.[i]||drawing.mode||'dots'
+ return saved==='dots'||!override||override==='original'?saved:override
+}
+function stratSymbol(style,k){
+ return style==='letters'?'TIMRP'[k%5]:style==='numbers'?String(k%5+1):''
+}
+// Plan in time order. A slide occupies one finger through its release.
+// Existing marks reserve their hands and are never replaced by Auto.
+function stratAuto(notes,holds,clock,marks,step,detail,lo=0,hi=Infinity){
+ const events=new Map(),usedHolds=new Set(),extra=[],styles=[],busy=[],lastHand=[null,null]
+ const at=y=>{
+  if(!events.has(y))events.set(y,{fixed:[],tasks:[]})
+  return events.get(y)
+ }
+ for(const [type,k,x,y,u,v] of marks){
+  if(type==='hold'){
+   const h=holds[x]
+   if(!h)continue
+   usedHolds.add(x)
+   at(y??h[0].y).fixed.push({k,x:h[0].x,end:u??h.at(-1).y})
+  }else{
+   at(y).fixed.push({k,x,end:y})
+   if(type==='line')at(v).fixed.push({k,x:u,end:v})
+  }
+ }
+ for(const p of notes){
+  if(p.hold||p.tick||p.y<lo||p.y>hi)continue
+  at(p.y).tasks.push({p,end:p.y})
+ }
+ holds.forEach((h,id)=>{
+  if(usedHolds.has(id)||h.at(-1).y<lo||h[0].y>hi)return
+  const y=Math.max(lo,h[0].y),end=Math.min(hi,h.at(-1).y)
+  let p=h[0]
+  if(y>p.y){
+   const i=h.findIndex(pt=>pt.y>=y),a=h[i-1],b=h[i]
+   p=stratSample(a,b,(clock(y)-clock(a.y))/(clock(b.y)-clock(a.y)||1))
+  }
+  at(y).tasks.push({p,id,end})
+ })
+ let skipped=0
+ for(const [y,{fixed,tasks}] of [...events].sort((a,b)=>a[0]-b[0])){
+  for(let i=busy.length-1;i>=0;i--)if(busy[i].end<y)busy.splice(i,1)
+  busy.push(...fixed)
+  const time=clock(y)
+  for(const f of fixed)lastHand[+(f.k>=5)]={x:f.x,time}
+  const group=tasks.filter(({p})=>!fixed.some(f=>Math.abs(p.x-f.x)<=p.size+.001)).sort((a,b)=>a.p.x-b.p.x)
+  if(!group.length)continue
+  const available=[0,5].map(base=>[1,2,3,4,0].map(k=>base+k).filter(k=>!busy.some(f=>f.k===k)))
+  const n=Math.min(group.length,available[0].length+available[1].length)
+  skipped+=group.length-n
+  // Prefer one finger per hand, then choose a split with little travel.
+  let split=0,best=Infinity
+  for(let left=Math.max(0,n-available[1].length);left<=Math.min(n,available[0].length);left++){
+   let cost=0
+   for(let i=0;i<n;i++){
+    const hand=+(i>=left),x=group[i].p.x,prev=lastHand[hand]
+    cost+=Math.abs(x-(hand?9:3))
+    if(i===0||i===left){
+     if(prev&&time>=prev.time)cost+=Math.max(0,1-(time-prev.time)/.22)*(4+Math.abs(x-prev.x)*.6)
+     if(available[hand].length<5)cost+=10
+    }else cost+=10
+   }
+   if(cost<best){best=cost;split=left}
+  }
+  for(const hand of [0,1]){
+   const batch=hand?group.slice(split,n):group.slice(0,split)
+   if(!batch.length)continue
+   const active=busy.filter(f=>+(f.k>=5)===hand)
+   const multi=active.length+batch.length>1
+   if(multi)for(const f of active)if(f.index!=null)styles[f.index]=detail
+   const ids=available[hand].slice(0,batch.length).sort((a,b)=>hand?a-b:b-a)
+   batch.forEach(({p,id,end},j)=>{
+    const k=ids[j],index=extra.length
+    if(id!=null&&end>y)extra.push(['hold',k,id,y,end,0,0])
+    else extra.push(['dot',k,stratLane(p,p.x,step),y])
+    styles.push(multi?detail:'dots')
+    busy.push({k,end,index})
+    lastHand[hand]={x:id!=null?holds[id].at(-1).x:p.x,time:clock(end)}
+   })
+  }
+ }
+ return {marks:extra,styles,skipped}
 }
 function stratClock(objects){
  const bpms=objects.filter(o=>Number.isFinite(o.beat)&&o.bpm>0).sort((a,b)=>a.beat-b.beat)
@@ -325,11 +412,16 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
  const atlas=new Map()
  await Promise.all([...new Set(notes.flatMap(stratSprites))].map(async id=>atlas.set(id,await stratSprite(id))))
  const display=make('select'),finger=make('select'),edge=make('select')
- display.setAttribute('aria-label','Finger notation')
- for(const [key,label] of [['numbers','Numbers · 2 colors'],['dots','Dots · 2 colors'],['colors','Dots · 10 colors']])display.add(new Option(label,key))
- display.value=drawing.mode||'dots'
- if(edit&&!drawing.mode)display.value=drawing.mode='numbers'
- const ink=k=>stratInk(display.value,k)
+ display.setAttribute('aria-label',edit?'Finger notation':'Multi-finger notation')
+ const notation=[['numbers','Numbers'],['letters','Letters'],['colors','Dots · 10 colors']]
+ display.add(edit?new Option('Dots · 2 colors','dots'):new Option('As drawn','original'))
+ for(const [key,label] of notation)display.add(new Option(label,key))
+ if(edit){
+  drawing.mode??='dots'
+  drawing.styles??=drawing.marks.map(()=>drawing.mode)
+ }
+ display.value=edit?drawing.mode:'original'
+ const ink=(k,style=display.value)=>stratInk(style,k)
  const ticks=stratTicks(notes)
  const marks=drawing.marks,tools=make('div','xx-strat-bar')
  let ctx,color=1,mode='Dot',pending=null,first=0,spanBeats=16,pad=25
@@ -340,15 +432,16 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
  function line(a,b,c,width){
   ctx.strokeStyle=c;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke()
  }
- function dot(x,y,k){
+ function dot(x,y,k,style=display.value){
   ctx.save()
-  if(display.value==='numbers'){
+  const symbol=stratSymbol(style,k)
+  if(symbol){
    ctx.font='bold 29px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle'
-   ctx.shadowBlur=2;ctx.shadowColor='white';ctx.fillStyle=ink(k);ctx.fillText(String(k%5+1),X(x),Y(y))
-  }else line([X(x),Y(y)-6],[X(x),Y(y)+6],ink(k)+'d5',14)
+   ctx.shadowBlur=2;ctx.shadowColor='white';ctx.fillStyle=ink(k,style);ctx.fillText(symbol,X(x),Y(y))
+  }else line([X(x),Y(y)-6],[X(x),Y(y)+6],ink(k,style)+'d5',14)
   ctx.restore()
  }
- function hold(points,k,from=points[0].y,to=points.at(-1).y,left=0,right=left){
+ function hold(points,k,from=points[0].y,to=points.at(-1).y,left=0,right=left,style){
   const trace=k!==undefined,route=[],back=[]
   for(let i=1;i<points.length;i++){
    const a=points[i-1],b=points[i],lo=Math.max(first,from,a.y),hi=Math.min(first+spanBeats,to,b.y)
@@ -366,9 +459,9 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
   ctx.beginPath();ctx.moveTo(...route[0])
   for(const p of route)ctx.lineTo(...p)
   if(trace){
-   ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=13;ctx.strokeStyle=ink(k)+'84';ctx.stroke()
-   if(from>=first&&display.value==='numbers')dot((route[0][0]-40)/27,from,k)
-   if(to<=first+spanBeats&&display.value==='numbers')dot((route.at(-1)[0]-40)/27,to,k)
+   ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=13;ctx.strokeStyle=ink(k,style)+'84';ctx.stroke()
+   if(from>=first&&stratSymbol(style,k))dot((route[0][0]-40)/27,from,k,style)
+   if(to<=first+spanBeats&&stratSymbol(style,k))dot((route.at(-1)[0]-40)/27,to,k,style)
   }else{
    for(const p of back.reverse())ctx.lineTo(...p)
    ctx.closePath()
@@ -415,11 +508,13 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
   }
   ctx.restore()
   ctx.save()
-  for(const [type,id,x,y,u,v,w] of marks){
-   const k=drawing.mode?id:[1,6,2,7,3,8][id]
-   if(type==='hold'){if(holds[x])hold(holds[x],k,y,u,v,w);continue}
-   if(type==='line')line([X(x),Y(y)],[X(u),Y(v)],ink(k)+'8c',11)
-   dot(x,y,k);if(type==='line')dot(u,v,k)
+  for(let i=0;i<marks.length;i++){
+   const [type,id,x,y,u,v,w]=marks[i]
+   const k=drawing.mode?id:[1,6,2,7,3,8][id],style=stratStyle(drawing,i,edit?null:display.value)
+   if(type==='hold'){if(holds[x])hold(holds[x],k,y,u,v,w,style);continue}
+   if(type==='dot'&&(Y(y)<-24||Y(y)>Y(first)+pad+24))continue
+   if(type==='line')line([X(x),Y(y)],[X(u),Y(v)],ink(k,style)+'8c',11)
+   dot(x,y,k,style);if(type==='line')dot(u,v,k,style)
   }
   if(pending)dot(pending[0],pending[1],color)
   ctx.restore()
@@ -448,43 +543,76 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
   cover.crossOrigin='anonymous'
   cover.src=path.split('&chart=')[0]+'&cover=1'
   await cover.decode().catch(()=>{})
-  function publish(){
+  function publish(limit=15000){
    box.replaceChildren()
    const height=Math.ceil(Math.max(1,...frames.map(f=>f.h)))
-   const scale=Math.min(16/27,3650/(height+400),Math.sqrt(15000000/((height+400)*(460*frames.length+128))))
-   const step=Math.max(1,Math.floor((8000/scale-128)/460))
-   for(let page=0;page<frames.length;page+=step){
-    const cuts=frames.slice(page,page+step),width=cuts.length*460+128
-    const c=make('canvas')
-    c.width=Math.ceil(width*scale);c.height=Math.ceil((height+400)*scale)
-    const out=c.getContext('2d')
-    out.scale(scale,scale)
-    out.fillStyle='#a5a5a5';out.fillRect(0,0,width,height+400)
-    cuts.forEach(({a,b,h},i)=>{
-     const strip=render(a,b-a,54,scale)
-     out.drawImage(strip,i*460+104,height-h+38,380,h)
-     strip.width=0
-    })
-    out.fillStyle='#080809';out.fillRect(0,height+76,width,324)
-    let x=50
-    if(cover.naturalWidth){out.drawImage(cover,x,height+111,254,254);x+=296}
-    out.fillStyle='#fff';out.font='bold 43px sans-serif'
-    out.fillText(info.subtitle||'',x,height+189,width-x-26)
-    out.font='bold 72px sans-serif';out.fillText(info.song||'',x,height+299,width-x-26)
-    box.append(strategyImage(c.toDataURL('image/webp',.97),info.song||'Strategy'));c.width=0
+   const width=frames.length*460+128
+   const scale=Math.min(16/27,limit/width,3650/(height+400),Math.sqrt(15000000/((height+400)*width)))
+   const c=make('canvas')
+   c.width=Math.ceil(width*scale);c.height=Math.ceil((height+400)*scale)
+   const out=c.getContext('2d')
+   function smaller(){
+    c.width=0
+    if(limit>4096)return publish(limit>8192?8192:4096)
+    box.textContent='Chart image unavailable on this device.'
    }
+   if(!out)return smaller()
+   out.scale(scale,scale)
+   out.fillStyle='#a5a5a5';out.fillRect(0,0,width,height+400)
+   frames.forEach(({a,b,h},i)=>{
+    const strip=render(a,b-a,54,scale)
+    out.drawImage(strip,i*460+104,height-h+38,380,h)
+    strip.width=0
+   })
+   out.fillStyle='#080809';out.fillRect(0,height+76,width,324)
+   let x=50
+   if(cover.naturalWidth){out.drawImage(cover,x,height+111,254,254);x+=296}
+   out.fillStyle='#fff';out.font='bold 43px sans-serif'
+   out.fillText(info.subtitle||'',x,height+189,width-x-26)
+   out.font='bold 72px sans-serif';out.fillText(info.song||'',x,height+299,width-x-26)
+   const image=c.toDataURL('image/webp',.97)
+   if(image==='data:,')return smaller()
+   box.append(strategyImage(image,info.song||'Strategy'));c.width=0
   }
-  display.onchange=publish
-  root.replaceChildren(display,box);publish();return
+  display.onchange=()=>publish()
+  const multi=marks.some((_,i)=>stratStyle(drawing,i)!=='dots')
+  root.replaceChildren(...(multi?[display,box]:[box]));publish();return
  }
- const snap=make('input'),snapLabel=make('label'),jump=make('input'),tool=make('select')
- snap.type='checkbox';snap.checked=true;snapLabel.append(snap,document.createTextNode('Snap ½'))
+ const snap=make('select'),jump=make('input'),tool=make('select')
+ snap.setAttribute('aria-label','Lane snap')
+ for(const [v,label] of [['0.5','Snap 0.5'],['1','Snap 1.0'],['0','Snap off']])snap.add(new Option(label,v))
+ snap.value='0.5'
  jump.type='number';jump.placeholder='Combo';jump.min='1';jump.max=String(timing.beats.length);jump.setAttribute('aria-label','Go to combo')
  tool.setAttribute('aria-label','Drawing tool');finger.setAttribute('aria-label','Hand or finger');edge.setAttribute('aria-label','Hold position')
- for(const t of ['Dot','Line','Follow hold','Hold section','Scroll'])tool.add(new Option(t,t))
+ for(const t of ['Dot','Line','Follow hold','Hold section','Restyle','Erase','Scroll'])tool.add(new Option(t,t))
  for(const t of ['Center','Left edge','Right edge','At touch'])edge.add(new Option(t,t))
- const undo=[]
- function add(mark){marks.push(mark);undo.push(()=>marks.pop())}
+ const undo=[],styles=drawing.styles
+ function add(mark,style=display.value){
+  marks.push(mark);styles.push(style)
+  undo.push(()=>{marks.pop();styles.pop()})
+ }
+ function autoFill(){
+  const range=info.range?.(timing)||[0,Infinity]
+  if(range.length!==2||range[0]>range[1])return
+  const draft=stratAuto(notes,holds,clock,marks,Number(snap.value),display.value==='dots'?'numbers':display.value,...range)
+  if(info.status)info.status.textContent=draft.skipped?draft.skipped+' notes need manual placement.':''
+  if(!draft.marks.length)return
+  const n=marks.length,before=info.fingers?.value
+  if(n+draft.marks.length>20000){
+   if(info.status)info.status.textContent='Too many marks. Choose a section.'
+   return
+  }
+  marks.push(...draft.marks);styles.push(...draft.styles)
+  const count=new Set(marks.map(mark=>mark[1])).size
+  if(info.fingers&&count>Number(before))info.fingers.value=String(count)
+  undo.push(()=>{
+   marks.length=styles.length=n
+   if(info.fingers&&info.fingers.value===String(count))info.fingers.value=before
+   if(info.status)info.status.textContent=''
+  })
+  reset()
+ }
+
  function near(x,y){
   let found=null,min=21
   for(const p of notes){
@@ -494,9 +622,9 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
   return found
  }
  function contact(x,y){
-  if(mode==='Scroll'||x<38||x>366)return null
+  if(['Scroll','Erase','Restyle'].includes(mode)||x<38||x>366)return null
   const p=near(x,y)
-  return p?[stratLane(p,(x-40)/27,snap.checked),p.y]:null
+  return p?[stratLane(p,(x-40)/27,Number(snap.value)),p.y]:null
  }
  function connect(a,b){
   if(!b||a[0]===b[0]&&a[1]===b[1])return
@@ -531,7 +659,7 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
   finger.replaceChildren()
   for(let i=0;i<10;i++){
    if(simple&&i%5!==1)continue
-   const name=(i<5?'Left':'Right')+(simple?'':' '+(i%5+1)+' · '+['Thumb','Index','Middle','Ring','Little'][i%5])
+   const name=(i<5?'Left':'Right')+(simple?'':' '+stratSymbol(display.value==='letters'?'letters':'numbers',i)+' · '+['Thumb','Index','Middle','Ring','Pinky'][i%5])
    finger.add(new Option(name,String(i)))
   }
   if(simple)color=color<5?1:6
@@ -545,10 +673,21 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
   const point=old?.[0]==='dot'&&mode==='Dot'&&action==='tap'?contact(x,beat):null
   const adjacent=point&&(point[1]!==old[3]||Math.abs(point[0]-old[2])>=.5)
   if(old&&!adjacent){
-   const before=old[1]
-   undo.push(()=>{old[1]=before})
-   old[1]=stratFinger(before,action==='tap'?'hand':action);scroll.update();return
+   const i=marks.indexOf(old),before=old[1],style=styles[i]
+   if(mode==='Erase'){
+    marks.splice(i,1);styles.splice(i,1)
+    undo.push(()=>{marks.splice(i,0,old);styles.splice(i,0,style)})
+   }else{
+    undo.push(()=>{old[1]=before;styles[i]=style})
+    if(mode==='Restyle'&&action==='tap')styles[i]=display.value
+    else{
+     old[1]=stratFinger(before,action==='tap'?'hand':action)
+     if(action==='cycle'&&style==='dots')styles[i]=display.value==='dots'?'numbers':display.value
+    }
+   }
+   scroll.update();return
   }
+  if(mode==='Erase'||mode==='Restyle')return
   if(action!=='tap'&&pending){color=stratFinger(color,action);fingers();scroll.update();return}
   const k=action==='tap'?color:stratFinger(color,action)
   let nearest=null,best=Infinity,hit
@@ -578,8 +717,8 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
     add(['hold',k,nearest,a[1],b[1],a[3],b[3]]);pending=null
    }
   }else{
-   const pos=[stratLane(nearest,lane,snap.checked),nearest.y]
-   if(mode==='Dot')add(['dot',k,...pos])
+   const pos=[stratLane(nearest,lane,Number(snap.value)),nearest.y]
+   if(mode==='Dot')add(['dot',k,...pos],action==='cycle'&&display.value==='dots'?'numbers':display.value)
    else if(!pending)pending=pos
    else{add(['line',k,...pending,...pos]);pending=null}
   }
@@ -587,11 +726,13 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
  }
  fingers();edge.hidden=true
  tools.classList.add('xx-tools')
- tools.append(display,tool,finger,edge,jump,snapLabel,btn('Undo',()=>{if(!pending)undo.pop()?.();reset()}))
+ const actions=make('div','xx-tool-actions')
+ actions.append(btn('Auto',autoFill),btn('Undo',()=>{if(!pending)undo.pop()?.();reset()}))
+ tools.append(display,tool,finger,edge,jump,snap,actions)
  root.replaceChildren(tools,box)
  const scroll=stratScroll(box,render,last,start?timing.at(start):0,click,axis,{note:contact,ink:()=>ink(color),connect})
  jump.onchange=()=>scroll.jump(timing.at(+jump.value))
- display.onchange=()=>{drawing.mode=display.value;fingers();scroll.update()}
+ display.onchange=()=>{fingers();reset()}
  tool.onchange=()=>{mode=tool.value;reset()}
  finger.onchange=()=>{color=Number(finger.value);finger.style.borderLeft='8px solid '+ink(color);reset()}
  return n=>scroll.jump(timing.at(n))
@@ -665,7 +806,16 @@ function strategyForm(apiPath,chartPath,part,refresh,info){
  const file=field('PNG, JPEG or WebP up to 4 MB','input','file')
  file.accept='image/png,image/jpeg,image/webp'
  const board=make('div'),status=make('p','sb-prose'),save=make('button','button primary','Publish strategy')
- const drawing={marks:[]}
+ const drawing={marks:[],styles:[],mode:'dots'}
+ function autoRange(chartTiming){
+  if(scope.value==='full')return [0,Infinity]
+  const [a,b]=ranges.map(input=>input.valueAsNumber)
+  if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<a||b>chartTiming.beats.length){
+   status.textContent='Choose a combo range from 1 to '+chartTiming.beats.length+'.'
+   return []
+  }
+  return [chartTiming.at(a),chartTiming.at(b)]
+ }
  const actions=make('div','xx-actions'),preview=btn('Preview',async()=>{
   if(!drawing.revision)return
   const combo=scope.value==='section'&&ranges.every(r=>r.value!=='')?ranges.map(x=>+x.value):null
@@ -680,7 +830,7 @@ function strategyForm(apiPath,chartPath,part,refresh,info){
   file.parentElement.hidden=media.value!=='file';board.hidden=preview.hidden=media.value!=='draw'
   if(!board.hidden&&!loaded){
    loaded=true
-   try{seek=await strategyBoard(board,chartPath,drawing,true,scope.value==='full'?1:Number(ranges[0].value),null,load())}
+   try{seek=await strategyBoard(board,chartPath,drawing,true,scope.value==='full'?1:Number(ranges[0].value),null,load(),null,{range:autoRange,fingers,status})}
    catch(e){loaded=false;board.textContent=e.message}
   }
  }
@@ -774,9 +924,10 @@ function strategyView(host,s,source,d,row,onPublished){
    if(!part.entries.length)list.append(make('p','sb-empty',parts.length>1?'No full chart strategy yet.':'No strategies yet for this difficulty.'))
    for(const entry of part.entries){
     const title=entry.local?part.section:entry.title||part.section||'',card=make('article','xx-method')
-    if(title)card.append(make('strong','',title))
-    card.append(make('small','',[entry.local?'XX!':'Sbotga',entry.author,entry.fingers&&entry.fingers+' fingers'].filter(Boolean).join(' · ')))
-    list.append(card)
+    const header=make('div','xx-method-head'),author=make('div')
+    if(title)author.append(make('strong','',title))
+    author.append(make('small','',[entry.local?'XX!':'Sbotga',entry.author,entry.fingers&&entry.fingers+' fingers'].filter(Boolean).join(' · ')))
+    header.append(author);card.append(header);list.append(card)
     if(!entry.local){
      if(entry.description)card.append(make('p','sb-prose',entry.description))
      if(entry.path)card.append(original(entry.path,title))
@@ -805,7 +956,7 @@ function strategyView(host,s,source,d,row,onPublished){
      }catch(e){open.disabled=false;open.textContent='Retry'}
     })
     card.append(open)
-    if(entry.owner===ours.value?.viewer)card.append(btn('Delete',async()=>{
+    if(entry.owner===ours.value?.viewer)header.append(btn('Delete',async()=>{
      if(!confirm('Delete this strategy?'))return
      try{await stratRequest(path,{method:'DELETE'});refresh()}catch(e){alert(e.message)}
     }))
@@ -897,6 +1048,11 @@ export const strategyStyle=`
 .xx-strat-form textarea{resize:vertical;field-sizing:content;max-height:120px}
 .xx-strat-form .xx-tools select:not([hidden]):nth-of-type(4){grid-column:span 3}
 .xx-strat-form .xx-crop{height:min(56dvh,600px)}
+.xx-tool-actions{display:flex;gap:3px}
+.xx-strat-form .xx-tools .xx-tool-actions button{flex:1;min-width:0;padding:5px 1px;font-size:12px}
+.xx-method-head{display:flex;align-items:flex-start;justify-content:space-between;gap:6px}
+.xx-method-head>div{min-width:0}
+.xx-strat-view .xx-method .xx-method-head>button{margin:0;flex:none;padding:5px 9px}
 .xx-actions{display:flex;gap:6px}
 .xx-actions button.primary{flex:1}
 .xx-strat-view button.xx-guide-image{width:100%;padding:0;background:transparent;overflow:auto;max-height:64vh}

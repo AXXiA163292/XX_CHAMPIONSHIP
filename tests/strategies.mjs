@@ -145,3 +145,99 @@ assert.equal(attempts,3)
   tap(b);assert.equal(marks[2][1],6)
  }
 }
+
+const {stratAuto,stratStyle,stratSymbol}=new Function(strategyScript+';return {stratAuto,stratStyle,stratSymbol}')()
+assert.equal(stratLane({x:4,size:2},4.33,1),4)
+assert.equal(stratLane({x:4,size:2},4.33,.5),4.5)
+assert.equal(stratLane({x:4,size:2},4.33,0),4.33)
+assert.equal(Array.from({length:10},(_,i)=>stratSymbol('letters',i)).join(''),'TIMRPTIMRP')
+const mixed={mode:'dots',revision:'a'.repeat(64),marks:[['dot',1,2,1],['dot',6,6,2],['hold',7,0],['line',2,3,3,4,4]],styles:['dots','letters','numbers','colors']}
+assert.deepEqual(mixed.marks.map((_,i)=>stratStyle(mixed,i,'original')),mixed.styles)
+for(const v of ['letters','numbers','colors'])assert.deepEqual(mixed.marks.map((_,i)=>stratStyle(mixed,i,v)),['dots',v,v,v])
+assert.equal(stratStyle({mode:'numbers'},0),'numbers')
+assert.equal(stratStyle({},0),'dots')
+for(const styles of [[],['dots','letters','invalid','colors'],'letters'])assert.throws(()=>validateStrategy({...part,drawing:{...mixed,styles}},1024))
+const post=await call('custom','POST',owner,{...base,drawing:mixed})
+assert.equal(post.status,201)
+const view=await call('custom','GET',null,null,'&key='+(await post.json()).key)
+assert.deepEqual((await view.json()).drawing,mixed)
+
+const single=(x,y)=>({type:'single',lane:x-6,beat:y,size:.5})
+const chart=stratModel([single(2,0),single(10,1),single(3,2),single(7,2),single(10,2),
+ {connections:[{type:'start',lane:-4,size:1,beat:3,ease:'in'},{type:'attach',beat:4},{type:'end',lane:-2,size:1,beat:6}]},
+ single(8,4),single(2,5),single(10,5),single(2,7)])
+const draft=existing=>stratAuto(chart.notes,chart.holds,clock,existing,.5,'letters')
+const auto=draft([])
+assert.equal(auto.marks.length,10)
+assert.equal(auto.skipped,0)
+assert.deepEqual(auto.marks.slice(0,2),[['dot',1,2,0],['dot',6,10,1]])
+assert.deepEqual(auto.styles.slice(0,5),['dots','dots','dots','letters','letters'])
+assert.deepEqual(auto.marks[5],['hold',1,0,3,6,0,0])
+assert.equal(auto.styles[5],'letters')
+assert.equal(auto.marks[6][1],6)
+assert.equal(auto.marks[7][1],2)
+assert.equal(auto.styles[9],'dots')
+assert.equal(draft(auto.marks).marks.length,0)
+assert.equal(draft([['dot',6,2,0]]).marks.length,9)
+const cropped=stratAuto(chart.notes,chart.holds,clock,[],1,'numbers',4,5)
+assert.deepEqual(cropped.marks[0],['hold',1,0,4,5,0,0])
+assert.equal(cropped.marks.length,4)
+const dense=stratAuto(Array.from({length:12},(_,i)=>({x:i+.5,y:1,size:.5})),[],clock,[],.5,'numbers')
+assert.equal(new Set(dense.marks.map(m=>m[1])).size,10)
+assert.equal(dense.skipped,2)
+
+// Integrate Auto, per-mark editing and the published renderer on a long chart.
+{
+ const captures=[],text=[],tools={}
+ const make=tag=>({
+  tag,children:[],style:{},classList:{add(){}},add(){},setAttribute(){},
+  append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},
+  getContext:()=>new Proxy({fillText:s=>text.push(s)},{get:(obj,key)=>obj[key]||(()=>{})}),
+  toDataURL(){captures.push([this.width,this.height]);return 'data:image/webp,preview'}
+ })
+ const board=new Function('make','btn','Option','Image','capture',strategyScript+`
+  stratSprite=async()=>({})
+  stratScroll=(box,render,last,start,tap)=>{capture(tap);return {update(){}}}
+  return strategyBoard
+ `)(make,(label,action)=>{tools[label]=action;return make('button')},class{},class{async decode(){}},tap=>{tools.tap=tap})
+ const root=make('div'),drawing={marks:[]},fingers={value:'2'}
+ const revision='b'.repeat(64),loaded={...chart,clock,revision,timing:stratTiming(new ArrayBuffer(0),[0,1,2],800)}
+ await board(root,'/test',drawing,true,null,null,loaded,null,{fingers})
+ const [display,tool,,,,snap]=root.children[0].children
+ assert.equal(display.value,'dots')
+ assert.equal(snap.value,'0.5')
+ tools.Auto()
+ assert.equal(drawing.marks.length,10)
+ assert.equal(drawing.styles.length,10)
+ assert.equal(fingers.value,'4')
+ tools.Auto();assert.equal(drawing.marks.length,10)
+ tools.Undo()
+ assert.equal(fingers.value,'2')
+ assert.deepEqual(drawing.marks,[])
+ assert.deepEqual(drawing.styles,[])
+ tools.Auto()
+ const tap=()=>tools.tap(40+27*2,0,'tap')
+ display.value='letters';display.onchange()
+ assert.equal(drawing.styles[0],'dots')
+ tool.value='Restyle';tool.onchange();tap()
+ assert.equal(drawing.styles[0],'letters')
+ assert.equal(drawing.styles[1],'dots')
+ tool.value='Erase';tool.onchange();tap()
+ assert.equal(drawing.marks.length,9)
+ assert.equal(drawing.styles.length,9)
+ tools.Undo()
+ assert.equal(drawing.styles[0],'letters')
+ const saved=JSON.stringify(drawing)
+ await board(root,'/test',drawing,false,null,null,loaded)
+ assert.equal(captures.length,1)
+ assert.equal(root.children[1].children.length,1)
+ assert.ok(captures[0][0]>8000&&captures[0][0]<=15000)
+ assert.ok(text.includes('I'))
+ const picker=root.children[0]
+ text.length=0;picker.value='numbers';picker.onchange()
+ assert.ok(!text.includes('I'))
+ assert.equal(root.children[1].children.length,1)
+ assert.equal(JSON.stringify(drawing),saved)
+ await board(root,'/test',{mode:'dots',revision,marks:[['dot',1,2,0]]},false,null,null,loaded)
+ assert.equal(root.children.length,1)
+}

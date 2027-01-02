@@ -18,7 +18,9 @@ export function validateStrategy(body:any,nc:number){
  if(image&&(typeof image!=='string'||image.length>5500000||!/^data:image\/(?:png;base64,iVBORw0KGgo|jpeg;base64,\/9j\/|webp;base64,UklGR)[a-zA-Z0-9+/]*={0,2}$/.test(image)))throw Error('Use a PNG, JPEG or WebP under 4 MB.')
  if(drawing){
   if(image||!Array.isArray(drawing.marks)||!drawing.marks.length||drawing.marks.length>20000||!/^([a-f0-9]{64})$/.test(drawing.revision)||JSON.stringify(drawing).length>1200000)throw Error('Invalid drawing.')
-  if(drawing.mode!==undefined&&!['numbers','dots','colors'].includes(drawing.mode))throw Error('Invalid notation.')
+  const notation=['numbers','letters','dots','colors']
+  if(drawing.mode!==undefined&&!notation.includes(drawing.mode))throw Error('Invalid notation.')
+  if(drawing.styles!==undefined&&(!drawing.mode||!Array.isArray(drawing.styles)||drawing.styles.length!==drawing.marks.length||drawing.styles.some((style:unknown)=>typeof style!=='string'||!notation.includes(style))))throw Error('Invalid marker notation.')
   for(const a of drawing.marks){
    if(!Array.isArray(a)||!integer(a[1],drawing.mode?9:5))throw Error('Invalid color.')
    if(a[0]==='hold'&&integer(a[2],100000)&&(a.length===3||a.length===7&&a.slice(3).every(Number.isFinite)&&a[3]>=0&&a[3]<a[4]&&a[4]<=100000&&Math.abs(a[5])<=1&&Math.abs(a[6])<=1))continue
