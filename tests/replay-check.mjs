@@ -64,6 +64,9 @@ panel.requestFullscreen=async()=>{document.fullscreenElement=panel}
 document.exitFullscreen=()=>{document.fullscreenElement=null}
 await full.onclick();assert.equal(document.fullscreenElement,panel)
 await full.onclick();assert.equal(document.fullscreenElement,null)
+window.XXNativeMusic={}
+await full.onclick();assert.equal(panel.parentElement.open,true);assert.equal(document.fullscreenElement,null)
+await full.onclick();assert.equal(panel.parentElement,host)
 dispose()
 for(const reason of ['Network failure','ReplayData: Replay entity count does not match the level']){
  window.fail=reason;dispose=open();await tick();dispose()

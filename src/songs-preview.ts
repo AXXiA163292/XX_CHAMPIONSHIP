@@ -36,7 +36,8 @@ function closeWatchScreen(panel){
 async function toggleWatchScreen(panel){
  if(panel.parentElement?.classList.contains('xx-watch-screen'))return closeWatchScreen(panel)
  if(document.fullscreenElement===panel)return document.exitFullscreen()
- if(document.fullscreenEnabled&&panel.requestFullscreen){
+ // The XX! Android WebChromeClient has no onShowCustomView callback.
+ if(!window.XXNativeMusic&&document.fullscreenEnabled&&panel.requestFullscreen){
   try{await panel.requestFullscreen();window.dispatchEvent(new Event('resize'));return}catch{}
  }
  if(!panel.isConnected)return
