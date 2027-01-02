@@ -10,7 +10,7 @@ export function replaySettings(score:Fields){
 
 // Count the actual entities in the resources used by Watch. Scores, client
 // error messages and judged note counts alone cannot prove a mismatch.
-async function count(response:Response){
+export async function entityCount(response:Response){
     if(!response.ok||!response.body)return null
     const reader=response.body.pipeThrough(new DecompressionStream('gzip')).getReader()
     const decoder=new TextDecoder()
@@ -30,9 +30,9 @@ async function count(response:Response){
 export async function confirmedMismatch(score:Fields,resource:(field:string)=>Promise<Response>){
     try{
         const saved=(score.uploadedReplay as {data?:{entities?:unknown}})?.data?.entities
-        const n=score.uploadedReplay?(Array.isArray(saved)?saved.length:0):await count(await resource('replayData'))
+        const n=score.uploadedReplay?(Array.isArray(saved)?saved.length:0):await entityCount(await resource('replayData'))
         if(!n)return false
-        const level=await count(await resource('level'))
+        const level=await entityCount(await resource('level'))
         return level!==null&&level!==n
     }catch{return false}
 }

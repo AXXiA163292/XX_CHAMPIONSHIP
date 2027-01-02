@@ -139,6 +139,9 @@ export async function chartFetch(url:URL, remaining=2, range?:string):Promise<Re
         return response
     } catch { return null }
 }
+export function replayLevelProbe(link:string){
+    return sonolusData(link,'data')
+}
 async function sonolusData(link:string,field:'cover'|'data'|'preview'|'bgm'='data') {
     if (!/^https:\/\/(?:sonolus\.(?:sekai\.best|sbuga\.com|holodori\.best)|untitledcharts\.com)\/levels\/[\w-]+\/?$/.test(link)) return null
     try {

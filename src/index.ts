@@ -1,6 +1,7 @@
 import {patternRoute,customPatterns} from './custom-patterns.ts'
 import {strategies} from './strategy-store.ts'
-import {confirmedMismatch,replaySettings} from './replay-check.ts'
+import {auditReplays,removeMismatch} from './replay-audit.ts'
+import {replaySettings} from './replay-check.ts'
 import {approvedGameArt,fullArtRect,renderApprovedGameArt,type GameArtSelection} from './profile-game-art.ts'
 import {directReplay} from './sonolus-replay.ts'
 import {leaderboardLevels,scanLeaderboard,type ScanState} from './qualification-leaderboard.ts'
@@ -26,7 +27,7 @@ import { recoverFavoriteRanks } from './favorite-ranking.ts'
 import { importScpScores } from './scp-run.ts'
 import { personalScoreJudgements } from './personal-score.ts'
 import { spotlightLeaderboardMember, bestRankedImports, saveImportedScore, scanUnchScore, testLeaderboardPlayers, type ReplayCapture, importDifficulties, normalizedLink, retainPersonalBest } from './score-import.ts'
-import { officialTierLocked, chartFetch, snapshot, songRoute, currentSongRoute, storeCatalog, previewJobs, storePreview, replayRoute, replayEndpoint, uploadedReplayRoute } from './songs.ts'
+import { replayLevelProbe, officialTierLocked, chartFetch, snapshot, songRoute, currentSongRoute, storeCatalog, previewJobs, storePreview, replayRoute, replayEndpoint, uploadedReplayRoute } from './songs.ts'
 import {
     SERVER_TITLE,
     STAFF_CHAT_HANDLES,
@@ -1511,6 +1512,29 @@ async function scorePage(env:WorkerEnv,url:URL,bucket:R2Bucket,prefix:string,pub
         return {page,valid}
 }
 
+async function scoreReplayResource(env:WorkerEnv,url:URL,score:Record<string,unknown>){
+    if(score.uploadedReplay){
+        if(['replayData','replayConfiguration'].includes(url.searchParams.get('replay')||''))return uploadedReplayRoute(url,score,{},'')
+        const custom=String(score.chart).startsWith('custom:'),id=String(score.chart).replace(/^custom:/,''),d=Object.keys(importDifficulties).find(k=>importDifficulties[k]===score.difficulty)
+        if(!d)return message(400,'Invalid chart difficulty.')
+        const query=new URL('/api/songs',url.origin);query.searchParams.set('kind',custom?'custom':'official');query.searchParams.set('id',id);query.searchParams.set('row','2')
+        const released=await releasedScoreCharts(env,custom)
+        const response=await songRoute(query,env.SONOLUS_ASSETS_BUCKET,chart=>released.has(chart.slice(0,3).toUpperCase()),custom?await releasedSongs(env).catch(()=>undefined):undefined)
+        if(!response.ok)return message(404,'Chart unavailable.')
+        const song=await response.json<Record<string,string>>()
+        if(String(song.id)!==id||Number(song[d+'TotalNoteCount'])!==Number(score.noteCount)||custom&&normalizedLink(song[d+'LevelLink'])!==normalizedLink(score.chartUrl))return message(404,'Chart has changed.')
+        return uploadedReplayRoute(url,score,song,d)
+    }
+    return replayRoute(url,score.replayUrl)
+}
+function scorePlayback(env:WorkerEnv,origin:string){
+    return (score:Record<string,unknown>,field:string)=>{
+        const url=new URL('/api/user/scores',origin)
+        url.searchParams.set('replay',field)
+        return scoreReplayResource(env,url,score)
+    }
+}
+
 async function publicProfile(env:WorkerEnv,url:URL,handle:string,scores:boolean){
     const bucket=env.COMMUNITY_BUCKET
     if(!bucket)return message(503,'Profile storage unavailable.')
@@ -1546,19 +1570,7 @@ async function publicProfile(env:WorkerEnv,url:URL,handle:string,scores:boolean)
             const object=await bucket.get('personal/'+handle+'/scores/'+id+'.json')
             if(!object)return message(404,'Score not found.')
             const score=await object.json<Record<string,unknown>>()
-            if(score.uploadedReplay){
-                if(['replayData','replayConfiguration'].includes(url.searchParams.get('replay')||''))return uploadedReplayRoute(url,score,{},'')
-                const custom=String(score.chart).startsWith('custom:'),id=String(score.chart).replace(/^custom:/,''),d=Object.keys(importDifficulties).find(k=>importDifficulties[k]===score.difficulty)
-                if(!d)return message(400,'Invalid chart difficulty.')
-                const query=new URL('/api/songs',url.origin);query.searchParams.set('kind',custom?'custom':'official');query.searchParams.set('id',id);query.searchParams.set('row','2')
-                const released=await releasedScoreCharts(env,custom)
-                const response=await songRoute(query,env.SONOLUS_ASSETS_BUCKET,chart=>released.has(chart.slice(0,3).toUpperCase()),custom?await releasedSongs(env).catch(()=>undefined):undefined)
-                if(!response.ok)return message(404,'Chart unavailable.')
-                const song=await response.json<Record<string,string>>()
-                if(String(song.id)!==id||Number(song[d+'TotalNoteCount'])!==Number(score.noteCount)||custom&&normalizedLink(song[d+'LevelLink'])!==normalizedLink(score.chartUrl))return message(404,'Chart has changed.')
-                return uploadedReplayRoute(url,score,song,d)
-            }
-            return replayRoute(url,score.replayUrl)
+            return scoreReplayResource(env,url,score)
     }
     if(scores){
         const {page,valid}=await scorePage(env,url,bucket,'personal/'+handle+'/scores/',true)
@@ -1646,14 +1658,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
             if(!original)return message(404,'Score not found.')
             const score=await original.json<Record<string,unknown>>()
             if(!score.uploadedReplay&&!score.replayUrl)return json({removed:false})
-            const mismatch=await confirmedMismatch(score,field=>{
-                const query=new URL('/api/profile/'+encodeURIComponent(user.handle)+'/scores',url.origin)
-                query.searchParams.set('id',id)
-                query.searchParams.set('replay',field)
-                return publicProfile(env,query,user.handle,true)
-            })
-            if(!mismatch||!original.etag||(await bucket.head(key))?.etag!==original.etag)return json({removed:false})
-            await bucket.delete([key,key.replace('/scores/','/score-metadata/')])
+            if(!await removeMismatch(bucket,key,original.etag,score,scorePlayback(env,url.origin)))return json({removed:false})
             return json({removed:true,id})
         }
         const importSource=url.searchParams.get('import')
@@ -5130,7 +5135,14 @@ export async function syncQualificationBoards(env:WorkerEnv){
 
 export default {
     async scheduled(_event:ScheduledController,env:WorkerEnv){
-        await syncQualificationBoards(env)
+        const playback=scorePlayback(env,'https://xx.axxia163292.workers.dev')
+        const audit=env.COMMUNITY_BUCKET?auditReplays(env.COMMUNITY_BUCKET,async(score,field)=>{
+            const direct=String(score.chartUrl||'')
+            if(!direct)return playback(score,field)
+            const response=await replayLevelProbe(direct)
+            return response||playback(score,field)
+        },playback).catch(error=>console.warn('Background replay check deferred',error)):undefined
+        await Promise.all([syncQualificationBoards(env),audit])
     },
     async fetch(req: Request, env: WorkerEnv): Promise<Response> {
         const requestId = req.headers.get('cf-ray') || crypto.randomUUID()
