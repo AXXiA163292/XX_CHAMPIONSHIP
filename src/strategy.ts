@@ -18,7 +18,18 @@ function stratModel(objects){
  for(const obj of objects){
   if(Array.isArray(obj.connections)){
    const points=obj.connections.filter(p=>p.type!=='attach').map(note).filter(Boolean)
-   if(points.length>=2)holds.push(points)
+   if(points.length>=2){
+    holds.push(points)
+    // An attached tick lies on the eased connector and does not bend it.
+    let i=1
+    for(const tick of obj.connections){
+     if(tick.type!=='attach'||!Number.isFinite(tick.beat))continue
+     while(i<points.length&&points[i].y<tick.beat)i++
+     if(i===points.length)break
+     const a=points[i-1],b=points[i],t=(tick.beat-a.y)/(b.y-a.y)
+     if(t>=0&&t<=1)notes.push({x:stratCurve(a,b,t),y:tick.beat,size:a.size+(b.size-a.size)*t,critical:tick.critical})
+    }
+   }
   }else if(obj.type==='single'||obj.type==='trace')note(obj)
  }
  if(!notes.length&&!holds.length)throw Error('No playable notes found. You can still attach an image.')
@@ -26,7 +37,7 @@ function stratModel(objects){
 }
 function stratCurve(a,b,t){
  const ease=String(a.ease||'').toLowerCase().replace(/[^a-z]/g,'')
- const k=ease==='in'||ease==='easein'?t*t:ease==='out'||ease==='easeout'?1-(1-t)**2:ease==='inout'||ease==='easeinout'?(t<.5?2*t*t:1-2*(1-t)**2):t
+ const k=ease==='outin'||ease==='easeoutin'?(t<.5?2*t*(1-t):.5+2*(t-.5)**2):ease==='in'||ease==='easein'?t*t:ease==='out'||ease==='easeout'?1-(1-t)**2:ease==='inout'||ease==='easeinout'?(t<.5?2*t*t:1-2*(1-t)**2):t
  return a.x+(b.x-a.x)*k
 }
 async function strategyBoard(root,path,drawing,edit,start){
@@ -129,7 +140,13 @@ async function strategyBoard(root,path,drawing,edit,start){
  }
  drawing.revision=revision
  root.replaceChildren(bar,tools,status,canvas)
- go(start||1)
+ // Combo-only sections can start far into a chart. Open on the first marked page.
+ let firstMark=Infinity
+ for(const mark of marks){
+  const beat=mark[0]==='hold'?holds[mark[2]]?.[0]?.y:mark[0]==='line'?Math.min(mark[3],mark[5]):mark[3]
+  if(Number.isFinite(beat))firstMark=Math.min(firstMark,beat)
+ }
+ go(start||(Number.isFinite(firstMark)?Math.floor(firstMark/4)+1:1))
 }
 async function stratRequest(path,options){
  const r=await fetch(path,{cache:'no-store',...options})
@@ -215,7 +232,7 @@ function strategyImage(url,title){
 function stratCaption(part){
  return [part.measures&&'Measures '+part.measures.join('–'),part.combo&&'Combo '+part.combo.join('–')].filter(Boolean).join(' · ')
 }
-function strategyView(host,s,source,d,row){
+function strategyView(host,s,source,d,row,onPublished){
  const root=make('div','xx-strat-view')
  host.replaceChildren(root)
  const base='?kind='+source+'&id='+encodeURIComponent(s.id)
@@ -223,6 +240,7 @@ function strategyView(host,s,source,d,row){
  const chartPath='/api/songs'+base+'&v=5&row='+Number(row||s.row||2)+'&chart='+d
  const library=source==='official'?guideFile('meta.json').then(m=>m.exists.map(String).includes(String(s.id))?guideFile(s.id+'/meta.json'):{}):Promise.resolve({})
  async function refresh(selected){
+  if(selected)onPublished?.()
   root.textContent='Loading strategies…'
   const [ours,other]=await Promise.allSettled([(async()=>{
    const page=await stratRequest(apiPath)
@@ -341,7 +359,7 @@ async function strategyBrowser(controls,results,token,selected,source){
       body.append(picker,guide)
       function choose(d){
        for(const b of picker.children)b.setAttribute('aria-pressed',String(b.dataset.d===d))
-       strategyView(guide,s,kind,d)
+       strategyView(guide,s,kind,d,s.row,()=>{indexed.add(kind+'/'+s.id+'/'+d);const tag=heading.querySelector('small');if(tag&&!tag.textContent.endsWith(' · Guide'))tag.textContent+=' · Guide'})
       }
       const modes=diffs(s)
       const guides=kind==='official'&&existing.has(String(s.id))?await guideFile(s.id+'/meta.json').catch(()=>({})):{}

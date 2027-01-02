@@ -44,5 +44,8 @@ const {notes,holds}=stratModel([{type:'single',lane:-3.5,beat:3,size:.5},{type:'
 assert.equal(notes.length,3);assert.equal(notes[0].x,2.5)
 assert.equal(stratCurve(holds[0][0],holds[0][1],.5),4)
 assert.equal(stratCurve(holds[0][1],holds[0][2],.5),7)
+const curve=stratModel([{connections:[{type:'start',lane:-4,beat:0,ease:'outin'},{type:'attach',beat:1},{type:'attach',beat:3},{type:'end',lane:4,beat:4}]}])
+assert.equal(curve.holds[0].length,2)
+assert.deepEqual(curve.notes.slice(2).map(n=>n.x),[5,7])
 assert.ok(songScript.indexOf('parent.append(strategies)')>songScript.indexOf('parent.append(patterns)'))
 console.log('XX! strategy authorship, visibility, source separation, sections, drawing and easing passed')
