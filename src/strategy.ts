@@ -293,7 +293,7 @@ function stratPointers(track,box,position,tap,g){
   clear()
   const at=position(e),note=g.note(...at)
   track.setPointerCapture(e.pointerId)
-  down={id:e.pointerId,x:e.clientX,y:e.clientY,top:box.scrollTop,at,note}
+  down={id:e.pointerId,x:e.clientX,y:e.clientY,top:box.scrollTop,at,note,mark:g.marked?.(...at)}
   timer=setTimeout(()=>{
    if(!down||down.drag)return
    down.used=true;tap(...at,'cycle')
@@ -304,7 +304,8 @@ function stratPointers(track,box,position,tap,g){
   const dx=e.clientX-down.x,dy=e.clientY-down.y,len=Math.hypot(dx,dy)
   if(!down.drag&&len<8)return
   clearTimeout(timer);down.drag=true
-  if(!down.note){box.scrollTop=down.top-dy;return}
+  if(!down.note&&!down.mark){box.scrollTop=down.top-dy;return}
+  if(down.mark){ghost.hidden=true;return}
   const r=track.getBoundingClientRect()
   ghost.hidden=false
   Object.assign(ghost.style,{left:(down.x-r.left)+'px',top:(down.y-r.top-4)+'px',width:len+'px',transform:'rotate('+Math.atan2(dy,dx)+'rad)',background:g.ink()})
@@ -314,7 +315,8 @@ function stratPointers(track,box,position,tap,g){
   const start=down;clear()
   if(start.used)return
   if(start.drag){
-   if(start.note)g.connect(start.note,g.note(...position(e)))
+   if(start.mark)g.move?.(start.mark,...position(e))
+   else if(start.note)g.connect(start.note,g.note(...position(e)))
    return
   }
   tap(...start.at,'tap')
@@ -460,8 +462,8 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
   for(const p of route)ctx.lineTo(...p)
   if(trace){
    ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=13;ctx.strokeStyle=ink(k,style)+'84';ctx.stroke()
-   if(from>=first&&stratSymbol(style,k))dot((route[0][0]-40)/27,from,k,style)
-   if(to<=first+spanBeats&&stratSymbol(style,k))dot((route.at(-1)[0]-40)/27,to,k,style)
+   if(from>=first&&from<=first+spanBeats)dot((route[0][0]-40)/27,from,k,style)
+   if(to>=first&&to<=first+spanBeats&&stratSymbol(style,k))dot((route.at(-1)[0]-40)/27,to,k,style)
   }else{
    for(const p of back.reverse())ctx.lineTo(...p)
    ctx.closePath()
@@ -586,10 +588,13 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
  tool.setAttribute('aria-label','Drawing tool');finger.setAttribute('aria-label','Hand or finger');edge.setAttribute('aria-label','Hold position')
  for(const t of ['Dot','Line','Follow hold','Hold section','Restyle','Erase','Scroll'])tool.add(new Option(t,t))
  for(const t of ['Center','Left edge','Right edge','At touch'])edge.add(new Option(t,t))
- const undo=[],styles=drawing.styles
+ const undo=[],redo=[],styles=drawing.styles
+ const snapshot=()=>({marks:marks.map(m=>m.slice()),styles:styles.slice(),fingers:info.fingers?.value})
+ function restore(state){marks.splice(0,marks.length,...state.marks.map(m=>m.slice()));styles.splice(0,styles.length,...state.styles);if(info.fingers&&state.fingers!=null)info.fingers.value=state.fingers}
+ function checkpoint(){undo.push(snapshot());redo.length=0}
+ function history(from,to){if(!from.length)return;to.push(snapshot());restore(from.pop());reset()}
  function add(mark,style=display.value){
-  marks.push(mark);styles.push(style)
-  undo.push(()=>{marks.pop();styles.pop()})
+  checkpoint();marks.push(mark);styles.push(style)
  }
  function autoFill(){
   const range=info.range?.(timing)||[0,Infinity]
@@ -602,14 +607,9 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
    if(info.status)info.status.textContent='Too many marks. Choose a section.'
    return
   }
-  marks.push(...draft.marks);styles.push(...draft.styles)
+  checkpoint();marks.push(...draft.marks);styles.push(...draft.styles)
   const count=new Set(marks.map(mark=>mark[1])).size
   if(info.fingers&&count>Number(before))info.fingers.value=String(count)
-  undo.push(()=>{
-   marks.length=styles.length=n
-   if(info.fingers&&info.fingers.value===String(count))info.fingers.value=before
-   if(info.status)info.status.textContent=''
-  })
   reset()
  }
 
@@ -654,6 +654,11 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
   }
   return found
  }
+ function move(mark,x,y){
+  if(mode==='Scroll'||mode==='Erase'||mode==='Restyle')return
+  const p=near(x,y);if(!p||mark[0]!=='dot')return
+  checkpoint();mark[2]=stratLane(p,(x-40)/27,Number(snap.value));mark[3]=p.y;reset()
+ }
  function fingers(){
   const simple=display.value==='dots'
   finger.replaceChildren()
@@ -675,10 +680,9 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
   if(old&&!adjacent){
    const i=marks.indexOf(old),before=old[1],style=styles[i]
    if(mode==='Erase'){
-    marks.splice(i,1);styles.splice(i,1)
-    undo.push(()=>{marks.splice(i,0,old);styles.splice(i,0,style)})
+    checkpoint();marks.splice(i,1);styles.splice(i,1)
    }else{
-    undo.push(()=>{old[1]=before;styles[i]=style})
+    checkpoint()
     if(mode==='Restyle'&&action==='tap')styles[i]=display.value
     else{
      old[1]=stratFinger(before,action==='tap'?'hand':action)
@@ -727,10 +731,10 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
  fingers();edge.hidden=true
  tools.classList.add('xx-tools')
  const actions=make('div','xx-tool-actions')
- actions.append(btn('Auto',autoFill),btn('Undo',()=>{if(!pending)undo.pop()?.();reset()}))
+ actions.append(btn('Auto',autoFill),btn('Undo',()=>history(undo,redo)),btn('Redo',()=>history(redo,undo)))
  tools.append(display,tool,finger,edge,jump,snap,actions)
  root.replaceChildren(tools,box)
- const scroll=stratScroll(box,render,last,start?timing.at(start):0,click,axis,{note:contact,ink:()=>ink(color),connect})
+ const scroll=stratScroll(box,render,last,start?timing.at(start):0,click,axis,{note:contact,marked:(x,y)=>mode==='Scroll'?null:marked(x,y),move,ink:()=>ink(color),connect})
  jump.onchange=()=>scroll.jump(timing.at(+jump.value))
  display.onchange=()=>{fingers();reset()}
  tool.onchange=()=>{mode=tool.value;reset()}
@@ -1049,7 +1053,7 @@ export const strategyStyle=`
 .xx-strat-form .xx-tools select:not([hidden]):nth-of-type(4){grid-column:span 3}
 .xx-strat-form .xx-crop{height:min(56dvh,600px)}
 .xx-tool-actions{display:flex;gap:3px}
-.xx-strat-form .xx-tools .xx-tool-actions button{flex:1;min-width:0;padding:5px 1px;font-size:12px}
+.xx-strat-form .xx-tools .xx-tool-actions button{flex:1;min-width:0;padding:5px 1px;font-size:10px}
 .xx-method-head{display:flex;align-items:flex-start;justify-content:space-between;gap:6px}
 .xx-method-head>div{min-width:0}
 .xx-strat-view .xx-method .xx-method-head>button{margin:0;flex:none;padding:5px 9px}
