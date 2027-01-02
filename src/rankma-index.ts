@@ -1,3 +1,4 @@
+import { rankedJudgmentConstant } from './sheets.ts'
 import { ratingIndex, revalue } from './chart-ratings.ts'
 import { snapshot } from './songs.ts'
 import { JUDGMENT_SCALE_VERSION } from './sheets.ts'
@@ -154,7 +155,9 @@ export class Ranking extends DurableObject<Env> {
         await this.ensureRatings()
         const item=this.ratings?.(key,difficulty)
         if(!item)return null
-        return {constant:item.rating,playLevel:Number(item.song[item.d+'PlayLevel']),judgment:String(item.song[item.d+'Judgment_en']||item.song[item.d+'Judgment']||'')||null}
+        const playLevel=Number(item.song[item.d+'PlayLevel']), judgment=String(item.song[item.d+'Judgment_en']||item.song[item.d+'Judgment']||'')||null
+        const constant=item.kind==='official'&&item.song.hololive!=='true'&&item.d==='ex'&&judgment ? rankedJudgmentConstant(playLevel,judgment,'ex',false)??item.rating : item.rating
+        return {constant,playLevel,judgment}
     }
 
     async playerPosition(handle: string, final = false): Promise<{rank:number|null;index:number}> {
