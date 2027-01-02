@@ -1154,7 +1154,7 @@ function renderPatterns(section,s,d,provided,add){
  section.append(heading)
  if(notes)section.append(make('div','sb-pattern-note sb-prose',notes))
  const grid=make('div','sb-pattern-grid')
- for(const entry of entries)grid.append(patternCard(entry))
+ for(const entry of [...entries].sort((a,b)=>(a.order==null||a.order===''?Infinity:Number(a.order))-(b.order==null||b.order===''?Infinity:Number(b.order))))grid.append(patternCard(entry))
  if(grid.childElementCount)section.append(grid)
 }
 function patternCard(entry){
@@ -1197,9 +1197,9 @@ function addPattern(api,path,d,done){
    card.append(img,actions);preview.append(card)
   })
  }
- function attach(file){
+ function attach(file,beat){
   if(images.length>=8||images.reduce((n,x)=>n+x.file.size,file.size)>16777216){status.textContent='Use up to 8 images and 16 MB total.';return}
-  images.push({file,url:URL.createObjectURL(file)});status.textContent='';show()
+  images.push({file,beat,url:URL.createObjectURL(file)});status.textContent='';show()
  }
  files.onchange=()=>{for(const file of files.files)attach(file);files.value=''}
  dialog.addEventListener('close',()=>images.forEach(x=>URL.revokeObjectURL(x.url)),{once:true})
@@ -1207,7 +1207,7 @@ function addPattern(api,path,d,done){
   pick.disabled=true
   try{
    await strategyBoard(board,path,{marks:[]},true,1,(blob,start)=>{
-    attach(blob);if(!order.value)order.value=String(+start.toFixed(4));pick.disabled=false
+    attach(blob,start);pick.disabled=false
    })
   }catch(e){board.textContent=e.message;pick.disabled=false}
  })
@@ -1218,7 +1218,7 @@ function addPattern(api,path,d,done){
   e.preventDefault()
   if(!images.length&&!text.value.trim()){status.textContent='Add an image or explanation.';return}
   const data=new FormData()
-  data.set('reference',title.value);data.set('description',text.value);data.set('order',order.value)
+  data.set('reference',title.value);data.set('description',text.value);data.set('order',images.some(x=>Number.isFinite(x.beat))?String(Math.min(...images.filter(x=>Number.isFinite(x.beat)).map(x=>x.beat))):'')
   for(const entry of images)data.append('image',entry.file)
   status.textContent='Saving…';save.disabled=true
   try{const result=await stratRequest(api,{method:'POST',body:data});dialog.close();done(result)}
