@@ -421,9 +421,19 @@ function stratScroll(box,render,last,start,tap,axis,gestures){
   tile=box.clientWidth*1024/380
   track.style.height=(pages+1/16)*tile+'px'
   for(const c of tiles.values())c.remove()
-  tiles.clear();jump(prev)
+  tiles.clear();jump(prev);syncRail()
  }
- box.onscroll=visible
+ const rail=make('input')
+ rail.type='range';rail.min='0';rail.max='1000';rail.step='1';rail.value='0'
+ rail.setAttribute('aria-label','Chart scroll position')
+ const shell=make('div')
+ shell.style.cssText='display:flex;align-items:stretch;gap:4px;min-width:0'
+ box.before(shell);shell.append(box,rail)
+ box.style.cssText+=';flex:1;min-width:0'
+ rail.style.cssText='writing-mode:vertical-lr;direction:rtl;width:24px;min-width:24px;flex:0 0 24px;margin:0;touch-action:none;accent-color:var(--accent,#a34c79)'
+ function syncRail(){const max=box.scrollHeight-box.clientHeight;rail.value=String(max>0?Math.round((1-box.scrollTop/max)*1000):0);rail.disabled=max<=0}
+ rail.oninput=()=>{box.scrollTop=(1-Number(rail.value)/1000)*Math.max(0,box.scrollHeight-box.clientHeight);visible()}
+ box.onscroll=()=>{visible();syncRail()}
  const position=e=>{
   const r=track.getBoundingClientRect()
   return [(e.clientX-r.left)*380/r.width,Math.max(0,Math.min(last,axis.beat((r.bottom-e.clientY)*16/tile-1)))]
