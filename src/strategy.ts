@@ -111,14 +111,22 @@ function stratAuto(notes,holds,clock,marks,step,detail,lo=0,hi=Infinity){
   }
  }
  const singles=notes.filter(p=>!p.hold&&!p.tick&&p.y>=lo&&p.y<=hi).sort((a,b)=>a.y-b.y||a.x-b.x)
- const chained=new Set()
- for(const p of singles){
+ const chained=new Set(),rows=new Map()
+ for(const p of singles){if(!rows.has(p.y))rows.set(p.y,[]);rows.get(p.y).push(p)}
+ for(let i=0;i<singles.length;i++){
+  const p=singles[i]
   if(chained.has(p))continue
-  const chain=[p];let tail=p
-  while(true){
-   const candidates=singles.filter(q=>!chained.has(q)&&q.y>tail.y&&clock(q.y)-clock(tail.y)<=.085&&(q.trace||tail.trace)&&Math.abs(q.x-tail.x)<=Math.min(3,tail.size+q.size+.5))
+  const chain=[p];let tail=p,j=i+1
+  while(!tail.direction){
+   while(j<singles.length&&singles[j].y<=tail.y)j++
+   if(j===singles.length)break
+   const q=singles[j],dt=clock(q.y)-clock(tail.y)
+   if(dt<=0||dt>.085||!q.trace||chained.has(q))break
+   const candidates=rows.get(q.y).filter(n=>n.trace&&!chained.has(n)&&Math.abs(n.x-tail.x)<=Math.min(3,tail.size+n.size+.5))
    if(candidates.length!==1)break
-   const q=candidates[0];chain.push(q);chained.add(q);tail=q
+   const next=candidates[0]
+   if(rows.get(tail.y).filter(n=>Math.abs(n.x-next.x)<=Math.min(3,n.size+next.size+.5)).length!==1)break
+   chain.push(next);chained.add(next);tail=next
   }
   at(p.y).tasks.push({p,end:tail.y,chain})
  }
