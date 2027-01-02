@@ -93,7 +93,7 @@ function stratSymbol(style,k){
 }
 // Plan in time order. A slide occupies one finger through its release.
 // Existing marks reserve their hands and are never replaced by Auto.
-function stratAuto(notes,holds,clock,marks,step,detail,lo=0,hi=Infinity){
+function stratAuto(notes,holds,clock,marks,step,detail,lo=0,hi=Infinity,guides=[]){
  const events=new Map(),usedHolds=new Set(),extra=[],styles=[],busy=[],lastHand=[null,null]
  const at=y=>{
   if(!events.has(y))events.set(y,{fixed:[],tasks:[]})
@@ -112,6 +112,7 @@ function stratAuto(notes,holds,clock,marks,step,detail,lo=0,hi=Infinity){
  }
  const singles=notes.filter(p=>!p.hold&&!p.tick&&p.y>=lo&&p.y<=hi&&!events.get(p.y)?.fixed.some(f=>Math.abs(p.x-f.x)<=p.size+.001)).sort((a,b)=>a.y-b.y||a.x-b.x)
  const chained=new Set(),rows=new Map()
+ function guided(a,b){return guides.some(g=>{if(g[0].y>a.y+.001||g.at(-1).y<b.y-.001)return false;return [a,b].every(p=>{const i=g.findIndex(n=>n.y>=p.y);const q=i<=0?g[0]:stratSample(g[i-1],g[i],(clock(p.y)-clock(g[i-1].y))/(clock(g[i].y)-clock(g[i-1].y)||1));return Math.abs(q.x-p.x)<=q.size+p.size})})}
  for(const p of singles){if(!rows.has(p.y))rows.set(p.y,[]);rows.get(p.y).push(p)}
  for(let i=0;i<singles.length;i++){
   const p=singles[i]
@@ -121,11 +122,11 @@ function stratAuto(notes,holds,clock,marks,step,detail,lo=0,hi=Infinity){
    while(j<singles.length&&singles[j].y<=tail.y)j++
    if(j===singles.length)break
    const q=singles[j],dt=clock(q.y)-clock(tail.y)
-   if(dt<=0||dt>.16||!rows.get(q.y).some(n=>n.trace&&!chained.has(n)))break
-   const candidates=rows.get(q.y).filter(n=>n.trace&&!chained.has(n)&&Math.abs(n.x-tail.x)<=Math.min(3,tail.size+n.size+.5))
+   if(dt<=0||dt>.32||!rows.get(q.y).some(n=>n.trace&&!chained.has(n)))break
+   const candidates=rows.get(q.y).filter(n=>n.trace&&!chained.has(n)&&(guided(tail,n)||dt<=.16&&Math.abs(n.x-tail.x)<=Math.min(3,tail.size+n.size+.5)))
    if(candidates.length!==1)break
    const next=candidates[0]
-   if(rows.get(tail.y).filter(n=>Math.abs(n.x-next.x)<=Math.min(3,n.size+next.size+.5)).length!==1)break
+   if(rows.get(tail.y).filter(n=>(guided(n,next)||Math.abs(n.x-next.x)<=Math.min(3,n.size+next.size+.5))).length!==1)break
    chain.push(next);chained.add(next);tail=next
   }
   at(p.y).tasks.push({p,end:tail.y,chain})
@@ -680,7 +681,7 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
  function autoFill(){
   const range=info.range?.(timing)||[0,Infinity]
   if(range.length!==2||range[0]>range[1])return
-  const draft=stratAuto(notes,holds,clock,marks,Number(snap.value),display.value==='dots'?'numbers':display.value,...range)
+  const draft=stratAuto(notes,holds,clock,marks,Number(snap.value),display.value==='dots'?'numbers':display.value,...range,guides)
   if(info.status)info.status.textContent=draft.skipped?draft.skipped+' notes need manual placement.':''
   if(!draft.marks.length)return
   const n=marks.length,before=info.fingers?.value
