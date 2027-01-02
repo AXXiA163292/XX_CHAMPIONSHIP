@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {judgmentConstant,currentPoolConstant} from '../src/sheets.ts'
+import {judgmentConstant,rankedJudgmentConstant,currentPoolConstant} from '../src/sheets.ts'
 import {chartRating,ratingIndex} from '../src/chart-ratings.ts'
 import {rankedCustomOnly} from '../src/songs.ts'
 
@@ -25,3 +25,9 @@ const external={id:'42',url:'',address:'',name:'',difficulty:'MASTER',playLevel:
 assert.equal(currentPoolConstant(external),external)
 assert.equal(judgmentConstant(31,'unknown','ms',false),null)
 console.log('Judgment scale, plus offsets, catalog ratings and cached pools: PASS')
+
+for(const level of [20,26,31,34])for(const [tier,normal,ranked] of [['Top+',1.5,1.5],['Top',0.8,0.7],['High',0.5,0.4],['Appropriate',0.2,0.1],['Lower',-0.1,-0.2],['Last Place',-0.4,-0.5],['Lowest-',-1,-1]]){
+ assert.equal(judgmentConstant(level,tier,'ex',false),Math.round((level+normal)*10)/10)
+ assert.equal(rankedJudgmentConstant(level,tier,'ex',false),Math.round((level+ranked)*10)/10)
+ assert.equal(currentPoolConstant({id:'42',url:'',address:'https://sonolus.sekai.best',name:'',difficulty:'EXPERT',playLevel:level,judgment:tier,constantSource:'judgment',constant:99}).constant,Math.round((level+ranked)*10)/10)
+}
