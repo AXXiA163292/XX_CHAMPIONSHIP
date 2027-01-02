@@ -3191,12 +3191,13 @@ var requestId=(Number(input.dataset.previewRequest)||0)+1;input.dataset.previewR
 api('/api/admin/championship/chart-preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:url})}).then(function(data){if(input.dataset.previewRequest!==String(requestId)||input.value.trim()!==url)return;var resolved=data&&data.chart;if(!resolved||!resolved.title)return;if(alternateDifficulty){var alternates=Array.isArray(chart.alternateCharts)?chart.alternateCharts:[],entry=alternates.find(function(item){return resolveChampionshipDifficulty(item.difficulty,item)===alternateDifficulty;});if(!entry||entry.url!==url)return;Object.assign(entry,resolved,{id:entry.id||undefined,difficulty:resolved.difficulty||alternateDifficulty,url:url});chart.alternateCharts=alternates;}else{var id=chart.id,alternates=chart.alternateCharts;Object.assign(chart,resolved);chart.id=id;chart.url=url;chart.alternateCharts=alternates;}if(!alternateDifficulty){if(resolved.jacketUrl){img.loading='eager';img.src=resolved.jacketUrl;img.removeAttribute('srcset');}var card=img.closest('.championship-chart');if(card){var title=card.querySelector('.championship-song-title');if(title&&resolved.title)window.xxSongTitles.bind(title,resolved);var meta=card.querySelector('.championship-song-meta');if(meta){meta.textContent='';if(chart.artists)meta.appendChild(make('span','',chart.artists));if(chart.author&&!card.classList.contains('championship-type-official'))meta.appendChild(make('span','',chart.author));}}}}).catch(function(error){console.warn('Could not preview Championship chart URL:',url,error);});
 }
 ${musicImageScript}
-async function openChampionshipSheetEditor(main,type,selected=0){
+async function openChampionshipSheetEditor(main,type,selected=0,selectedChart){
  const variants=[main,...champAlternateRows(main)]
  const linked=(champStore.editions||[]).flatMap(ed=>[...(ed.qualification?.A||[]),...(ed.qualification?.B||[]),...(ed.spotlightSubmissions||[])])
  for(const song of linked)if(song.url===main.url)for(const alt of champAlternateRows(song)){
   if(!variants.some(v=>v.url===alt.url))variants.push(alt)
  }
+ if(selectedChart){if(!variants.some(v=>v.url===selectedChart.url))variants.push(selectedChart);selected=variants.findIndex(v=>v.url===selectedChart.url)}
  const chart=variants[selected]
 
  if(!state.admin||!chart.url)return;
@@ -3204,6 +3205,7 @@ async function openChampionshipSheetEditor(main,type,selected=0){
  dialog.style.cssText='width:min(92vw,440px);border:0;border-radius:18px;padding:18px;background:'+(type==='spotlight'?'#f8e9b0':'#f0d7e6')+';color:'+(type==='spotlight'?'#4b3b0a':'#55233f');head.style.cssText='display:grid;grid-template-columns:36px minmax(0,1fr) 36px;align-items:center;gap:4px;margin:0 0 12px';title.style.cssText='grid-column:2;text-align:center;overflow-wrap:anywhere;color:inherit;font-size:18px';dialog.setAttribute('aria-label',title.textContent);close.setAttribute('aria-label','Close');close.style.cssText='width:36px;height:36px;padding:0;background:#ffffff60;color:inherit;border:0;border-radius:50%;font-size:20px';status.style.color='inherit';head.append(title,close);dialog.append(head,status);document.body.append(dialog);close.onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove());dialog.showModal();
  try{
  const response=await fetch('/api/admin/custom-editor/row',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({input:String(chart.url).trim(),sheetOnly:true})}),data=await response.json();if(!response.ok)throw Error(data.message||'Chart is not registered in Sheets');
+ for(const v of data.groupCharts||[])if(v.url&&!variants.some(c=>String(c.url).replace(/\\/+$/,'')===String(v.url).replace(/\\/+$/,'')))variants.push(v)
  let formTabs
  if(variants.length>1){
   const tabs=make('div','form-actions')
@@ -3212,22 +3214,22 @@ async function openChampionshipSheetEditor(main,type,selected=0){
    tab.type='button';tab.disabled=i===selected;tab.classList.toggle('primary',i===selected)
    tab.onclick=()=>{
     if(save.disabled||Object.keys(sheetChanges()).length&&!window.confirm('Discard unsaved changes for this difficulty?'))return
-    dialog.close();openChampionshipSheetEditor(main,type,i)
+    dialog.close();openChampionshipSheetEditor(main,type,i,v)
    }
    tabs.append(tab)
   })
   formTabs=tabs
  }
- const f=data.fields,form=make('form'),id=make('input'),rank=make('button','button small'),save=make('button','button primary small','Save');let ranked=/^(true|1)$/i.test(String(f.Ranked));
+ const f=data.fields,form=make('form'),id=make('input'),rank=make('button','button small'),save=make('button','button primary small','Save');let ranked=/^(true|1)$/i.test(String(f.Ranked)),shared={...(data.sharedFields||{})},sharedLocked=new Set(data.sharedLockedFields||[]),sharedVersion=data.sharedVersion;const sharedControls={};
  form.style.cssText='display:grid;gap:12px';id.value=f.id||''
  if(data.missing&&selected){
   const primary=await api('/api/admin/custom-editor/row',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({input:main.url,sheetOnly:true})})
   if(/^X/i.test(primary.fields?.id||''))id.value=primary.fields.id
  }
- id.required=true;if(data.missing){id.placeholder='X…';id.pattern='[Xx][A-Za-z0-9_\\x2d]{1,31}';id.title='Championship IDs start with X'};id.setAttribute('aria-label','Song ID');id.style.cssText='background:#ffffff80;color:#333;border:0;border-radius:10px;padding:12px;width:100%';
- rank.type='button';function refresh(){rank.textContent='Ranked '+(ranked?'On':'Off');rank.setAttribute('aria-pressed',String(ranked));rank.style.opacity=ranked?'1':'.65';rank.style.background=ranked?(type==='spotlight'?'#d8aa20':'#9e4777'):'#ffffff80';rank.style.color=ranked?'#fff':'inherit'}rank.onclick=()=>{ranked=!ranked;refresh()};refresh();save.type='submit';save.style.background=type==='spotlight'?'#d8aa20':'#9e4777';save.style.color='#fff';form.append(make('strong','','Song ID'),id,rank);
+ id.required=true;if(data.missing){id.placeholder='X…';id.pattern='[Xx][A-Za-z0-9_\\x2d]{1,31}';id.title='Championship IDs start with X'};id.setAttribute('aria-label','Chart ID');id.style.cssText='background:#ffffff80;color:#333;border:0;border-radius:10px;padding:12px;width:100%';
+ rank.type='button';function refresh(){rank.textContent='Ranked '+(ranked?'On':'Off');rank.setAttribute('aria-pressed',String(ranked));rank.style.opacity=ranked?'1':'.65';rank.style.background=ranked?(type==='spotlight'?'#d8aa20':'#9e4777'):'#ffffff80';rank.style.color=ranked?'#fff':'inherit'}rank.onclick=()=>{ranked=!ranked;refresh()};refresh();save.type='submit';save.style.background=type==='spotlight'?'#d8aa20':'#9e4777';save.style.color='#fff';form.append(make('strong','','This difficulty'),make('label','','Chart ID'),id,rank);
  const locked=new Set(data.lockedFields||[]),controls={id};
- dialog.style.maxHeight='85dvh';dialog.style.overflowY='auto';await window.xxSongTitles.ready(chart);title.textContent=window.xxSongTitles.pick({...f,displayTitle:window.xxSongTitles.lookup(chart)?.displayTitle||f.displayTitle})||chart.title||'Untitled';dialog.setAttribute('aria-label',title.textContent)
+ dialog.style.maxHeight='85dvh';dialog.style.overflowY='auto';await window.xxSongTitles.ready(chart);title.textContent=window.xxSongTitles.pick({...f,...shared,displayTitle:window.xxSongTitles.lookup(chart)?.displayTitle||f.displayTitle})||chart.title||'Untitled';dialog.setAttribute('aria-label',title.textContent)
  id.disabled=locked.has('id');rank.disabled=locked.has('Ranked');
  const plus=make('button','button small');plus.type='button';let isPlus=/^(true|1)$/i.test(String(f.IsPlus));
  function paintPlus(){plus.textContent='Level + '+(isPlus?'On':'Off');plus.setAttribute('aria-pressed',String(isPlus));plus.style.cssText='background:'+(isPlus?(type==='spotlight'?'#d8aa20':'#9e4777'):'#ffffff80')+';color:'+(isPlus?'white':'inherit')+';border:1px solid currentColor'}
@@ -3256,14 +3258,18 @@ async function openChampionshipSheetEditor(main,type,selected=0){
   star.type='button';star.onclick=()=>{marked=!marked;manual.value=tier+(marked?'*':'');showTier()}
   showTier();form.append(make('strong','','Judgement'),manual,grid,star)
  }
+ form.append(make('strong','','Song metadata · All difficulties'));
  for(const [heading,fields] of [['Titles',[['title_en','English title'],['title_jp','Japanese title'],['romanizedTitle','Romanized title'],['translatedTitle','Translated title']]],['Information',[['intro','Introduction'],['trivia','Trivia']]],['Lyrics',[['romajiLyrics','Romaji'],['japaneseLyrics','Japanese'],['englishLyrics','English'],['koreanLyrics','Korean'],['romanjaLyrics','Romanized Korean'],['chineseLyrics','Chinese'],['pinyinLyrics','Pinyin']]]]){
   const section=make('details');section.open=heading==='Titles';const summary=make('summary','',heading);summary.style.cssText='font-weight:700;cursor:pointer;padding:10px 0';section.append(summary);
-  for(const [key,label] of fields){const wrap=make('label'),input=make(heading==='Titles'?'input':'textarea');wrap.style.cssText='display:grid;gap:6px;margin:8px 0';input.value=f[key]||'';input.disabled=locked.has(key)||(!data.missing&&!Object.prototype.hasOwnProperty.call(f,key));input.style.cssText='box-sizing:border-box;width:100%;background:#ffffff80;color:inherit;border:0;border-radius:10px;padding:12px;font:inherit';if(heading!=='Titles')input.rows=4;wrap.append(make('span','',label+(locked.has(key)?' · Formula':'')),input);section.append(wrap);controls[key]=input}
+  for(const [key,label] of fields){const wrap=make('label'),input=make(heading==='Titles'?'input':'textarea');wrap.style.cssText='display:grid;gap:6px;margin:8px 0';input.value=shared[key]||'';input.disabled=!data.missing&&sharedLocked.has(key);input.style.cssText='box-sizing:border-box;width:100%;background:#ffffff80;color:inherit;border:0;border-radius:10px;padding:12px;font:inherit';if(heading!=='Titles')input.rows=4;wrap.append(make('span','',label+(sharedLocked.has(key)?' · Formula':'')),input);section.append(wrap);sharedControls[key]=input}
   form.append(section)
  }
- function sheetChanges(){const changes={};for(const [key,input] of Object.entries(controls))if(!input.disabled&&input.value!==String(f[key]||''))changes[key]=key==='id'?input.value.trim():input.value;if(!rank.disabled&&(data.missing||ranked!==/^(true|1)$/i.test(String(f.Ranked))))changes.Ranked=ranked;if(!plus.disabled&&(isPlus!==/^(true|1)$/i.test(String(f.IsPlus))))changes.IsPlus=isPlus;return changes}
+ function sheetChanges(){const changes={};for(const [key,input] of Object.entries(controls))if(!input.disabled&&input.value!==String(f[key]||''))changes[key]=key==='id'?input.value.trim():input.value;for(const [key,input] of Object.entries(sharedControls))if(!input.disabled&&input.value!==String(shared[key]||''))changes[key]=input.value;if(!rank.disabled&&(data.missing||ranked!==/^(true|1)$/i.test(String(f.Ranked))))changes.Ranked=ranked;if(!plus.disabled&&(isPlus!==/^(true|1)$/i.test(String(f.IsPlus))))changes.IsPlus=isPlus;return changes}
+ const groupKey=value=>String(value||'').replace(/^X[A-Z0-9]+_(\\d+)$/i,'$1');let loadedGroup=groupKey(f.id),groupRequest=0,lastX=/^X/i.test(f.id||'');
+ async function loadSharedGroup(){const value=id.value.trim(),key=groupKey(value);if(!value||key===loadedGroup)return;const request=++groupRequest;save.disabled=true;try{const next=await api('/api/admin/custom-editor/group?id='+encodeURIComponent(value));if(request!==groupRequest||id.value.trim()!==value)return;for(const [k,input] of Object.entries(sharedControls)){const edited=input.value!==String(shared[k]||'');if(!edited)input.value=next.fields?.[k]||'';input.disabled=next.exists&&next.lockedFields?.includes(k)}shared={...(next.fields||{})};sharedVersion=next.version;loadedGroup=key;status.textContent=''}catch(error){status.textContent=error.message||'Could not load song metadata.'}finally{if(request===groupRequest)save.disabled=false}}
+ id.addEventListener('change',()=>{const nextX=/^X/i.test(id.value.trim());if(nextX&&!lastX){ranked=false;refresh()}lastX=nextX;void loadSharedGroup()});if(data.missing&&id.value)void loadSharedGroup();
  form.append(save);if(formTabs)dialog.append(formTabs);dialog.append(form);status.textContent=data.missing?'Enter an ID starting with X to register this chart privately.':'';
- form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{const result=await fetch('/api/admin/custom-editor/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({create:data.missing===true,chart:{jacketUrl:chart.jacketUrl,previewUrl:chart.previewUrl,noteCount:chart.noteCount,title:chart.title,artists:chart.artists,author:chart.author,rating:chart.rating,difficulty:chart.difficulty,description:chart.description},row:data.row,input:f.input,version:data.version,sheet:sheetChanges(),metadata:{},description:{},convert:false})});const value=await result.json();if(!result.ok)throw Error(value.message||'Save failed');dialog.close();window.xxMediaNotice?.('Sheets metadata saved. Catalog refresh required.')}catch(error){status.textContent=error.message;save.disabled=false}};
+ form.onsubmit=async e=>{e.preventDefault();if(!data.missing&&/^X/i.test(id.value.trim())!==/^X/i.test(f.id||'')&&!confirm('Move only this difficulty to the '+(/^X/i.test(id.value.trim())?'restricted championship':'regular custom')+' sheet? Other difficulties keep their IDs.'))return;save.disabled=true;try{const result=await fetch('/api/admin/custom-editor/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({create:data.missing===true,chart:{jacketUrl:chart.jacketUrl,previewUrl:chart.previewUrl,noteCount:chart.noteCount,title:chart.title,artists:chart.artists,author:chart.author,rating:chart.rating,difficulty:chart.difficulty,description:chart.description},row:data.row,input:f.input,version:data.version,sharedVersion,sheet:sheetChanges(),metadata:{},description:{},convert:false})});const value=await result.json();if(!result.ok)throw Error(value.message||'Save failed');dialog.close();window.xxMediaNotice?.('Sheets metadata saved. Catalog refresh required.')}catch(error){status.textContent=error.message;save.disabled=false}};
  }catch(error){status.textContent=error.message}
 }
 function renderChampionshipChart(chart,phase,index,ultimate,twoQualificationSets,editing,submission){

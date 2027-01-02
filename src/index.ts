@@ -2119,7 +2119,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         if(path.startsWith('/api/admin/custom-editor/')){
             if(!await websiteAdminSession(req,env))return message(403,'Administrator only.')
             const operation=path.slice('/api/admin/custom-editor/'.length)
-            if(!['status','connect','callback','list','row','save','jobs','new-id','draft','stage','submit-job','cancel-job','retry-sheet'].includes(operation))return message(404,'Unknown editor operation.')
+            if(!['status','connect','callback','list','row','group','save','jobs','new-id','draft','stage','submit-job','cancel-job','retry-sheet'].includes(operation))return message(404,'Unknown editor operation.')
             if(!env.CUSTOM_EDITOR)return message(503,'Custom editor binding missing.')
             const response=await env.CUSTOM_EDITOR.get(env.CUSTOM_EDITOR.idFromName('admin-custom-editor')).fetch(req)
             if(response.ok&&operation==='save')spotlightRows.delete(env)

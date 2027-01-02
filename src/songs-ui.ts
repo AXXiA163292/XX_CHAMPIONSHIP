@@ -1407,7 +1407,7 @@ async function openCustomEditor(info,s,selectedDifficulty){
   const row=s._adminRows?.[d],query=row?'row='+row:new URLSearchParams({input:s[d+'LevelLink']||'',id:String(s[d+'SourceId']||s.id)})
   const data=await editorRequest('row?'+query)
   if(closed||!info.isConnected)return
-  const f=data.fields,remote=data.chart,sourceRow=data.row
+  const f=data.fields,shared=data.sharedFields||f,sharedLocked=new Set(data.sharedLockedFields||[]),remote=data.chart,sourceRow=data.row
   if(String(f.input||'').replace(/\/+$/,'')!==String(s[d+'LevelLink']||'').replace(/\/+$/,''))throw Error('Chart changed. Reopen it before editing.')
   status.textContent=data.warning||(!remote?'Connect UnCh to edit remote metadata. Sheet-owned fields remain editable.':'')
   const form=make('form','sb-editor-form'),sheet={},metadata={},description={}
@@ -1422,10 +1422,10 @@ async function openCustomEditor(info,s,selectedDifficulty){
    if(group)group[key]={input,old,check:!!options.check}
    wrap.append(input);parent.append(wrap)
   }
-  const main=section('Chart information')
-  field(main,'Song ID',f.id,'id',sheet)
-  field(main,'Title',remote?.title??f.title,'title',metadata,{disabled:!remote})
-  field(main,'Artist',remote?.artists??f.artist,'artists',metadata,{disabled:!remote})
+  const main=section('This difficulty')
+  field(main,'Chart ID',f.id,'id',sheet)
+  field(main,'UnCh chart title',remote?.title??f.title,'title',metadata,{disabled:!remote})
+  field(main,'UnCh artist',remote?.artists??f.artist,'artists',metadata,{disabled:!remote})
   field(main,'Charter',remote?.charter??f.charter,'author',metadata,{disabled:!remote})
   field(main,'Level',remote?.rating??f.playLevel,'rating',metadata,{disabled:!remote})
   field(main,'Difficulty',remote?.difficulty??f.difficulty,'difficulty',metadata,{disabled:!remote})
@@ -1446,24 +1446,25 @@ async function openCustomEditor(info,s,selectedDifficulty){
    });detect.type='button';details.append(detect)
   }
   const convert=make('input');convert.type='checkbox';convert.checked=!!remote;const convertLabel=make('label','sb-editor-check');convertLabel.append(convert,make('span','','Convert missing lines into the UnCh description template'));convert.disabled=!remote;details.append(convertLabel)
-  const music=section('Song metadata')
-  for(const [key,label] of editorSongFields)field(music,label,f[key],key,sheet)
-  const content=section('Lyrics and information')
-  for(const [key,label] of editorTextFields)field(content,label,f[key],key,sheet,{long:true})
+  const music=section('Song metadata · All difficulties')
+  for(const [key,label] of editorSongFields){const local=key==='difficultyOverride'||key==='gameLength';field(local?main:music,label,local?f[key]:shared[key],key,sheet,{disabled:!local&&sharedLocked.has(key)})}
+  const content=section('Lyrics and information · All difficulties')
+  for(const [key,label] of editorTextFields)field(content,label,shared[key],key,sheet,{long:true,disabled:sharedLocked.has(key)})
+  sheet.id.input.addEventListener('change',()=>{if(/^X/i.test(sheet.id.input.value)&&!/^X/i.test(sheet.id.old))sheet.Ranked.input.checked=false});
   const footer=make('div','sb-editor-footer'),save=make('button','sb-primary','Save changes');save.type='submit';footer.append(save);if(remote){const replace=btn('Replace files',()=>openUploadEditor('edit',{row:sourceRow,input:f.input,remoteVersion:remote.updated_at,chart:remote}));replace.type='button';footer.append(replace)}form.append(footer);panel.append(form)
   const changed=group=>Object.fromEntries(Object.entries(group).flatMap(([k,x])=>{if(x.input.disabled)return [];const v=x.check?x.input.checked:x.input.value;return v===x.old?[]:[[k,v]]}))
   form.onsubmit=async e=>{
    e.preventDefault();if(sheet.id.input.value!==sheet.id.old&&!confirm('Changing the song ID moves this difficulty to a different song group in XX!. Continue?'))return;save.disabled=true;edit.disabled=true;status.textContent='Saving…'
    try{
     const sheetChanges=changed(sheet),metaChanges=changed(metadata),descChanges={...Object.fromEntries(Object.entries(description).filter(([k,x])=>convert.checked&&!data.description[k]&&x.input.value.trim()).map(([k,x])=>[k,x.input.value])),...changed(description)}
-    await editorRequest('save',{row:sourceRow,input:f.input,version:data.version,remoteVersion:remote?.updated_at,sheet:sheetChanges,metadata:metaChanges,description:descChanges,convert:convert.checked})
+    await editorRequest('save',{row:sourceRow,input:f.input,version:data.version,sharedVersion:data.sharedVersion,remoteVersion:remote?.updated_at,sheet:sheetChanges,metadata:metaChanges,description:descChanges,convert:convert.checked})
     if(closed||!info.isConnected)return
     adminCatalogSongs=null;delete pools.custom;delete pools.all
     const parent=info.parentNode,offset=priorOffset
-    Object.assign(f,sheetChanges);if(metaChanges.title!==undefined)s.displayTitle=metaChanges.title;if(metaChanges.artists!==undefined)s.displayCreatorArtist=metaChanges.artists
+    Object.assign(f,sheetChanges);for(const [key] of [...editorSongFields,...editorTextFields])if(key in sheetChanges&&key!=='difficultyOverride'&&key!=='gameLength')s[key]=sheetChanges[key];if(metaChanges.title!==undefined)s.displayTitle=metaChanges.title;if(metaChanges.artists!==undefined)s.displayCreatorArtist=metaChanges.artists
     const remoteFields=remote?{...remote,...metaChanges,...(metaChanges.author!==undefined?{charter:metaChanges.author}:{})}:{}
     adminDetailFields(s,d,{fields:f,chart:remoteFields,description:{...data.description,...descChanges}})
-    if(sheetChanges.id)s.id=sheetChanges.id
+    if(sheetChanges.id){restore();leave(true);await browse('custom');window.xxMediaNotice?.('Saved. Chart group updated.');return}
     if(sheetChanges.IsPlus!==undefined)s[d+'IsPlus']=String(sheetChanges.IsPlus)
     restore();stop();parent.replaceChildren();renderSong(parent,s,s.row,d)
     const hero=$('Detail').querySelector('.sb-hero h2');if(hero)hero.textContent=(window.xxSongTitles?.pick(s)||s.displayTitle)

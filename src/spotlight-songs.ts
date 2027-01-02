@@ -19,12 +19,13 @@ export function spotlightCharts(editions:ChampionshipEdition[],slots:(ed:Champio
 }
 
 export function spotlightSongs([headers,...rows]:string[][],charts:ReturnType<typeof spotlightCharts>,admin=false){
- const songs=new Map<string,Record<string,string>>()
+ const songs=Object.assign(new Map<string,Record<string,string>>(),{reservedLinks:new Set<string>()})
  const modes:Record<string,string>={easy:'ez',normal:'nm',hard:'hr',expert:'ex',master:'ms',append:'ap'}
  for(const row of rows){
   const get=(k:string)=>{const v=row[headers.indexOf(k)]?.trim()||'';return v==='-'||v.startsWith('#')?'':v}
   const id=get('id'),input=get('input'),key=unchChartId(input),chart=charts.get(key||'')
   const ranked=/^true$/i.test(get('Ranked'))
+  if(/^X/i.test(id)&&key)songs.reservedLinks.add(key)
   if(!/^X/i.test(id)||!key||(!admin&&(!ranked||!championshipReleased(id,get('privacy'),!!chart))))continue
   const jacket=get('jacketUrl')||chart?.jacketUrl,title=get('romanizedTitle')||get('title_jp')||get('title_en')||get('title')||chart?.title
   const d=modes[(get('difficultyOverride')||get('difficulty')||chart?.difficulty||'').toLowerCase()]

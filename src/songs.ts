@@ -1,3 +1,4 @@
+import {unchChartId} from './custom-editor-fields.ts'
 import {customSongGroupId,linkedCustomSong,mergeCustomSongIndex,mergeLinkedCustomSong} from './custom-song-id.ts'
 import {hololiveConstant,hololiveRows,attachHololiveMetrics} from './hololive.ts'
 import {chartMeasurements,attachMeasurements,type Measurements} from './chart-metadata.ts'
@@ -579,9 +580,13 @@ export function customJudgmentMarker(value:string){
     const raw=value.trim(), marks=raw.match(/\*+$/)?.[0].length||0
     return raw.replace(/\s*\*+$/,'')+(marks===1||marks>=3?'***':'**')
 }
-export function rankedCustomOnly<T extends Record<string,string|number>>(item:T):T|null {
+export function rankedCustomOnly<T extends Record<string,string|number>>(item:T,reserved?:Set<string>):T|null {
     const clean={...item}
     for(const d of modes){
+        // A chart moved to the restricted championship source must never leak
+        // through a stale regular catalog snapshot, even before its refresh.
+        const key=unchChartId(String(clean[d+'LevelLink']||''))
+        if(key&&reserved?.has(key)){clearCustomDifficulty(clean,d);continue}
         delete clean[d+'Constant']
         if((/^X/i.test(String(clean.id??''))&&(clean[d+'RankedEligible']!=='true'||!championshipReleased(String(clean.id),String(clean[d+'Privacy']),false)))||!(Number(clean[d+'PlayLevel'])>0)||(clean[d+'RankedEligible']!=='true'&&!(clean[d+'RankedEligible']==='false'&&Number.isSafeInteger(Number(clean[d+'TotalNoteCount']))&&Number(clean[d+'TotalNoteCount'])>0))){clearCustomDifficulty(clean,d);continue}
         const judgment=String(clean[d+'Judgment_en']||clean[d+'Judgment']||'')
@@ -806,7 +811,7 @@ async function coverFor(song:Fields) {
 }
 
 // Search detail records in the existing snapshot. Never return lyrics in search results.
-export async function searchPatterns(data:ArrayBuffer,custom:boolean,visible:(id:string)=>boolean,query:string,lyrics:boolean,difficulty:string,offset:number){
+export async function searchPatterns(data:ArrayBuffer,custom:boolean,visible:(id:string)=>boolean,query:string,lyrics:boolean,difficulty:string,offset:number,reserved?:Set<string>){
     const view=new DataView(data), decoder=new TextDecoder()
     if(data.byteLength<directorySize)throw Error('Invalid catalog')
     const indexLength=view.getUint32(0,true)
@@ -819,7 +824,7 @@ export async function searchPatterns(data:ArrayBuffer,custom:boolean,visible:(id
         const start=view.getUint32(item.row*8,true),length=view.getUint32(item.row*8+4,true)
         if(!length||start<directorySize+indexLength||start+length>data.byteLength)continue
         const raw=JSON.parse(decoder.decode(new Uint8Array(data,start,length))) as Fields
-        const s=custom?rankedCustomOnly(raw):raw
+        const s=custom?rankedCustomOnly(raw,reserved):raw
         if(!s||!visible(s.id))continue
         // A lyric match identifies the language and line number. The query came from the user;
         // the search response does not return the source lyric text.
@@ -914,7 +919,7 @@ export function officialTierLocked(value:unknown){
     return !/^(?:-|none|n\/a|#n\/a)?$/i.test(raw)&&!/\*{2,}$/.test(raw)
 }
 
-export async function currentSongRoute(url:URL,bucket?:R2Bucket,release?:(id:string)=>boolean,songs?:Map<string,Fields>):Promise<Response>{
+export async function currentSongRoute(url:URL,bucket?:R2Bucket,release?:(id:string)=>boolean,songs?:Map<string,Fields>&{reservedLinks?:Set<string>}):Promise<Response>{
     const response=await songRoute(url,bucket,release,songs)
     const kind=url.searchParams.get('kind')||''
     if(!bucket||!response.ok||!['official','custom','hololive'].includes(kind)||['external','measurements','changes','patterns','cover','chart','watch','preview','audioPreview','audioFull','sorterVocals','downloadChart','exportAssets'].some(k=>url.searchParams.has(k)))return response
@@ -942,7 +947,7 @@ export async function currentSongRoute(url:URL,bucket?:R2Bucket,release?:(id:str
     return Response.json(data,{headers:{'Cache-Control':'no-store'}})
 }
 
-export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(id:string)=>boolean,songs?:Map<string,Fields>):Promise<Response> {
+export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(id:string)=>boolean,songs?:Map<string,Fields>&{reservedLinks?:Set<string>}):Promise<Response> {
     if(url.searchParams.has('external'))return externalChart(url,bucket)
     const holo=url.searchParams.get('kind')==='hololive'
     const kind = holo?'official':url.searchParams.get('kind')
@@ -978,10 +983,11 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
         }
     }
     const visible=(id:string)=>kind!=='custom'||!/^[WPSFU][0-9]{2}/i.test(id)||championshipVisible?.(id)===true
+    const reserved=songs?.reservedLinks
     const publicIndex=async()=>{
         const index=bucket?await snapshot(bucket,0,true):null
         const rows=index?await index.json<CatalogEntry[]>():[]
-        return new Map(rows.filter(r=>visible(r.id)).map(r=>[String(r.id),rankedCustomOnly(r)] as const))
+        return new Map(rows.filter(r=>visible(r.id)).map(r=>[String(r.id),rankedCustomOnly(r,reserved)] as const))
     }
     if(url.searchParams.get('measurements')==='1'){
         const data=bucket?await snapshot(bucket,1,kind==='custom'):null
@@ -1002,7 +1008,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
             const payload=data?await data.json<{at?:number,changes?:Array<{id:string,d:string,from:{level:string,judgment:string,constant:string},to:{level:string,judgment:string,constant:string}}>}>():{changes:[]}
             const index=bucket?await snapshot(bucket,0,kind==='custom'):null
             const entries=index?await index.json<CatalogEntry[]>():[]
-            const byId=new Map(entries.filter(s=>visible(s.id)).map(s=>[String(s.id),kind==='custom'?rankedCustomOnly(s):s] as const))
+            const byId=new Map(entries.filter(s=>visible(s.id)).map(s=>[String(s.id),kind==='custom'?rankedCustomOnly(s,reserved):s] as const))
             return Response.json({...payload,changes:(payload.changes||[]).filter(x=>genuineCatalogChange(x.from,x.to)&&(kind!=='custom'||Number(byId.get(String(x.id))?.[x.d+'PlayLevel'])>0)).map(x=>{const entry=x as typeof x & {id?:string,jacketUrl?:string,row?:number};const song=byId.get(String(entry.id));return {...entry,...titleFields(song||{}),from:previousValue(x.from,x.to,x.d,!!song?.hololive),jacketUrl:entry.jacketUrl||song?.jacketUrl,row:entry.row||song?.row}})},{headers:{'Cache-Control':'no-store'}})
         }
         if(url.searchParams.get('patterns')==='1'){
@@ -1010,7 +1016,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
             if(!bucket||row||id||cover||chart||watch||preview||audioPreview||audioFull||sorterVocals||q.length>160||d&&!modes.includes(d)||!Number.isInteger(offset)||offset<0)return new Response(null,{status:400})
             const payload=await bucket.get(catalogKey(kind==='custom'))
             if(!payload)return new Response(null,{status:503})
-            return Response.json(await searchPatterns(await payload.arrayBuffer(),kind==='custom',visible,q,url.searchParams.get('lyrics')==='1',d,offset),{headers:{'Cache-Control':'no-store'}})
+            return Response.json(await searchPatterns(await payload.arrayBuffer(),kind==='custom',visible,q,url.searchParams.get('lyrics')==='1',d,offset,reserved),{headers:{'Cache-Control':'no-store'}})
         }
         // Check the current release and eligibility before serving any custom media.
         const hit = kind==='custom'||watch||preview||downloadChart||exportMode?null:await cache.match(key)
@@ -1036,11 +1042,11 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
         }
         if(kind==='custom'){
             if(Array.isArray(data)){
-                const rows=data.flatMap(item=>{const ranked=rankedCustomOnly(item);return ranked&&visible(ranked.id)&&!songs?.has(ranked.id)?[ranked]:[]})
+                const rows=data.flatMap(item=>{const ranked=rankedCustomOnly(item,reserved);return ranked&&visible(ranked.id)&&!songs?.has(ranked.id)?[ranked]:[]})
                 const result=Response.json(mergeCustomSongIndex(rows,songs?.values()||[]),{headers:{'Cache-Control':'no-store'}})
                 return result
             }
-            let ranked=released?data:rankedCustomOnly(data)
+            let ranked=released?data:rankedCustomOnly(data,reserved)
             if(linked.length){
                 ranked=linked.reduce((base,extra)=>mergeLinkedCustomSong(base,extra),ranked||{id,row:String(row)})
             }

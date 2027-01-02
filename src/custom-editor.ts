@@ -4,6 +4,8 @@ import {googleSheetsRequest,CHAMPIONSHIP_SPREADSHEET_ID,championshipChartStorage
 import type {ChampionshipChart} from './championship.ts'
 import {missingAlternates,missingChartFields,CUSTOM_EDITOR_SHEET,SHEET_FIELDS,CREATION_SHEET_FIELDS,validSongId,DESCRIPTION_FIELDS,descriptionValues,updateDescription,unchChartId,sheetColumn,type DescriptionField} from './custom-editor-fields.ts'
 
+import {customSongGroupId} from './custom-song-id.ts'
+import {SHARED_SONG_FIELDS,isSharedSongField,sharedSongState,sharedSongUpdates,splitSongChanges,formulaCell,type SharedRow} from './custom-editor-shared.ts'
 import {adminColumnPlan,adminColumnRows,buildAdminCatalog} from './custom-editor-catalog.ts'
 import {ASSETS,assetName,isAssetKind,nextCustomSongId,normalizedCreate,editableAssets,requiredAssets,multipartParts,type AssetKind,type StagedAsset} from './custom-editor-upload.ts'
 
@@ -66,6 +68,48 @@ async function sheetRow(env:Env,encoded:number){
  return {headers,fields,values}
 }
 async function version(values:SheetValue[]){return challenge(JSON.stringify(values))}
+type SheetUpdate={range:string;values:SheetValue[][]}
+async function songRows(env:Env,id:string):Promise<SharedRow[]>{
+ const group=customSongGroupId(id)
+ if(!group)return []
+ const lists=await Promise.all([false,true].map(async xx=>{
+  const [index,header]=await sheetRanges(env,['A1:C','A1:DS1'],false,xx)
+  const headers=header?.[0]??[]
+  const matches=(index??[]).flatMap((cells,i)=>i>0&&clean(cells[2])&&isXX(cells[0])===xx&&customSongGroupId(clean(cells[0]))===group?[i+1]:[])
+  if(!matches.length)return []
+  if(matches.length>64)fail(409,'Too many rows share this song ID.')
+  const ranges=matches.map(row=>'A'+row+':DS'+row)
+  const [values,formulas]=await Promise.all([sheetRanges(env,ranges,false,xx),sheetRanges(env,ranges,true,xx)])
+  return matches.map((row,i)=>({row,xx,headers,fields:rowRecord(headers,values[i]?.[0]??[]),formulas:formulas[i]?.[0]??[]}))
+   .filter(r=>r.fields.input&&customSongGroupId(r.fields.id)===group&&isXX(r.fields.id)===xx)
+ }))
+ return lists.flat()
+}
+async function songState(rows:SharedRow[]){
+ const state=sharedSongState(rows)
+ return {...state,version:await challenge(JSON.stringify(rows.map(r=>[r.xx,r.row,r.fields.id,r.fields.input,...SHARED_SONG_FIELDS.map(k=>[r.fields[k],formulaCell(r.formulas[r.headers.findIndex(h=>clean(h)===k)])])]))),
+  charts:rows.map(r=>({url:r.fields.input,title:r.fields.title,difficulty:r.fields.difficultyOverride||r.fields.difficulty,rating:Number(r.fields.playLevel)||0,isPlus:/^(true|1)$/i.test(r.fields.IsPlus),jacketUrl:r.fields.jacketUrl}))}
+}
+function sharedUpdates(rows:SharedRow[],changes:Record<string,unknown>){
+ try{return sharedSongUpdates(rows,changes)}catch(e){fail(409,e instanceof Error?e.message:'Shared metadata update failed.')}
+}
+async function writeUpdates(env:Env,xx:boolean,updates:SheetUpdate[]){
+ if(updates.length)await googleSheetsRequest(env,'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'RAW',data:updates})},sourceFor(xx).id)
+}
+function appendShared(updates:Map<boolean,SheetUpdate[]>,rows:SharedRow[],changes:Record<string,unknown>){
+ for(const update of sharedUpdates(rows,changes)??[]){
+  const group=updates.get(update.xx)||[]
+  group.push({range:sourceFor(update.xx).tab+update.column+update.row,values:[[update.value]]})
+  updates.set(update.xx,group)
+ }
+}
+async function writeAllUpdates(env:Env,updates:Map<boolean,SheetUpdate[]>){
+ if(updates.get(true)?.length&&!await championshipChartStorageRestricted(env))fail(409,'Set XX! Google Sheets General access to Restricted before editing X charts.')
+ let written=0
+ try{for(const [xx,values] of updates){await writeUpdates(env,xx,values);written+=values.length}}
+ catch{fail(502,written?'Some Sheets metadata was saved. Reopen the song and retry remaining changes.':'Sheets update failed. No changes were confirmed.')}
+ return written
+}
 export class CustomEditor extends DurableObject<Env>{
  private tail:Promise<unknown>=Promise.resolve()
  private serialize<T>(task:()=>Promise<T>){const result=this.tail.then(task,task);this.tail=result.catch(()=>{});return result}
@@ -141,7 +185,7 @@ export class CustomEditor extends DurableObject<Env>{
    }
   })
  }
- private async registrationPlan(job:UploadJob){
+ private async registrationPlan(job:UploadJob,skipLocked=false){
   if(!job.songId)throw Error('Missing song ID.')
   const xx=isXX(job.songId),source=sourceFor(xx)
   if(xx&&!await championshipChartStorageRestricted(this.env))fail(409,'Set XX! Google Sheets General access to Restricted before creating X charts.')
@@ -159,7 +203,7 @@ export class CustomEditor extends DurableObject<Env>{
   }
   for(const [key,value] of Object.entries(job.sheet??{})){
    const index=(headers?.[0]??[]).findIndex(h=>clean(h)===key)
-   if(index<0||!(CREATION_SHEET_FIELDS as readonly string[]).includes(key)||String(formulas?.[0]?.[index]??'').startsWith('='))throw Error('Cannot write creation field '+key+'.')
+   if(index<0||!(CREATION_SHEET_FIELDS as readonly string[]).includes(key)||String(formulas?.[0]?.[index]??'').startsWith('=')){if(skipLocked&&index>=0&&String(formulas?.[0]?.[index]??'').startsWith('='))continue;throw Error('Cannot write creation field '+key+'.')}
    updates.push({range:source.tab+sheetColumn(index)+row,values:[[value]]})
   }
   // The XX tab extracts BPM, combo and length from the description via adjacent array formulas.
@@ -171,9 +215,9 @@ export class CustomEditor extends DurableObject<Env>{
    updates.push({range:source.tab+sheetColumn(index)+row,values:[[value]]})
   return updates
  }
- private async register(job:UploadJob){
+ private async register(job:UploadJob,skipLocked=false){
   if(!job.chartId)throw Error('Missing returned UnCh ID.')
-  const data=await this.registrationPlan(job)
+  const data=await this.registrationPlan(job,skipLocked)
   if(data.length)await googleSheetsRequest(this.env,'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'RAW',data})},sourceFor(isXX(job.songId)).id)
  }
  private async sendFiles(job:UploadJob){
@@ -355,6 +399,12 @@ export class CustomEditor extends DurableObject<Env>{
      }))
      return respond({songs:buildAdminCatalog(sources.flat())})
     }
+    if(path==='group'&&req.method==='GET'){
+     const id=url.searchParams.get('id')
+     if(!validSongId(id))fail(400,'Enter a valid song ID.')
+     const rows=await songRows(this.env,id!)
+     return respond({groupId:customSongGroupId(id!),...(await songState(rows)),exists:!!rows.length})
+    }
     if(path==='row'&&(req.method==='GET'||req.method==='POST')){
      const lookup=req.method==='POST'?await req.json<{input?:string;id?:string;row?:number;sheetOnly?:boolean}>():null
      let row=Number(lookup?.row??url.searchParams.get('row'))
@@ -377,10 +427,11 @@ export class CustomEditor extends DurableObject<Env>{
      if(!lookup?.sheetOnly&&url.searchParams.get('sheetOnly')!=='1'&&unchChartId(data.fields.input)&&await this.ctx.storage.get('tokens'))try{chart=await this.chart(data.fields.input)}catch(e){warning=e instanceof EditorError?e.message:'UnCh unavailable.'}
      const formulaValues=(lookup?.sheetOnly||url.searchParams.get('sheetOnly')==='1')?(await sheetRanges(this.env,['A'+rowFor(row).row+':DS'+rowFor(row).row],true,rowFor(row).xx))[0]?.[0]??[]:[]
      const lockedFields=(lookup?.sheetOnly||url.searchParams.get('sheetOnly')==='1')?data.headers.filter((h,i)=>String(formulaValues[i]??'').startsWith('=')).map(clean):[]
-     return respond({row,lockedFields,version:await version(data.values),fields:data.fields,chart,warning,description:descriptionValues(chart?.description??data.fields.description??'')})
+     const group=await songState(await songRows(this.env,data.fields.id))
+     return respond({row,lockedFields,version:await version(data.values),fields:data.fields,sharedFields:group.fields,sharedLockedFields:group.lockedFields,sharedVersion:group.version,groupCharts:group.charts,chart,warning,description:descriptionValues(chart?.description??data.fields.description??'')})
     }
     if(path==='save'&&req.method==='POST'){
-     const probe=await req.clone().json<{create?:boolean;input?:string;sheet?:Record<string,SheetValue>&{id?:string;Ranked?:boolean};chart?:Record<string,unknown>}>()
+     const probe=await req.clone().json<{create?:boolean;input?:string;sheet?:Record<string,SheetValue>&{id?:string;Ranked?:boolean};chart?:Record<string,unknown>;sharedVersion?:string}>()
      if(probe.create===true){
       const songId=probe.sheet?.id,chartId=unchChartId(clean(probe.input))
       if(!validSongId(songId)||!isXX(songId)||songId.length<2||!chartId||typeof probe.sheet?.Ranked!=='boolean')fail(400,'Valid song ID, chart URL and ranked selection required.')
@@ -390,16 +441,24 @@ export class CustomEditor extends DurableObject<Env>{
       }
       const now=Date.now(),c=probe.chart??{}
       const job:UploadJob={id:random(),mode:'create',status:'registered',created:now,updated:now,next:now,songId,chartId:chartId!,metadata:{jacketUrl:c.jacketUrl,previewUrl:c.previewUrl,noteCount:c.noteCount,title:clean(c.title).slice(0,200),artists:clean(c.artists).slice(0,200),author:clean(c.author).slice(0,200),rating:Number(c.rating)||0,difficulty:clean(c.difficulty).toLowerCase(),description:clean(c.description).slice(0,10000)},sheet:Object.fromEntries(Object.entries(probe.sheet??{}).filter(([k,v])=>k!=='id'&&(CREATION_SHEET_FIELDS as readonly string[]).includes(k)&&(typeof v==='string'||typeof v==='boolean'))),assets:[]}
-      await this.register(job)
-      return respond({ok:true,created:true})
+      const grouped=await songRows(this.env,songId!),state=await songState(grouped)
+      if(probe.sharedVersion&&probe.sharedVersion!==state.version)fail(409,'Song metadata changed. Reopen before saving.')
+      const {song:shared,chart:local}=splitSongChanges(job.sheet??{})
+      const changes=new Map<boolean,SheetUpdate[]>()
+      appendShared(changes,grouped,shared)
+      const [headers]=await sheetRanges(this.env,['A1:DS1'],false,true)
+      job.sheet=Object.fromEntries(Object.entries({...state.fields,...shared,...local}).filter(([k,v])=>headers?.[0]?.includes(k)&&(v!==''||k in shared))) as Record<string,SheetValue>
+      await this.register(job,true)
+      await writeAllUpdates(this.env,changes)
+      return respond({ok:true,created:true,catalogRefreshRequired:true})
      }
-     const b=await req.json<{row:number;input:string;version:string;sheet?:Record<string,unknown>;metadata?:Record<string,unknown>;description?:Partial<Record<DescriptionField,string>>;convert?:boolean;remoteVersion?:string}>()
+     const b=await req.json<{row:number;input:string;version:string;sheet?:Record<string,unknown>;metadata?:Record<string,unknown>;description?:Partial<Record<DescriptionField,string>>;convert?:boolean;remoteVersion?:string;sharedVersion?:string}>()
      if(!validRow(b.row))fail(400,'Invalid row.')
      const {xx,row}=rowFor(b.row),source=sourceFor(xx)
      if(xx&&!await championshipChartStorageRestricted(this.env))fail(409,'Set XX! Google Sheets General access to Restricted before editing X charts.')
      const current=await sheetRow(this.env,b.row)
      if(current.fields.input!==b.input||await version(current.values)!==b.version)fail(409,'Sheet changed. Reopen this chart before saving.')
-     const changes:Record<string,unknown>={...b.sheet},meta:Record<string,unknown>={}
+     const {song:sharedChanges,chart:changes}=splitSongChanges(b.sheet??{}),meta:Record<string,unknown>={}
      for(const [key,value] of Object.entries(b.metadata??{})){
       if(!['title','artists','author','rating','difficulty'].includes(key))fail(400,'Invalid UnCh field.')
       if(key==='rating'){if(!Number.isInteger(Number(value))||Number(value)<1||Number(value)>999)fail(400,'Invalid rating.');meta[key]=Number(value)}
@@ -420,28 +479,86 @@ export class CustomEditor extends DurableObject<Env>{
      }
      // Never replace a spreadsheet formula (including non-XX metadata). Explicit manual fields only.
      const formulas=Object.keys(changes).length||(xx&&probe.chart)?(await sheetRanges(this.env,['A'+row+':DS'+row],true,xx))[0]?.[0]??[]:[]
-     const updates=[]
+     const targetId=changes.id===undefined?current.fields.id:changes.id
+     if(!validSongId(targetId))fail(400,'Enter a valid song ID.')
+     const destinationXX=isXX(targetId),moving=destinationXX!==xx
+     if(moving&&!await championshipChartStorageRestricted(this.env))fail(409,'Set XX! Google Sheets General access to Restricted before moving a championship chart.')
+     const originalGroup=customSongGroupId(current.fields.id),targetGroup=customSongGroupId(String(targetId))
+     const groupChanged=originalGroup!==targetGroup
+     const needsGroup=moving||groupChanged||Object.keys(sharedChanges).length>0
+     const grouped=needsGroup?await songRows(this.env,String(targetId)):[]
+     const groupState=needsGroup?await songState(grouped):null
+     if(b.sharedVersion&&Object.keys(sharedChanges).length&&!groupChanged&&groupState?.version!==b.sharedVersion)fail(409,'Song metadata changed. Reopen before saving.')
+     const selected:SharedRow={row,xx,headers:current.headers,fields:current.fields,formulas}
+     const otherRows=grouped.filter(r=>r.xx!==xx||r.row!==row)
+     const targets=moving?otherRows:[...otherRows,grouped.find(r=>r.xx===xx&&r.row===row)||selected]
+     const allUpdates=new Map<boolean,SheetUpdate[]>()
+     if(Object.keys(sharedChanges).length)appendShared(allUpdates,targets,sharedChanges)
+     const updates:SheetUpdate[]=allUpdates.get(xx)||[]
+     allUpdates.set(xx,updates)
      for(const [key,value] of Object.entries(changes)){
       if(!(SHEET_FIELDS as readonly string[]).includes(key))fail(400,'Field not editable: '+key)
       const i=current.headers.findIndex(v=>clean(v)===key)
-      if(i<0)fail(409,'Missing column '+key)
-      if(String(formulas[i]??'').startsWith('='))fail(409,key+' is a formula. Use description conversion or the sheet manual override.')
+      if(i<0&&!moving)fail(409,'Missing column '+key)
+      if(i>=0&&String(formulas[i]??'').startsWith('='))fail(409,key+' is a formula. Use description conversion or the sheet manual override.')
       if(key==='id'&&!validSongId(value))fail(400,'Enter a valid song ID.')
-      if(key==='id'&&isXX(value)!==xx)fail(409,'Changing the X prefix requires moving the source row. Create the chart in the correct source or retain its prefix.')
       if(typeof value!=='string'&&typeof value!=='boolean')fail(400,'Invalid '+key)
       if(typeof value==='string'&&value.length>20000)fail(400,'Field too long.')
       const v=key==='Ranked'||key==='IsPlus'?/^(true|1)$/i.test(String(value)):value
-      if(clean(v)===clean(current.fields[key]))continue
+      if(moving||clean(v)===clean(current.fields[key]))continue
       updates.push({range:source.tab+sheetColumn(i)+row,values:[[v]]})
      }
-     if(xx&&probe.chart)for(const {index,value} of missingChartFields(probe.chart,current.headers,formulas,changes))
+     if(!moving&&xx&&probe.chart)for(const {index,value} of missingChartFields(probe.chart,current.headers,formulas,{...changes,...sharedChanges}))
       updates.push({range:source.tab+sheetColumn(index)+row,values:[[value]]})
+     if(!moving&&groupChanged&&groupState){
+      const inherited=Object.fromEntries(Object.entries(groupState.fields).filter(([k,v])=>v&&!(k in sharedChanges)))
+      appendShared(allUpdates,[selected],Object.fromEntries(Object.entries(inherited).filter(([k])=>selected.headers.includes(k)&&!formulaCell(formulas[selected.headers.indexOf(k)]))))
+     }
+     let movedRow:number|undefined
+     let destinationPlan:SheetUpdate[]=[]
+     if(moving){
+      if(!unch||formulaCell(formulas[0])||formulaCell(formulas[2]))fail(409,'This chart has no movable manual ID and input.')
+      const [destinationHeader]=await sheetRanges(this.env,['A1:DS1'],false,destinationXX)
+      const header=destinationHeader?.[0]??[]
+      const inherited={...Object.fromEntries(SHARED_SONG_FIELDS.map(k=>[k,current.fields[k]||''])),...Object.fromEntries(Object.entries(groupState?.fields||{}).filter(([,v])=>v)),...sharedChanges}
+      const planned:Record<string,unknown>={...inherited,...Object.fromEntries(CREATION_SHEET_FIELDS.filter(k=>!isSharedSongField(k)&&k!=='Ranked').map(k=>[k,current.fields[k]||''])),...changes,Ranked:changes.Ranked===undefined?(destinationXX?false:/^(true|1)$/i.test(current.fields.Ranked)):/^(true|1)$/i.test(String(changes.Ranked))}
+      delete planned.id
+      for(const key of Object.keys(changes))if(key!=='id'&&!header.includes(key))fail(409,'Destination is missing '+key+'.')
+      const sheet=Object.fromEntries(Object.entries(planned).filter(([k,v])=>header.includes(k)&&(CREATION_SHEET_FIELDS as readonly string[]).includes(k)&&v!==''&&v!=='-'&&v!==undefined).map(([k,v])=>[k,k==='Ranked'||k==='IsPlus'?/^(true|1)$/i.test(String(v)):String(v)]))
+      const c=probe.chart??{}
+      const job:UploadJob={id:random(),mode:'create',status:'registered',created:Date.now(),updated:Date.now(),next:Date.now(),songId:String(targetId),chartId:unch!,metadata:{title:meta.title??remote?.title??current.fields.title,artists:meta.artists??remote?.artists??current.fields.artist,author:meta.author??remote?.charter??current.fields.charter,rating:meta.rating??remote?.rating??Number(current.fields.playLevel),difficulty:meta.difficulty??remote?.difficulty??current.fields.difficulty,description:meta.description??remote?.description??current.fields.description,jacketUrl:c.jacketUrl||current.fields.jacketUrl,previewUrl:c.previewUrl||current.fields.audioPreLink,noteCount:c.noteCount||Number(current.fields.TotalNoteCount)},sheet,assets:[]}
+      destinationPlan=await this.registrationPlan(job,true)
+      if(!destinationPlan.length)fail(409,'Chart already exists in the destination sheet. Reopen before moving.')
+      const destinationRow=Number(destinationPlan[0]?.range.match(/A(\d+)$/)?.[1])
+      if(!destinationRow)fail(409,'Could not prepare destination row.')
+      movedRow=destinationRow+(destinationXX?XX_ROW_OFFSET:0)
+     }
      if(Object.keys(meta).length){
       const form=new FormData();form.set('data',JSON.stringify(meta))
       await this.unch('/v1/charts/'+unch,{method:'PATCH',body:form})
      }
-     if(updates.length)try{await googleSheetsRequest(this.env,'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'RAW',data:updates})},source.id)}catch{fail(502,Object.keys(meta).length?'UnCh saved; Sheets failed. Reopen to retry sheet changes.':'Sheets update failed. No changes were confirmed.')}
-     return respond({ok:true,unchSaved:!!Object.keys(meta).length,sheetCells:updates.length,catalogRefreshRequired:true})
+     if(moving){
+      // Copy first, verify the registered identity, then clear the original
+      // row's identity only. Existing formulas and unrelated diffs are untouched.
+      try{await writeUpdates(this.env,destinationXX,destinationPlan)}catch{fail(502,'Destination Sheets update failed. Original chart was retained.')}
+      try{
+       const destination=await sheetRow(this.env,movedRow!)
+       if(destination.fields.id!==targetId||unchChartId(destination.fields.input)!==unch)throw Error('Destination identity mismatch.')
+       const latest=await sheetRow(this.env,b.row)
+       if(latest.fields.id!==current.fields.id||latest.fields.input!==current.fields.input)throw Error('Original chart changed.')
+       await writeUpdates(this.env,xx,[{range:source.tab+'A'+row,values:[['']]},{range:source.tab+'C'+row,values:[['']]}])
+      }catch{
+       // Do not remove the destination if the source clear might have succeeded.
+       const original=await sheetRow(this.env,b.row).catch(()=>null)
+       if(original?.fields.id===current.fields.id&&original.fields.input===current.fields.input){
+        const {row:dest}=rowFor(movedRow!)
+        await writeUpdates(this.env,destinationXX,[{range:sourceFor(destinationXX).tab+'A'+dest,values:[['']]},{range:sourceFor(destinationXX).tab+'C'+dest,values:[['']]}]).catch(()=>{})
+       }
+       fail(502,'Could not confirm the chart move. Reopen the chart before retrying.')
+      }
+     }
+     const written=await writeAllUpdates(this.env,allUpdates)
+     return respond({ok:true,row:movedRow||b.row,moved:moving,unchSaved:!!Object.keys(meta).length,sheetCells:written+destinationPlan.length,catalogRefreshRequired:true})
     }
     return respond({message:'Not found.'},404)
    }catch(e){return respond({message:e instanceof EditorError?e.message:'Custom editor request failed. Check Worker configuration and permissions.'},e instanceof EditorError?e.status:502)}
