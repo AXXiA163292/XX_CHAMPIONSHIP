@@ -140,8 +140,10 @@ function stratAuto(notes,holds,clock,marks,step,detail,lo=0,hi=Infinity){
   }
   at(y).tasks.push({p,id,end})
  })
+ const ordered=[...events].sort((a,b)=>a[0]-b[0])
+ function nextEvent(end){let l=0,r=ordered.length;while(l<r){const m=(l+r)>>1;if(ordered[m][0]<=end)l=m+1;else r=m}const next=ordered[l];return next&&clock(next[0])-clock(end)<=.16?next:null}
  let skipped=0
- for(const [y,{fixed,tasks}] of [...events].sort((a,b)=>a[0]-b[0])){
+ for(const [y,{fixed,tasks}] of ordered){
   for(let i=busy.length-1;i>=0;i--)if(busy[i].end<y)busy.splice(i,1)
   busy.push(...fixed)
   const time=clock(y)
@@ -160,7 +162,7 @@ function stratAuto(notes,holds,clock,marks,step,detail,lo=0,hi=Infinity){
     cost+=Math.abs(x-(hand?9:3))
     const task=group[i],target=task.id!=null?holds[task.id].at(-1).x:task.chain?.at(-1).x??x
     cost+=.65*Math.abs(target-(hand?9:3))
-    const next=[...events].filter(([beat])=>beat>task.end&&clock(beat)-clock(task.end)<=.16).sort((a,b)=>a[0]-b[0])[0]
+    const next=nextEvent(task.end)
     if(next){const follow=next[1].tasks.filter(t=>Math.abs(t.p.x-target)<=3);if(follow.length===1)cost+=.6*Math.abs(follow[0].p.x-(hand?9:3))}
     if(i===0||i===left){
      if(prev&&time>=prev.time)cost+=Math.max(0,1-(time-prev.time)/.22)*(4+Math.abs(x-prev.x)*.6)
@@ -729,8 +731,14 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
  }
  function move(mark,x,y){
   if(mode==='Scroll'||mode==='Erase'||mode==='Restyle')return
-  const p=near(x,y);if(!p||mark[0]!=='dot')return
-  checkpoint();mark[2]=stratLane(p,(x-40)/27,Number(snap.value));mark[3]=p.y;reset()
+  const p=near(x,y);if(!p||mark[0]==='hold')return
+  const lane=stratLane(p,(x-40)/27,Number(snap.value))
+  checkpoint()
+  if(mark[0]==='line'){
+   const a=Math.hypot(X(mark[2])-x,elapsed(mark[3])-elapsed(y)),b=Math.hypot(X(mark[4])-x,elapsed(mark[5])-elapsed(y))
+   const i=a<=b?2:4;mark[i]=lane;mark[i+1]=p.y
+  }else{mark[2]=lane;mark[3]=p.y}
+  reset()
  }
  function fingers(){
   const simple=display.value==='dots'
