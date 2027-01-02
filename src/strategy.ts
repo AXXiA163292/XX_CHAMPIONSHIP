@@ -149,7 +149,7 @@ function stratAuto(notes,holds,clock,marks,step,detail,lo=0,hi=Infinity,guides=[
   busy.push(...fixed)
   const time=clock(y)
   for(const f of fixed)lastHand[+(f.k>=5)]={x:f.x,time}
-  const group=tasks.filter(({p})=>!fixed.some(f=>Math.abs(p.x-f.x)<=p.size+.001)).sort((a,b)=>a.p.x-b.p.x)
+  const group=tasks.filter(({p,id})=>!fixed.some(f=>Math.abs(p.x-f.x)<=p.size+.001)&&!(id==null&&p.trace&&busy.some(f=>{if(f.id==null||f.end<y)return false;const h=holds[f.id],j=h.findIndex(n=>n.y>=y);const q=j<=0?h[0]:stratSample(h[j-1],h[j],(clock(y)-clock(h[j-1].y))/(clock(h[j].y)-clock(h[j-1].y)||1));return Math.abs(q.x-p.x)<=p.size-.05}))).sort((a,b)=>a.p.x-b.p.x)
   if(!group.length)continue
   const available=[0,5].map(base=>[1,2,3,4,0].map(k=>base+k).filter(k=>!busy.some(f=>f.k===k)))
   const n=Math.min(group.length,available[0].length+available[1].length)
