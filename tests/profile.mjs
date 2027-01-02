@@ -1,3 +1,4 @@
+import {replaySettings} from '../src/replay-check.ts'
 import {broadcastCharacterIcon,broadcastCardImage,twoStarCards} from '../src/live-card-selection.ts'
 import {catalogScore,ratingIndex,resolveCatalogScore} from '../src/chart-ratings.ts'
 import assert from 'node:assert/strict'
@@ -11,7 +12,7 @@ assert.equal((await handleSiteRoute('/profile/163292','GET',deps)).status,200)
 assert.equal(await handleSiteRoute('/profile/not-a-handle','GET',deps),null)
 const source=readFileSync(new URL('../src/index.ts',import.meta.url),'utf8')
 const methods=stripTypeScriptTypes(source.slice(source.indexOf('function profileAvatar'),source.indexOf('async function personalAccountRoute')))
-const profile=new Function('catalogLookup','catalogScore','resolveCatalogScore','calculatePP','json','message','rankingStub','readUserDirectory','recoverFavoriteRanks','broadcastCharacterIcon','broadcastCardImage',methods+`;personalRatingLookup=async()=>({lookup:catalogLookup});return publicProfile`)(
+const profile=new Function('replaySettings','catalogLookup','catalogScore','resolveCatalogScore','calculatePP','json','message','rankingStub','readUserDirectory','recoverFavoriteRanks','broadcastCharacterIcon','broadcastCardImage',methods+`;personalRatingLookup=async()=>({lookup:catalogLookup});return publicProfile`)(replaySettings,
  ratingIndex([{id:'2',displayTitle:'Song',msPlayLevel:31,msTotalNoteCount:100}],[]),catalogScore,resolveCatalogScore,()=>({pp:200}),value=>value,status=>status,()=>({bestPerformances:async()=>({rank:2,index:3900,secret:true})}),
  async()=>({users:[{handle:'123',displayName:'Song fan',discordId:'secret',rankedMatch:true}]}),recoverFavoriteRanks,broadcastCharacterIcon,broadcastCardImage)
 const settings={shareSongRatings:true}

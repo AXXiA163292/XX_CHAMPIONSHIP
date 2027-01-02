@@ -66,7 +66,7 @@ test('official ratings expose constants on swipe without enabling suggestions or
   songScript.slice(songScript.indexOf('function bindTierHold('),songScript.indexOf('function facts('))
  for(const admin of [false,true])for(const tier of ['Top','Top*','High**','High***']){
   const locked=tier.startsWith('Top')
-  const make=(tag,cls,text)=>({tag,cls,text,style:{},children:[],events:{},attrs:{},isConnected:true,
+  const make=(tag,cls,text)=>({tag,cls,text,style:{setProperty(k,v){this[k]=v}},children:[],events:{},attrs:{},isConnected:true,
    append(...items){this.children.push(...items)},addEventListener(k,f){this.events[k]=f},
    setAttribute(k,v){this.attrs[k]=v},hasAttribute(){return false},getBoundingClientRect(){return {width:80,height:99,left:16,bottom:400}}})
   const node=make(),body=make()
