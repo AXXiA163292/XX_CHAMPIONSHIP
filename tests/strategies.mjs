@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict'
+import {strategies,validateStrategy} from '../src/strategy-store.ts'
+import {strategyScript} from '../src/strategy.ts'
+import {songScript} from '../src/songs-ui.ts'
+
+const objects=new Map()
+const bucket={
+ put:async (key,body,options)=>objects.set(key,{key,...options,json:async()=>JSON.parse(body)}),
+ get:async key=>objects.get(key),
+ delete:async key=>objects.delete(key),
+ list:async({prefix})=>({objects:[...objects.values()].filter(o=>o.key.startsWith(prefix)),truncated:false})
+}
+const owner={handle:'42',displayName:'Player'},other={handle:'100'}
+const song={id:'3',msPlayLevel:32,msTotalNoteCount:1024}
+const lookup=async u=>Response.json(u.searchParams.has('id')?song:[song])
+const call=(source,method='GET',user=null,body,extra='')=>strategies(new Request('https://xx.test/api/strategies?id=3&kind='+source+'&d=ms'+extra,{method,headers:{Origin:'https://xx.test'},body:body&&JSON.stringify(body)}),bucket,user,lookup)
+const base={title:'Cross hands',fingers:2,description:'Use left index.',owner:'spoof'}
+const part={...base,section:'Outro',measures:[25,30],combo:[850,1024],drawing:{revision:'a'.repeat(64),marks:[['dot',0,2,100],['hold',1,12],['line',2,3,101,6,102]]}}
+assert.equal((await call('official','POST',null,base)).status,403)
+assert.equal((await call('official','POST',owner,base)).status,201)
+for(const src of ['official','custom']){
+ const r=await call(src,'POST',owner,part)
+ assert.equal(r.status,201)
+ const {key}=await r.json()
+ const list=await (await call(src)).json()
+ assert.equal(list.items.length,src==='custom'?1:2)
+ const detail=await (await call(src,'GET',null,null,'&key='+key)).json()
+ assert.equal(detail.owner,'42')
+ assert.deepEqual(detail.drawing,part.drawing)
+ assert.equal(detail.section,'Outro')
+ assert.equal((await call(src,'DELETE',other,null,'&key='+key)).status,403)
+ assert.deepEqual((await (await call(src,'GET',null,null,'&index=1')).json()).available,['3/ms'])
+ song.msPlayLevel=0
+ assert.equal((await call(src)).status,404)
+ assert.equal((await call(src,'GET',null,null,'&key='+key)).status,404)
+ assert.deepEqual((await (await call(src,'GET',null,null,'&index=1')).json()).available,[])
+ song.msPlayLevel=32
+ assert.equal((await call(src,'DELETE',owner,null,'&key='+key)).status,200)
+}
+for(const bad of [{combo:[3,2]},{measures:[-1,4]},{combo:[3,1025]},{image:'data:image/svg+xml;base64,YQ=='},{drawing:{revision:'a'.repeat(64),marks:[['dot',0,-1,1]]}}])assert.throws(()=>validateStrategy({...part,...bad},1024))
+assert.ok(validateStrategy({...base,image:'data:image/png;base64,iVBORw0KGgoAAA=='},1024).image)
+const {stratModel,stratCurve}=new Function(strategyScript+';return {stratModel,stratCurve}')()
+const {notes,holds}=stratModel([{type:'single',lane:-3.5,beat:3,size:.5},{type:'slide',connections:[{type:'start',lane:-4,beat:14,ease:'in'},{type:'invisible',lane:4,beat:18,ease:'out'},{type:'end',lane:0,beat:20}]}])
+assert.equal(notes.length,3);assert.equal(notes[0].x,2.5)
+assert.equal(stratCurve(holds[0][0],holds[0][1],.5),4)
+assert.equal(stratCurve(holds[0][1],holds[0][2],.5),7)
+assert.ok(songScript.indexOf('parent.append(strategies)')>songScript.indexOf('parent.append(patterns)'))
+console.log('XX! strategy authorship, visibility, source separation, sections, drawing and easing passed')

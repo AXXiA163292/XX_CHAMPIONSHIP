@@ -2,87 +2,379 @@ export const strategyScript=String.raw`
 const strategyBase='https://raw.githubusercontent.com/Sbotga/strategies/refs/heads/main/'
 const strategyCache=new Map()
 async function guideFile(path){
- if(!strategyCache.has(path))strategyCache.set(path,get(strategyBase+path).catch(error=>{strategyCache.delete(path);throw error}))
+ if(!strategyCache.has(path))strategyCache.set(path,fetch(strategyBase+path,{signal:AbortSignal.timeout(6000)}).then(r=>{if(!r.ok)throw Error('Guide unavailable');return r.json()}).catch(error=>{strategyCache.delete(path);throw error}))
  return strategyCache.get(path)
 }
-async function strategyBrowser(controls,results,token,selected){
+function stratModel(objects){
+ const notes=[],holds=[]
+ let last=0
+ function note(n){
+  if(!Number.isFinite(n.beat)||!Number.isFinite(n.lane))return
+  const p={x:Math.max(0,Math.min(12,n.lane+6)),y:n.beat,size:n.size||.5,ease:n.ease,critical:n.critical,direction:n.direction,hidden:n.type==='invisible'||n.judgeType==='none'}
+  if(!p.hidden&&p.y>=0)notes.push(p)
+  last=Math.max(last,p.y)
+  return p
+ }
+ for(const obj of objects){
+  if(Array.isArray(obj.connections)){
+   const points=obj.connections.filter(p=>p.type!=='attach').map(note).filter(Boolean)
+   if(points.length>=2)holds.push(points)
+  }else if(obj.type==='single'||obj.type==='trace')note(obj)
+ }
+ if(!notes.length&&!holds.length)throw Error('No playable notes found. You can still attach an image.')
+ return {notes,holds,last}
+}
+function stratCurve(a,b,t){
+ const ease=String(a.ease||'').toLowerCase().replace(/[^a-z]/g,'')
+ const k=ease==='in'||ease==='easein'?t*t:ease==='out'||ease==='easeout'?1-(1-t)**2:ease==='inout'||ease==='easeinout'?(t<.5?2*t*t:1-2*(1-t)**2):t
+ return a.x+(b.x-a.x)*k
+}
+async function strategyBoard(root,path,drawing,edit,start){
+ root.textContent='Loading chart…'
+ const [converter,res]=await Promise.all([import('/chart-converter/converter.mjs?v=metadata2'),fetch(path+'&downloadChart=1')])
+ if(!res.ok)throw Error('Chart unavailable. You can attach your own image.')
+ const raw=await converter.convert(await res.arrayBuffer(),'usc')
+ const revision=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',raw)),b=>b.toString(16).padStart(2,'0')).join('')
+ if(!edit&&drawing.revision!==revision)throw Error('This strategy belongs to an earlier chart version.')
+ const {notes,holds,last}=stratModel(JSON.parse(new TextDecoder().decode(raw)).usc.objects)
+ const colors=['#48afff','#ff5574','#64ec99','#ffae48','#ce8cff','#fff']
+ const marks=drawing.marks,canvas=make('canvas'),bar=make('div','xx-strat-bar'),tools=make('div','xx-strat-bar'),status=make('small')
+ canvas.width=760;canvas.height=1220;canvas.className='xx-strat-canvas'
+ const ctx=canvas.getContext('2d');ctx.scale(2,2)
+ let color=0,mode='Dot',pending=null,first=0
+ const jump=make('input'),prev=btn('‹',()=>go(first/4-3)),next=btn('›',()=>go(first/4+5))
+ jump.type='number';jump.min='1';jump.max=String(1+Math.floor(last/4));jump.setAttribute('aria-label','Starting measure')
+ jump.onchange=()=>go(Number(jump.value))
+ bar.append(prev,make('span','','Measure'),jump,next)
+ const X=x=>40+27*x,Y=y=>585-35*(y-first)
+ function line(a,b,c,width){
+  ctx.strokeStyle=c;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke()
+ }
+ function dot(x,y,c){
+  ctx.beginPath();ctx.arc(X(x),Y(y),7,0,Math.PI*2);ctx.fillStyle=c;ctx.fill();ctx.strokeStyle='#15182d';ctx.lineWidth=1.5;ctx.stroke()
+ }
+ function hold(points,c){
+  for(let i=1;i<points.length;i++){
+   const a=points[i-1],b=points[i]
+   if(b.y<first||a.y>first+16)continue
+   ctx.beginPath();ctx.moveTo(X(a.x),Y(a.y))
+   for(let j=1;j<=48;j++){
+    const t=j/48
+    ctx.lineTo(X(stratCurve(a,b,t)),Y(a.y+(b.y-a.y)*t))
+   }
+   ctx.lineWidth=c?4:Math.max(6,Math.min(a.size,b.size)*48)
+   ctx.strokeStyle=c||'#38665f';ctx.stroke()
+  }
+ }
+ function paint(){
+  ctx.fillStyle='#14172c';ctx.fillRect(0,0,380,610);ctx.font='bold 11px sans-serif';ctx.lineCap='round'
+  for(let i=0;i<=12;i++)line([X(i),25],[X(i),585],'#333751',1)
+  for(let i=0;i<=16;i++){
+   line([40,Y(first+i)],[364,Y(first+i)],i%4?'#363b55':'#757e9b',1)
+   if(i%4===0){ctx.fillStyle='#ddd';ctx.fillText(String((first+i)/4+1),6,Y(first+i)+4)}
+  }
+  ctx.save();ctx.beginPath();ctx.rect(28,14,350,584);ctx.clip()
+  for(const h of holds)hold(h)
+  for(const p of notes)if(p.y>=first&&p.y<=first+16){
+   ctx.fillStyle=p.critical?'#ffe478':p.direction?'#f6a0d4':'#c6f6ed'
+   ctx.fillRect(X(p.x)-p.size*27+1,Y(p.y)-3,p.size*54-2,6)
+   if(p.direction)ctx.fillText(p.direction==='left'?'↖':p.direction==='right'?'↗':'↑',X(p.x)-4,Y(p.y)-6)
+  }
+  for(const [type,k,x,y,u,v] of marks){
+   if(type==='hold'){if(holds[x])hold(holds[x],colors[k]);continue}
+   if(type==='line')line([X(x),Y(y)],[X(u),Y(v)],colors[k],3)
+   dot(x,y,colors[k]);if(type==='line')dot(u,v,colors[k])
+  }
+  if(pending)dot(pending[0],pending[1],colors[color])
+  ctx.restore()
+ }
+ function go(m){
+  first=(Math.max(1,Math.min(Math.floor(m)||1,Number(jump.max)))-1)*4
+  jump.value=String(first/4+1);prev.disabled=first===0;next.disabled=first+16>=last;paint()
+ }
+ if(edit){
+  const tool=make('select'),finger=make('select')
+  for(const t of ['Dot','Line','Follow hold'])tool.add(new Option(t,t))
+  ;['Blue','Red','Green','Orange','Purple','White'].forEach((v,i)=>finger.add(new Option(v,String(i))))
+  function hint(){status.textContent=mode==='Line'?'Select two notes. You can change pages between taps.':mode==='Dot'?'Tap a note to mark it.':'Tap a slide to trace its entire path.'}
+  tool.onchange=()=>{mode=tool.value;pending=null;hint();paint()}
+  finger.onchange=()=>{color=Number(finger.value);paint()}
+  tools.append(tool,finger,btn('Undo',()=>{if(pending)pending=null;else marks.pop();hint();paint()}))
+  canvas.onclick=e=>{
+   const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*380/r.width,y=(e.clientY-r.top)*610/r.height
+   let nearest=null,best=Infinity
+   function test(p,id){
+    const dx=Math.abs(X(p.x)-x),dy=Math.abs(Y(p.y)-y)
+    const dist=Math.hypot(Math.max(0,dx-p.size*27),dy)+dx*.06
+    if(dist<best&&dist<19){nearest=id;best=dist}
+   }
+   if(mode==='Follow hold'){
+    const beat=first+(585-y)/35
+    holds.forEach((h,index)=>{
+     for(let i=1;i<h.length;i++){
+      const a=h[i-1],b=h[i],t=Math.min(1,Math.max(0,(beat-a.y)/(b.y-a.y||1)))
+      test({x:stratCurve(a,b,t),y:a.y+(b.y-a.y)*t,size:a.size},index)
+     }
+    })
+   }else for(const p of notes)test(p,p)
+   if(nearest===null){status.textContent='Tap closer to a '+(mode==='Follow hold'?'slide.':'note.');return}
+   hint()
+   if(mode==='Follow hold')marks.push(['hold',color,nearest])
+   else if(mode==='Dot')marks.push(['dot',color,nearest.x,nearest.y])
+   else if(!pending){pending=[nearest.x,nearest.y];status.textContent='Choose the second note.'}
+   else{marks.push(['line',color,...pending,nearest.x,nearest.y]);pending=null}
+   paint()
+  }
+  hint()
+ }
+ drawing.revision=revision
+ root.replaceChildren(bar,tools,status,canvas)
+ go(start||1)
+}
+async function stratRequest(path,options){
+ const r=await fetch(path,{cache:'no-store',...options})
+ const value=await r.json()
+ if(!r.ok)throw Error(value.error||'Strategy unavailable.')
+ return value
+}
+function strategyForm(apiPath,chartPath,part,refresh){
+ const dialog=editorDialog('Add strategy'),form=make('form','xx-strat-form')
+ dialog.append(form)
+ function field(label,tag='input',type='text'){
+  const wrap=make('label','',label),input=make(tag)
+  if(tag==='input')input.type=type
+  wrap.append(input);form.append(wrap);return input
+ }
+ const scope=field('Scope','select')
+ scope.add(new Option('Full chart','full'));scope.add(new Option('Section','section'))
+ const section=field('Section name'),ranges=[]
+ for(const key of ['Measures','Combo']){
+  const pair=make('div','xx-strat-bar')
+  for(const label of ['From','To']){
+   const input=field(key+' · '+label,'input','number');input.min='0';pair.append(input.parentElement);ranges.push(input)
+  }
+  form.append(pair)
+ }
+ section.maxLength=64
+ if(part.section){
+  scope.value='section';section.value=part.section
+  ;[...(part.measures||['','']),...(part.combo||['',''])].forEach((v,i)=>ranges[i].value=v)
+ }
+ scope.onchange=()=>{
+  const full=scope.value==='full'
+  section.parentElement.hidden=full;section.required=!full
+  for(const input of ranges){input.parentElement.parentElement.hidden=full;input.disabled=full}
+ }
+ scope.onchange()
+ const title=field('Strategy title'),fingers=field('Fingers','input','number'),description=field('Instructions','textarea')
+ title.required=true;title.maxLength=72;fingers.min='1';fingers.max='10';fingers.value='2';description.maxLength=3000;description.rows=3
+ const media=field('Illustration','select')
+ for(const [k,v] of [['none','Text only'],['draw','Draw on chart'],['file','Attach image']])media.add(new Option(v,k))
+ const file=field('PNG, JPEG or WebP up to 4 MB','input','file')
+ file.accept='image/png,image/jpeg,image/webp'
+ const board=make('div'),status=make('p','sb-prose'),save=make('button','button primary','Publish strategy')
+ const drawing={marks:[]}
+ let loaded=false
+ media.onchange=async()=>{
+  file.parentElement.hidden=media.value!=='file';board.hidden=media.value!=='draw'
+  if(!board.hidden&&!loaded){
+   loaded=true
+   try{await strategyBoard(board,chartPath,drawing,true,Number(ranges[0].value))}
+   catch(e){loaded=false;board.textContent=e.message}
+  }
+ }
+ media.onchange()
+ form.append(board,status,save)
+ form.onsubmit=async e=>{
+  e.preventDefault();save.disabled=true;status.textContent='Saving…'
+  try{
+   function range(i){
+    const values=[ranges[i].value,ranges[i+1].value]
+    if(scope.value==='full'||values.every(v=>v===''))return null
+    if(values.includes(''))throw Error('Fill both ends of each range.')
+    return values.map(Number)
+   }
+   const data={title:title.value,description:description.value,section:scope.value==='section'?section.value:'',measures:range(0),combo:range(2),fingers:Number(fingers.value)}
+   if(scope.value==='section'&&!data.section.trim())throw Error('Name this section.')
+   if(media.value==='draw')data.drawing=drawing
+   if(media.value==='file'){
+    const f=file.files[0];if(!f||f.size>4096000)throw Error('Choose an image up to 4 MB.')
+    data.image=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Could not read the file.'));reader.readAsDataURL(f)})
+   }
+   const result=await stratRequest(apiPath,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+   dialog.close();refresh(result.key)
+  }catch(error){status.textContent=error.message;save.disabled=false}
+ }
+}
+function strategyImage(url,title){
+ const photo=make('img'),zoom=btn('',()=>window.xxOpenImageLightbox(url,title),'xx-guide-image')
+ photo.loading='lazy';photo.alt=title;photo.src=url.href||url
+ photo.onerror=()=>{zoom.textContent='Image unavailable'}
+ zoom.append(photo);return zoom
+}
+function stratCaption(part){
+ return [part.measures&&'Measures '+part.measures.join('–'),part.combo&&'Combo '+part.combo.join('–')].filter(Boolean).join(' · ')
+}
+function strategyView(host,s,source,d,row){
+ const root=make('div','xx-strat-view')
+ host.replaceChildren(root)
+ const base='?kind='+source+'&id='+encodeURIComponent(s.id)
+ const apiPath='/api/strategies'+base+'&d='+d+'&row='+Number(row||s.row||2)
+ const chartPath='/api/songs'+base+'&v=5&row='+Number(row||s.row||2)+'&chart='+d
+ const library=source==='official'?guideFile('meta.json').then(m=>m.exists.map(String).includes(String(s.id))?guideFile(s.id+'/meta.json'):{}):Promise.resolve({})
+ async function refresh(selected){
+  root.textContent='Loading strategies…'
+  const [ours,other]=await Promise.allSettled([(async()=>{
+   const page=await stratRequest(apiPath)
+   while(page.cursor){
+    const more=await stratRequest(apiPath+'&cursor='+encodeURIComponent(page.cursor))
+    page.items.push(...more.items);page.cursor=more.cursor
+   }
+   return page
+  })(),library])
+  if(!root.isConnected)return
+  const info=other.value?.[names[d].toLowerCase()]||{}
+  const parts=[{section:'',entries:[...(info.strats||[])]}]
+  for(const [section,item] of Object.entries(info.sections||{})){
+   parts.push({section,measures:item.start_measure!=null?[item.start_measure,item.end_measure]:null,combo:item.start_combo!=null?[item.start_combo,item.end_combo]:null,raw:item.raw,entries:[...(item.strategies||[])]})
+  }
+  let current=0
+  for(const item of (ours.value?.items||[]).sort((a,b)=>b.created-a.created)){
+   let part=parts.find(p=>p.section===item.section&&stratCaption(p)===stratCaption(item))
+   if(!part){part={...item,entries:[]};parts.push(part)}
+   part.entries.push({...item,local:true})
+   if(item.key===selected)current=parts.indexOf(part)
+  }
+  if(!selected&&!parts[0].entries.length&&parts.length>1)current=1
+  const selectPart=make('select'),bar=make('div','xx-strat-bar'),list=make('div')
+  parts.forEach((p,i)=>selectPart.add(new Option((p.section||'Full chart')+' ('+p.entries.length+')',String(i))))
+  selectPart.value=String(current);selectPart.setAttribute('aria-label','Strategy section')
+  root.replaceChildren(bar,list);bar.append(selectPart)
+  if(ours.value?.viewer)bar.append(btn('Add strategy',()=>strategyForm(apiPath,chartPath,parts[Number(selectPart.value)],refresh)))
+  else if(ours.value)bar.append(make('small','','Sign in to add a strategy.'))
+  if(ours.status==='rejected')root.append(make('p','',ours.reason.message),btn('Retry',()=>refresh()))
+  if(other.status==='rejected')root.append(make('small','','Sbotga guides unavailable.'))
+  function original(path,title){
+   const url=new URL(s.id+'/'+path,strategyBase)
+   return url.href.startsWith(strategyBase+s.id+'/')?strategyImage(url.href,title):make('span')
+  }
+  function show(){
+   list.replaceChildren()
+   const part=parts[Number(selectPart.value)]
+   if(part.section)list.append(make('p','',stratCaption(part)))
+   if(part.raw){const raw=make('details');raw.append(make('summary','','Original chart'),original(part.raw,part.section));list.append(raw)}
+   if(!part.entries.length)list.append(make('p','sb-empty',parts.length>1?'No full chart strategy yet.':'No strategies yet for this difficulty.'))
+   for(const entry of part.entries){
+    const title=entry.title||'Full chart',card=make('article','xx-method')
+    card.append(make('strong','',title),make('small','',[entry.local?'XX!':'Sbotga',entry.author,entry.fingers&&entry.fingers+' fingers'].filter(Boolean).join(' · ')))
+    list.append(card)
+    if(!entry.local){
+     if(entry.description)card.append(make('p','sb-prose',entry.description))
+     if(entry.path)card.append(original(entry.path,title))
+     continue
+    }
+    const path=apiPath+'&key='+entry.key
+    const open=btn('View strategy',async()=>{
+     open.disabled=true
+     try{
+      const data=await stratRequest(path)
+      open.remove()
+      if(data.description)card.append(make('p','sb-prose',data.description))
+      if(data.image)card.append(strategyImage(data.image,title))
+      if(data.drawing){
+       const board=make('div');card.append(board)
+       try{await strategyBoard(board,chartPath,data.drawing,false,data.measures?.[0])}catch(e){board.textContent=e.message}
+      }
+     }catch(e){open.disabled=false;open.textContent='Retry'}
+    })
+    card.append(open)
+    if(entry.owner===ours.value?.viewer)card.append(btn('Delete',async()=>{
+     if(!confirm('Delete this strategy?'))return
+     try{await stratRequest(path,{method:'DELETE'});refresh()}catch(e){alert(e.message)}
+    }))
+    if(entry.key===selected)open.click()
+   }
+  }
+  selectPart.onchange=show;show()
+ }
+ refresh()
+}
+async function strategyBrowser(controls,results,token,selected,source){
  const search=make('input'),grid=make('div','xx-guides')
  search.type='search';search.placeholder='Search songs or artists';search.setAttribute('aria-label',search.placeholder)
  controls.append(search)
- addLink(controls,'Strategies by Sbotga and contributors','https://github.com/Sbotga/strategies')
+ if(source!=='custom')addLink(controls,'Strategies by Sbotga and contributors','https://github.com/Sbotga/strategies')
  try{
-  const [meta,songs]=await Promise.all([guideFile('meta.json'),dataCatalog.official||get('/api/songs?v=5&kind=official')])
+  const catalog=await Promise.all(dataSources(source).map(async kind=>(await dataSongs(kind)).filter(s=>!s.hololive&&diffs(s).length).map(song=>({song,kind,index:window.xxSongSearch.index(song,[artist(song)])}))))
   if(token!==dataVersion)return
-  dataCatalog.official=songs
-  const ids=new Set(meta.exists.map(String))
-  const available=songs.filter(s=>ids.has(String(s.id))).map(song=>({song,index:window.xxSongSearch.index(song,[artist(song)])}))
+  const all=catalog.flat()
+  const indexed=new Set(),existing=new Set()
+  let filter=false
+  const toggle=btn('With strategies',()=>{filter=!filter;toggle.setAttribute('aria-pressed',String(filter));draw()})
+  toggle.setAttribute('aria-pressed','false');controls.append(toggle)
+  const has=item=>item.kind==='official'&&existing.has(String(item.song.id))||diffs(item.song).some(d=>indexed.has(item.kind+'/'+item.song.id+'/'+d))
+  const jobs=dataSources(source).map(async kind=>{
+   let cursor=''
+   do{
+    const batch=await stratRequest('/api/strategies?index=1&kind='+kind+(cursor?'&cursor='+encodeURIComponent(cursor):''))
+    for(const entry of batch.available)indexed.add(kind+'/'+entry)
+    cursor=batch.cursor
+   }while(cursor&&token===dataVersion)
+  })
+  if(source!=='custom')jobs.push(guideFile('meta.json').then(m=>m.exists.forEach(id=>existing.add(String(id)))))
+  Promise.allSettled(jobs).then(()=>{if(token===dataVersion&&!grid.querySelector('details[open]'))draw()})
   function draw(){
    grid.replaceChildren()
-   for(const {song:s,index} of available){
-    if(!Number.isFinite(window.xxSongSearch.score(index,search.value)))continue
-    const row=make('details','xx-guide'),heading=make('summary'),img=make('img'),body=make('div')
-    img.loading='lazy';img.alt='';window.xxSongCover.set(img,s,'official',unknown)
-    heading.append(img,make('strong','',s.displayTitle||s.id))
-    row.append(heading,body);grid.append(row)
-    row.ontoggle=async()=>{
-     if(!row.open||row.dataset.loaded)return
-     row.dataset.loaded='1';body.textContent='Loading strategy…'
-     try{
-      const data=await guideFile(s.id+'/meta.json')
-      if(!row.isConnected||token!==dataVersion)return
+   const rows=all.map(item=>({...item,score:window.xxSongSearch.score(item.index,search.value)})).filter(item=>Number.isFinite(item.score)&&(!filter||has(item))).sort((a,b)=>Number(String(b.song.id)===selected)-Number(String(a.song.id)===selected)||a.score-b.score||Number(has(b))-Number(has(a)))
+   let limit=0
+   function more(){
+    const end=Math.min(limit+40,rows.length)
+    for(const {song:s,kind} of rows.slice(limit,end)){
+     const row=make('details','xx-guide'),heading=make('summary'),img=make('img'),body=make('div')
+     img.loading='lazy';img.alt='';window.xxSongCover.set(img,s,kind,unknown)
+     heading.append(img,make('strong','',window.xxSongTitles.pick(s)||s.displayTitle||s.id),make('small','',(kind==='custom'?'Custom':'Project SEKAI')+(has({song:s,kind})?' · Guide':'')))
+     row.append(heading,body);grid.append(row)
+     row.ontoggle=async()=>{
+      if(!row.open||row.dataset.loaded)return
+      row.dataset.loaded='1'
       const picker=make('div','sb-diffs'),guide=make('div')
-      body.replaceChildren(picker,guide)
-      function image(path,title){
-       const url=new URL(String(s.id)+'/'+path,strategyBase)
-       if(!url.href.startsWith(strategyBase+s.id+'/'))return make('span')
-       const photo=make('img'),zoom=btn('',()=>window.xxOpenImageLightbox(url.href,title),'xx-guide-image')
-       photo.loading='lazy';photo.alt=title;photo.src=url.href
-       photo.onerror=()=>{zoom.textContent='Image unavailable'}
-       zoom.append(photo);return zoom
-      }
-      function cards(items){
-       for(const entry of items||[]){
-        const card=make('article','xx-method'),title=entry.title||'Full chart'
-        card.append(make('strong','',title),make('small','',[entry.author,entry.fingers&&entry.fingers+' fingers'].filter(Boolean).join(' · ')))
-        if(entry.description)card.append(make('p','sb-prose',entry.description))
-        card.append(image(entry.path,title));guide.append(card)
-       }
-      }
-      function show(d){
-       guide.replaceChildren()
+      body.append(picker,guide)
+      function choose(d){
        for(const b of picker.children)b.setAttribute('aria-pressed',String(b.dataset.d===d))
-       const info=data[names[d].toLowerCase()],sections=Object.entries(info.sections||{})
-       const choices=make('select')
-       choices.setAttribute('aria-label','Chart section')
-       if(info.strats?.length)choices.add(new Option('Full chart','all'))
-       sections.forEach(([label],i)=>choices.add(new Option(label,String(i))))
-       function section(){
-        guide.replaceChildren()
-        if(choices.options.length>1)guide.append(choices)
-        if(choices.value==='all'){cards(info.strats);return}
-        const part=sections[Number(choices.value)]?.[1]
-        if(!part)return
-        const caption=[part.start_measure!=null&&'Measures '+part.start_measure+'–'+part.end_measure,part.start_combo!=null&&'Combo '+part.start_combo+'–'+part.end_combo].filter(Boolean).join(' · ')
-        guide.append(make('p','',caption))
-        if(part.raw){const raw=make('details');raw.append(make('summary','','Original chart'),image(part.raw,caption));guide.append(raw)}
-        cards(part.strategies)
-       }
-       choices.onchange=section;section()
+       strategyView(guide,s,kind,d)
       }
-      const modes=Object.keys(names).filter(d=>data[names[d].toLowerCase()])
-      for(const d of modes)picker.append(chip(btn(names[d]+' '+level(s,d),()=>show(d)),d))
-      if(modes.length)show(modes[0]);else body.textContent='No guides available.'
-     }catch{delete row.dataset.loaded;body.textContent='Could not load this guide. Reopen to retry.'}
+      const modes=diffs(s)
+      const guides=kind==='official'&&existing.has(String(s.id))?await guideFile(s.id+'/meta.json').catch(()=>({})):{}
+      const guided=d=>guides[names[d].toLowerCase()]||indexed.has(kind+'/'+s.id+'/'+d)
+      for(const d of modes)picker.append(chip(btn(names[d]+' '+level(s,d)+(guided(d)?' •':''),()=>choose(d)),d))
+      choose(modes.find(guided)||(modes.includes('ms')?'ms':modes[0]))
+     }
+     if(String(s.id)===selected)row.open=true
     }
-    if(String(s.id)===selected)row.open=true
+    limit=end
+    if(limit<rows.length){const next=btn('Show more',()=>{next.remove();more()});grid.append(next)}
    }
-   if(!grid.childElementCount)grid.append(make('p','','No matching strategies.'))
+   more()
+   if(!rows.length)grid.append(make('p','','No matching songs.'))
   }
-  search.oninput=draw;results.replaceChildren(grid);draw()
+  search.oninput=draw;results.replaceChildren(grid);draw();dataRenderedReady=true
  }catch{if(token===dataVersion)results.replaceChildren(btn('Retry loading strategies',()=>renderData()))}
 }
 `
 export const strategyStyle=`
+.xx-strat-form{display:grid;gap:12px;min-width:0}
+.xx-strat-form label{display:grid;gap:5px;font-size:13px;font-weight:600;min-width:0}
+.xx-strat-form [hidden]{display:none!important}
+.xx-strat-form textarea,.xx-strat-form select,.xx-strat-form input{width:100%;min-width:0;box-sizing:border-box}
+.xx-strat-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0}
+.xx-strat-bar:empty{display:none}
+.xx-strat-bar label,.xx-strat-bar select{flex:1;min-width:90px;max-width:100%}
+.xx-strat-bar input[type=number]{width:72px}
+.xx-strat-canvas{display:block;width:min(100%,440px);height:auto;margin:8px auto;border-radius:10px;touch-action:manipulation;cursor:crosshair}
+.xx-strat-form button.primary{background:var(--accent);color:white}
+.xx-strat-view .xx-method button{margin:4px 5px 0 0}
+.xx-strat-view .sb-prose{white-space:pre-wrap;overflow-wrap:anywhere}
+.xx-strat-view,.xx-method{min-width:0;overflow-wrap:anywhere}
 .sb .xx-guide{border-bottom:1px solid var(--line);padding:5px 0}
 .sb .xx-guide>summary{display:flex;align-items:center;gap:12px;cursor:pointer;min-height:54px}
 .xx-guide>summary:after{content:'+';margin-left:auto;font-size:20px}
@@ -96,3 +388,4 @@ export const strategyStyle=`
 #communityPage>.rank-tabs{display:flex;overflow:auto;gap:4px}
 #communityPage>.rank-tabs button{flex:1 0 auto;padding:9px 7px;font-size:12px}
 `
+

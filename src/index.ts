@@ -1,3 +1,4 @@
+import {strategies} from './strategy-store.ts'
 import {confirmedMismatch,replaySettings} from './replay-check.ts'
 import {approvedGameArt,fullArtRect,renderApprovedGameArt,type GameArtSelection} from './profile-game-art.ts'
 import {directReplay} from './sonolus-replay.ts'
@@ -2268,6 +2269,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         }
         if(profile&&req.method==='GET')return publicProfile(env,url,profile[1],Boolean(profile[2]))
         if(path==='/api/user/characters')return characterRatings(req,env.COMMUNITY_BUCKET,(await effectiveWebsiteUser(req,env))?.handle)
+        if(path==='/api/strategies')return strategies(req,env.COMMUNITY_BUCKET,await effectiveWebsiteUser(req,env),query=>visibleSongResponse(new Request(query.href),env,query))
         const personalAccount=await personalAccountRoute(req,env,path,url)
         if(personalAccount)return personalAccount
         const discordAuth=await discordAuthRoute(req,env,path,url)

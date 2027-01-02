@@ -1159,10 +1159,26 @@ function renderSong(parent,s,row,initial){
  const chart=make('section','sb-block'),choices=make('div','sb-diffs sb-chart-picker'),body=make('div')
  chart.append(make('h3','','Charts'),choices,body);parent.append(chart)
  const patterns=make('section','sb-block sb-patterns');patterns.hidden=true
+ const strategies=make('section','sb-block'),strategyContent=make('div'),strategyHeading=make('h3')
+ strategies.append(strategyHeading,strategyContent)
+ let strategyObserver
+ function syncStrategies(d){
+  strategyObserver?.disconnect()
+  strategies.hidden=!!(s.externalURL||s._adminRows||s.hololive||!names[d])
+  if(strategies.hidden)return
+  strategyHeading.textContent='Strategy · '+names[d]
+  strategyContent.replaceChildren()
+  const show=()=>strategyView(strategyContent,s,custom?'custom':'official',d,row)
+  if(!window.IntersectionObserver){show();return}
+  const observer=new IntersectionObserver(entries=>{
+   if(observer===strategyObserver&&entries.some(e=>e.isIntersecting)){observer.disconnect();show()}
+  },{rootMargin:'320px'})
+  strategyObserver=observer;observer.observe(strategies)
+ }
  let destroy=()=>{}
- stop=()=>{destroy();audio?.pause()}
+ stop=()=>{strategyObserver?.disconnect();destroy();audio?.pause()}
  function choose(d){
-  destroy();body.replaceChildren();renderPatterns(patterns,s,d);if(custom)songBanner(s,d)
+  destroy();body.replaceChildren();renderPatterns(patterns,s,d);syncStrategies(d);if(custom)songBanner(s,d)
   for(const button of choices.children)button.setAttribute('aria-pressed',String(button.dataset.d===d))
   const val=k=>s[d+k],tier=val('Judgment_en')||val('Judgment'),judgement=judgementMeta(tier,!s[d+'JudgmentOverride']&&dataElements(s,d).some(e=>/individual differences?/i.test(e)))
   const base=Number(val('Ranked'))
@@ -1215,7 +1231,7 @@ function renderSong(parent,s,row,initial){
  lyrics(parent,s)
  if(s.trivia){const list=make('ul','sb-prose');list.style.cssText='list-style:disc;padding-left:1.4em;margin:0';for(const entry of window.xxPatterns.triviaTree(s.trivia)){const li=make('li','',entry.text);li.style.marginBottom='0.5em';if(entry.children.length){const nested=make('ul');nested.style.cssText='list-style:circle;padding-left:1.4em';for(const child of entry.children)nested.append(make('li','',child.text));li.append(nested)}list.append(li)}block(parent,'Trivia').append(list)}
 
- parent.append(patterns)
+ parent.append(patterns);if(diffs(s).length)parent.append(strategies)
  const links=make('div','sb-actions');addLink(links,'Hololive',s.pageUrl);addLink(links,'Music video',s.mvUrl);addLink(links,'Sekai Viewer',s.sekaiViewerUrl);addLink(links,'Fandom',s.fandomUrl);parent.append(links)
 }
 
@@ -1632,12 +1648,12 @@ async function renderData(){
  const switcher=make('div','sb-data-source'),tabs=make('div','rank-tabs')
  if(tab==='rankings'){const toggle=btn('',()=>navigate(source,filterOpen?'rankings':'filters'),'sb-data-filter-toggle'+(filterOpen?' active':''));toggle.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg>';toggle.setAttribute('aria-label','Filters');toggle.setAttribute('aria-expanded',String(filterOpen));if(filterOpen)toggle.setAttribute('aria-controls','sbDataFilterFields');switcher.append(toggle)}
  if(tab==='rankings')await refreshTierSuggestions();if(token!==dataVersion)return;
- for(const [key,title] of [['all','All'],['official','Project Sekai'],['custom','Custom'],['hololive','Hololive']]){const b=btn(title,()=>navigate(key,filterOpen?'filters':tab),'rank-tab'+(source===key?' active':''));b.setAttribute('aria-pressed',String(source===key));b.disabled=tab==='strategy'&&['custom','hololive'].includes(key);if(tab==='rankings')watchTierDot(b,()=>tierSuggestions.some(v=>key==='all'||v.kind===key));switcher.append(b)}
+ for(const [key,title] of [['all','All'],['official','Project Sekai'],['custom','Custom'],['hololive','Hololive']]){const b=btn(title,()=>navigate(key,filterOpen?'filters':tab),'rank-tab'+(source===key?' active':''));b.setAttribute('aria-pressed',String(source===key));b.disabled=tab==='strategy'&&key==='hololive';if(tab==='rankings')watchTierDot(b,()=>tierSuggestions.some(v=>key==='all'||v.kind===key));switcher.append(b)}
  for(const [key,title] of [['rankings','Tiers'],['patterns','Patterns'],['strategy','Strategy']])tabs.append(btn(title,()=>navigate(source,key),'rank-tab'+(tab===key?' active':'')))
  const controls=make('div','sb-block'),results=make('div','sb-block')
  root.append(switcher);if(!metadata)root.append(tabs);root.append(controls,results);results.textContent='Loading charts…'
  if(tab==='metadata'){await showMetadata(source,controls,results,token);if(token===dataVersion)dataRenderedReady=true;return}
- if(tab==='strategy'){if(source==='custom'||source==='hololive'){navigate('official','strategy');return}return strategyBrowser(controls,results,token,selected)}
+ if(tab==='strategy'){if(source==='hololive'){navigate('official','strategy');return}return strategyBrowser(controls,results,token,selected,source)}
  if(tab==='patterns'&&source==='hololive'){results.textContent='No Hololive patterns yet.';return}
  if(tab==='patterns'){renderPatternBrowser(source,controls,results,token);return}
  try{
