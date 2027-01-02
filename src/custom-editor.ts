@@ -502,7 +502,7 @@ export class CustomEditor extends DurableObject<Env>{
       if(i<0&&!moving)fail(409,'Missing column '+key)
       if(i>=0&&String(formulas[i]??'').startsWith('='))fail(409,key+' is a formula. Use description conversion or the sheet manual override.')
       if(key==='id'&&!validSongId(value))fail(400,'Enter a valid song ID.')
-      if(typeof value!=='string'&&typeof value!=='boolean')fail(400,'Invalid '+key)
+      if(typeof value!=='string'&&typeof value!=='boolean')return fail(400,'Invalid '+key)
       if(typeof value==='string'&&value.length>20000)fail(400,'Field too long.')
       const v=key==='Ranked'||key==='IsPlus'?/^(true|1)$/i.test(String(value)):value
       if(moving||clean(v)===clean(current.fields[key]))continue
