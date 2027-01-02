@@ -15,7 +15,7 @@ const song={id:'3',msPlayLevel:32,msTotalNoteCount:1024}
 const lookup=async u=>Response.json(u.searchParams.has('id')?song:[song])
 const call=(source,method='GET',user=null,body,extra='')=>strategies(new Request('https://xx.test/api/strategies?id=3&kind='+source+'&d=ms'+extra,{method,headers:{Origin:'https://xx.test'},body:body&&JSON.stringify(body)}),bucket,user,lookup)
 const base={title:'Cross hands',fingers:2,description:'Use left index.',owner:'spoof'}
-const part={...base,section:'Outro',measures:[25,30],combo:[850,1024],drawing:{revision:'a'.repeat(64),marks:[['dot',0,2,100],['hold',1,12],['line',2,3,101,6,102]]}}
+const part={...base,pattern:'https://xx.test/pattern1',section:'Outro',measures:[25,30],combo:[850,1024],drawing:{revision:'a'.repeat(64),marks:[['dot',0,2,100],['hold',1,12],['line',2,3,101,6,102]]}}
 assert.equal((await call('official','POST',null,base)).status,403)
 assert.equal((await call('official','POST',owner,base)).status,201)
 for(const src of ['official','custom']){
@@ -28,6 +28,7 @@ for(const src of ['official','custom']){
  assert.equal(detail.owner,'42')
  assert.deepEqual(detail.drawing,part.drawing)
  assert.equal(detail.section,'Outro')
+ assert.equal(detail.pattern,part.pattern)
  assert.equal((await call(src,'DELETE',other,null,'&key='+key)).status,403)
  assert.deepEqual((await (await call(src,'GET',null,null,'&index=1')).json()).available,['3/ms'])
  song.msPlayLevel=0
@@ -59,3 +60,23 @@ for(const mode of ['dots','numbers','colors']){
  assert.deepEqual(validateStrategy({...part,drawing},1024).drawing,drawing)
  for(const mark of [['hold',10,0],['hold',1,0,3,2,0,1],['hold',1,0,1,2,-2,0]])assert.throws(()=>validateStrategy({...part,drawing:{...drawing,marks:[mark]}},1024))
 }
+import {patternRow,indexPatterns,patternRoute} from '../src/custom-patterns.ts'
+import {patternData} from '../src/song-patterns.ts'
+const headers=['Song','Notes','MASTER','msPatternUrl','msPatternDesc','APPEND','apPatternUrl','apPatternDesc','id','reference','order']
+const pictures=['https://xx.test/crop','https://xx.test/mv']
+const sheetRows=[headers,patternRow(headers,song,'ms','Late','2','25',[]),patternRow(headers,song,'ms','First','1','6',pictures)]
+const custom=indexPatterns(sheetRows).get('3')
+const data=patternData(custom,'ms')
+assert.deepEqual(data.entries.map(p=>p.title),['First','Late'])
+assert.deepEqual(data.entries[0].images,pictures)
+assert.deepEqual(patternData(custom,'ap').entries,[])
+assert.deepEqual(patternData({msPatterns:JSON.stringify(pictures.map(image=>({image,explanation:'Same move'})))},'ms').entries[0].images,pictures)
+for(const [kind,admin,origin] of [['custom',false,'https://xx.test'],['official',true,'https://xx.test'],['custom',true,'https://other.test']]){
+ const req=new Request('https://xx.test/api/patterns?id=3&kind='+kind+'&d=ms',{method:'POST',headers:{Origin:origin}})
+ assert.equal((await patternRoute(req,{},admin,lookup)).status,403)
+}
+const bounds=new Function(strategyScript+';return patternBounds')()
+const crossing=[[{y:7},{y:17}],[{y:16},{y:20}],[{y:20},{y:25}]]
+assert.deepEqual(bounds(18,15,crossing,true),[7,20])
+assert.deepEqual(bounds(18,15,crossing,false),[15,18])
+assert.doesNotMatch(strategyScript,/With strategies|Strategies by Sbotga and contributors/)

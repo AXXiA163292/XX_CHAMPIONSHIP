@@ -49,7 +49,82 @@ function stratInk(mode,k){
  const colors=['#9320ed','#003aff','#139bff','#66caff','#b5eaff','#ff429a','#fa1616','#ff7917','#ffab60','#ffdab1']
  return mode==='colors'?colors[k]:k<5?colors[1]:colors[6]
 }
-async function strategyBoard(root,path,drawing,edit,start){
+function patternBounds(a,b,holds,whole){
+ let lo=Math.min(a,b),hi=Math.max(a,b)
+ if(whole){
+  const spans=holds.map(h=>[h[0].y,h.at(-1).y]).sort((a,b)=>a[0]-b[0])
+  const merged=[]
+  for(const [x,y] of spans){
+   const last=merged.at(-1)
+   if(last&&x<last[1])last[1]=Math.max(y,last[1])
+   else merged.push([x,y])
+  }
+  for(const [x,y] of merged)if(x<hi&&y>lo){lo=Math.min(lo,x);hi=Math.max(hi,y)}
+ }
+ return [Math.max(0,lo),hi]
+}
+function pickPattern(root,render,holds,last,accept){
+ const box=make('div','xx-crop'),track=make('div'),cue=make('div'),hint=make('small'),bar=make('div','xx-strat-bar')
+ const whole=make('input'),label=make('label'),jump=make('input')
+ whole.type='checkbox';whole.checked=true;label.append(whole,document.createTextNode('Keep holds whole'))
+ jump.type='number';jump.min='1';jump.max=String(1+Math.floor(last/4));jump.value='1';jump.setAttribute('aria-label','Go to measure')
+ const pages=Math.max(1,Math.ceil(last/16)),tiles=new Map()
+ let tile=560,points=[],range
+ track.style.position='relative';box.append(track)
+ cue.style.cssText='position:absolute;inset-inline:0;pointer-events:none;background:#ffb6d84a;border-block:2px solid #fff;z-index:1'
+ track.append(cue)
+ function highlight(){
+  cue.hidden=!points.length;use.disabled=points.length!==2||points[0]===points[1]
+  hint.textContent='Scroll up and tap the two ends of the passage.'
+  if(!points.length)return
+  range=patternBounds(points[0],points.at(-1),holds,whole.checked&&points.length===2)
+  cue.style.bottom=(range[0]+.5)*tile/16+'px'
+  cue.style.height=Math.max(2,(range[1]-range[0])*tile/16)+'px'
+  hint.textContent=use.disabled?'Beat '+points[0]+' selected. Tap the other end.':'Beats '+range.map(x=>+x.toFixed(3)).join(' to ')
+ }
+ function visible(){
+  const bottom=Math.max(0,Math.floor((box.scrollHeight-box.scrollTop-box.clientHeight)/tile)-1)
+  const end=Math.min(pages,bottom+4+Math.ceil(box.clientHeight/tile))
+  for(const [k,c] of tiles)if(k<bottom||k>=end){c.remove();tiles.delete(k)}
+  for(let i=bottom;i<end;i++)if(!tiles.has(i)){
+   const canvas=render(i*16,16,0)
+   canvas.style.cssText='position:absolute;left:0;width:100%;height:'+tile+'px;bottom:'+(i+.5/16)*tile+'px'
+   tiles.set(i,canvas);track.append(canvas)
+  }
+ }
+ function size(){
+  const prev=(box.scrollHeight-box.scrollTop-box.clientHeight)/tile
+  tile=box.clientWidth*560/380
+  if(!tile)return
+  track.style.height=(pages+1/16)*tile+'px'
+  for(const c of tiles.values())c.remove()
+  tiles.clear()
+  box.scrollTop=box.scrollHeight-box.clientHeight-Math.max(0,prev)*tile
+  visible();highlight()
+ }
+ box.onscroll=visible
+ track.onclick=e=>{
+  const beat=Math.min(last,Math.max(0,Math.round(((track.getBoundingClientRect().bottom-e.clientY)*16/tile-.5)*8)/8))
+  if(points.length===2)points=[]
+  points.push(beat);highlight()
+ }
+ whole.onchange=highlight
+ jump.onchange=()=>{box.scrollTop=box.scrollHeight-box.clientHeight-(Math.max(1,+jump.value)-1)*tile/4;visible()}
+ const use=btn('Add chart crop',()=>{
+  const [a,b]=range
+  use.disabled=true
+  render(a,b-a,24).toBlob(blob=>{
+   if(blob){accept(new File([blob],'chart.png',{type:'image/png'}),a);resize.disconnect();root.replaceChildren()}
+   else{use.disabled=false;hint.textContent='Choose a shorter section.'}
+  },'image/png')
+ })
+ bar.append(make('span','','Measure'),jump,btn('Reset',()=>{points=[];highlight()}),use)
+ root.replaceChildren(bar,label,hint,box)
+ const resize=new ResizeObserver(size)
+ resize.observe(box);size()
+ root.closest('dialog')?.addEventListener('close',()=>resize.disconnect(),{once:true})
+}
+async function strategyBoard(root,path,drawing,edit,start,crop){
  root.textContent='Loading chart…'
  const [converter,res]=await Promise.all([import('/chart-converter/converter.mjs?v=strategy3'),fetch(path+'&downloadChart=1')])
  if(!res.ok)throw Error('Chart unavailable. You can attach your own image.')
@@ -65,13 +140,13 @@ async function strategyBoard(root,path,drawing,edit,start){
  const ink=k=>stratInk(display.value,k)
  const marks=drawing.marks,canvas=make('canvas'),bar=make('div','xx-strat-bar'),tools=make('div','xx-strat-bar'),status=make('small')
  canvas.width=760;canvas.height=1220;canvas.className='xx-strat-canvas'
- const ctx=canvas.getContext('2d');ctx.scale(2,2)
- let color=1,mode='Dot',pending=null,first=0
+ let ctx=canvas.getContext('2d');ctx.scale(2,2)
+ let color=1,mode='Dot',pending=null,first=0,spanBeats=16,pad=25
  const jump=make('input'),prev=btn('‹',()=>go(first/4-3)),next=btn('›',()=>go(first/4+5))
  jump.type='number';jump.min='1';jump.max=String(1+Math.floor(last/4));jump.setAttribute('aria-label','Starting measure')
  jump.onchange=()=>go(Number(jump.value))
  bar.append(prev,make('span','','Measure'),jump,next)
- const X=x=>40+27*x,Y=y=>585-35*(y-first)
+ const X=x=>40+27*x,Y=y=>pad+35*(spanBeats-y+first)
  function line(a,b,c,width){
   ctx.strokeStyle=c;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke()
  }
@@ -86,7 +161,7 @@ async function strategyBoard(root,path,drawing,edit,start){
  function hold(points,k,from=points[0].y,to=points.at(-1).y,left=0,right=left){
   const trace=k!==undefined,route=[],back=[]
   for(let i=1;i<points.length;i++){
-   const a=points[i-1],b=points[i],lo=Math.max(first,from,a.y),hi=Math.min(first+16,to,b.y)
+   const a=points[i-1],b=points[i],lo=Math.max(first,from,a.y),hi=Math.min(first+spanBeats,to,b.y)
    if(hi<=lo)continue
    const steps=Math.ceil((hi-lo)*16)
    for(let j=0;j<=steps;j++){
@@ -102,22 +177,22 @@ async function strategyBoard(root,path,drawing,edit,start){
   if(trace){
    ctx.lineJoin='round';ctx.lineWidth=9;ctx.strokeStyle=ink(k)+'a8';ctx.stroke()
    if(from>=first)dot((route[0][0]-40)/27,from,k)
-   if(to<=first+16)dot((route.at(-1)[0]-40)/27,to,k)
+   if(to<=first+spanBeats)dot((route.at(-1)[0]-40)/27,to,k)
   }else{
    for(const p of back.reverse())ctx.lineTo(...p)
    ctx.closePath();ctx.fillStyle=points[0].critical?'#ffe9a8cd':'#afffe6cd';ctx.fill()
   }
  }
  function paint(){
-  ctx.fillStyle='#717175';ctx.fillRect(0,0,380,610);ctx.font='bold 11px sans-serif';ctx.lineCap='round'
-  for(let i=0;i<=12;i++)line([X(i),25],[X(i),585],'#ababaf',1)
-  for(let i=0;i<=16;i++){
-   line([40,Y(first+i)],[364,Y(first+i)],i%4?'#ababaf':'#eeeeee',1)
-   if(i%4===0){ctx.fillStyle='#ddd';ctx.fillText(String((first+i)/4+1),6,Y(first+i)+4)}
+  ctx.fillStyle='#717175';ctx.fillRect(0,0,380,35*spanBeats+2*pad);ctx.font='bold 11px sans-serif';ctx.lineCap='round'
+  for(let i=0;i<=12;i++)line([X(i),pad],[X(i),pad+35*spanBeats],'#ababaf',1)
+  for(let i=Math.ceil(first);i<=first+spanBeats;i++){
+   line([40,Y(i)],[364,Y(i)],i%4?'#ababaf':'#eeeeee',1)
+   if(i%4===0){ctx.fillStyle='#ddd';ctx.fillText(String(i/4+1),6,Y(i)+4)}
   }
-  ctx.save();ctx.beginPath();ctx.rect(28,14,350,584);ctx.clip()
+  ctx.save();ctx.beginPath();ctx.rect(28,0,350,spanBeats*35+2*pad);ctx.clip()
   for(const h of holds)hold(h)
-  for(const p of notes)if(p.y>=first&&p.y<=first+16){
+  for(const p of notes)if(p.y>=first-(pad?0:.5)&&p.y<=first+spanBeats+(pad?0:.5)){
    ctx.fillStyle=p.critical?'#ffe478':p.direction?'#f6a0d4':'#c6f6ed'
    ctx.fillRect(X(p.x)-p.size*27+1,Y(p.y)-3,p.size*54-2,6)
    if(p.direction)ctx.fillText(p.direction==='left'?'↖':p.direction==='right'?'↗':'↑',X(p.x)-4,Y(p.y)-6)
@@ -134,6 +209,16 @@ async function strategyBoard(root,path,drawing,edit,start){
  function go(m){
   first=(Math.max(1,Math.min(Math.floor(m)||1,Number(jump.max)))-1)*4
   jump.value=String(first/4+1);prev.disabled=first===0;next.disabled=first+16>=last;paint()
+ }
+ if(crop){
+  const render=(a,beats,padding)=>{
+   first=a;spanBeats=beats;pad=padding
+   const c=make('canvas'),height=beats*35+2*pad,scale=Math.min(2,8192/height)
+   c.width=Math.ceil(380*scale);c.height=Math.ceil(height*scale)
+   ctx=c.getContext('2d');ctx.scale(scale,scale);paint()
+   return c
+  }
+  pickPattern(root,render,holds,last,crop);return
  }
  tools.append(display)
  function fingers(){
@@ -218,6 +303,10 @@ async function stratRequest(path,options){
  if(!r.ok)throw Error(value.error||'Strategy unavailable.')
  return value
 }
+function patternKey(p){return (p.image||[p.title,p.explanation].join(' · ')).slice(0,2048)}
+async function patternChoices(api){
+ return (await stratRequest(api.replace('/api/strategies?','/api/patterns?'))).entries
+}
 function strategyForm(apiPath,chartPath,part,refresh){
  const dialog=editorDialog('Add strategy'),form=make('form','xx-strat-form')
  dialog.append(form)
@@ -249,6 +338,16 @@ function strategyForm(apiPath,chartPath,part,refresh){
  scope.onchange()
  const title=field('Strategy title'),fingers=field('Fingers','input','number'),description=field('Instructions','textarea')
  title.required=true;title.maxLength=72;fingers.min='1';fingers.max='10';fingers.value='2';description.maxLength=3000;description.rows=3
+ const reference=field('Pattern reference','select'),sample=make('div')
+ reference.add(new Option('None',''));form.append(sample)
+ patternChoices(apiPath).then(entries=>{
+  if(!entries.length){reference.parentElement.hidden=true;return}
+  entries.forEach((entry,i)=>reference.add(new Option((i+1)+' · '+(entry.title||entry.explanation||'Chart image').slice(0,85),patternKey(entry))))
+  reference.onchange=()=>{
+   sample.replaceChildren()
+   if(reference.selectedIndex>0)sample.append(patternCard(entries[reference.selectedIndex-1]))
+  }
+ }).catch(()=>{sample.textContent='Pattern references unavailable.'})
  const media=field('Illustration','select')
  for(const [k,v] of [['none','Text only'],['draw','Draw on chart'],['file','Attach image']])media.add(new Option(v,k))
  const file=field('PNG, JPEG or WebP up to 4 MB','input','file')
@@ -275,7 +374,7 @@ function strategyForm(apiPath,chartPath,part,refresh){
     if(values.includes(''))throw Error('Fill both ends of each range.')
     return values.map(Number)
    }
-   const data={title:title.value,description:description.value,section:scope.value==='section'?section.value:'',measures:range(0),combo:range(2),fingers:Number(fingers.value)}
+   const data={title:title.value,pattern:reference.value,description:description.value,section:scope.value==='section'?section.value:'',measures:range(0),combo:range(2),fingers:Number(fingers.value)}
    if(scope.value==='section'&&!data.section.trim())throw Error('Name this section.')
    if(media.value==='draw')data.drawing=drawing
    if(media.value==='file'){
@@ -362,6 +461,14 @@ function strategyView(host,s,source,d,row,onPublished){
       const data=await stratRequest(path)
       open.remove()
       if(data.description)card.append(make('p','sb-prose',data.description))
+      if(data.pattern){
+       const box=make('div');card.append(make('strong','','Pattern reference'),box)
+       patternChoices(apiPath).then(entries=>{
+        const entry=entries.find(x=>patternKey(x)===data.pattern)
+        if(entry)box.append(patternCard(entry))
+        else box.textContent='This pattern has changed.'
+       }).catch(()=>{box.textContent='Pattern unavailable.'})
+      }
       if(data.image)card.append(strategyImage(data.image,title))
       if(data.drawing){
        const board=make('div');card.append(board)
@@ -385,15 +492,11 @@ async function strategyBrowser(controls,results,token,selected,source){
  const search=make('input'),grid=make('div','xx-guides')
  search.type='search';search.placeholder='Search songs or artists';search.setAttribute('aria-label',search.placeholder)
  controls.append(search)
- if(source!=='custom')addLink(controls,'Strategies by Sbotga and contributors','https://github.com/Sbotga/strategies')
  try{
   const catalog=await Promise.all(dataSources(source).map(async kind=>(await dataSongs(kind)).filter(s=>!s.hololive&&diffs(s).length).map(song=>({song,kind,index:window.xxSongSearch.index(song,[artist(song)])}))))
   if(token!==dataVersion)return
   const all=catalog.flat()
   const indexed=new Set(),existing=new Set()
-  let filter=false
-  const toggle=btn('With strategies',()=>{filter=!filter;toggle.setAttribute('aria-pressed',String(filter));draw()})
-  toggle.setAttribute('aria-pressed','false');controls.append(toggle)
   const has=item=>item.kind==='official'&&existing.has(String(item.song.id))||diffs(item.song).some(d=>indexed.has(item.kind+'/'+item.song.id+'/'+d))
   const jobs=dataSources(source).map(async kind=>{
    let cursor=''
@@ -407,7 +510,7 @@ async function strategyBrowser(controls,results,token,selected,source){
   Promise.allSettled(jobs).then(()=>{if(token===dataVersion&&!grid.querySelector('details[open]'))draw()})
   function draw(){
    grid.replaceChildren()
-   const rows=all.map(item=>({...item,score:window.xxSongSearch.score(item.index,search.value)})).filter(item=>Number.isFinite(item.score)&&(!filter||has(item))).sort((a,b)=>Number(String(b.song.id)===selected)-Number(String(a.song.id)===selected)||a.score-b.score||Number(has(b))-Number(has(a)))
+   const rows=all.map(item=>({...item,score:window.xxSongSearch.score(item.index,search.value)})).filter(item=>Number.isFinite(item.score)).sort((a,b)=>Number(String(b.song.id)===selected)-Number(String(a.song.id)===selected)||a.score-b.score||Number(has(b))-Number(has(a)))
    let limit=0
    function more(){
     const end=Math.min(limit+40,rows.length)

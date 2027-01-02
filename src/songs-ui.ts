@@ -285,6 +285,15 @@ html[data-theme="dark"] .sb-data-heading{color:var(--dl)}
 .sb button.sb-pattern-image{width:clamp(90px,29vw,140px);height:clamp(88px,26vw,124px);flex:none;display:grid;place-items:center;min-height:0;padding:4px;border:0;border-radius:0;background:transparent;cursor:zoom-in}
 .sb-pattern-image img{display:block;width:100%;height:100%;min-height:0;object-fit:contain}
 .sb-pattern-card figcaption{flex:1;min-width:0;padding:8px 10px;text-align:left}
+.xx-crop{height:min(53vh,560px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y;position:relative;background:#717175;border-radius:10px;width:min(100%,440px);margin:auto}
+.xx-crop canvas{cursor:crosshair}
+.xx-pattern-files{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px}
+.xx-pattern-files img{width:100%;height:160px;object-fit:contain}
+.xx-pattern-gallery{display:flex;flex-wrap:wrap;justify-content:center;max-width:100%;gap:3px}
+.sb-pattern-card.xx-multiple{flex-direction:column;align-items:stretch}
+.xx-multiple .xx-pattern-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));padding:5px}
+.sb .xx-multiple button.sb-pattern-image{width:100%;height:165px}
+.sb-pattern-card figcaption{white-space:pre-line;overflow-wrap:anywhere}
 .sb-pattern-card strong{display:block;margin-bottom:4px}
 .sb-preview-box{position:relative;height:clamp(280px,48vw,560px);box-sizing:border-box;background:#10141e;color:#eef3ff;border-radius:10px;overflow:hidden}
 .sb-watch{display:flex;flex-direction:column;padding:0;--sonolus-preview-background:#10141e;--sonolus-preview-accent:#65dccc;--sonolus-preview-button-background:#273345;--sonolus-preview-border:transparent;--sonolus-preview-radius:7px;--sonolus-preview-controls-padding:0;--sonolus-preview-font:12px 'Red Hat Display',sans-serif}
@@ -1133,27 +1142,88 @@ async function openSong(s,initial,card,restore=false){if(kind==='all'&&!s.extern
 
  }catch(error){if(token===view)message(content,'Could not load chart details.',()=>openSong(s,initial,card,true))}
 }
-function renderPatterns(section,s,d,provided){
+function patternCard(entry){
+ const card=make('figure','sb-pattern-card')
+ const images=[...new Set([entry.image,...(entry.images||[])].map(safe).filter(Boolean))]
+ const gallery=make('div','xx-pattern-gallery')
+ for(const [i,src] of images.entries()){
+  const img=make('img'),title=(entry.title||'Chart pattern')+' · '+(i+1)
+  img.src=src;img.alt=title;img.loading='lazy'
+  const view=btn('',()=>window.xxOpenImageLightbox(src,title),'sb-pattern-image')
+  view.setAttribute('aria-label','View full size: '+title);view.append(img);gallery.append(view)
+  img.onerror=()=>{view.replaceChildren(make('small','','Image unavailable'))}
+ }
+ if(images.length)card.append(gallery)
+ if(images.length>1)card.classList.add('xx-multiple')
+ const caption=make('figcaption','sb-prose')
+ if(entry.title)caption.append(make('strong','',entry.title))
+ if(entry.explanation)caption.append(make('div','',entry.explanation))
+ if(caption.childElementCount)card.append(caption)
+ return card
+}
+function renderPatterns(section,s,d,provided,add){
  section.replaceChildren();section.hidden=true
  const {notes,entries}=provided||window.xxPatterns.patternData(s,d)
- if(!notes&&!entries.length)return
+ if(!notes&&!entries.length&&!add)return
  section.hidden=false;section.style.setProperty('--dc',colors[d])
  const heading=make('div','sb-pattern-heading')
- heading.append(make('h3','','Patterns'),chip(make('span','sb-chip',names[d]+' '+level(s,d)),d));section.append(heading)
+ heading.append(make('h3','','Patterns'),chip(make('span','sb-chip',names[d]+' '+level(s,d)),d))
+ if(add)heading.append(btn('Add pattern',add))
+ section.append(heading)
  if(notes)section.append(make('div','sb-pattern-note sb-prose',notes))
  const grid=make('div','sb-pattern-grid')
- for(const entry of entries){
-  const card=make('figure','sb-pattern-card'),src=safe(entry.image)
-  if(src){const img=make('img'),title=typeof entry.title==='string'&&entry.title?entry.title:'Chart pattern';img.src=src;img.alt=title;img.loading='lazy';const imageButton=btn('',()=>window.xxOpenImageLightbox(src,title),'sb-pattern-image');imageButton.setAttribute('aria-label','View full size: '+title);imageButton.title='View full size';imageButton.append(img);img.onerror=()=>{imageButton.remove();if(!card.childElementCount)card.remove()};card.append(imageButton)}
-  const caption=make('figcaption','sb-prose')
-  if(typeof entry.title==='string')caption.append(make('strong','',entry.title))
-  if(typeof entry.explanation==='string')caption.append(make('div','',entry.explanation))
-  if(caption.childElementCount)card.append(caption)
-  grid.append(card)
- }
+ for(const entry of entries)grid.append(patternCard(entry))
  if(grid.childElementCount)section.append(grid)
 }
-
+function addPattern(api,path,d,done){
+ const dialog=editorDialog('Add pattern · '+names[d]),form=make('form','xx-strat-form')
+ dialog.append(form)
+ const title=make('input'),text=make('textarea'),order=make('input'),files=make('input')
+ title.required=true;title.maxLength=160;title.placeholder='Lyrics, MV, choreography…'
+ text.rows=4;text.maxLength=5000
+ order.type='number';order.min='0';order.max='999999';order.step='any';order.placeholder='First beat or display order'
+ files.type='file';files.accept='image/png,image/jpeg,image/webp';files.multiple=true
+ label(form,'Reference',title);label(form,'Explanation',text);label(form,'Order',order)
+ const board=make('div'),preview=make('div','xx-pattern-files'),status=make('small')
+ const images=[]
+ function show(){
+  preview.replaceChildren()
+  images.forEach(({url,file},i)=>{
+   const card=make('div'),img=make('img'),actions=make('div','xx-strat-bar')
+   img.src=url;img.alt=file.name
+   if(i)actions.append(btn('Move earlier',()=>{images.splice(i-1,0,images.splice(i,1)[0]);show()}))
+   actions.append(btn('Remove',()=>{URL.revokeObjectURL(url);images.splice(i,1);show()}))
+   card.append(img,actions);preview.append(card)
+  })
+ }
+ function attach(file){
+  if(images.length>=8||images.reduce((n,x)=>n+x.file.size,file.size)>16777216){status.textContent='Use up to 8 images and 16 MB total.';return}
+  images.push({file,url:URL.createObjectURL(file)});status.textContent='';show()
+ }
+ files.onchange=()=>{for(const file of files.files)attach(file);files.value=''}
+ dialog.addEventListener('close',()=>images.forEach(x=>URL.revokeObjectURL(x.url)),{once:true})
+ const pick=btn('Select chart section',async()=>{
+  pick.disabled=true
+  try{
+   await strategyBoard(board,path,{marks:[]},true,1,(blob,start)=>{
+    attach(blob);if(!order.value)order.value=String(+start.toFixed(4));pick.disabled=false
+   })
+  }catch(e){board.textContent=e.message;pick.disabled=false}
+ })
+ form.append(pick,board);label(form,'MV screenshots or other images',files)
+ const save=make('button','button primary','Save pattern')
+ save.type='submit';form.append(preview,status,save)
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  if(!images.length&&!text.value.trim()){status.textContent='Add an image or explanation.';return}
+  const data=new FormData()
+  data.set('reference',title.value);data.set('description',text.value);data.set('order',order.value)
+  for(const entry of images)data.append('image',entry.file)
+  status.textContent='Saving…';save.disabled=true
+  try{const result=await stratRequest(api,{method:'POST',body:data});dialog.close();done(result)}
+  catch(e){status.textContent=e.message;save.disabled=false}
+ }
+}
 function renderSong(parent,s,row,initial){
  const custom=songKind(s)==='custom',audio=sound(parent,s)
  const chart=make('section','sb-block'),choices=make('div','sb-diffs sb-chart-picker'),body=make('div')
@@ -1161,6 +1231,25 @@ function renderSong(parent,s,row,initial){
  const patterns=make('section','sb-block sb-patterns');patterns.hidden=true
  const strategies=make('section','sb-block'),strategyContent=make('div'),strategyHeading=make('h3')
  strategies.append(strategyHeading,strategyContent)
+ let patternTurn=0
+ async function syncPatterns(d){
+  const turn=++patternTurn
+  renderPatterns(patterns,s,d)
+  if(!custom||s.externalURL||s._adminRows||!names[d])return
+  const base='?kind=custom&id='+encodeURIComponent(s.id)+'&row='+Number(row||s.row||2)
+  const api='/api/patterns'+base+'&d='+d,path='/api/songs'+base+'&v=5&chart='+d
+  try{
+   const [result,admin]=await Promise.all([stratRequest(api),editorAdmin()])
+   function paint(data){
+    if(turn===patternTurn)renderPatterns(patterns,s,d,data,admin?()=>addPattern(api,path,d,paint):null)
+   }
+   paint(result)
+  }catch(e){
+   if(turn===patternTurn&&await editorAdmin()&&turn===patternTurn){
+    patterns.hidden=false;patterns.replaceChildren(make('h3','','Patterns'),make('small','',e.message),btn('Retry',()=>syncPatterns(d)))
+   }
+  }
+ }
  let strategyObserver
  function syncStrategies(d){
   strategyObserver?.disconnect()
@@ -1178,7 +1267,7 @@ function renderSong(parent,s,row,initial){
  let destroy=()=>{}
  stop=()=>{strategyObserver?.disconnect();destroy();audio?.pause()}
  function choose(d){
-  destroy();body.replaceChildren();renderPatterns(patterns,s,d);syncStrategies(d);if(custom)songBanner(s,d)
+  destroy();body.replaceChildren();syncPatterns(d);syncStrategies(d);if(custom)songBanner(s,d)
   for(const button of choices.children)button.setAttribute('aria-pressed',String(button.dataset.d===d))
   const val=k=>s[d+k],tier=val('Judgment_en')||val('Judgment'),judgement=judgementMeta(tier,!s[d+'JudgmentOverride']&&dataElements(s,d).some(e=>/individual differences?/i.test(e)))
   const base=Number(val('Ranked'))

@@ -1,3 +1,4 @@
+import {patternRoute,customPatterns} from './custom-patterns.ts'
 import {strategies} from './strategy-store.ts'
 import {confirmedMismatch,replaySettings} from './replay-check.ts'
 import {approvedGameArt,fullArtRect,renderApprovedGameArt,type GameArtSelection} from './profile-game-art.ts'
@@ -137,7 +138,8 @@ async function visibleSongResponse(req:Request,env:WorkerEnv,url:URL){
     const id=url.searchParams.get('id')
     const released=await releasedScoreCharts(env,custom&&(!id||/^[WPSFU][0-9]{2}/i.test(id)))
     const songs=custom?await releasedSongs(env,await isWebsiteAdmin(req,env)).catch(()=>undefined):undefined
-    const response=await currentSongRoute(url,env.SONOLUS_ASSETS_BUCKET,id=>released.has(id.slice(0,3).toUpperCase()),songs)
+    const patterns=custom&&url.searchParams.get('patterns')==='1'?await customPatterns(env).catch(()=>undefined):undefined
+    const response=await currentSongRoute(url,env.SONOLUS_ASSETS_BUCKET,id=>released.has(id.slice(0,3).toUpperCase()),songs,patterns)
     if(!songs)return response
     const headers=new Headers(response.headers)
     headers.set('Cache-Control','private, no-store')
@@ -2269,6 +2271,7 @@ async function handleRequest(req: Request, env: WorkerEnv): Promise<Response> {
         }
         if(profile&&req.method==='GET')return publicProfile(env,url,profile[1],Boolean(profile[2]))
         if(path==='/api/user/characters')return characterRatings(req,env.COMMUNITY_BUCKET,(await effectiveWebsiteUser(req,env))?.handle)
+        if(path==='/api/patterns'||path.startsWith('/api/pattern-images/'))return patternRoute(req,env,req.method==='POST'&&await isWebsiteAdmin(req,env),query=>visibleSongResponse(new Request(query.href),env,query))
         if(path==='/api/strategies')return strategies(req,env.COMMUNITY_BUCKET,await effectiveWebsiteUser(req,env),query=>visibleSongResponse(new Request(query.href),env,query))
         const personalAccount=await personalAccountRoute(req,env,path,url)
         if(personalAccount)return personalAccount

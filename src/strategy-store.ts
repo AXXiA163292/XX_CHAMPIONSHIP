@@ -27,7 +27,7 @@ export function validateStrategy(body:any,nc:number){
   }
  }
  if(!description&&!image&&!drawing)throw Error('Add instructions, a drawing or an image.')
- return {title,description,section,measures,combo,fingers:body.fingers,image,drawing}
+ return {title,description,pattern:clean(body.pattern,2048),section,measures,combo,fingers:body.fingers,image,drawing}
 }
 
 export async function strategies(req:Request,bucket:R2Bucket|undefined,user:User|null,lookup:(url:URL)=>Promise<Response>){
@@ -87,11 +87,11 @@ export async function strategies(req:Request,bucket:R2Bucket|undefined,user:User
    text+=decoder.decode(value,{stream:true})
   }
   data=validateStrategy(JSON.parse(text+decoder.decode()),Number(song[d+'TotalNoteCount']))}catch(e){return error(e instanceof Error?e.message:'Invalid submission.')}
- const {drawing,image,description,...summary}=data
+ const {drawing,image,description,pattern,...summary}=data
  const card={...summary,owner:user.handle,author:clean(user.displayName,38)||user.handle,created:Date.now()}
  const cardText=encodeURIComponent(JSON.stringify(card))
  if(cardText.length>1950)return error('Shorten the title or section name.')
  const uuid=crypto.randomUUID()
- await bucket.put(prefix+uuid,JSON.stringify({...card,description,image,drawing}),{customMetadata:{card:cardText}})
+ await bucket.put(prefix+uuid,JSON.stringify({...card,description,image,drawing,pattern}),{customMetadata:{card:cardText}})
  return reply({key:uuid},201)
 }

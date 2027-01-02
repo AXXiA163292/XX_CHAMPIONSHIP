@@ -334,19 +334,28 @@ const holoIndexSlot=directorySize/8-1,holoMetricsSlot=holoIndexSlot-1
 const regions=['jp','en','tc','kr','cn']
 
 async function patternCatalog(){
-    const [header,...rows]=await csv('patterns_raw',{range:'A1:ET1000'})
+    const [header,...rows]=await csv('patterns_raw',{range:'A1:ZZ1000'})
     const map=new Map<string,Fields>()
     const key=(s:string)=>String(s||'').normalize('NFKC').trim().toLowerCase()
     for(const row of rows){
         if(!row[0])continue
         const fields:Fields={}
         if(row[1])fields.patternNotes=row[1];const notesEn=header.findIndex(h=>/^(?:pattern)?notes_en$/i.test(h));if(notesEn>=0&&row[notesEn])fields.patternNotes_en=row[notesEn]
+        let groups:Record<string,number[]>={}
+        try{groups=JSON.parse(row[header.indexOf('PatternGroups')]||'{}')}catch{}
         for(const d of modes){
-            const entries=[]
+            const entries:{image:string,images:string[],explanation:string}[]=[]
+            let slot=0,previous=-1
             for(let i=2;i<header.length;i++){
                 if(header[i]!==d+'PatternUrl')continue
                 const image=row[i]?.trim(),translation=/pattern(?:desc|explanation)_en$/i.test(header[i+2]||'')?row[i+2]?.trim():'';const explanation=translation||row[i+1]?.trim()||''
-                if(image||explanation)entries.push({image,explanation})
+                const group=groups[d]?.[slot++],last=entries.at(-1)
+                if(!image&&!explanation)continue
+                const same=group!=null?group===previous:!!explanation&&last?.explanation===explanation
+                if(same&&last){
+                    if(image&&!last.images.includes(image))last.images.push(image)
+                }else entries.push({image:image||'',images:image?[image]:[],explanation})
+                previous=group??-1
             }
             if(entries.length)fields[d+'Patterns']=JSON.stringify(entries)
         }
@@ -811,7 +820,7 @@ async function coverFor(song:Fields) {
 }
 
 // Search detail records in the existing snapshot. Never return lyrics in search results.
-export async function searchPatterns(data:ArrayBuffer,custom:boolean,visible:(id:string)=>boolean,query:string,lyrics:boolean,difficulty:string,offset:number,reserved?:Set<string>){
+export async function searchPatterns(data:ArrayBuffer,custom:boolean,visible:(id:string)=>boolean,query:string,lyrics:boolean,difficulty:string,offset:number,reserved?:Set<string>,patterns?:Map<string,Fields>){
     const view=new DataView(data), decoder=new TextDecoder()
     if(data.byteLength<directorySize)throw Error('Invalid catalog')
     const indexLength=view.getUint32(0,true)
@@ -842,7 +851,8 @@ export async function searchPatterns(data:ArrayBuffer,custom:boolean,visible:(id
             }
         }
         const available=modes.filter(d=>Number(s[d+'PlayLevel'])>0&&(!difficulty||d===difficulty))
-        const cards=available.map(d=>({d,...patternData(s,d)}))
+        const local=custom?patterns?.get(String(s.id)):undefined
+        const cards=available.map(d=>({d,...(local?patternData(local,d,t=>String(t||'')):patternData(s,d))}))
         const titles=titleFields(s)
         const titleMatch=q&&Object.values(titles).some(value=>keywordText(String(value)).includes(q))
         const common=(d:string)=>({...titles,id:s.id,row:item.row,displayTitle:s.displayTitle,jacketUrl:s.jacketUrl,d,level:s[d+'PlayLevel'],previewImage:s[d+'ChartPng']||''})
@@ -919,8 +929,8 @@ export function officialTierLocked(value:unknown){
     return !/^(?:-|none|n\/a|#n\/a)?$/i.test(raw)&&!/\*{2,}$/.test(raw)
 }
 
-export async function currentSongRoute(url:URL,bucket?:R2Bucket,release?:(id:string)=>boolean,songs?:Map<string,Fields>&{reservedLinks?:Set<string>}):Promise<Response>{
-    const response=await songRoute(url,bucket,release,songs)
+export async function currentSongRoute(url:URL,bucket?:R2Bucket,release?:(id:string)=>boolean,songs?:Map<string,Fields>&{reservedLinks?:Set<string>},patterns?:Map<string,Fields>):Promise<Response>{
+    const response=await songRoute(url,bucket,release,songs,patterns)
     const kind=url.searchParams.get('kind')||''
     if(!bucket||!response.ok||!['official','custom','hololive'].includes(kind)||['external','measurements','changes','patterns','cover','chart','watch','preview','audioPreview','audioFull','sorterVocals','downloadChart','exportAssets'].some(k=>url.searchParams.has(k)))return response
     const prefix='songs/judgment-overrides/'
@@ -947,7 +957,7 @@ export async function currentSongRoute(url:URL,bucket?:R2Bucket,release?:(id:str
     return Response.json(data,{headers:{'Cache-Control':'no-store'}})
 }
 
-export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(id:string)=>boolean,songs?:Map<string,Fields>&{reservedLinks?:Set<string>}):Promise<Response> {
+export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(id:string)=>boolean,songs?:Map<string,Fields>&{reservedLinks?:Set<string>},patterns?:Map<string,Fields>):Promise<Response> {
     if(url.searchParams.has('external'))return externalChart(url,bucket)
     const holo=url.searchParams.get('kind')==='hololive'
     const kind = holo?'official':url.searchParams.get('kind')
@@ -1016,7 +1026,7 @@ export async function songRoute(url:URL,bucket?:R2Bucket, championshipVisible?:(
             if(!bucket||row||id||cover||chart||watch||preview||audioPreview||audioFull||sorterVocals||q.length>160||d&&!modes.includes(d)||!Number.isInteger(offset)||offset<0)return new Response(null,{status:400})
             const payload=await bucket.get(catalogKey(kind==='custom'))
             if(!payload)return new Response(null,{status:503})
-            return Response.json(await searchPatterns(await payload.arrayBuffer(),kind==='custom',visible,q,url.searchParams.get('lyrics')==='1',d,offset,reserved),{headers:{'Cache-Control':'no-store'}})
+            return Response.json(await searchPatterns(await payload.arrayBuffer(),kind==='custom',visible,q,url.searchParams.get('lyrics')==='1',d,offset,reserved,patterns),{headers:{'Cache-Control':'no-store'}})
         }
         // Check the current release and eligibility before serving any custom media.
         const hit = kind==='custom'||watch||preview||downloadChart||exportMode?null:await cache.match(key)

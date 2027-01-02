@@ -1,5 +1,5 @@
 import { patternTranslations } from './pattern-translations.ts'
-type PatternEntry={image?:string;title?:string;explanation?:string}
+type PatternEntry={image?:string;images?:string[];title?:string;explanation?:string}
 type SongFields=Record<string,string>
 // A browser can receive an older cached detail response, so never display untranslated source text.
 export function patternText(value:string){
@@ -28,7 +28,16 @@ export function translatePatternText(value:string){
 export function patternData(s:SongFields,d:string,translate=translatePatternText){
     let entries:PatternEntry[]=[]
     try{const parsed=JSON.parse(s[d+'Patterns_en']||s[d+'Patterns']||'[]')
-        if(Array.isArray(parsed))entries=parsed.filter(p=>p&&typeof p==='object').map(p=>({image:typeof p.image==='string'?p.image:'',title:translate(p.title),explanation:translate(p.explanation)})).filter(p=>p.image||p.title||p.explanation)
+        if(Array.isArray(parsed))for(const p of parsed){
+            if(!p||typeof p!=='object')continue
+            const images=Array.from(new Set<string>([p.image,...(Array.isArray(p.images)?p.images:[])].filter(x=>typeof x==='string'&&x)))
+            const title=translate(p.title||''),explanation=translate(p.explanation||'')
+            if(!images.length&&!title&&!explanation)continue
+            const last=entries.at(-1)
+            if(!Array.isArray(p.images)&&last&&explanation&&explanation!=='English translation unavailable.'&&last.explanation===explanation&&last.title===title){
+                last.images=Array.from(new Set([...(last.images||[]),...images]))
+            }else entries.push({image:images[0]||'',images,title,explanation})
+        }
     }catch{}
     return {notes:translate(s[d+'PatternNotes_en']||s[d+'PatternNotes']||s.patternNotes_en||s.patternNotes||''),entries}
 }
