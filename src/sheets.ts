@@ -944,7 +944,7 @@ const canonicalMusicId = (value: string) => {
 }
 
 // Increment when judgment offsets change to invalidate derived PP and metadata caches.
-export const JUDGMENT_SCALE_VERSION = '5'
+export const JUDGMENT_SCALE_VERSION = '6'
 
 export function judgmentConstant(level: number, judgment: string, diff: OfficialDiff, isPlus: boolean): number | null {
     const aliases: Record<string, string> = {appro: 'appropriate', low: 'lower', lp: 'last place'}
@@ -959,12 +959,19 @@ export function judgmentConstant(level: number, judgment: string, diff: Official
     return offset === undefined ? null : Math.round((level + offset) * 10) / 10
 }
 
+export function rankedJudgmentConstant(level: number, judgment: string, diff: OfficialDiff, isPlus: boolean): number | null {
+    const base = judgmentConstant(level, judgment, diff, isPlus)
+    if (base === null || diff !== 'ex') return base
+    const offset = Math.round((base - level) * 10)
+    return [8, 5, 2, -1, -4].includes(offset) ? Math.round((base - 0.1) * 10) / 10 : base
+}
+
 export function currentPoolConstant<T extends SheetChart>(chart: T): T {
     if (chart.address === 'https://sonolus.holodori.best') return chart
     if (chart.constantSource !== 'judgment' || !chart.difficulty || !chart.judgment || !(Number(chart.playLevel) > 0)) return chart
     const diff = OFFICIAL_DIFFS.find(d => OFFICIAL_DIFF_NAMES[d] === chart.difficulty)
     if (!diff) return chart
-    const constant = judgmentConstant(Number(chart.playLevel), chart.judgment, diff, chart.isPlus === true)
+    const constant = (/^https:\/\/sonolus\.(?:sbuga\.com|sekai\.best)$/.test(chart.address) || chart.address === 'https://sekairush.com' ? rankedJudgmentConstant : judgmentConstant)(Number(chart.playLevel), chart.judgment, diff, chart.isPlus === true)
     return constant === null || chart.constant === constant ? chart : {...chart, constant}
 }
 
@@ -1195,7 +1202,7 @@ function officialRankedPoolFromSheet(
             const plusRaw = diff === 'ms' || diff === 'ap'
                 ? normalizeId(cells[plusCols[diff]]) : ''
             const isPlus = /^(true|1)$/i.test(plusRaw)
-            const judgmentValue = judgmentConstant(level, judgment, diff, isPlus)
+            const judgmentValue = rankedJudgmentConstant(level, judgment, diff, isPlus)
             const holo=chart.address==='https://sonolus.holodori.best'
             const constant = holo ? (Number(cells[compactHeaders.indexOf(diff+'hololiveconstant')])||hololiveConstant(level)) : judgmentValue ?? (level + (isPlus ? 0.5 : 0))
 
