@@ -1,3 +1,4 @@
+import {replaySettings} from './replay-check.ts'
 import { calculatePP } from './pp.ts'
 import { chartFetch, replayEndpoint, resourceUrl } from './songs.ts'
 
@@ -332,6 +333,11 @@ export async function scanUnchScore(song:Catalog,d:string,handle:string,startPag
             if(speed!==1)return {done:true,unsupported:false,score:null,nextPage:null}
             const score=scoreFromReplay(song,d,replay,payload,speed,assignedRating)
             if(!score)throw Error('Replay result is incomplete or unsupported.')
+            const configuration=resourceUrl(replay.configuration,endpoint)
+            if(configuration)try{
+                const config=(await replayPayload(new URL(configuration))).payload
+                Object.assign(score,replaySettings({uploadedReplay:{configuration:config}}))
+            }catch{/* A missing optional configuration must not reject a valid result. */}
             capture?.({item:replay,base:endpoint,bytes})
             return {done:true,unsupported:false,score,nextPage:null}
         }

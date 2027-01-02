@@ -33,6 +33,7 @@ export const songSettings = `
 <div class="panel-heading"><div><h2>Song preferences</h2></div></div>
 <div class="theme-select-row">
 <div class="field theme-select-field"><label for="sbSonolusSource">Sonolus source</label><select id="sbSonolusSource" class="theme-select"><option value="sbuga">Sbuga</option><option value="sekai">Sekai Best</option></select></div>
+<div class="field theme-select-field"><label for="sbReplaySfx">Replay note SFX</label><select id="sbReplaySfx" class="theme-select"><option value="on">On</option><option value="off">Off</option></select></div>
 <div class="field theme-select-field"><label for="sorterDefaultVersion">Preferred version</label><select id="sorterDefaultVersion" class="theme-select"><option value="sekai">SEKAI</option><option value="virtual">Virtual Singer</option></select></div>
 
 </div>
@@ -321,7 +322,16 @@ html[data-theme="dark"] .sb-data-heading{color:var(--dl)}
 .sb .sb-speed-step:disabled{opacity:.45}
 .sb .sb-watch-option input[type=checkbox]{width:19px;height:19px;min-height:0;accent-color:var(--accent);cursor:pointer}
 .sb-watch-option input:disabled{opacity:.5}
-.sb-watch:fullscreen{height:100%;width:100%;border-radius:0}
+
+dialog.xx-watch-screen[open],.sb .sb-watch:fullscreen,.sb-watch.sb-preview-box:fullscreen,.xx-watch-screen>.sb-watch.sb-preview-box{position:fixed!important;inset:0!important;box-sizing:border-box;width:100vw!important;height:100dvh!important;max-height:none!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:#10141e}
+dialog.xx-watch-screen::backdrop{background:#10141e}
+.xx-watch-screen .sb-watch-controls,.sb-watch:fullscreen .sb-watch-controls{padding-bottom:max(2px,env(safe-area-inset-bottom))}
+.sb .xx-replay-options{display:flex;flex-wrap:nowrap;gap:5px;font-size:clamp(10px,3vw,13px);padding:7px 10px;margin:6px 0 0;white-space:nowrap;min-height:32px}
+.sb .xx-replay-options label{width:auto;margin:0 0 0 auto;gap:6px;font-size:inherit}
+.sb .xx-replay-options input[type=checkbox]{margin:0;width:17px;height:17px;flex:none}
+.xx-mirror-tag{display:inline-flex;align-items:center;justify-content:center;justify-self:start;width:max-content;font:900 10px/1 Rodin,var(--display);letter-spacing:.045em;padding:.35em .72em;border-radius:.5em;color:#74f6e5;background:#444365}
+.xx-replay-options .xx-mirror-tag{font-size:clamp(8px,2.4vw,10px)}
+
 .sb-sheet{overflow:auto;overscroll-behavior:contain}
 .sb-sheet img{display:block;height:100%;width:auto;max-width:none;transform-origin:center}
 .sb-sheet img[hidden]{display:none}

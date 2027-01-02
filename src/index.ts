@@ -1,3 +1,4 @@
+import {confirmedMismatch,replaySettings} from './replay-check.ts'
 import {approvedGameArt,fullArtRect,renderApprovedGameArt,type GameArtSelection} from './profile-game-art.ts'
 import {directReplay} from './sonolus-replay.ts'
 import {leaderboardLevels,scanLeaderboard,type ScanState} from './qualification-leaderboard.ts'
@@ -1455,7 +1456,7 @@ async function scorePage(env:WorkerEnv,url:URL,bucket:R2Bucket,prefix:string,pub
         const first=page.objects[0]
         const cacheKey=catalogKey&&first&&page.objects.every(entry=>entry.etag)
             ?first.key.replace('/scores/','/score-pages-v1/'):''
-        const fingerprint=cacheKey?JSON.stringify(['stable-custom-id-v1',catalogKey,page.objects.map(entry=>[entry.key,entry.etag])]):''
+        const fingerprint=cacheKey?JSON.stringify(['replay-options-v2',catalogKey,page.objects.map(entry=>[entry.key,entry.etag])]):''
         if(cacheKey){
             try{
                 const cached=await bucket.get(cacheKey)
@@ -1470,7 +1471,7 @@ async function scorePage(env:WorkerEnv,url:URL,bucket:R2Bucket,prefix:string,pub
             try{
                 const cached=await bucket.get(entry.key.replace('/scores/','/score-metadata/'))
                 const record=await cached?.json<{etag:string;score:Record<string,unknown>}>()
-                return record?.etag===entry.etag&&record?.score&&typeof record.score==='object'?record.score:null
+                return record?.etag===entry.etag&&record?.score&&(!record.score.hasUploadedReplay||record.score.replaySettingsVersion===1)&&typeof record.score==='object'?record.score:null
             }catch{return null}
         }))
         for(let i=0;i<page.objects.length;i++){
@@ -1480,6 +1481,7 @@ async function scorePage(env:WorkerEnv,url:URL,bucket:R2Bucket,prefix:string,pub
             if(!obj)continue
             const score=await obj.json<Record<string,unknown>>()
             score.hasUploadedReplay=Boolean(score.uploadedReplay||score.hasUploadedReplay)
+            if(score.uploadedReplay)Object.assign(score,replaySettings(score),{replaySettingsVersion:1})
             delete score.uploadedReplay
             if(obj.etag)await bucket.put(entry.key.replace('/scores/','/score-metadata/'),JSON.stringify({etag:obj.etag,score})).catch(()=>{})
             scores.push(score)
@@ -1531,7 +1533,8 @@ async function publicProfile(env:WorkerEnv,url:URL,handle:string,scores:boolean)
         const score=await object.json<Record<string,unknown>>()
         if(!score.replayUrl&&!score.uploadedReplay)return message(404,'Replay unavailable.')
         const account=await readPersonalAccount(env,handle)
-        const fields=['id','chart','title','difficulty','level','pp','rating','grade','noteCount','perfect','great','good','bad','miss','combo','playedAt','jacketUrl']
+        Object.assign(score,replaySettings(score))
+        const fields=['mirror','noteSpeed','id','chart','title','difficulty','level','pp','rating','grade','noteCount','perfect','great','good','bad','miss','combo','playedAt','jacketUrl']
         return json({score:Object.fromEntries(fields.map(k=>[k,score[k]])),user:{handle,displayName:account.displayName||handle,avatar:profileAvatar(account,handle)}})
     }
     if(scores&&url.searchParams.has('replay')){
@@ -1557,9 +1560,9 @@ async function publicProfile(env:WorkerEnv,url:URL,handle:string,scores:boolean)
     if(scores){
         const {page,valid}=await scorePage(env,url,bucket,'personal/'+handle+'/scores/',true)
         const best=new Map<string,Record<string,unknown>>()
-        for(const {chart,difficulty,title,pp,rating,level,noteCount,perfect,great,good,bad,miss,combo,id,playedAt,source,grade,replayUrl,hasUploadedReplay} of valid){
+        for(const {chart,difficulty,title,pp,rating,level,noteCount,perfect,great,good,bad,miss,combo,id,playedAt,source,grade,mirror,noteSpeed,replayUrl,hasUploadedReplay} of valid){
             const key=JSON.stringify([chart,difficulty])
-            if(Number(pp)>Number(best.get(key)?.pp??-1))best.set(key,{chart,difficulty,title,pp,rating,level,noteCount,perfect,great,good,bad,miss,combo,id,playedAt,source,grade,replayUrl,hasUploadedReplay,publicHandle:handle})
+            if(Number(pp)>Number(best.get(key)?.pp??-1))best.set(key,{chart,difficulty,title,pp,rating,level,noteCount,perfect,great,good,bad,miss,combo,id,playedAt,source,grade,mirror,noteSpeed,replayUrl,hasUploadedReplay,publicHandle:handle})
         }
         return json({scores:[...best.values()],cursor:page.truncated?page.cursor:null})
     }
@@ -1632,6 +1635,24 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
     }
     if(path==='/api/user/scores'){
         const bucket=env.COMMUNITY_BUCKET,prefix='personal/'+user.handle+'/scores/'
+        if(req.method==='POST'&&url.searchParams.get('checkReplay')==='1'){
+            if(req.headers.get('Origin')!==url.origin||url.searchParams.get('owner')!==String(user.handle))return message(403,'Invalid replay owner.')
+            const id=url.searchParams.get('id')||''
+            if(!/^[a-f0-9-]{36}$/i.test(id))return message(400,'Invalid score ID.')
+            const key=prefix+id+'.json',original=await bucket.get(key)
+            if(!original)return message(404,'Score not found.')
+            const score=await original.json<Record<string,unknown>>()
+            if(!score.uploadedReplay&&!score.replayUrl)return json({removed:false})
+            const mismatch=await confirmedMismatch(score,field=>{
+                const query=new URL('/api/profile/'+encodeURIComponent(user.handle)+'/scores',url.origin)
+                query.searchParams.set('id',id)
+                query.searchParams.set('replay',field)
+                return publicProfile(env,query,user.handle,true)
+            })
+            if(!mismatch||!original.etag||(await bucket.head(key))?.etag!==original.etag)return json({removed:false})
+            await bucket.delete([key,key.replace('/scores/','/score-metadata/')])
+            return json({removed:true,id})
+        }
         const importSource=url.searchParams.get('import')
         if(importSource==='google-photos'&&req.method==='GET'){
             return json({clientId:env.GOOGLE_PHOTOS_CLIENT_ID||null,scope:'https://www.googleapis.com/auth/photospicker.mediaitems.readonly https://www.googleapis.com/auth/drive.file'})
@@ -1854,7 +1875,7 @@ async function personalAccountRoute(req:Request,env:WorkerEnv,path:string,url:UR
                 cursor=page.truncated?page.cursor:undefined
             }while(cursor)
             const catalogKey=await personalCatalogVersion(env)
-            const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([catalogKey,entries.sort()])))
+            const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['replay-options-v2',catalogKey,entries.sort()])))
             return json({version:catalogKey?Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join(''):null})
         }
         const {page,valid}=await scorePage(env,url,bucket,prefix,false)
