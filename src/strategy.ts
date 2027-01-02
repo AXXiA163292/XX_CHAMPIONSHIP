@@ -110,7 +110,7 @@ function stratAuto(notes,holds,clock,marks,step,detail,lo=0,hi=Infinity){
    if(type==='line')at(v).fixed.push({k,x:u,end:v})
   }
  }
- const singles=notes.filter(p=>!p.hold&&!p.tick&&p.y>=lo&&p.y<=hi).sort((a,b)=>a.y-b.y||a.x-b.x)
+ const singles=notes.filter(p=>!p.hold&&!p.tick&&p.y>=lo&&p.y<=hi&&!events.get(p.y)?.fixed.some(f=>Math.abs(p.x-f.x)<=p.size+.001)).sort((a,b)=>a.y-b.y||a.x-b.x)
  const chained=new Set(),rows=new Map()
  for(const p of singles){if(!rows.has(p.y))rows.set(p.y,[]);rows.get(p.y).push(p)}
  for(let i=0;i<singles.length;i++){
@@ -206,8 +206,9 @@ function stratAuto(notes,holds,clock,marks,step,detail,lo=0,hi=Infinity){
   if(end<=start)continue
   const h=holds[u[2]],g=holds[v[2]],diff=y=>position(h,y).x-position(g,y).x
   let prev=start
-  for(let n=1;n<=Math.min(4096,Math.ceil((end-start)*96));n++){
-   const y=Math.min(end,start+n/96)
+  const samples=Math.min(4096,Math.ceil((end-start)*96))
+  for(let n=1;n<=samples;n++){
+   const y=start+(end-start)*n/samples
    if(diff(prev)*diff(y)<0){
     let l=prev,r=y
     for(let k=0;k<24;k++){const m=(l+r)/2;if(diff(l)*diff(m)<=0)r=m;else l=m}
