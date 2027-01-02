@@ -989,7 +989,7 @@ function bindTierHold(node,s,d,tier,community=false,source=kind,editable=judgeme
  if(readOnly&&!community)return
  let individual=judgementMeta(tier,!s[d+'JudgmentOverride']&&/individual differences?/i.test(String(s[d+'Elements_en']||''))).individual;
  const holo=source==='hololive'||!!s.hololive,master=holo||d==='ms'||d==='ap',base=holo?Math.round(level*(1.04+((level-23)/22)**2)*10)/10:level+(master&&yes(s[d+'IsPlus'])?.5:0)
- const limits=master?[-1.5,-.7,-.3,.1,.5,1.4]:[-1,-.3,0,.4,.7,1.4]
+ const limits=master?[-1.5,-.7,-.3,.1,.5,1.4]:d==='ex'&&source==='official'?[-1,-.2,.1,.4,.7,1.4]:[-1,-.3,0,.4,.7,1.4]
  const keys=suggestionTierOrder.slice()
  const fmt=n=>(Math.round(n*10)/10).toFixed(1)
  let timer=0,overlay=null,start=null,held=false,opening=false
