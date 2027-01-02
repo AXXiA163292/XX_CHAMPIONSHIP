@@ -22,11 +22,11 @@ function stratModel(objects,clock=y=>y){
   }else if(Array.isArray(obj.connections)){
    const points=obj.connections.filter(p=>p.type!=='attach').map(n=>note(n,true,!!obj.critical)).filter(Boolean).sort((a,b)=>a.y-b.y)
    if(points.length>=2){
-    points.critical=!!obj.critical;points.playable=!points[0].hidden||!points.at(-1).hidden||obj.connections.some(n=>n.type==='attach'&&n.critical!==null&&n.judgeType!=='none');holds.push(points)
+    points.critical=!!obj.critical;points.playable=!points[0].hidden||!points.at(-1).hidden||obj.connections.some(n=>n.type==='attach'&&n.critical!==null&&n.judgeType!=='none'&&Math.abs(n.beat*2-Math.round(n.beat*2))<.00001);holds.push(points)
     // An attached tick lies on the eased connector and does not bend it.
     let i=1
     for(const tick of obj.connections){
-     if(tick.type!=='attach'||tick.critical===null||!Number.isFinite(tick.beat))continue
+     if(tick.type!=='attach'||tick.critical===null||tick.judgeType==='none'||!Number.isFinite(tick.beat))continue
      while(i<points.length&&points[i].y<tick.beat)i++
      if(i===points.length)break
      const a=points[i-1],b=points[i],t=(clock(tick.beat)-clock(a.y))/(clock(b.y)-clock(a.y))
@@ -766,7 +766,7 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
   }
   if(slide){
    holds.forEach((h,index)=>{
-    if(pending&&pending[2]!==index)return
+    if(h.playable===false||pending&&pending[2]!==index)return
     for(let i=1;i<h.length;i++){
      const a=h[i-1],b=h[i],t=Math.min(1,Math.max(0,(clock(beat)-clock(a.y))/(clock(b.y)-clock(a.y)||1)))
      test({...stratSample(a,b,t),y:Math.max(a.y,Math.min(b.y,beat))},index)
