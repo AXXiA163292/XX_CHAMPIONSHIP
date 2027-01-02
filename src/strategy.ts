@@ -160,7 +160,7 @@ function stratAuto(notes,holds,clock,marks,step,detail,lo=0,hi=Infinity){
    for(let i=0;i<n;i++){
     const hand=+(i>=left),x=group[i].p.x,prev=lastHand[hand]
     const other=lastHand[1-hand]
-    if(group.length===1&&group[i].id==null&&group[i].chain?.length===1&&prev&&other&&time-prev.time<.19&&prev.time>other.time&&Math.abs(x-prev.x)>=1&&Math.abs(x-prev.x)<=4)cost+=12
+    if(group.length===1&&group[i].id==null&&group[i].chain?.length===1&&prev&&(!other||prev.time>other.time)&&time-prev.time<.19&&Math.abs(x-prev.x)>=1&&Math.abs(x-prev.x)<=4){const next=nextEvent(y);if(next?.[1].tasks.some(t=>t.id==null&&Math.abs(t.p.x-prev.x)<=.75)||other&&Math.abs(x-other.x)<=.75)cost+=22}
     cost+=Math.abs(x-(hand?9:3))
     for(const f of busy){if(f.x==null)continue;const h=f.id!=null?holds[f.id]:null;let fx=f.x;if(h){const j=h.findIndex(p=>p.y>=y);if(j>0)fx=stratSample(h[j-1],h[j],(clock(y)-clock(h[j-1].y))/(clock(h[j].y)-clock(h[j-1].y)||1)).x}if((hand===1&&f.k<5&&x<fx-.25)||(hand===0&&f.k>=5&&x>fx+.25))cost+=30}
     const task=group[i],target=task.id!=null?holds[task.id].at(-1).x:task.chain?.at(-1).x??x
