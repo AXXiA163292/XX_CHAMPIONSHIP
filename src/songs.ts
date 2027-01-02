@@ -330,7 +330,7 @@ export async function replayRoute(url:URL,raw:unknown){
         const src=(field:string)=>{const u=new URL(url);u.searchParams.set('replay',field);return u.pathname+u.search}
         return Response.json({...watchSource(files,url,'replay'),replay:{data:src('replayData'),configuration:src('replayConfiguration')}},{headers:{'Cache-Control':'private, no-store'}})
     }
-    const target=files[field as keyof ReplayFiles]
+    const target=files[field as WatchField|'replayData'|'replayConfiguration']
     if(!target)return new Response(null,{status:404})
     const response=await chartFetch(new URL(target))
     if(!response?.body)return new Response(null,{status:502})

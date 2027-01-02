@@ -83,7 +83,7 @@ export async function serveLiveReplay(bucket:R2Bucket|undefined,key:string|undef
   const saved=bucket&&key?await bucket.get(key+(field==='replayData'?'/data':'/configuration')).catch(()=>null):null
   if(saved)return new Response(saved.body,{headers})
  }else if(!watchFields.includes(field as typeof watchFields[number]))return new Response(null,{status:400})
- const raw=files[field as keyof ReplayFiles]
+ const raw=files[field as typeof watchFields[number]|'replayData'|'replayConfiguration']
  if(!raw)return new Response(null,{status:404})
  const response=await chartFetch(new URL(raw))
  return response?.body?new Response(response.body,{headers}):new Response(null,{status:502})
