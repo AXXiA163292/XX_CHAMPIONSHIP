@@ -49,3 +49,13 @@ assert.equal(curve.holds[0].length,2)
 assert.deepEqual(curve.notes.slice(2).map(n=>n.x),[5,7])
 assert.ok(songScript.indexOf('parent.append(strategies)')>songScript.indexOf('parent.append(patterns)'))
 console.log('XX! strategy authorship, visibility, source separation, sections, drawing and easing passed')
+const {stratSample,stratInk}=new Function(strategyScript+';return {stratSample,stratInk}')()
+const wide={x:4,size:3,ease:'in',y:0},narrow={x:8,size:1,y:4}
+assert.deepEqual(stratSample(wide,narrow,.5,1),{x:7.25,size:2.5,y:2})
+assert.equal(stratSample(wide,narrow,.5,-1).x,2.75)
+for(const mode of ['dots','numbers','colors']){
+ assert.equal(new Set(Array.from({length:10},(_,i)=>stratInk(mode,i))).size,mode==='colors'?10:2)
+ const drawing={...part.drawing,mode,marks:[['hold',9,0,1.25,4,-1,1]]}
+ assert.deepEqual(validateStrategy({...part,drawing},1024).drawing,drawing)
+ for(const mark of [['hold',10,0],['hold',1,0,3,2,0,1],['hold',1,0,1,2,-2,0]])assert.throws(()=>validateStrategy({...part,drawing:{...drawing,marks:[mark]}},1024))
+}

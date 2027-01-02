@@ -18,9 +18,10 @@ export function validateStrategy(body:any,nc:number){
  if(image&&(typeof image!=='string'||image.length>5500000||!/^data:image\/(?:png;base64,iVBORw0KGgo|jpeg;base64,\/9j\/|webp;base64,UklGR)[a-zA-Z0-9+/]*={0,2}$/.test(image)))throw Error('Use a PNG, JPEG or WebP under 4 MB.')
  if(drawing){
   if(image||!Array.isArray(drawing.marks)||!drawing.marks.length||drawing.marks.length>20000||!/^([a-f0-9]{64})$/.test(drawing.revision)||JSON.stringify(drawing).length>1200000)throw Error('Invalid drawing.')
+  if(drawing.mode!==undefined&&!['numbers','dots','colors'].includes(drawing.mode))throw Error('Invalid notation.')
   for(const a of drawing.marks){
-   if(!Array.isArray(a)||!integer(a[1],5))throw Error('Invalid color.')
-   if(a[0]==='hold'&&a.length===3&&integer(a[2],100000))continue
+   if(!Array.isArray(a)||!integer(a[1],drawing.mode?9:5))throw Error('Invalid color.')
+   if(a[0]==='hold'&&integer(a[2],100000)&&(a.length===3||a.length===7&&a.slice(3).every(Number.isFinite)&&a[3]>=0&&a[3]<a[4]&&a[4]<=100000&&Math.abs(a[5])<=1&&Math.abs(a[6])<=1))continue
    if((a[0]==='dot'&&a.length===4||a[0]==='line'&&a.length===6)&&a.slice(2).every((v:number,i:number)=>Number.isFinite(v)&&v>=0&&v<=(i%2?100000:12)))continue
    throw Error('Invalid annotation.')
   }

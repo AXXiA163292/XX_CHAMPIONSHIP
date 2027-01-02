@@ -15,7 +15,7 @@ export function scoreMetadata(combo,score){
  });
  return {combo:Number.isSafeInteger(combo)&&combo>0?combo:null,bpm:lo===null?'':lo===hi?String(lo):octaveOnly?lo+'*':lo+'–'+hi};
 }
-async function readScore(bytes,target,{source='auto',musicId=0}={}){
+async function readScore(bytes,target,{source='auto',musicId=0,strategyPreview=false}={}){
  const m=await engine(),alloc=[],owned=[];let score=0;
  const mem=n=>{const p=m._malloc(Math.max(n,1));if(!p)throw Error('Out of memory');alloc.push(p);return p};
  const str=s=>{const p=mem(m.lengthBytesUTF8(s)+1);m.stringToUTF8(s,p,m.lengthBytesUTF8(s)+1);return p};
@@ -27,7 +27,7 @@ async function readScore(bytes,target,{source='auto',musicId=0}={}){
   let format=formats[source];
   if(source==='auto'){check(m._rg_detect(data,bytes.length,0,out));const p=ptr(out);owned.push(p);format=JSON.parse(m.UTF8ToString(p)).find(f=>Object.values(formats).includes(f));}
   if(!format||(target!==null&&!formats[target]))throw Error('Unsupported chart format');
-  check(m._rg_load(str(format),data,bytes.length,0,out,0));score=ptr(out);
+  check(m._rg_load(str(format),data,bytes.length,strategyPreview&&format==="next_sekai"?str('{"error_on_unsupported_feature":false}'):0,out,0));score=ptr(out);
   if(target===null){
    if(!m._rg_score_query||!m._rg_score_to_json)throw Error('Chart analyzer requires the updated converter.');
    check(m._rg_score_query(score,str('combo_count'),0,out));let p=ptr(out);owned.push(p);const combo=JSON.parse(m.UTF8ToString(p));
