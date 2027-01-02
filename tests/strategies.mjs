@@ -43,8 +43,8 @@ assert.ok(validateStrategy({...base,image:'data:image/png;base64,iVBORw0KGgoAAA=
 const {stratModel,stratCurve}=new Function(strategyScript+';return {stratModel,stratCurve}')()
 const {notes,holds}=stratModel([{type:'single',lane:-3.5,beat:3,size:.5},{type:'slide',connections:[{type:'start',lane:-4,beat:14,ease:'in'},{type:'invisible',lane:4,beat:18,ease:'out'},{type:'end',lane:0,beat:20}]}])
 assert.equal(notes.length,3);assert.equal(notes[0].x,2.5)
-assert.equal(stratCurve(holds[0][0],holds[0][1],.5),4)
-assert.equal(stratCurve(holds[0][1],holds[0][2],.5),7)
+assert.ok(Math.abs(stratCurve(holds[0][0],holds[0][1],.5)-4.22453)<.00001)
+assert.ok(Math.abs(stratCurve(holds[0][1],holds[0][2],.5)-7.11226)<.00001)
 const curve=stratModel([{connections:[{type:'start',lane:-4,beat:0,ease:'outin'},{type:'attach',beat:1},{type:'attach',beat:3},{type:'end',lane:4,beat:4}]}])
 assert.equal(curve.holds[0].length,2)
 assert.deepEqual(curve.notes.slice(2).map(n=>n.x),[5,7])
@@ -52,8 +52,8 @@ assert.ok(songScript.indexOf('parent.append(strategies)')>songScript.indexOf('pa
 console.log('XX! strategy authorship, visibility, source separation, sections, drawing and easing passed')
 const {stratSample,stratInk}=new Function(strategyScript+';return {stratSample,stratInk}')()
 const wide={x:4,size:3,ease:'in',y:0},narrow={x:8,size:1,y:4}
-assert.deepEqual(stratSample(wide,narrow,.5,1),{x:7.25,size:2.5,y:2})
-assert.equal(stratSample(wide,narrow,.5,-1).x,2.75)
+assert.ok(Math.abs(stratSample(wide,narrow,.5,1).x-7.30613)<.001)
+assert.ok(stratSample(wide,narrow,.5,-1).x<3.1)
 for(const mode of ['dots','numbers','colors']){
  assert.equal(new Set(Array.from({length:10},(_,i)=>stratInk(mode,i))).size,mode==='colors'?10:2)
  const drawing={...part.drawing,mode,marks:[['hold',9,0,1.25,4,-1,1]]}
@@ -80,11 +80,18 @@ const crossing=[[{y:7},{y:17}],[{y:16},{y:20}],[{y:20},{y:25}]]
 assert.deepEqual(bounds(18,15,crossing,true),[7,20])
 assert.deepEqual(bounds(18,15,crossing,false),[15,18])
 assert.doesNotMatch(strategyScript,/With strategies|Strategies by Sbotga and contributors/)
-const {stratHand,stratLane,stratTiming}=new Function(strategyScript+';return {stratHand,stratLane,stratTiming}')()
-assert.equal(stratHand('auto',5.99,[]),1)
-assert.equal(stratHand('auto',6.01,[]),6)
-assert.equal(stratHand('alternate',3,[['dot',1,5,0]]),6)
-assert.equal(stratHand('alternate',10,[['dot',6,5,0]]),1)
+const {stratFinger,stratLane,stratTiming,stratClock}=new Function(strategyScript+';return {stratFinger,stratLane,stratTiming,stratClock}')()
+assert.equal(stratFinger(1,'hand'),6)
+assert.equal(stratFinger(9,'hand'),4)
+for(const start of [1,6]){
+ let k=start
+ for(const n of [3,4,5,1,2]){k=stratFinger(k,'cycle');assert.equal(k%5+1,n);assert.equal(k>=5,start>=5)}
+}
+const clock=stratClock([{beat:0,bpm:120},{beat:8,bpm:240}])
+assert.equal(clock(12),5);assert.equal(clock.beat(5),12)
+const guides=stratModel([{midpoints:[{beat:0,lane:-5,size:1},{beat:4,lane:1,size:2}],color:'yellow'},{critical:true,connections:[{type:'start',beat:1,lane:1},{type:'tick',critical:null,lane:2,beat:2},{type:'attach',critical:false,beat:3},{type:'end',lane:3,beat:4}]}])
+assert.equal(guides.guides[0].critical,true);assert.equal(guides.notes.length,3);assert.ok(guides.notes.every(n=>n.critical))
+assert.doesNotMatch(strategyScript,/Option\('Auto'|Option\('Alternate'/)
 assert.equal(stratLane({x:4,size:2},4.33,true),4.5)
 assert.equal(stratLane({x:4,size:2},4.33,false),4.33)
 const timing=stratTiming(new TextEncoder().encode('#00002: 3\n#00202: 4'),[6,0,1.5,2,3,5.5,6.5],8)

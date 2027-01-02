@@ -6,13 +6,22 @@ import type {Env} from './types.ts'
 const range='/values/'+encodeURIComponent("'patterns_XX!'!A:FC")
 const modes=['ez','nm','hr','ex','ms','ap']
 type Fields=Record<string,string>
-let cached:{until:number;rows:string[][]}|undefined
+const cacheKey='patterns/internal/sheet-v1.json'
+const usable=(rows:string[][])=>rows?.[0]?.includes('reference')&&rows[0].includes('id')
 async function read(env:Env){
- if(cached&&cached.until>Date.now())return cached.rows
- const {values}=await googleSheetsRequest<{values:string[][]}>(env,range,{},CUSTOM_SHEET_ID)
- if(!values?.[0]?.includes('reference')||!values[0].includes('id'))throw Error('Missing pattern headers')
- cached={until:Date.now()+60000,rows:values}
- return values
+ const bucket=env.COMMUNITY_BUCKET
+ const entry=await bucket?.get(cacheKey).catch(()=>null)
+ const backup=entry?await entry.json<string[][]>().catch(()=>null):null
+ if(backup&&usable(backup)&&entry&&Date.now()-entry.uploaded.getTime()<180000)return backup
+ try{
+  const {values}=await googleSheetsRequest<{values:string[][]}>(env,range,{},CUSTOM_SHEET_ID)
+  if(!usable(values))throw Error('Missing pattern headers')
+  if(bucket)await bucket.put(cacheKey,JSON.stringify(values),{onlyIf:entry?{etagMatches:entry.etag}:{etagDoesNotMatch:'*'}}).catch(()=>null)
+  return values
+ }catch(e){
+  if(backup&&usable(backup))return backup
+  throw e
+ }
 }
 export function indexPatterns([head,...rows]:string[][]){
  const result=new Map<string,Fields>()
@@ -96,7 +105,7 @@ export async function patternRoute(req:Request,env:Env,admin:boolean,lookup:(que
   const row=patternRow(rows[0],s,d,title,text,order,media.map(m=>url.origin+'/api/pattern-images/'+m.key))
   for(const m of media)await bucket!.put('patterns/v1/'+m.key,m.data,{httpMetadata:{contentType:m.type}})
   await googleSheetsRequest(env,range+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',{method:'POST',body:JSON.stringify({values:[row]})},CUSTOM_SHEET_ID)
-  cached=undefined
+  await bucket?.delete(cacheKey).catch(()=>null)
   return result([...rows,row])
  }catch(e){console.warn('Pattern sheet unavailable',e);return error('Could not access patterns_XX!. Check the sheet before retrying.',503)}
 }

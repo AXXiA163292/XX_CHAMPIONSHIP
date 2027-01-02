@@ -5,39 +5,49 @@ async function guideFile(path){
  if(!strategyCache.has(path))strategyCache.set(path,fetch(strategyBase+path,{signal:AbortSignal.timeout(6000)}).then(r=>{if(!r.ok)throw Error('Guide unavailable');return r.json()}).catch(error=>{strategyCache.delete(path);throw error}))
  return strategyCache.get(path)
 }
-function stratModel(objects){
- const notes=[],holds=[]
+function stratModel(objects,clock=y=>y){
+ const notes=[],holds=[],guides=[]
  let last=0
- function note(n,hold=false){
+ function note(n,hold=false,critical=false,guide=false){
   if(!Number.isFinite(n.beat)||!Number.isFinite(n.lane))return
-  const p={x:Math.max(0,Math.min(12,n.lane+6)),y:n.beat,size:n.size||.5,hold,trace:n.trace||n.type==='trace'||n.judgeType==='trace',tick:hold&&!['start','end'].includes(n.type),ease:n.ease,critical:n.critical,direction:n.direction,hidden:n.type==='invisible'||n.judgeType==='none'}
+  const p={x:Math.max(0,Math.min(12,n.lane+6)),y:n.beat,size:n.size??.5,hold,trace:n.trace||n.type==='trace'||n.judgeType==='trace',tick:hold&&!['start','end'].includes(n.type),ease:n.ease,critical:critical||n.type==='end'&&!!n.critical||!hold&&!!n.critical,direction:n.direction,hidden:guide||n.type==='invisible'||n.judgeType==='none'||hold&&n.critical===null}
   if(!p.hidden&&p.y>=0)notes.push(p)
   last=Math.max(last,p.y)
   return p
  }
  for(const obj of objects){
-  if(Array.isArray(obj.connections)){
-   const points=obj.connections.filter(p=>p.type!=='attach').map(n=>note(n,true)).filter(Boolean)
+  if(Array.isArray(obj.midpoints)){
+   const g=obj.midpoints.map(n=>note(n,false,false,true)).filter(Boolean).sort((a,b)=>a.y-b.y)
+   if(g.length>1){g.guide=true;g.critical=obj.color==='yellow';g.fade=obj.fade;guides.push(g)}
+  }else if(Array.isArray(obj.connections)){
+   const points=obj.connections.filter(p=>p.type!=='attach').map(n=>note(n,true,!!obj.critical)).filter(Boolean).sort((a,b)=>a.y-b.y)
    if(points.length>=2){
-    holds.push(points)
+    points.critical=!!obj.critical;holds.push(points)
     // An attached tick lies on the eased connector and does not bend it.
     let i=1
     for(const tick of obj.connections){
-     if(tick.type!=='attach'||!Number.isFinite(tick.beat))continue
+     if(tick.type!=='attach'||tick.critical===null||!Number.isFinite(tick.beat))continue
      while(i<points.length&&points[i].y<tick.beat)i++
      if(i===points.length)break
-     const a=points[i-1],b=points[i],t=(tick.beat-a.y)/(b.y-a.y)
-     if(t>=0&&t<=1)notes.push({x:stratCurve(a,b,t),y:tick.beat,size:stratSample(a,b,t).size,tick:true,critical:tick.critical})
+     const a=points[i-1],b=points[i],t=(clock(tick.beat)-clock(a.y))/(clock(b.y)-clock(a.y))
+     if(t>=0&&t<=1)notes.push({x:stratCurve(a,b,t),y:tick.beat,size:stratSample(a,b,t).size,tick:true,critical:!!obj.critical})
     }
    }
   }else if(obj.type==='single'||obj.type==='trace')note(obj)
  }
  if(!notes.length&&!holds.length)throw Error('No playable notes found. You can still attach an image.')
- return {notes,holds,last}
+ notes.sort((a,b)=>Number(!!a.tick)-Number(!!b.tick)||a.y-b.y)
+ return {notes,holds,guides,last}
 }
 function stratCurve(a,b,t){
  const ease=String(a.ease||'').toLowerCase().replace(/[^a-z]/g,'')
- const k=ease==='outin'||ease==='easeoutin'?(t<.5?2*t*(1-t):.5+2*(t-.5)**2):ease==='in'||ease==='easein'?t*t:ease==='out'||ease==='easeout'?1-(1-t)**2:ease==='inout'||ease==='easeinout'?(t<.5?2*t*t:1-2*(1-t)**2):t
+ if(['in','out','easein','easeout'].includes(ease)){
+  if(t<=0||t>=1)return t<=0?a.x:b.x
+  const reverse=ease.endsWith('out'),v=reverse?1-t:t
+  const u=2*Math.sin(Math.asin(v)/3),q=u*u*(3-2*u)
+  return a.x+(b.x-a.x)*(reverse?1-q:q)
+ }
+ const k=ease==='outin'||ease==='easeoutin'?(t<.5?2*t*(1-t):.5+2*(t-.5)**2) :ease==='inout'||ease==='easeinout'?(t<.5?2*t*t:1-2*(1-t)**2):t
  return a.x+(b.x-a.x)*k
 }
 function stratSample(a,b,t,offset=0){
@@ -63,15 +73,36 @@ function patternBounds(a,b,holds,whole){
  }
  return [Math.max(0,lo),hi]
 }
-function stratHand(choice,x,marks,fallback=1){
- if(choice==='auto')return (x<6?0:x>6?5:fallback>=5?5:0)+fallback%5
- if(choice==='alternate')return (marks.length?(marks.at(-1)[1]<5?5:0):(fallback>=5?5:0))+fallback%5
- return Number(choice)
+function stratFinger(k,action){
+ return action==='hand'?(k+5)%10:5*Math.floor(k/5)+(k+1)%5
 }
 function stratLane(p,lane,snap){
  const span=Math.max(0,p.size-.25)
  const x=Math.max(0,Math.min(12,p.x+Math.max(-span,Math.min(span,lane-p.x))))
  return snap?Math.round(x*2)/2:x
+}
+function stratClock(objects){
+ const bpms=objects.filter(o=>Number.isFinite(o.beat)&&o.bpm>0).sort((a,b)=>a.beat-b.beat)
+ let beat=0,t=0,bpm=bpms[0]?.bpm||150
+ const segments=[{beat,t,bpm}]
+ for(const o of bpms){
+  if(o.beat<0)continue
+  t+=(o.beat-beat)*60/bpm
+  beat=o.beat;bpm=o.bpm;segments.push({beat,t,bpm})
+ }
+ const clock=y=>{
+  let l=0,r=segments.length
+  while(l+1<r){const i=(l+r)>>1;if(segments[i].beat<=y)l=i;else r=i}
+  const seg=segments[l]
+  return seg.t+(y-seg.beat)*60/seg.bpm
+ }
+ clock.beat=t=>{
+  let l=0,r=segments.length
+  while(l+1<r){const i=(l+r)>>1;if(segments[i].t<=t)l=i;else r=i}
+  const seg=segments[l]
+  return seg.beat+(t-seg.t)*seg.bpm/60
+ }
+ return clock
 }
 function stratTiming(bytes,events,last){
  const changes=new Map(),beats=events.slice().sort((a,b)=>a-b)
@@ -102,8 +133,8 @@ async function stratLoad(path){
  const bytes=await res.arrayBuffer(),events=[]
  const raw=await converter.convert(bytes,'usc',{strategyPreview:true,events})
  const revision=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',raw)),b=>b.toString(16).padStart(2,'0')).join('')
- const model=stratModel(JSON.parse(new TextDecoder().decode(raw)).usc.objects)
- return {...model,revision,timing:stratTiming(bytes,events,model.last)}
+ const objects=JSON.parse(new TextDecoder().decode(raw)).usc.objects,clock=stratClock(objects),model=stratModel(objects,clock)
+ return {...model,clock,revision,timing:stratTiming(bytes,events,model.last)}
 }
 const stratAtlas=new Map()
 function stratSprite(n){
@@ -127,11 +158,11 @@ function stratSprites(p){
 }
 function stratNote(ctx,atlas,p,x,y){
  const ids=stratSprites(p),w=Math.max(9,p.size*54),img=atlas.get(ids[0])
- if(p.tick){ctx.drawImage(img,x-11,y-11,22,22);return}
- const h=21,cap=Math.min(10,w/2),mid=atlas.get(ids[1])
- ctx.drawImage(img,0,0,img.width*.31,img.height,x-w/2-2,y-h/2,cap+2,h)
+ if(p.tick){ctx.drawImage(img,x-13.5,y-13.5,27,27);return}
+ const h=29,cap=Math.min(15,w/2),mid=atlas.get(ids[1])
+ ctx.drawImage(img,0,0,img.width*.28,img.height,x-w/2-2,y-h/2,cap+2,h)
  ctx.drawImage(mid,x-w/2+cap-.5,y-h/2,Math.max(1,w-2*cap+1),h)
- ctx.drawImage(img,img.width*.69,0,img.width*.31,img.height,x+w/2-cap,y-h/2,cap+2,h)
+ ctx.drawImage(img,img.width*.72,0,img.width*.28,img.height,x+w/2-cap,y-h/2,cap+2,h)
  if(p.trace)ctx.drawImage(atlas.get(ids[2]),x-12,y-12,24,24)
  if(p.direction){
   const arrow=atlas.get(ids.at(-1)),width=Math.min(w+12,104),height=Math.min(55,width*arrow.height/arrow.width)
@@ -139,9 +170,56 @@ function stratNote(ctx,atlas,p,x,y){
   ctx.drawImage(arrow,-width/2,-height,width,height);ctx.restore()
  }
 }
-function stratScroll(box,render,last,start,tap){
+function stratPointers(track,box,position,tap,g){
+ let down,timer,previous
+ const ghost=make('div')
+ ghost.style.cssText='position:absolute;pointer-events:none;transform-origin:0 50%;height:8px;border-radius:8px;opacity:.65;z-index:3'
+ ghost.hidden=true;track.append(ghost)
+ track.style.touchAction='none';track.style.userSelect='none'
+ track.oncontextmenu=e=>e.preventDefault()
+ function clear(){
+  clearTimeout(timer);down=null;ghost.hidden=true
+ }
+ track.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0)return
+  clear()
+  const at=position(e),note=g.note(...at)
+  track.setPointerCapture(e.pointerId)
+  down={id:e.pointerId,x:e.clientX,y:e.clientY,top:box.scrollTop,at,note}
+  timer=setTimeout(()=>{
+   if(!down||down.drag)return
+   down.used=true;previous=null;tap(...at,'cycle')
+  },480)
+ }
+ track.onpointermove=e=>{
+  if(!down||e.pointerId!==down.id||down.used)return
+  const dx=e.clientX-down.x,dy=e.clientY-down.y,len=Math.hypot(dx,dy)
+  if(!down.drag&&len<8)return
+  clearTimeout(timer);down.drag=true
+  if(!down.note){box.scrollTop=down.top-dy;return}
+  const r=track.getBoundingClientRect()
+  ghost.hidden=false
+  Object.assign(ghost.style,{left:(down.x-r.left)+'px',top:(down.y-r.top-4)+'px',width:len+'px',transform:'rotate('+Math.atan2(dy,dx)+'rad)',background:g.ink()})
+ }
+ track.onpointerup=e=>{
+  if(!down||e.pointerId!==down.id)return
+  const start=down;clear()
+  if(start.used)return
+  if(start.drag){
+   previous=null
+   if(start.note)g.connect(start.note,g.note(...position(e)))
+   return
+  }
+  const time=performance.now()
+  const twice=previous&&time-previous.time<375&&Math.hypot(previous.x-e.clientX,previous.y-e.clientY)<24&&Math.abs(previous.top-box.scrollTop)<3
+  previous=twice?null:{time,x:e.clientX,y:e.clientY,top:box.scrollTop}
+  tap(...start.at,twice?'hand':'tap')
+ }
+ track.onlostpointercapture=track.onpointercancel=clear
+}
+function stratScroll(box,render,last,start,tap,axis,gestures){
  const track=make('div'),tiles=new Map()
- const pages=Math.max(1,Math.ceil((last+2)/16))
+ const pages=Math.max(1,Math.ceil((axis(last)+2)/16))
  let tile=0
  box.className='xx-crop'
  track.style.position='relative';box.append(track)
@@ -151,38 +229,44 @@ function stratScroll(box,render,last,start,tap){
   const end=Math.min(pages,bottom+3+Math.ceil(box.clientHeight/tile))
   for(const [k,c] of tiles)if(k<bottom||k>=end){c.remove();tiles.delete(k)}
   for(let i=bottom;i<end;i++)if(!tiles.has(i)){
-   const node=make('div'),c=render(i*16,16,0)
+   const node=make('div'),c=tileAt(i)
    node.style.cssText='position:absolute;left:0;width:100%;height:'+tile+'px;bottom:'+(i+1/16)*tile+'px'
    c.style.cssText='display:block;width:100%;height:100%'
    node.append(c);track.append(node);tiles.set(i,node)
   }
  }
+ function tileAt(i){
+  const first=axis.beat(16*i)
+  return render(first,axis.beat(16*i+16)-first,0,1.35)
+ }
  function update(){
-  for(const [i,node] of tiles)node.replaceChildren(render(i*16,16,0))
+  for(const [i,node] of tiles)node.replaceChildren(tileAt(i))
  }
  function jump(beat){
   if(!tile){start=beat;return}
-  box.scrollTop=box.scrollHeight-box.clientHeight-(Math.max(0,beat-1)+1)*tile/16;visible()
+  box.scrollTop=box.scrollHeight-box.clientHeight-(Math.max(0,axis(beat)-1)+1)*tile/16;visible()
  }
  function size(){
   if(!box.clientWidth||!box.isConnected)return
-  const prev=tile?(box.scrollHeight-box.scrollTop-box.clientHeight)*16/tile:start
-  tile=box.clientWidth*560/380
+  const prev=tile?axis.beat((box.scrollHeight-box.scrollTop-box.clientHeight)*16/tile):start
+  tile=box.clientWidth*1024/380
   track.style.height=(pages+1/16)*tile+'px'
   for(const c of tiles.values())c.remove()
   tiles.clear();jump(prev)
  }
  box.onscroll=visible
- track.onclick=e=>{
+ const position=e=>{
   const r=track.getBoundingClientRect()
-  tap((e.clientX-r.left)*380/r.width,Math.max(0,Math.min(last,(r.bottom-e.clientY)*16/tile-1)))
+  return [(e.clientX-r.left)*380/r.width,Math.max(0,Math.min(last,axis.beat((r.bottom-e.clientY)*16/tile-1)))]
  }
+ if(gestures)stratPointers(track,box,position,tap,gestures)
+ else track.onclick=e=>tap(...position(e))
  const resize=new ResizeObserver(size)
  resize.observe(box);size()
  box.closest('dialog')?.addEventListener('close',()=>resize.disconnect(),{once:true})
  return {track,update,jump,close:()=>resize.disconnect()}
 }
-function pickPattern(root,render,holds,last,accept,timing){
+function pickPattern(root,render,holds,last,accept,timing,axis){
  const box=make('div'),cue=make('div'),bar=make('div','xx-strat-bar')
  const whole=make('input'),label=make('label'),jump=make('input')
  whole.type='checkbox';whole.checked=true;label.append(whole,document.createTextNode('Whole holds'))
@@ -194,9 +278,9 @@ function pickPattern(root,render,holds,last,accept,timing){
   use.textContent='Add crop'
   if(!points.length)return
   range=patternBounds(points[0],points.at(-1),holds,whole.checked&&points.length===2)
-  const total=Math.max(1,Math.ceil((last+2)/16))*16+1
-  cue.style.bottom=(range[0]+1)*100/total+'%'
-  cue.style.height='max(3px,'+(range[1]-range[0])*100/total+'%)'
+  const total=Math.max(1,Math.ceil((axis(last)+2)/16))*16+1
+  cue.style.bottom=(axis(range[0])+1)*100/total+'%'
+  cue.style.height='max(3px,'+(axis(range[1])-axis(range[0]))*100/total+'%)'
   use.textContent=use.disabled?'End point':'Add crop'
  }
  whole.onchange=highlight
@@ -214,12 +298,12 @@ function pickPattern(root,render,holds,last,accept,timing){
  const scroll=stratScroll(box,render,last,0,(_,beat)=>{
   if(points.length===2)points=[]
   points.push(Math.round(beat*8)/8);highlight()
- })
+ },axis)
  scroll.track.append(cue);highlight()
 }
-async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo){
+async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info={}){
  root.textContent='Loading chart…'
- const {notes,holds,last,revision,timing}=await (loaded||stratLoad(path))
+ const {notes,holds,guides,last,revision,timing,clock}=await (loaded||stratLoad(path))
  if(!edit&&drawing.revision!==revision)throw Error('This strategy belongs to an earlier chart version.')
  const atlas=new Map()
  await Promise.all([...new Set(notes.flatMap(stratSprites))].map(async id=>atlas.set(id,await stratSprite(id))))
@@ -231,16 +315,19 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo){
  const ink=k=>stratInk(display.value,k)
  const marks=drawing.marks,tools=make('div','xx-strat-bar')
  let ctx,color=1,mode='Dot',pending=null,first=0,spanBeats=16,pad=25
- const X=x=>40+27*x,Y=y=>pad+35*(spanBeats-y+first)
+ const elapsed=y=>clock(y)*360*27/16
+ const axis=y=>elapsed(y)/64
+ axis.beat=u=>clock.beat(u*64*16/27/360)
+ const X=x=>40+27*x,Y=y=>pad+elapsed(first+spanBeats)-elapsed(y)
  function line(a,b,c,width){
   ctx.strokeStyle=c;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke()
  }
  function dot(x,y,k){
   ctx.save()
   if(display.value==='numbers'){
-   ctx.font='bold 22px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle'
+   ctx.font='bold 29px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle'
    ctx.shadowBlur=2;ctx.shadowColor='white';ctx.fillStyle=ink(k);ctx.fillText(String(k%5+1),X(x),Y(y))
-  }else line([X(x),Y(y)-4],[X(x),Y(y)+4],ink(k)+'da',12)
+  }else line([X(x),Y(y)-6],[X(x),Y(y)+6],ink(k)+'d5',14)
   ctx.restore()
  }
  function hold(points,k,from=points[0].y,to=points.at(-1).y,left=0,right=left){
@@ -248,29 +335,38 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo){
   for(let i=1;i<points.length;i++){
    const a=points[i-1],b=points[i],lo=Math.max(first,from,a.y),hi=Math.min(first+spanBeats,to,b.y)
    if(hi<=lo)continue
-   const steps=Math.ceil((hi-lo)*16)
+   const steps=Math.min(4096,Math.max(4,Math.ceil((hi-lo)*48)))
    for(let j=0;j<=steps;j++){
     const y=lo+(hi-lo)*j/steps
-    const p=stratSample(a,b,(y-a.y)/(b.y-a.y),left+(right-left)*(y-from)/(to-from))
-    route.push([X(trace?p.x:p.x-p.size),Y(y)])
-    if(!trace)back.push([X(p.x+p.size),Y(y)])
+    const p=stratSample(a,b,(clock(y)-clock(a.y))/(clock(b.y)-clock(a.y)),left+(right-left)*(y-from)/(to-from))
+    const width=Math.max(0,p.size-(points.guide?0:1/16))
+    route.push([X(trace?p.x:p.x-width),Y(y)])
+    if(!trace)back.push([X(p.x+width),Y(y)])
    }
   }
   if(!route.length)return
   ctx.beginPath();ctx.moveTo(...route[0])
   for(const p of route)ctx.lineTo(...p)
   if(trace){
-   ctx.lineJoin='round';ctx.lineWidth=9;ctx.strokeStyle=ink(k)+'a8';ctx.stroke()
-   if(from>=first)dot((route[0][0]-40)/27,from,k)
-   if(to<=first+spanBeats)dot((route.at(-1)[0]-40)/27,to,k)
+   ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=13;ctx.strokeStyle=ink(k)+'84';ctx.stroke()
+   if(from>=first&&display.value==='numbers')dot((route[0][0]-40)/27,from,k)
+   if(to<=first+spanBeats&&display.value==='numbers')dot((route.at(-1)[0]-40)/27,to,k)
   }else{
    for(const p of back.reverse())ctx.lineTo(...p)
-   ctx.closePath();ctx.fillStyle=points[0].critical?'#ffe9a8cd':'#afffe6cd';ctx.fill()
+   ctx.closePath()
+   const rgb=points.critical?'#fcf1c3':'#c9fce2'
+   if(points.guide){
+    const gradient=ctx.createLinearGradient(0,Y(from),0,Y(to))
+    gradient.addColorStop(0,rgb+(points.fade==='in'?'33':'99'))
+    gradient.addColorStop(1,rgb+(points.fade==='out'?'33':'99'))
+    ctx.fillStyle=gradient
+   }else ctx.fillStyle=rgb+'cc'
+   ctx.fill()
   }
  }
  function paint(){
-  ctx.fillStyle='#717175';ctx.fillRect(0,0,380,35*spanBeats+2*pad);ctx.font='bold 11px sans-serif';ctx.lineCap='round'
-  for(let i=0;i<=12;i++)line([X(i),pad],[X(i),pad+35*spanBeats],'#ababaf',1)
+  ctx.fillStyle='#a5a5a5';ctx.fillRect(0,0,380,Y(first)+pad);ctx.fillStyle='#727275';ctx.fillRect(40,0,324,Y(first)+pad);ctx.font='bold 11px sans-serif';ctx.lineCap='round'
+  for(let i=0;i<=12;i++)line([X(i),pad],[X(i),Y(first)],'#ababaf',1)
   for(let m=timing.measure(first)-1;m<timing.bars.length-1&&timing.bars[m]<=first+spanBeats;m++){
    const bar=timing.bars[m]
    for(let i=bar;i<Math.min(timing.bars[m+1],first+spanBeats+.001);i++)if(i>=first)line([40,Y(i)],[364,Y(i)],i===bar?'#eee':'#ababaf',1)
@@ -280,7 +376,8 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo){
     if(n>=0){ctx.fillStyle='#ffe692';ctx.fillText(String(n+1),4,Y(bar)-9)}
    }
   }
-  ctx.save();ctx.beginPath();ctx.rect(28,0,350,spanBeats*35+2*pad);ctx.clip()
+  ctx.save();ctx.beginPath();ctx.rect(28,0,350,Y(first)+pad);ctx.clip()
+  for(const g of guides)hold(g)
   for(const h of holds)hold(h)
   for(const p of notes)if(p.y>=first-(pad?0:2)&&p.y<first+spanBeats+(pad ? .00001 : 2)){
    stratNote(ctx,atlas,p,X(p.x),Y(p.y))
@@ -288,7 +385,7 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo){
   for(const [type,id,x,y,u,v,w] of marks){
    const k=drawing.mode?id:[1,6,2,7,3,8][id]
    if(type==='hold'){if(holds[x])hold(holds[x],k,y,u,v,w);continue}
-   if(type==='line')line([X(x),Y(y)],[X(u),Y(v)],ink(k)+'ac',7)
+   if(type==='line')line([X(x),Y(y)],[X(u),Y(v)],ink(k)+'8c',11)
    dot(x,y,k);if(type==='line')dot(u,v,k)
   }
   if(pending)dot(pending[0],pending[1],color)
@@ -296,33 +393,52 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo){
  }
  function render(a,beats,padding,ratio=2){
   first=a;spanBeats=beats;pad=padding
-  const c=make('canvas'),height=beats*35+2*pad,scale=Math.min(ratio,8192/height)
+  const c=make('canvas'),height=Y(first)+pad,scale=Math.min(ratio,8192/height)
   c.width=Math.ceil(380*scale);c.height=Math.ceil(height*scale)
   c.style.cssText='display:block;width:100%;height:100%'
   ctx=c.getContext('2d');ctx.scale(scale,scale);paint()
   return c
  }
- if(crop){pickPattern(root,render,holds,last,crop,timing);return}
+ if(crop){pickPattern(root,render,holds,last,crop,timing,axis);return}
  drawing.revision=revision
  const box=make('div')
  if(!edit){
-  const lo=combo?Math.max(0,timing.at(combo[0])-1):0,hi=combo?Math.min(last+1,timing.at(combo[1])+1):last+1
-  const per=32,columns=Math.max(1,Math.ceil((hi-lo)/per))
+  const {bars,measure,at}=timing,frames=[]
+  const lo=combo?Math.max(0,at(combo[0])-1):0,hi=combo?Math.max(lo+1,Math.min(last+1,at(combo[1])+1)):bars.at(-1)
+  for(let a=lo;a<hi;){
+   const b=Math.min(hi,bars[measure(a)+3]??hi)
+   if(b<=a)break
+   frames.push({a,b,h:elapsed(b)-elapsed(a)+108})
+   a=b
+  }
+  const cover=new Image()
+  cover.crossOrigin='anonymous'
+  cover.src=path.split('&chart=')[0]+'&cover=1'
+  await cover.decode().catch(()=>{})
   function publish(){
    box.replaceChildren()
-   for(let page=0;page<columns;page+=16){
-    const count=Math.min(16,columns-page),span=Math.min(per,Math.max(1,hi-lo))
-    const pageCanvas=make('canvas')
-    pageCanvas.width=count*380;pageCanvas.height=Math.ceil(span*35)+116
-    const pageCtx=pageCanvas.getContext('2d')
-    pageCtx.fillStyle='#a5a5a5';pageCtx.fillRect(0,0,pageCanvas.width,pageCanvas.height)
-    for(let i=0;i<count;i++){
-     const a=lo+(page+i)*per,len=Math.min(span,hi-a)
-     const strip=render(a,len,58,1)
-     pageCtx.drawImage(strip,i*380,pageCanvas.height-strip.height)
-    }
-    const encoded=pageCanvas.toDataURL('image/webp',.94)
-    box.append(strategyImage(encoded,'Strategy'))
+   const height=Math.ceil(Math.max(1,...frames.map(f=>f.h)))
+   const scale=Math.min(16/27,3650/(height+400),Math.sqrt(15000000/((height+400)*(460*frames.length+128))))
+   const step=Math.max(1,Math.floor((8000/scale-128)/460))
+   for(let page=0;page<frames.length;page+=step){
+    const cuts=frames.slice(page,page+step),width=cuts.length*460+128
+    const c=make('canvas')
+    c.width=Math.ceil(width*scale);c.height=Math.ceil((height+400)*scale)
+    const out=c.getContext('2d')
+    out.scale(scale,scale)
+    out.fillStyle='#a5a5a5';out.fillRect(0,0,width,height+400)
+    cuts.forEach(({a,b,h},i)=>{
+     const strip=render(a,b-a,54,scale)
+     out.drawImage(strip,i*460+104,height-h+38,380,h)
+     strip.width=0
+    })
+    out.fillStyle='#080809';out.fillRect(0,height+76,width,324)
+    let x=50
+    if(cover.naturalWidth){out.drawImage(cover,x,height+111,254,254);x+=296}
+    out.fillStyle='#fff';out.font='bold 43px sans-serif'
+    out.fillText(info.subtitle||'',x,height+189,width-x-26)
+    out.font='bold 72px sans-serif';out.fillText(info.song||'',x,height+299,width-x-26)
+    box.append(strategyImage(c.toDataURL('image/webp',.97),info.song||'Strategy'));c.width=0
    }
   }
   display.onchange=publish
@@ -332,26 +448,78 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo){
  snap.type='checkbox';snap.checked=true;snapLabel.append(snap,document.createTextNode('Snap ½'))
  jump.type='number';jump.placeholder='Combo';jump.min='1';jump.max=String(timing.beats.length);jump.setAttribute('aria-label','Go to combo')
  tool.setAttribute('aria-label','Drawing tool');finger.setAttribute('aria-label','Hand or finger');edge.setAttribute('aria-label','Hold position')
- for(const t of ['Dot','Line','Follow hold','Hold section'])tool.add(new Option(t,t))
+ for(const t of ['Dot','Line','Follow hold','Hold section','Scroll'])tool.add(new Option(t,t))
  for(const t of ['Center','Left edge','Right edge','At touch'])edge.add(new Option(t,t))
- let choice='auto',manual=1
+ const undo=[]
+ function add(mark){marks.push(mark);undo.push(()=>marks.pop())}
+ function near(x,y){
+  let found=null,min=21
+  for(const p of notes){
+   const dx=Math.abs(X(p.x)-x),dist=Math.hypot(Math.max(0,dx-p.size*27),elapsed(p.y)-elapsed(y))+dx*.06
+   if(dist<min){found=p;min=dist}
+  }
+  return found
+ }
+ function contact(x,y){
+  if(mode==='Scroll'||x<38||x>366)return null
+  const p=near(x,y)
+  return p?[stratLane(p,(x-40)/27,snap.checked),p.y]:null
+ }
+ function connect(a,b){
+  if(!b||a[0]===b[0]&&a[1]===b[1])return
+  add(['line',color,...a,...b]);reset()
+ }
+ function marked(x,y){
+  let found=null,min=24
+  function test(m,lane,beat){
+   const dist=Math.hypot(X(lane)-x,elapsed(beat)-elapsed(y))
+   if(dist<min){min=dist;found=m}
+  }
+  for(const mark of marks){
+   const [type,k,a,b,c,d,e]=mark
+   if(type==='hold'){
+    const h=holds[a]
+    if(!h)continue
+    const lo=b??h[0].y,hi=c??h.at(-1).y
+    const t=Math.max(lo,Math.min(y,hi))
+    if(Math.abs(elapsed(t)-elapsed(y))>=min)continue
+    for(let i=1;i<h.length;i++){
+     const l=h[i-1],r=h[i]
+     if(t<l.y||t>r.y||l.y===r.y)continue
+     const p=stratSample(l,r,(clock(t)-clock(l.y))/(clock(r.y)-clock(l.y)),d==null?0:d+(e-d)*(t-lo)/(hi-lo))
+     test(mark,p.x,t);break
+    }
+   }else{test(mark,a,b);if(type==='line')test(mark,c,d)}
+  }
+  return found
+ }
  function fingers(){
   const simple=display.value==='dots'
-  finger.replaceChildren(new Option('Auto','auto'),new Option('Alternate','alternate'))
+  finger.replaceChildren()
   for(let i=0;i<10;i++){
    if(simple&&i%5!==1)continue
    const name=(i<5?'Left':'Right')+(simple?'':' '+(i%5+1)+' · '+['Thumb','Index','Middle','Ring','Little'][i%5])
    finger.add(new Option(name,String(i)))
   }
-  if(simple){manual=manual<5?1:6;if(Number.isInteger(+choice))choice=String(manual)}
-  finger.value=choice;finger.style.borderLeft='8px solid '+ink(color)
+  if(simple)color=color<5?1:6
+  finger.value=String(color);finger.style.borderLeft='8px solid '+ink(color)
  }
- function reset(){pending=null;edge.hidden=mode==='Line'||mode==='Dot';scroll.update()}
- function click(x,beat){
+ function reset(){pending=null;edge.hidden=mode!=='Follow hold'&&mode!=='Hold section';scroll.update()}
+ function click(x,beat,action){
+  if(mode==='Scroll')return
+  const old=marked(x,beat)
+  if(action!=='tap'&&old){
+   const before=old[1]
+   undo.push(()=>{old[1]=before})
+   old[1]=stratFinger(before,action);scroll.update();return
+  }
+  if(action!=='tap'&&pending){color=stratFinger(color,action);fingers();scroll.update();return}
+  if(old&&mode==='Dot'&&old[0]==='dot'&&Math.abs(X(old[2])-x)<12)return
+  const k=action==='tap'?color:stratFinger(color,action)
   let nearest=null,best=Infinity,hit
   const slide=mode==='Follow hold'||mode==='Hold section',lane=(x-40)/27
   function test(p,id){
-   const dx=Math.abs(X(p.x)-x),dy=Math.abs(p.y-beat)*35
+   const dx=Math.abs(X(p.x)-x),dy=Math.abs(elapsed(p.y)-elapsed(beat))
    const dist=Math.hypot(Math.max(0,dx-p.size*27),dy)+dx*.06
    if(dist<best&&dist<19){nearest=id;hit=p;best=dist}
   }
@@ -359,40 +527,38 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo){
    holds.forEach((h,index)=>{
     if(pending&&pending[2]!==index)return
     for(let i=1;i<h.length;i++){
-     const a=h[i-1],b=h[i],t=Math.min(1,Math.max(0,(beat-a.y)/(b.y-a.y||1)))
-     test(stratSample(a,b,t),index)
+     const a=h[i-1],b=h[i],t=Math.min(1,Math.max(0,(clock(beat)-clock(a.y))/(clock(b.y)-clock(a.y)||1)))
+     test({...stratSample(a,b,t),y:Math.max(a.y,Math.min(b.y,beat))},index)
     }
    })
   }else for(const p of notes)test(p,p)
   if(nearest===null)return
-  if(!pending)color=stratHand(choice,hit.x,marks,manual)
-  finger.style.borderLeft='8px solid '+ink(color)
   if(slide){
    const h=holds[nearest],offset=[0,-1,1,Math.max(-1,Math.min(1,(lane-hit.x)/Math.max(.25,hit.size-.25)))][edge.selectedIndex]
    const pos=[hit.x+offset*Math.max(0,hit.size-.25),Math.max(0,hit.y),nearest,offset]
-   if(mode==='Follow hold')marks.push(['hold',color,nearest,Math.max(0,h[0].y),h.at(-1).y,offset,offset])
+   if(mode==='Follow hold')add(['hold',k,nearest,Math.max(0,h[0].y),h.at(-1).y,offset,offset])
    else if(!pending)pending=pos
    else if(pending[1]!==pos[1]){
     const [a,b]=pending[1]<pos[1]?[pending,pos]:[pos,pending]
-    marks.push(['hold',color,nearest,a[1],b[1],a[3],b[3]]);pending=null
+    add(['hold',k,nearest,a[1],b[1],a[3],b[3]]);pending=null
    }
   }else{
    const pos=[stratLane(nearest,lane,snap.checked),nearest.y]
-   if(mode==='Dot')marks.push(['dot',color,...pos])
+   if(mode==='Dot')add(['dot',k,...pos])
    else if(!pending)pending=pos
-   else{marks.push(['line',color,...pending,...pos]);pending=null}
+   else{add(['line',k,...pending,...pos]);pending=null}
   }
   scroll.update()
  }
  fingers();edge.hidden=true
  tools.classList.add('xx-tools')
- tools.append(display,tool,finger,edge,jump,snapLabel,btn('Undo',()=>{if(!pending)marks.pop();reset()}))
+ tools.append(display,tool,finger,edge,jump,snapLabel,btn('Undo',()=>{if(!pending)undo.pop()?.();reset()}))
  root.replaceChildren(tools,box)
- const scroll=stratScroll(box,render,last,start?timing.at(start):0,click)
+ const scroll=stratScroll(box,render,last,start?timing.at(start):0,click,axis,{note:contact,ink:()=>ink(color),connect})
  jump.onchange=()=>scroll.jump(timing.at(+jump.value))
  display.onchange=()=>{drawing.mode=display.value;fingers();scroll.update()}
  tool.onchange=()=>{mode=tool.value;reset()}
- finger.onchange=()=>{choice=finger.value;if(Number.isInteger(+choice))color=manual=Number(choice);finger.style.borderLeft='8px solid '+ink(color);reset()}
+ finger.onchange=()=>{color=Number(finger.value);finger.style.borderLeft='8px solid '+ink(color);reset()}
  return n=>scroll.jump(timing.at(n))
 }
 async function stratRequest(path,options){
@@ -405,7 +571,7 @@ function patternKey(p){return (p.image||[p.title,p.explanation].join(' · ')).sl
 async function patternChoices(api){
  return (await stratRequest(api.replace('/api/strategies?','/api/patterns?'))).entries
 }
-function strategyForm(apiPath,chartPath,part,refresh){
+function strategyForm(apiPath,chartPath,part,refresh,info){
  const dialog=editorDialog('Add strategy'),form=make('form','xx-strat-form')
  dialog.append(form)
  function field(label,tag='input',type='text'){
@@ -459,16 +625,25 @@ function strategyForm(apiPath,chartPath,part,refresh){
  file.accept='image/png,image/jpeg,image/webp'
  const board=make('div'),status=make('p','sb-prose'),save=make('button','button primary','Publish strategy')
  const drawing={marks:[]}
+ const actions=make('div','xx-actions'),preview=btn('Preview',async()=>{
+  if(!drawing.revision)return
+  const combo=scope.value==='section'&&ranges.every(r=>r.value!=='')?ranges.map(x=>+x.value):null
+  const dialog=editorDialog('Preview'),panel=make('div','xx-strat-view')
+  dialog.append(panel)
+  try{await strategyBoard(panel,chartPath,drawing,false,null,null,load(),combo,info)}
+  catch(e){panel.textContent=e.message}
+ })
+ actions.append(preview,save)
  let loaded=false
  media.onchange=async()=>{
-  file.parentElement.hidden=media.value!=='file';board.hidden=media.value!=='draw'
+  file.parentElement.hidden=media.value!=='file';board.hidden=preview.hidden=media.value!=='draw'
   if(!board.hidden&&!loaded){
    loaded=true
    try{seek=await strategyBoard(board,chartPath,drawing,true,scope.value==='full'?1:Number(ranges[0].value),null,load())}
    catch(e){loaded=false;board.textContent=e.message}
   }
  }
- form.append(board,status,save)
+ form.append(board,status,actions)
  media.value='draw';media.onchange()
  form.onsubmit=async e=>{
   e.preventDefault();save.disabled=true;status.textContent='Saving…'
@@ -511,6 +686,7 @@ function strategyView(host,s,source,d,row,onPublished){
  const base='?kind='+source+'&id='+encodeURIComponent(s.id)
  const apiPath='/api/strategies'+base+'&d='+d+'&row='+Number(row||s.row||2)
  const chartPath='/api/songs'+base+'&v=5&row='+Number(row||s.row||2)+'&chart='+d
+ const label={song:window.xxSongTitles.pick(s)||s.displayTitle||s.id,subtitle:[names[d],s[d+'Charters']&&'Chart by '+s[d+'Charters']].filter(Boolean).join('  ')}
  const library=source==='official'?guideFile('meta.json').then(m=>m.exists.map(String).includes(String(s.id))?guideFile(s.id+'/meta.json'):{}):Promise.resolve({})
  async function refresh(selected){
   if(selected)onPublished?.()
@@ -541,7 +717,7 @@ function strategyView(host,s,source,d,row,onPublished){
   parts.forEach((p,i)=>selectPart.add(new Option((p.section||'Full chart')+' ('+p.entries.length+')',String(i))))
   selectPart.value=String(current);selectPart.setAttribute('aria-label','Strategy section')
   root.replaceChildren(bar,list);bar.append(selectPart)
-  if(ours.value?.viewer)bar.append(btn('Add strategy',()=>strategyForm(apiPath,chartPath,parts[Number(selectPart.value)],refresh)))
+  if(ours.value?.viewer)bar.append(btn('Add strategy',()=>strategyForm(apiPath,chartPath,parts[Number(selectPart.value)],refresh,label)))
   else if(ours.value)bar.append(make('small','','Sign in to add a strategy.'))
   if(ours.status==='rejected')root.append(make('p','',ours.reason.message),btn('Retry',()=>refresh()))
   if(other.status==='rejected')root.append(make('small','','Sbotga guides unavailable.'))
@@ -583,7 +759,7 @@ function strategyView(host,s,source,d,row,onPublished){
       if(data.image)card.append(strategyImage(data.image,title))
       if(data.drawing){
        const board=make('div');card.append(board)
-       try{await strategyBoard(board,chartPath,data.drawing,false,null,null,null,data.combo)}catch(e){board.textContent=e.message}
+       try{await strategyBoard(board,chartPath,data.drawing,false,null,null,null,data.combo,label)}catch(e){board.textContent=e.message}
       }
      }catch(e){open.disabled=false;open.textContent='Retry'}
     })
@@ -680,6 +856,9 @@ export const strategyStyle=`
 .xx-strat-form textarea{resize:vertical;field-sizing:content;max-height:120px}
 .xx-strat-form .xx-tools select:not([hidden]):nth-of-type(4){grid-column:span 3}
 .xx-strat-form .xx-crop{height:min(56dvh,600px)}
+.xx-actions{display:flex;gap:6px}
+.xx-actions button.primary{flex:1}
+.xx-strat-view button.xx-guide-image{width:100%;padding:0;background:transparent;overflow:auto;max-height:64vh}
 .xx-strat-form button.primary{background:var(--accent);color:white}
 .xx-strat-view .xx-method button{margin:4px 5px 0 0}
 .xx-strat-view .sb-prose{white-space:pre-wrap;overflow-wrap:anywhere}
