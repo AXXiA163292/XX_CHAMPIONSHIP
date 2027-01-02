@@ -46,7 +46,11 @@ export function patternRow(head:string[],s:Fields,d:string,title:string,text:str
  row[head.indexOf('reference')]=title
  row[head.indexOf('order')]=order
  row[first-1]=head[first-1]
- row[first]=urls.join('\n')
+ const slots=head.map((key,i)=>key===d+'PatternUrl'?i:-1).filter(i=>i>=0)
+ for(let i=0;i<urls.length;i++){
+  const slot=slots[Math.min(i,slots.length-1)]
+  row[slot]+=(row[slot]?'\n':'')+urls[i]
+ }
  row[first+1]=text
  return row
 }

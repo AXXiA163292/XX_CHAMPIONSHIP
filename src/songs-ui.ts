@@ -1142,25 +1142,6 @@ async function openSong(s,initial,card,restore=false){if(kind==='all'&&!s.extern
 
  }catch(error){if(token===view)message(content,'Could not load chart details.',()=>openSong(s,initial,card,true))}
 }
-function patternCard(entry){
- const card=make('figure','sb-pattern-card')
- const images=[...new Set([entry.image,...(entry.images||[])].map(safe).filter(Boolean))]
- const gallery=make('div','xx-pattern-gallery')
- for(const [i,src] of images.entries()){
-  const img=make('img'),title=(entry.title||'Chart pattern')+' · '+(i+1)
-  img.src=src;img.alt=title;img.loading='lazy'
-  const view=btn('',()=>window.xxOpenImageLightbox(src,title),'sb-pattern-image')
-  view.setAttribute('aria-label','View full size: '+title);view.append(img);gallery.append(view)
-  img.onerror=()=>{view.replaceChildren(make('small','','Image unavailable'))}
- }
- if(images.length)card.append(gallery)
- if(images.length>1)card.classList.add('xx-multiple')
- const caption=make('figcaption','sb-prose')
- if(entry.title)caption.append(make('strong','',entry.title))
- if(entry.explanation)caption.append(make('div','',entry.explanation))
- if(caption.childElementCount)card.append(caption)
- return card
-}
 function renderPatterns(section,s,d,provided,add){
  section.replaceChildren();section.hidden=true
  const {notes,entries}=provided||window.xxPatterns.patternData(s,d)
@@ -1174,6 +1155,25 @@ function renderPatterns(section,s,d,provided,add){
  const grid=make('div','sb-pattern-grid')
  for(const entry of entries)grid.append(patternCard(entry))
  if(grid.childElementCount)section.append(grid)
+}
+function patternCard(entry){
+ const card=make('figure','sb-pattern-card')
+ const images=[...new Set([entry.image,...(entry.images||[])].map(safe).filter(Boolean))]
+ const gallery=make('div','xx-pattern-gallery')
+ for(const [i,src] of images.entries()){
+  const img=make('img'),title=(entry.title||'Chart pattern')+(images.length>1?' · '+(i+1):'')
+  img.src=src;img.alt=title;img.loading='lazy'
+  const view=btn('',()=>window.xxOpenImageLightbox(src,title),'sb-pattern-image')
+  view.setAttribute('aria-label','View full size: '+title);view.append(img);(images.length>1?gallery:card).append(view)
+  img.onerror=()=>{view.remove();if(!gallery.childElementCount)gallery.remove();if(!card.childElementCount)card.remove()}
+ }
+ if(images.length>1)card.append(gallery)
+ if(images.length>1)card.classList.add('xx-multiple')
+ const caption=make('figcaption','sb-prose')
+ if(entry.title)caption.append(make('strong','',entry.title))
+ if(entry.explanation)caption.append(make('div','',entry.explanation))
+ if(caption.childElementCount)card.append(caption)
+ return card
 }
 function addPattern(api,path,d,done){
  const dialog=editorDialog('Add pattern · '+names[d]),form=make('form','xx-strat-form')
