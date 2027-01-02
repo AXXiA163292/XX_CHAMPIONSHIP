@@ -380,7 +380,7 @@ function stratPointers(track,box,position,tap,g){
   const start=down;clear()
   if(start.used)return
   if(start.drag){
-   if(start.mark)g.move?.(start.mark,...position(e))
+   if(start.mark)g.move?.(start.mark,...position(e),...start.at)
    else if(start.note)g.connect(start.note,g.note(...position(e)))
    return
   }
@@ -729,13 +729,21 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
   }
   return found
  }
- function move(mark,x,y){
+ function move(mark,x,y,originX,originY){
   if(mode==='Scroll'||mode==='Erase'||mode==='Restyle')return
-  const p=near(x,y);if(!p||mark[0]==='hold')return
+  if(mark[0]==='hold'){
+   const h=holds[mark[2]];if(!h||h.playable===false)return
+   const lo=mark[3]??h[0].y,hi=mark[4]??h.at(-1).y
+   const first=Math.abs(elapsed(originY)-elapsed(lo))<=Math.abs(elapsed(originY)-elapsed(hi))
+   const beat=Math.max(h[0].y,Math.min(h.at(-1).y,Math.round(y*8)/8))
+   if(first?beat>=hi:beat<=lo)return
+   checkpoint();mark[3]=first?beat:lo;mark[4]=first?hi:beat;reset();return
+  }
+  const p=near(x,y);if(!p)return
   const lane=stratLane(p,(x-40)/27,Number(snap.value))
   checkpoint()
   if(mark[0]==='line'){
-   const a=Math.hypot(X(mark[2])-x,elapsed(mark[3])-elapsed(y)),b=Math.hypot(X(mark[4])-x,elapsed(mark[5])-elapsed(y))
+   const a=Math.hypot(X(mark[2])-originX,elapsed(mark[3])-elapsed(originY)),b=Math.hypot(X(mark[4])-originX,elapsed(mark[5])-elapsed(originY))
    const i=a<=b?2:4;mark[i]=lane;mark[i+1]=p.y
   }else{mark[2]=lane;mark[3]=p.y}
   reset()
