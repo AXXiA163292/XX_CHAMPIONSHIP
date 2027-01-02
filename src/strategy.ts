@@ -121,7 +121,7 @@ function stratAuto(notes,holds,clock,marks,step,detail,lo=0,hi=Infinity){
    while(j<singles.length&&singles[j].y<=tail.y)j++
    if(j===singles.length)break
    const q=singles[j],dt=clock(q.y)-clock(tail.y)
-   if(dt<=0||dt>.085||!q.trace||chained.has(q))break
+   if(dt<=0||dt>.16||!rows.get(q.y).some(n=>n.trace&&!chained.has(n)))break
    const candidates=rows.get(q.y).filter(n=>n.trace&&!chained.has(n)&&Math.abs(n.x-tail.x)<=Math.min(3,tail.size+n.size+.5))
    if(candidates.length!==1)break
    const next=candidates[0]
@@ -144,7 +144,7 @@ function stratAuto(notes,holds,clock,marks,step,detail,lo=0,hi=Infinity){
  function nextEvent(end){let l=0,r=ordered.length;while(l<r){const m=(l+r)>>1;if(ordered[m][0]<=end)l=m+1;else r=m}const next=ordered[l];return next&&clock(next[0])-clock(end)<=.16?next:null}
  let skipped=0
  for(const [y,{fixed,tasks}] of ordered){
-  for(let i=busy.length-1;i>=0;i--)if(busy[i].end<y)busy.splice(i,1)
+  for(let i=busy.length-1;i>=0;i--)if(busy[i].end<=y)busy.splice(i,1)
   busy.push(...fixed)
   const time=clock(y)
   for(const f of fixed)lastHand[+(f.k>=5)]={x:f.x,time}
@@ -160,12 +160,13 @@ function stratAuto(notes,holds,clock,marks,step,detail,lo=0,hi=Infinity){
    for(let i=0;i<n;i++){
     const hand=+(i>=left),x=group[i].p.x,prev=lastHand[hand]
     cost+=Math.abs(x-(hand?9:3))
+    for(const f of busy){if(f.x==null)continue;const h=f.id!=null?holds[f.id]:null;let fx=f.x;if(h){const j=h.findIndex(p=>p.y>=y);if(j>0)fx=stratSample(h[j-1],h[j],(clock(y)-clock(h[j-1].y))/(clock(h[j].y)-clock(h[j-1].y)||1)).x}if((hand===1&&f.k<5&&x<fx-.25)||(hand===0&&f.k>=5&&x>fx+.25))cost+=30}
     const task=group[i],target=task.id!=null?holds[task.id].at(-1).x:task.chain?.at(-1).x??x
     cost+=.65*Math.abs(target-(hand?9:3))
     const next=nextEvent(task.end)
     if(next){const follow=next[1].tasks.filter(t=>Math.abs(t.p.x-target)<=3);if(follow.length===1)cost+=.6*Math.abs(follow[0].p.x-(hand?9:3))}
     if(i===0||i===left){
-     if(prev&&time>=prev.time)cost+=Math.max(0,1-(time-prev.time)/.22)*(4+Math.abs(x-prev.x)*.6)
+     if(prev&&time>=prev.time)cost+=Math.max(0,1-(time-prev.time)/.22)*(8+Math.abs(x-prev.x)*1.2)
      if(available[hand].length<5)cost+=10
     }else cost+=10
    }
@@ -185,7 +186,7 @@ function stratAuto(notes,holds,clock,marks,step,detail,lo=0,hi=Infinity){
      for(let i=1;i<chain.length;i++){const a=chain[i-1],b=chain[i];extra.push(['line',k,stratLane(a,a.x,step),a.y,stratLane(b,b.x,step),b.y]);if(i<chain.length-1)styles.push(multi?detail:'dots')}
     }else extra.push(['dot',k,stratLane(p,p.x,step),y])
     styles.push(multi?detail:'dots')
-    busy.push({k,end,index})
+    busy.push({k,end,index,x:p.x,id,chain})
     lastHand[hand]={x:id!=null?holds[id].at(-1).x:chain?.at(-1).x??p.x,time:clock(end)}
    })
   }
