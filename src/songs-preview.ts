@@ -47,6 +47,20 @@ async function toggleWatchScreen(panel){
  dialog.onclick=e=>e.stopPropagation()
  dialog.showModal();window.dispatchEvent(new Event('resize'))
 }
+// Unmuting the mixer alone can't restore sounds the recorded engine never scheduled.
+// Seed the override with this replay's settings. #SPEED is locked by the runtime.
+async function prepareReplaySound(player,recorded){
+ const enabled={...recorded}
+ let changed=false
+ for(const name of Object.keys(enabled)){
+  if(!/^(?:#?effect|#?sfx|sound effects?|note sfx|sfx enabled)$/i.test(name)||enabled[name]===1)continue
+  enabled[name]=1;changed=true
+ }
+ if(!changed)return
+ delete enabled['#SPEED']
+ await player.setOptions(enabled)
+ if(player.optionsLocked)await player.setOverrideReplayOptions(true)
+}
 window.xxMountPersonalReplay=function(host,id,publicHandle,externalReplay,meta={}){
  const panel=make('div','sb-watch sb-preview-box'),viewport=make('div','sb-watch-viewport'),stage=make('div','sb-watch-stage'),status=make('div','sb-watch-status','Loading replay…'),controls=make('div','sb-watch-controls'),timeline=make('input','sb-watch-timeline'),duration=make('span','sb-watch-time','0:00 / 0:00')
  let player=null,generation=0,disposed=false,abort
@@ -55,21 +69,16 @@ window.xxMountPersonalReplay=function(host,id,publicHandle,externalReplay,meta={
  play.disabled=true;timeline.type='range';timeline.min='0';timeline.max='1';timeline.step='0.01';timeline.value='0';timeline.disabled=true;timeline.setAttribute('aria-label','Replay playback position')
  const download=btn('↓',exportReplay,'sb-watch-full');download.title='Download replay as MP4';download.setAttribute('aria-label',download.title);download.disabled=true;
  controls.append(timeline,duration);controls.append(fullscreen);controls.append(download);const share=btn('',async()=>{const handle=publicHandle||window.xxReplayOwner?.();const url=externalReplay?location.origin+'/replay/unch/'+encodeURIComponent(id):handle?location.origin+'/replay/'+encodeURIComponent(handle)+'/'+encodeURIComponent(id):'';if(url)window.xxMediaNotice?.(await window.xxCopyText(url)?'Replay URL copied':'Could not copy replay URL')},'sb-watch-full');share.title='Copy replay URL';share.setAttribute('aria-label',share.title);share.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/></svg>';if(!externalReplay)controls.append(share);viewport.append(stage,play,status);panel.append(viewport,controls);host.replaceChildren(panel)
- let sfxOverride=null
+ let sfxOverride=null,hasEffects=false
  const options=make('div','sb-watch-options sb-watch-option xx-replay-options')
  const speed=make('span'),sound=make('label'),switcher=make('input')
- const speedLabel=value=>{speed.textContent='Note speed • '+(Number(value)>0?Number(value).toFixed(1):'…')}
+ const speedLabel=value=>{speed.textContent='Note speed • '+(Number(value)>0?Number(value).toFixed(2):'…')}
  speedLabel(meta.noteSpeed)
  switcher.type='checkbox';switcher.checked=replaySfxDefault
  sound.append(make('span','','Note SFX'),switcher);options.append(speed,sound);host.append(options)
  function applySfx(){
-  const enabled=sfxOverride??replaySfxDefault
-  if(enabled===switcher.checked&&sfxOverride===null)return
-  switcher.checked=enabled
-  if(!player)return
-  const resume={time:player.currentTime,playing:!player.paused}
-  watchPlayers.delete(player);player.pause();player.dispose();player=null
-  stage.replaceChildren();load(resume)
+  switcher.checked=(!player||hasEffects)&&(sfxOverride??replaySfxDefault)
+  if(player)player.sfxVolume=switcher.checked?1:0
  }
  switcher.onchange=()=>{sfxOverride=switcher.checked;applySfx()}
  const preferenceChanged=()=>{if(sfxOverride===null)applySfx()}
@@ -84,7 +93,7 @@ window.xxMountPersonalReplay=function(host,id,publicHandle,externalReplay,meta={
  const progress=()=>{download.textContent=Math.min(100,Math.round(100*Math.max(0,p.currentTime)/p.duration))+'%'};
  try{p.pause();await audio.context.resume();await p.seek(Number.isFinite(p.minTime)?p.minTime:0);destination=audio.context.createMediaStreamDestination();audio.gain.connect(destination);stream=canvas.captureStream(30);for(const track of destination.stream.getAudioTracks())stream.addTrack(track);rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:8000000,audioBitsPerSecond:192000});rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
  const finished=new Promise((resolve,reject)=>{rec.onstop=resolve;rec.onerror=()=>reject(Error('MP4 recording failed'))});const end=()=>{if(rec.state==='recording')rec.stop()};p.addEventListener('ended',end,{once:true});p.addEventListener('timeupdate',progress);abort.signal.addEventListener('abort',end,{once:true});rec.start(1000);try{await p.play();await finished;if(!disposed){const blob=new Blob(chunks,{type:'video/mp4'}),name='XX-replay-'+String(id).replace(/[^a-zA-Z0-9_-]/g,'_')+'.mp4';if(!await window.xxSaveMediaBlob?.(blob,name)){const url=URL.createObjectURL(blob),a=make('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)}}}finally{p.removeEventListener('ended',end);p.removeEventListener('timeupdate',progress);abort.signal.removeEventListener('abort',end)}
- }catch(e){if(!disposed)alert(e.message||'MP4 export failed')}finally{if(rec?.state==='recording')rec.stop();if(destination)try{audio.gain.disconnect(destination)}catch{}stream?.getTracks().forEach(t=>t.stop());download.textContent='↓';switcher.disabled=download.disabled=play.disabled=timeline.disabled=false}
+ }catch(e){if(!disposed)alert(e.message||'MP4 export failed')}finally{if(rec?.state==='recording')rec.stop();if(destination)try{audio.gain.disconnect(destination)}catch{}stream?.getTracks().forEach(t=>t.stop());download.textContent='↓';switcher.disabled=!hasEffects;download.disabled=play.disabled=timeline.disabled=false}
  }
  function update(){if(!player)return;const total=Math.max(0,player.duration||0),time=Math.max(Number.isFinite(player.minTime)?player.minTime:0,Math.min(total,player.currentTime||0));timeline.min=String(Number.isFinite(player.minTime)?player.minTime:0);timeline.max=String(total||1);timeline.value=String(time);timeline.style.setProperty('--progress',total?100*time/total+'%':'0%');duration.textContent=format(time)+' / '+format(total);panel.classList.toggle('playing',!player.paused);play.setAttribute('aria-label',player.paused?'Play replay':'Pause replay')}
  timeline.oninput=()=>player?.seek(timeline.valueAsNumber).catch(console.warn)
@@ -94,35 +103,37 @@ window.xxMountPersonalReplay=function(host,id,publicHandle,externalReplay,meta={
  window.addEventListener('xx-page',onPage);document.addEventListener('visibilitychange',onHidden);document.addEventListener('toggle',onToggle,true)
  const observer=new MutationObserver(()=>{if(!host.isConnected)dispose()});observer.observe(document.body,{childList:true,subtree:true})
  function dispose(){if(disposed)return;disposed=true;closeWatchScreen(panel);window.removeEventListener('xx-replay-sfx',preferenceChanged);generation++;abort?.abort();observer.disconnect();window.removeEventListener('xx-page',onPage);document.removeEventListener('visibilitychange',onHidden);document.removeEventListener('toggle',onToggle,true);if(player){watchPlayers.delete(player);player.dispose();player=null}host.replaceChildren()}
- async function load(resume){
+ async function load(){
   switcher.disabled=download.disabled=true;status.style.pointerEvents='none'
   const token=++generation;abort?.abort();abort=new AbortController();status.textContent='Loading replay…';if(!status.isConnected)viewport.append(status);play.disabled=timeline.disabled=true
   try{
    const [runtime,files]=await Promise.all([import('/watch-runtime/index.js'),fetch(externalReplay?'/api/leaderboard/replay?id='+encodeURIComponent(id)+'&replay=manifest':(publicHandle?'/api/profile/'+encodeURIComponent(publicHandle)+'/scores':'/api/user/scores')+'?id='+encodeURIComponent(id)+'&replay=manifest',{signal:abort.signal}).then(async r=>{if(!r.ok){const detail=await r.json().catch(()=>null);throw Error(detail?.error||detail?.message||('Replay request failed ('+r.status+')'))}return r.json()})])
    if(disposed||token!==generation)return
    if(!files.replay?.data||!files.replay?.configuration)throw Error('Recorded gameplay unavailable')
-   if(!switcher.checked)delete files.effect
-   const mounted=await runtime.mountWatchPreview(stage,files,{controls:false,settings:false,maxPixelRatio:2,locale:'en',tapIndicators:{size:1.3,opacity:0.9},overrideReplayOptions:false,onProgress:value=>{if(!disposed&&token===generation)status.textContent='Loading replay · '+Math.round(value*100)+'%'}})
+   hasEffects=!!(files.effect?.audio&&files.effect?.data)
+   const mounted=await runtime.mountWatchPreview(stage,files,{controls:false,settings:false,maxPixelRatio:2,locale:'en',tapIndicators:{size:1.3,opacity:0.9},overrideReplayOptions:false,rememberReplayOverride:false,sfxVolume:switcher.checked?1:0,onProgress:value=>{if(!disposed&&token===generation)status.textContent='Loading replay · '+Math.round(value*100)+'%'}})
    if(disposed||token!==generation){mounted.dispose();return}
    player=mounted;if(!player.isReplay){player.dispose();player=null;throw Error('Recorded gameplay unavailable')}
-   const recorded=player.getWatchOptions?.()||{}
+   const recorded=player.getRecordedOptions?.()??player.getOptions?.()??player.getWatchOptions?.()??{}
+   if(hasEffects)await prepareReplaySound(mounted,recorded)
+   if(disposed||token!==generation)return
+   applySfx()
+   sound.title=hasEffects?'':'No note sounds available for this engine'
    const option=aliases=>{
     const names=aliases.map(n=>n.toLowerCase().replace(/[^a-z0-9]/g,''))
     const key=Object.keys(recorded).find(k=>names.includes(k.toLowerCase().replace(/[^a-z0-9]/g,'')))
     return recorded[key]
    }
-   speedLabel(meta.noteSpeed||option(watchAliases.speed))
+   speedLabel(option(watchAliases.speed)||meta.noteSpeed)
    if(meta.mirror===true||Number(option(watchAliases.mirror))===1){
     meta.onMirror?.()
     if(!options.querySelector('.xx-mirror-tag'))speed.after(make('span','xx-mirror-tag','MIRROR'))
    }
    watchPlayers.add(player);for(const event of ['play','pause','ended','timeupdate','seeked'])player.addEventListener(event,update)
    player.addEventListener('play',()=>{window.xxStopSorterPreview?.();window.xxPauseMusicForPreview?.();stopSongPreview();for(const audio of $('Detail').querySelectorAll('audio,video'))audio.pause();for(const other of watchPlayers)if(other!==player)other.pause()})
-   if(Number.isFinite(resume?.time))await player.seek(resume.time)
-   else if(Number.isFinite(player.minTime)&&player.minTime<0)await player.seek(player.minTime)
+   if(Number.isFinite(player.minTime)&&player.minTime<0)await player.seek(player.minTime)
    if(disposed||token!==generation)return
-   status.remove();switcher.disabled=download.disabled=play.disabled=timeline.disabled=false;update()
-   if(resume?.playing&&!document.hidden)player.play().catch(console.warn)
+   status.remove();switcher.disabled=!hasEffects;download.disabled=play.disabled=timeline.disabled=false;update()
   }catch(error){if(disposed||token!==generation)return;if(player){watchPlayers.delete(player);player.dispose();player=null}
    stage.replaceChildren()
    if(!externalReplay&&meta.onMismatch&&/^(?:ReplayData:\s*)?Replay entity count does not match the level\.?$/i.test(String(error.message).trim())){

@@ -165,7 +165,7 @@ type WatchItem = Record<string,unknown> & {
 }
 export const watchFields=['watch','configuration','rom','level','bgm','skinData','skinTexture','particleData','particleTexture','effectData','effectAudio','backgroundImage','backgroundData','backgroundConfiguration'] as const
 type WatchField=typeof watchFields[number]
-type WatchFiles=Partial<Record<WatchField,string>>&{assetProfile?:string}
+type WatchFiles=Partial<Record<WatchField,string>>&{assetProfile?:string,silentEffect?:boolean}
 // Fixed provider-listed asset pairs. Never accept arbitrary resource URLs from clients.
 const watchAssetPresets:Record<string,{skin:string[][],sfx:string[][]}>={
     'unch-v1':{skin:[["https://cdn.untitledcharts.com/resources/official/skin/NR-V1-S1-EN/bb946ff85258008c65ad89c218167caa583c03ee","https://cdn.untitledcharts.com/resources/official/skin/NR-V1-S1-EN/6f1d81a8821233a0216407cd508274ff6d62bcb2"],["https://cdn.untitledcharts.com/resources/official/skin/NR-V1-S2-EN/bb946ff85258008c65ad89c218167caa583c03ee","https://cdn.untitledcharts.com/resources/official/skin/NR-V1-S2-EN/5a97e51d8a111ebfffbd661acf2bf964e0e3107e"]],sfx:[["https://cdn.untitledcharts.com/resources/official/effect/coconut-next-sekai-1/0928bcd93ea477dd21d88de8208b35fc24d75222","https://cdn.untitledcharts.com/resources/official/effect/coconut-next-sekai-1/ac1af2f312c0ab3c82ca999c6333a3d515452700"],["https://cdn.untitledcharts.com/resources/official/effect/coconut-next-sekai-2/0928bcd93ea477dd21d88de8208b35fc24d75222","https://cdn.untitledcharts.com/resources/official/effect/coconut-next-sekai-2/c9264fe29ad0ddedfab61dcde8f8cba6888bf30c"]]},
@@ -195,6 +195,13 @@ function selectedWatchFiles(files:WatchFiles,url:URL):WatchFiles{
     if(sfx){selected.effectData=sfx[0];selected.effectAudio=sfx[1]}
     return selected
 }
+// A level can explicitly select a silent pack. Leave chart previews intact,
+// but give the replay mixer a usable pair from the same engine and provider.
+function replaySoundFiles<T extends WatchFiles>(files:T):T{
+    if(!files.silentEffect&&files.effectData&&files.effectAudio)return files
+    const pair=watchAssetPresets[files.assetProfile||'']?.sfx[0]
+    return {...files,effectData:pair?.[0],effectAudio:pair?.[1]}
+}
 export function resourceUrl(raw:unknown,base:URL){
     try{
         const value=(raw as WatchResource|undefined)?.url
@@ -219,6 +226,7 @@ function watchFiles(item:WatchItem,base:URL):WatchFiles|null{
         level:get(item.data),bgm:get(item.bgm),skinData:get(skin?.data),skinTexture:get(skin?.texture),
         particleData:get(particle?.data),particleTexture:get(particle?.texture),
         effectData:get(effect?.data),effectAudio:get(effect?.audio),
+        silentEffect:[effect?.name,effect?.title].some(v=>/^(?:none|silent|no (?:sound )?effects?|no sfx)$/i.test(String(v||'').trim())),
         backgroundImage:get(background?.image),backgroundData:get(background?.data),backgroundConfiguration:get(background?.configuration)
     }
     return files.level&&files.watch&&files.configuration&&files.skinData&&files.skinTexture?files:null
@@ -315,8 +323,9 @@ export async function resolveReplay(endpoint:URL,origin:string,fresh=false):Prom
 export async function replayRoute(url:URL,raw:unknown){
     const endpoint=replayEndpoint(raw),field=url.searchParams.get('replay')||''
     if(!endpoint||!['manifest',...watchFields,'replayData','replayConfiguration'].includes(field))return new Response(null,{status:400})
-    const files=await resolveReplay(endpoint,url.origin)
-    if(!files)return Response.json({error:'Replay data unavailable.'},{status:404})
+    const resolved=await resolveReplay(endpoint,url.origin)
+    if(!resolved)return Response.json({error:'Replay data unavailable.'},{status:404})
+    const files=replaySoundFiles(resolved)
     if(field==='manifest'){
         const src=(field:string)=>{const u=new URL(url);u.searchParams.set('replay',field);return u.pathname+u.search}
         return Response.json({...watchSource(files,url,'replay'),replay:{data:src('replayData'),configuration:src('replayConfiguration')}},{headers:{'Cache-Control':'private, no-store'}})
@@ -1176,8 +1185,9 @@ export async function uploadedReplayRoute(url:URL,score:Record<string,unknown>,s
         const stream=new Blob([JSON.stringify(data)]).stream().pipeThrough(new CompressionStream('gzip'))
         return new Response(stream,{headers:{...headers,'Content-Type':'application/octet-stream'}})
     }
-    const files=await resolveWatch(song,d,score.kind==='custom','',url.origin,score.kind==='custom'?undefined:String(score.chartUrl||''))
-    if(!files)return Response.json({error:'Chart playback resources unavailable.'},{status:404})
+    const resolved=await resolveWatch(song,d,score.kind==='custom','',url.origin,score.kind==='custom'?undefined:String(score.chartUrl||''))
+    if(!resolved)return Response.json({error:'Chart playback resources unavailable.'},{status:404})
+    const files=replaySoundFiles(resolved)
     if(field==='manifest'){
         const src=(name:string)=>{const u=new URL(url);u.searchParams.set('replay',name);return u.pathname+u.search}
         return Response.json({...watchSource(files,url,'replay'),replay:{data:src('replayData'),configuration:src('replayConfiguration')}},{headers})
