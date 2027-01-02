@@ -4,7 +4,7 @@ import {hololiveConstant,hololiveRows,attachHololiveMetrics} from './hololive.ts
 import {chartMeasurements,attachMeasurements,type Measurements} from './chart-metadata.ts'
 import { patternData, keywordText, translateSongPatterns } from './song-patterns.ts'
 import { isSongTitleField } from './song-search.ts'
-import { championshipReleased, CUSTOM_SHEET_ID, parseCSV, judgmentConstant, JUDGMENT_SCALE_VERSION, fillMissingJudgments, fillCommunityJudgments, XX_JUDGMENT_TAB } from './sheets.ts'
+import { championshipReleased, CUSTOM_SHEET_ID, parseCSV, judgmentConstant, rankedJudgmentConstant, JUDGMENT_SCALE_VERSION, fillMissingJudgments, fillCommunityJudgments, XX_JUDGMENT_TAB } from './sheets.ts'
 
 type Fields = Record<string, string>
 type CatalogEntry = {id:string,row:number,[key:string]:string|number}
@@ -66,7 +66,7 @@ function record(header:string[], row:string[], custom:boolean, detail:boolean, i
         if (!/^\d+$/.test(item[d+'TotalNoteCount']||'')) delete item[d+'TotalNoteCount']
         if (!custom && (d==='hr'||d==='ex'||d==='ms'||d==='ap')) {
             const plus = /^(true|1)$/i.test(item[d+'IsPlus'])
-            item[d+'Ranked'] = String(judgmentConstant(level,item[d+'Judgment_en']||item[d+'Judgment']||'',d,plus) ?? level+(plus?0.5:0))
+            item[d+'Ranked'] = String(rankedJudgmentConstant(level,item[d+'Judgment_en']||item[d+'Judgment']||'',d,plus) ?? level+(plus?0.5:0))
         }
     }
     return visible || includeEmpty || !custom ? item : undefined
