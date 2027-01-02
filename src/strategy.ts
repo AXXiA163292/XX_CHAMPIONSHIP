@@ -158,6 +158,10 @@ function stratAuto(notes,holds,clock,marks,step,detail,lo=0,hi=Infinity){
    for(let i=0;i<n;i++){
     const hand=+(i>=left),x=group[i].p.x,prev=lastHand[hand]
     cost+=Math.abs(x-(hand?9:3))
+    const task=group[i],target=task.id!=null?holds[task.id].at(-1).x:task.chain?.at(-1).x??x
+    cost+=.65*Math.abs(target-(hand?9:3))
+    const next=[...events].filter(([beat])=>beat>task.end&&clock(beat)-clock(task.end)<=.16).sort((a,b)=>a[0]-b[0])[0]
+    if(next){const follow=next[1].tasks.filter(t=>Math.abs(t.p.x-target)<=3);if(follow.length===1)cost+=.6*Math.abs(follow[0].p.x-(hand?9:3))}
     if(i===0||i===left){
      if(prev&&time>=prev.time)cost+=Math.max(0,1-(time-prev.time)/.22)*(4+Math.abs(x-prev.x)*.6)
      if(available[hand].length<5)cost+=10
