@@ -109,3 +109,39 @@ const retry=new Function('fetch','setTimeout',strategyScript+';return stratReque
 assert.deepEqual(await retry('/api/patterns?kind=custom'),{entries:[]})
 await assert.rejects(retry('/api/patterns?kind=custom',{method:'POST'}),/Unavailable/)
 assert.equal(attempts,3)
+
+// Exercise pointer events against an existing drawing, without a previous tap.
+{
+ const node=()=>({style:{},classList:{add(){}},add(){},setAttribute(){},append(){},replaceChildren(){},
+  setPointerCapture(){},getBoundingClientRect:()=>({left:0,top:0})})
+ let track,undo,longPress
+ const board=new Function('make','btn','document','Option','setTimeout','clearTimeout','attach',strategyScript+`
+  stratSprite=async()=>({})
+  stratScroll=(box,render,last,start,tap,axis,g)=>{
+   const track=make()
+   attach(track)
+   stratPointers(track,box,e=>[e.clientX,e.clientY],tap,g)
+   return {update(){}}
+  }
+  return strategyBoard
+ `)(node,(name,fn)=>{if(name==='Undo')undo=fn},{createTextNode:()=>''},class{},fn=>{longPress=fn},()=>{longPress=null},t=>{track=t})
+ const point=(lane,beat=1)=>({isPrimary:true,button:0,pointerId:1,clientX:40+27*lane,clientY:beat})
+ const tap=p=>{track.onpointerdown(p);track.onpointerup(p)}
+ for(const mode of ['dots','numbers','colors']){
+  const marks=[['dot',2,5,1]]
+  const notes=[{x:5,size:2,y:1},{x:8,size:1,y:2}]
+  await board(node(),'test',{mode,marks},true,null,null,{clock,notes,holds:[],guides:[],last:4,timing})
+  const a=point(5),b=point(8,2)
+  tap(a)
+  assert.deepEqual(marks,[['dot',7,5,1]])
+  undo();assert.equal(marks[0][1],2)
+  tap(a);tap(a);assert.equal(marks[0][1],2)
+  track.onpointerdown(a);longPress();track.onpointerup(a)
+  assert.equal(marks[0][1],3)
+  tap(point(5.5));assert.deepEqual(marks[1],['dot',1,5.5,1])
+  track.onpointerdown(a);track.onpointermove(b);track.onpointerup(b)
+  assert.equal(marks[0][1],3)
+  assert.deepEqual(marks[2],['line',1,5,1,8,2])
+  tap(b);assert.equal(marks[2][1],6)
+ }
+}

@@ -192,7 +192,7 @@ function stratTicks(notes){
  })
 }
 function stratPointers(track,box,position,tap,g){
- let down,timer,previous
+ let down,timer
  const ghost=make('div')
  ghost.style.cssText='position:absolute;pointer-events:none;transform-origin:0 50%;height:8px;border-radius:8px;opacity:.65;z-index:3'
  ghost.hidden=true;track.append(ghost)
@@ -209,7 +209,7 @@ function stratPointers(track,box,position,tap,g){
   down={id:e.pointerId,x:e.clientX,y:e.clientY,top:box.scrollTop,at,note}
   timer=setTimeout(()=>{
    if(!down||down.drag)return
-   down.used=true;previous=null;tap(...at,'cycle')
+   down.used=true;tap(...at,'cycle')
   },480)
  }
  track.onpointermove=e=>{
@@ -227,14 +227,10 @@ function stratPointers(track,box,position,tap,g){
   const start=down;clear()
   if(start.used)return
   if(start.drag){
-   previous=null
    if(start.note)g.connect(start.note,g.note(...position(e)))
    return
   }
-  const time=performance.now()
-  const twice=previous&&time-previous.time<375&&Math.hypot(previous.x-e.clientX,previous.y-e.clientY)<24&&Math.abs(previous.top-box.scrollTop)<3
-  previous=twice?null:{time,x:e.clientX,y:e.clientY,top:box.scrollTop}
-  tap(...start.at,twice?'hand':'tap')
+  tap(...start.at,'tap')
  }
  track.onlostpointercapture=track.onpointercancel=clear
 }
@@ -544,14 +540,16 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
  function reset(){pending=null;edge.hidden=mode!=='Follow hold'&&mode!=='Hold section';scroll.update()}
  function click(x,beat,action){
   if(mode==='Scroll')return
-  const old=marked(x,beat)
-  if(action!=='tap'&&old){
+  // Finishing a line or hold takes priority over changing an endpoint's hand.
+  const old=pending&&action==='tap'?null:marked(x,beat)
+  const point=old?.[0]==='dot'&&mode==='Dot'&&action==='tap'?contact(x,beat):null
+  const adjacent=point&&(point[1]!==old[3]||Math.abs(point[0]-old[2])>=.5)
+  if(old&&!adjacent){
    const before=old[1]
    undo.push(()=>{old[1]=before})
-   old[1]=stratFinger(before,action);scroll.update();return
+   old[1]=stratFinger(before,action==='tap'?'hand':action);scroll.update();return
   }
   if(action!=='tap'&&pending){color=stratFinger(color,action);fingers();scroll.update();return}
-  if(old&&mode==='Dot'&&(old[0]!=='dot'||Math.abs(X(old[2])-x)<12))return
   const k=action==='tap'?color:stratFinger(color,action)
   let nearest=null,best=Infinity,hit
   const slide=mode==='Follow hold'||mode==='Hold section',lane=(x-40)/27
