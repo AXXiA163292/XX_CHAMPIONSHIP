@@ -144,7 +144,7 @@ function stratAuto(notes,holds,clock,marks,step,detail,lo=0,hi=Infinity){
  function nextEvent(end){let l=0,r=ordered.length;while(l<r){const m=(l+r)>>1;if(ordered[m][0]<=end)l=m+1;else r=m}const next=ordered[l];return next&&clock(next[0])-clock(end)<=.16?next:null}
  let skipped=0
  for(const [y,{fixed,tasks}] of ordered){
-  for(let i=busy.length-1;i>=0;i--)if(busy[i].end<=y)busy.splice(i,1)
+  for(let i=busy.length-1;i>=0;i--)if(busy[i].end<y)busy.splice(i,1)
   busy.push(...fixed)
   const time=clock(y)
   for(const f of fixed)lastHand[+(f.k>=5)]={x:f.x,time}
@@ -164,7 +164,8 @@ function stratAuto(notes,holds,clock,marks,step,detail,lo=0,hi=Infinity){
     const task=group[i],target=task.id!=null?holds[task.id].at(-1).x:task.chain?.at(-1).x??x
     cost+=.65*Math.abs(target-(hand?9:3))
     const next=nextEvent(task.end)
-    if(next){const follow=next[1].tasks.filter(t=>Math.abs(t.p.x-target)<=3);if(follow.length===1)cost+=.6*Math.abs(follow[0].p.x-(hand?9:3))}
+    if(next){const follow=next[1].tasks.filter(t=>Math.abs(t.p.x-target)<=3);if(follow.length===1)cost+=.6*Math.abs(follow[0].p.x-(hand?9:3));if(task.id!=null&&next[0]-task.end<.001)for(const t of next[1].tasks){if(t.p.x>target+.5&&hand===1)cost+=18;if(t.p.x<target-.5&&hand===0)cost+=18}}
+    if(task.id!=null){const ending=events.get(task.end);for(const t of ending?.tasks||[]){if(t===task)continue;if(t.p.x>target+.5&&hand===1)cost+=24;if(t.p.x<target-.5&&hand===0)cost+=24}}
     if(i===0||i===left){
      if(prev&&time>=prev.time)cost+=Math.max(0,1-(time-prev.time)/.22)*(8+Math.abs(x-prev.x)*1.2)
      if(available[hand].length<5)cost+=10
@@ -175,7 +176,7 @@ function stratAuto(notes,holds,clock,marks,step,detail,lo=0,hi=Infinity){
   for(const hand of [0,1]){
    const batch=hand?group.slice(split,n):group.slice(0,split)
    if(!batch.length)continue
-   const active=busy.filter(f=>+(f.k>=5)===hand)
+   const active=busy.filter(f=>+(f.k>=5)===hand&&f.end>y)
    const multi=active.length+batch.length>1
    if(multi)for(const f of active)if(f.index!=null)styles[f.index]=detail
    const ids=available[hand].slice(0,batch.length).sort((a,b)=>hand?a-b:b-a)
