@@ -1184,7 +1184,7 @@ function addPattern(api,path,d,done){
  text.rows=2;text.maxLength=5000
  order.type='number';order.min='0';order.max='999999';order.step='any';order.placeholder='Beat'
  files.type='file';files.accept='image/png,image/jpeg,image/webp';files.multiple=true
- const top=make('div','xx-short');label(top,'Reference',title);label(top,'Order',order);form.append(top);label(form,'Explanation',text)
+ label(form,'Reference',title);label(form,'Explanation',text)
  const board=make('div'),preview=make('div','xx-pattern-files'),status=make('small')
  const images=[]
  function show(){
