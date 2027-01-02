@@ -11,7 +11,7 @@ function stratModel(objects,clock=y=>y){
  function note(n,hold=false,critical=false,guide=false){
   if(!Number.isFinite(n.beat)||!Number.isFinite(n.lane))return
   const p={x:Math.max(0,Math.min(12,n.lane+6)),y:n.beat,size:n.size??.5,hold,trace:n.trace||n.type==='trace'||n.judgeType==='trace',tick:hold&&!['start','end'].includes(n.type),ease:n.ease,critical:critical||n.type==='end'&&!!n.critical||!hold&&!!n.critical,direction:n.direction,hidden:guide||n.type==='invisible'||n.judgeType==='none'||hold&&n.critical===null}
-  if(!p.hidden&&p.y>=0)notes.push(p)
+  if(!p.hidden&&p.y>=0&&(!p.tick||n.type==='tick'||n.judgeType==='tick'))notes.push(p)
   last=Math.max(last,p.y)
   return p
  }
@@ -22,7 +22,7 @@ function stratModel(objects,clock=y=>y){
   }else if(Array.isArray(obj.connections)){
    const points=obj.connections.filter(p=>p.type!=='attach').map(n=>note(n,true,!!obj.critical)).filter(Boolean).sort((a,b)=>a.y-b.y)
    if(points.length>=2){
-    points.critical=!!obj.critical;holds.push(points)
+    points.critical=!!obj.critical;points.playable=!points[0].hidden||!points.at(-1).hidden||obj.connections.some(n=>n.type==='attach'&&n.critical!==null&&n.judgeType!=='none');holds.push(points)
     // An attached tick lies on the eased connector and does not bend it.
     let i=1
     for(const tick of obj.connections){
@@ -110,12 +110,20 @@ function stratAuto(notes,holds,clock,marks,step,detail,lo=0,hi=Infinity){
    if(type==='line')at(v).fixed.push({k,x:u,end:v})
   }
  }
- for(const p of notes){
-  if(p.hold||p.tick||p.y<lo||p.y>hi)continue
-  at(p.y).tasks.push({p,end:p.y})
+ const singles=notes.filter(p=>!p.hold&&!p.tick&&p.y>=lo&&p.y<=hi).sort((a,b)=>a.y-b.y||a.x-b.x)
+ const chained=new Set()
+ for(const p of singles){
+  if(chained.has(p))continue
+  const chain=[p];let tail=p
+  while(true){
+   const candidates=singles.filter(q=>!chained.has(q)&&q.y>tail.y&&clock(q.y)-clock(tail.y)<=.085&&(q.trace||tail.trace)&&Math.abs(q.x-tail.x)<=Math.min(3,tail.size+q.size+.5))
+   if(candidates.length!==1)break
+   const q=candidates[0];chain.push(q);chained.add(q);tail=q
+  }
+  at(p.y).tasks.push({p,end:tail.y,chain})
  }
  holds.forEach((h,id)=>{
-  if(usedHolds.has(id)||h.at(-1).y<lo||h[0].y>hi)return
+  if(h.playable===false||usedHolds.has(id)||h.at(-1).y<lo||h[0].y>hi)return
   const y=Math.max(lo,h[0].y),end=Math.min(hi,h.at(-1).y)
   let p=h[0]
   if(y>p.y){
@@ -156,13 +164,15 @@ function stratAuto(notes,holds,clock,marks,step,detail,lo=0,hi=Infinity){
    const multi=active.length+batch.length>1
    if(multi)for(const f of active)if(f.index!=null)styles[f.index]=detail
    const ids=available[hand].slice(0,batch.length).sort((a,b)=>hand?a-b:b-a)
-   batch.forEach(({p,id,end},j)=>{
+   batch.forEach(({p,id,end,chain},j)=>{
     const k=ids[j],index=extra.length
     if(id!=null&&end>y)extra.push(['hold',k,id,y,end,0,0])
-    else extra.push(['dot',k,stratLane(p,p.x,step),y])
+    else if(chain?.length>1){
+     for(let i=1;i<chain.length;i++){const a=chain[i-1],b=chain[i];extra.push(['line',k,stratLane(a,a.x,step),a.y,stratLane(b,b.x,step),b.y]);if(i<chain.length-1)styles.push(multi?detail:'dots')}
+    }else extra.push(['dot',k,stratLane(p,p.x,step),y])
     styles.push(multi?detail:'dots')
     busy.push({k,end,index})
-    lastHand[hand]={x:id!=null?holds[id].at(-1).x:p.x,time:clock(end)}
+    lastHand[hand]={x:id!=null?holds[id].at(-1).x:chain?.at(-1).x??p.x,time:clock(end)}
    })
   }
  }
