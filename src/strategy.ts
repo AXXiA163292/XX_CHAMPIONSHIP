@@ -26,7 +26,7 @@ function stratModel(objects,clock=y=>y){
     // An attached tick lies on the eased connector and does not bend it.
     let i=1
     for(const tick of obj.connections){
-     if(tick.type!=='attach'||tick.critical===null||tick.judgeType==='none'||!Number.isFinite(tick.beat))continue
+     if(tick.type!=='attach'||tick.critical===null||tick.judgeType==='none'||!Number.isFinite(tick.beat)||Math.abs(tick.beat*2-Math.round(tick.beat*2))>1e-5)continue
      while(i<points.length&&points[i].y<tick.beat)i++
      if(i===points.length)break
      const a=points[i-1],b=points[i],t=(clock(tick.beat)-clock(a.y))/(clock(b.y)-clock(a.y))
@@ -462,7 +462,7 @@ function pickPattern(root,render,holds,last,accept,timing,axis){
    else{use.disabled=false;use.textContent='Retry'}
   },'image/png')
  })
- bar.append(jump,label,btn('Reset',()=>{points=[];highlight()}),use)
+ bar.append(label,btn('Reset',()=>{points=[];highlight()}),use)
  root.replaceChildren(bar,box)
  const scroll=stratScroll(box,render,last,0,(_,beat)=>{
   if(points.length===2)points=[]
