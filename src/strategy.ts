@@ -538,8 +538,8 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
   for(const p of route)ctx.lineTo(...p)
   if(trace){
    ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=13;ctx.strokeStyle=ink(k,style)+'84';ctx.stroke()
-   if(from>=first&&from<=first+spanBeats)dot((route[0][0]-40)/27,from,k,style)
-   if(to>=first&&to<=first+spanBeats&&stratSymbol(style,k))dot((route.at(-1)[0]-40)/27,to,k,style)
+   if(Math.abs(from-points[0].y)<1e-6&&!points[0].hidden&&from>=first&&from<=first+spanBeats)dot((route[0][0]-40)/27,from,k,style)
+   
   }else{
    for(const p of back.reverse())ctx.lineTo(...p)
    ctx.closePath()
@@ -592,7 +592,7 @@ async function strategyBoard(root,path,drawing,edit,start,crop,loaded,combo,info
    if(type==='hold'){if(holds[x])hold(holds[x],k,y,u,v,w,style);continue}
    if(type==='dot'&&(Y(y)<-24||Y(y)>Y(first)+pad+24))continue
    if(type==='line')line([X(x),Y(y)],[X(u),Y(v)],ink(k,style)+'8c',11)
-   dot(x,y,k,style);if(type==='line')dot(u,v,k,style)
+   if(type==='dot'||!marks.some(m=>m[0]==='line'&&m[1]===id&&Math.abs(m[4]-x)<1e-6&&Math.abs(m[5]-y)<1e-6))dot(x,y,k,style)
   }
   if(pending)dot(pending[0],pending[1],color)
   ctx.restore()
