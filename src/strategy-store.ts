@@ -3,8 +3,8 @@ type Song=Record<string,unknown>
 const integer=(value:unknown,max:number)=>Number.isSafeInteger(value)&&Number(value)>=0&&Number(value)<=max
 const clean=(value:unknown,max:number)=>typeof value==='string'?value.trim().slice(0,max):''
 export function validateStrategy(body:any,nc:number){
- const title=clean(body?.title,72),description=clean(body?.description,3000)
- if(!title||!integer(body.fingers,10)||!body.fingers)throw Error('Provide a title and 1 to 10 fingers.')
+ const description=clean(body?.description,3000)
+ if(!integer(body?.fingers,10)||!body.fingers)throw Error('Choose 1 to 10 fingers.')
  const section=clean(body.section,64)
  const range=(key:string,max:number)=>{
   const pair=body[key]
@@ -27,7 +27,7 @@ export function validateStrategy(body:any,nc:number){
   }
  }
  if(!description&&!image&&!drawing)throw Error('Add instructions, a drawing or an image.')
- return {title,description,pattern:clean(body.pattern,2048),section,measures,combo,fingers:body.fingers,image,drawing}
+ return {description,pattern:clean(body.pattern,2048),section,measures,combo,fingers:body.fingers,image,drawing}
 }
 
 export async function strategies(req:Request,bucket:R2Bucket|undefined,user:User|null,lookup:(url:URL)=>Promise<Response>){
@@ -90,7 +90,7 @@ export async function strategies(req:Request,bucket:R2Bucket|undefined,user:User
  const {drawing,image,description,pattern,...summary}=data
  const card={...summary,owner:user.handle,author:clean(user.displayName,38)||user.handle,created:Date.now()}
  const cardText=encodeURIComponent(JSON.stringify(card))
- if(cardText.length>1950)return error('Shorten the title or section name.')
+ if(cardText.length>1950)return error('Shorten the section name.')
  const uuid=crypto.randomUUID()
  await bucket.put(prefix+uuid,JSON.stringify({...card,description,image,drawing,pattern}),{customMetadata:{card:cardText}})
  return reply({key:uuid},201)
